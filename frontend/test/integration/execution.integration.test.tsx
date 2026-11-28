@@ -7,7 +7,8 @@ import {
   runScenario,
   stopExecution,
 } from "~/features/scenario-canvas/api/execution-service";
-import { saveGraph } from "~/features/scenario-canvas/api/graph-service";
+import { getWorkloadProfiles } from "~/features/component-catalogue/api/workload-profile-service";
+import { getGraph, saveGraph } from "~/features/scenario-canvas/api/graph-service";
 import type { ExecutionDTO } from "~/features/scenario-canvas/model/ExecutionDTO";
 import { clientAction as createAction } from "~/routes/new-project";
 import { clientAction as createScenarioAction } from "~/routes/new-scenario";
@@ -64,9 +65,9 @@ let scenarioId = "";
 let current: ExecutionDTO | null = null;
 
 // Waits for the reconciler (every 2 s) to clean up and release the execution.
-async function released() {
+async function released(targetScenarioId = scenarioId) {
   for (let attempt = 0; attempt < 90; attempt++) {
-    current = await getCurrentExecution(projectId, scenarioId);
+    current = await getCurrentExecution(projectId, targetScenarioId);
     if (current?.phase === "RELEASED") return current;
     await new Promise((resolve) => setTimeout(resolve, 2000));
   }
@@ -273,5 +274,93 @@ describe("execution client against the real API", () => {
     expect(resumed.map((message) => message.id)).toEqual(
       history.slice(1).map((message) => message.id),
     );
+  }, 240_000);
+
+  it("saves, runs and queries a REPEATED_READ workload against DATABASE_CRUD", async () => {
+    const profiles = await getWorkloadProfiles();
+    expect(profiles.map((profile) => profile.name)).toEqual([
+      "CONSTANT_HTTP",
+      "REPEATED_READ",
+    ]);
+    const ordersKey = crypto.randomUUID();
+    const databaseKey = crypto.randomUUID();
+    scenarioId = await createScenario(projectId, "Repeated read");
+    const savedCrud = await saveGraph(projectId, scenarioId, {
+      revision: 1,
+      components: [
+        {
+          key: ordersKey,
+          templateKey: "http-service",
+          name: "orders-api",
+          position: { x: 0, y: 0 },
+          profile: "DATABASE_CRUD",
+          parameters: { responseDelayMs: 0 },
+        },
+        {
+          key: databaseKey,
+          templateKey: "postgresql",
+          name: "orders-db",
+          position: { x: 300, y: 0 },
+          profile: "DEFAULT",
+          parameters: {},
+        },
+      ],
+      connections: [
+        { sourceKey: ordersKey, port: "database", targetKey: databaseKey },
+      ],
+      workload: {
+        targetKey: ordersKey,
+        profile: "REPEATED_READ",
+        parameters: {
+          requestsPerSecond: 5,
+          virtualUsers: 2,
+          durationSeconds: 30,
+          datasetSize: 10,
+        },
+        seed: 42,
+      },
+    });
+    expect(savedCrud.issues).toEqual([]);
+    const reloaded = await getGraph(projectId, scenarioId);
+    expect(reloaded.workload).toEqual({
+      targetKey: ordersKey,
+      profile: "REPEATED_READ",
+      parameters: {
+        requestsPerSecond: 5,
+        virtualUsers: 2,
+        durationSeconds: 30,
+        datasetSize: 10,
+      },
+      seed: 42,
+    });
+
+    current = await runScenario(projectId, scenarioId, savedCrud.revision);
+    expect(current.workload).toMatchObject({
+      targetKey: ordersKey,
+      profile: "REPEATED_READ",
+      parameters: {
+        requestsPerSecond: 5,
+        virtualUsers: 2,
+        durationSeconds: 30,
+        datasetSize: 10,
+      },
+      seed: 42,
+    });
+    await expect(
+      getCurrentExecution(projectId, scenarioId),
+    ).resolves.toMatchObject({
+      id: current.id,
+      workload: {
+        profile: "REPEATED_READ",
+        parameters: { datasetSize: 10 },
+        seed: 42,
+      },
+    });
+
+    current = await stopExecution(projectId, scenarioId, current.id);
+    await expect(released(scenarioId)).resolves.toMatchObject({
+      phase: "RELEASED",
+      outcome: "COMPLETED",
+    });
   }, 240_000);
 });

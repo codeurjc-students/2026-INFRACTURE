@@ -5,6 +5,7 @@ import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
@@ -166,6 +167,38 @@ class ExecutionApiSystemTests {
                 .body("plan.load.environment.REQUESTS_PER_SECOND", equalTo("10"));
         alice.read().get(scenario + "/executions/current").then().body("workload.seed", equalTo(42))
                 .body("workload.summaryCollectedAt", nullValue()).body("workload.summary", nullValue());
+    }
+
+    @Test
+    void runsRepeatedReadAgainstDatabaseCrudAndRejectsIncompatibleTarget() {
+        ApiSession alice = ApiSession.signUp(port);
+        String incompatible = createScenario(alice);
+        alice.write().body("""
+                {"revision":1,"components":[%s],"connections":[],
+                 "workload":{"targetKey":"%s","profile":"REPEATED_READ",
+                  "parameters":{"requestsPerSecond":5,"virtualUsers":2,"durationSeconds":30,"datasetSize":10},"seed":42}}
+                """.formatted(http(ORDERS), ORDERS)).put(incompatible + "/graph").then().statusCode(200);
+
+        alice.write().body(run(2)).post(incompatible + "/executions").then().statusCode(422)
+                .body("issues.code", hasItem("CAPABILITY_MISMATCH"))
+                .body("issues.field", hasItem("targetKey"));
+
+        String database = "7c2e4a6b-8d0f-4b1c-9e3a-5f7b9d1c3e5a";
+        String valid = createScenario(alice);
+        alice.write().body("""
+                {"revision":1,"components":[%s,%s],"connections":[%s],
+                 "workload":{"targetKey":"%s","profile":"REPEATED_READ",
+                  "parameters":{"requestsPerSecond":5,"virtualUsers":2,"durationSeconds":30,"datasetSize":10},"seed":42}}
+                """.formatted(http(ORDERS, "DATABASE_CRUD"), postgresql(database),
+                connection(ORDERS, "database", database), ORDERS)).put(valid + "/graph").then().statusCode(200);
+
+        alice.write().body(run(2)).post(valid + "/executions").then().statusCode(202)
+                .body("workload.profile", equalTo("REPEATED_READ"))
+                .body("workload.parameters.datasetSize", equalTo(10))
+                .body("workload.seed", equalTo(42))
+                .body("plan.load.environment.WORKLOAD_PROFILE", equalTo("REPEATED_READ"))
+                .body("plan.load.environment.DATASET_SIZE", equalTo("10"))
+                .body("plan.load.environment.RANDOM_SEED", equalTo("42"));
     }
 
     @Test

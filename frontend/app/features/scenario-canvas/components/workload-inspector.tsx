@@ -28,15 +28,37 @@ function measure(value: number | null | undefined, unit = "") {
   return `${Number.isInteger(value) ? value : value.toFixed(1)}${unit}`;
 }
 
-// What the load did in the latest experiment: its state and, once it ended, k6's summary.
+// What the load did in the latest experiment: its frozen configuration, state and, once it ended, k6's summary.
 function LoadInExperiment({
   execution,
-}: Readonly<{ execution: ExecutionDTO }>) {
+  profiles,
+}: Readonly<{ execution: ExecutionDTO; profiles: WorkloadProfileDTO[] }>) {
   const view = loadView(execution);
   const load = execution.workload;
   if (!view || !load) return null;
+  const contract = profiles.find((candidate) => candidate.name === load.profile);
+  const orderedNames = contract
+    ? [
+        ...contract.parameters
+          .map((parameter) => parameter.name)
+          .filter((name) => name in load.parameters),
+        ...Object.keys(load.parameters)
+          .filter(
+            (name) =>
+              !contract.parameters.some((parameter) => parameter.name === name),
+          )
+          .sort((a, b) => a.localeCompare(b)),
+      ]
+    : Object.keys(load.parameters).sort((a, b) => a.localeCompare(b));
+  const configRows: [string, string][] = [
+    ["profile", load.profile],
+    ...orderedNames.map(
+      (name): [string, string] => [name, String(load.parameters[name])],
+    ),
+    ["seed", String(load.seed)],
+  ];
   const summary = load.summary;
-  const rows: [string, string][] = [
+  const summaryRows: [string, string][] = [
     ["requests", measure(summary?.requests)],
     ["failed", measure(summary?.failedRequests)],
     ["dropped", measure(summary?.droppedIterations)],
@@ -60,12 +82,23 @@ function LoadInExperiment({
         <StatusIcon tone={view.tone} />
         {view.label}
       </p>
+      <dl
+        aria-label="Executed load"
+        className="flex flex-col gap-1 rounded-lg bg-background px-2.5 py-2 font-mono text-xs leading-4"
+      >
+        {configRows.map(([name, value]) => (
+          <div key={name} className="flex justify-between gap-3">
+            <dt className="text-muted-foreground">{name}</dt>
+            <dd className="tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
       {load.summaryCollectedAt !== null ? (
         <dl
           aria-label="Load summary"
           className="flex flex-col gap-1 rounded-lg bg-background px-2.5 py-2 font-mono text-xs leading-4"
         >
-          {rows.map(([name, value]) => (
+          {summaryRows.map(([name, value]) => (
             <div key={name} className="flex justify-between gap-3">
               <dt className="text-muted-foreground">{name}</dt>
               <dd className="tabular-nums">{value}</dd>
@@ -185,7 +218,9 @@ export default function WorkloadInspector({
         </Button>
       </div>
 
-      {execution && <LoadInExperiment execution={execution} />}
+      {execution && (
+        <LoadInExperiment execution={execution} profiles={profiles} />
+      )}
 
       {workload === null ? (
         <div className="flex flex-col gap-3">
@@ -247,8 +282,8 @@ export default function WorkloadInspector({
               </Select>
               <FieldDescription>
                 {targets.length === 0
-                  ? `Add a component that accepts ${needs} to receive the traffic.`
-                  : `Only components that accept ${needs} are listed.`}
+                  ? `Add a component that offers ${needs} to receive the traffic.`
+                  : `Components that offer ${needs} can receive this load.`}
               </FieldDescription>
               {targetIssue && (
                 <IssueNote

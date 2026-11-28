@@ -216,6 +216,33 @@ class ExecutionPersistenceIntegrationTests {
     }
 
     @Test
+    void reopensTheFrozenRepeatedReadLoadWithDatasetSizeAndSummary() {
+        cache.replaceGraph(2, List.of(
+                new ComponentDraft(orders, "http-service", "orders-api", 0, 0,
+                        new ComponentConfiguration("DATABASE_CRUD", Map.of("responseDelayMs", 0)))),
+                List.of(),
+                new Workload(orders, "REPEATED_READ",
+                        Map.of("requestsPerSecond", 10, "virtualUsers", 4, "durationSeconds", 30, "datasetSize", 10),
+                        99),
+                catalogue());
+        entityManager.flush();
+        Execution execution = repository.saveAndFlush(new Execution(cache, CONTRACTS));
+        execution.recordLoadSummary(new LoadSummary(300L, 0L, 0L, 12.4, 24.1), true);
+        repository.saveAndFlush(execution);
+        entityManager.clear();
+
+        ExecutedWorkload load = repository.findById(execution.getId()).orElseThrow().getWorkload();
+        assertThat(load.getProfile()).isEqualTo("REPEATED_READ");
+        assertThat(load.getParameters())
+                .containsEntry("datasetSize", 10)
+                .containsEntry("requestsPerSecond", 10)
+                .hasSize(4);
+        assertThat(load.getSeed()).isEqualTo(99);
+        assertThat(load.getCompleted()).isTrue();
+        assertThat(load.getSummary()).isEqualTo(new LoadSummary(300L, 0L, 0L, 12.4, 24.1));
+    }
+
+    @Test
     void rejectsAFrozenLoadOnANodeOutsideItsExecution() {
         Execution execution = repository.saveAndFlush(new Execution(cache, CONTRACTS));
 

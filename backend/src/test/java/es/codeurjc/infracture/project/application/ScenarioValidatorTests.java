@@ -338,11 +338,50 @@ class ScenarioValidatorTests {
                 new ValidationIssue(Severity.ERROR, "MISSING_PROFILE", "The load needs a profile", LOAD, "profile"));
 
         scenario.replaceGraph(2, List.of(stateless(ORDERS)), List.of(),
-                load(ORDERS, "REPEATED_READ", Map.of(), 42), templates);
+                load(ORDERS, "WEIGHTED_CRUD", Map.of(), 42), templates);
 
         assertThat(validator.validate(scenario)).containsExactly(
-                new ValidationIssue(Severity.ERROR, "UNKNOWN_PROFILE", "There is no load profile REPEATED_READ",
+                new ValidationIssue(Severity.ERROR, "UNKNOWN_PROFILE", "There is no load profile WEIGHTED_CRUD",
                         LOAD, "profile"));
+    }
+
+    @Test
+    void acceptsRepeatedReadOnADatabaseCrudServiceAndRejectsIncompatibleTargetOrDatasetSize() {
+        UUID database = UUID.randomUUID();
+        ComponentDraft crud = node(ORDERS, "http-service", "orders-api", "DATABASE_CRUD",
+                Map.of("responseDelayMs", 0));
+        ComponentDraft pg = node(database, "postgresql", "orders-db", "DEFAULT", Map.of());
+        Map<String, Integer> repeated = Map.of("requestsPerSecond", 10, "virtualUsers", 4, "durationSeconds", 60,
+                "datasetSize", 10);
+
+        scenario.replaceGraph(1, List.of(crud, pg), List.of(new Connection(ORDERS, "database", database)),
+                load(ORDERS, "REPEATED_READ", repeated, 42), templates);
+        assertThat(validator.validate(scenario)).isEmpty();
+
+        scenario.replaceGraph(2, List.of(stateless(ORDERS)), List.of(),
+                load(ORDERS, "REPEATED_READ", repeated, 42), templates);
+        assertThat(validator.validate(scenario)).containsExactly(
+                new ValidationIssue(Severity.ERROR, "CAPABILITY_MISMATCH",
+                        "The load REPEATED_READ needs HTTP and RESOURCE_READ, which orders-api does not offer",
+                        LOAD, "targetKey"));
+
+        scenario.replaceGraph(3, List.of(crud, pg), List.of(new Connection(ORDERS, "database", database)),
+                load(ORDERS, "REPEATED_READ",
+                        Map.of("requestsPerSecond", 10, "virtualUsers", 4, "durationSeconds", 60, "datasetSize", 0),
+                        42),
+                templates);
+        assertThat(validator.validate(scenario)).containsExactly(
+                new ValidationIssue(Severity.ERROR, "PARAMETER_OUT_OF_RANGE",
+                        "datasetSize must be between 1 and 100", LOAD, "datasetSize"));
+
+        scenario.replaceGraph(4, List.of(crud, pg), List.of(new Connection(ORDERS, "database", database)),
+                load(ORDERS, "REPEATED_READ",
+                        Map.of("requestsPerSecond", 10, "virtualUsers", 4, "durationSeconds", 60, "datasetSize", 101),
+                        42),
+                templates);
+        assertThat(validator.validate(scenario)).containsExactly(
+                new ValidationIssue(Severity.ERROR, "PARAMETER_OUT_OF_RANGE",
+                        "datasetSize must be between 1 and 100", LOAD, "datasetSize"));
     }
 
     // The graph tests leave the load out; the load tests check its issues.

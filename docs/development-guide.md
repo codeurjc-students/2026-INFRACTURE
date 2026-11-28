@@ -280,7 +280,13 @@ npm test
 npm run test:coverage
 ```
 
-Estos comandos incluyen las pruebas de integración del frontend, sin backend ni Docker. La integración cliente-servidor se ejecuta por separado con el comando siguiente.
+Estos comandos incluyen las pruebas de integración del frontend, sin backend ni Docker. Para comprobar la librería compartida de los scripts de k6 (`load-generator/scripts/lib/`) desde la raíz:
+
+```bash
+node --test load-generator/test/*.test.js
+```
+
+La integración cliente-servidor se ejecuta por separado con el comando siguiente.
 
 Desde la raíz, para probar el cliente contra el backend real con PostgreSQL desechable:
 

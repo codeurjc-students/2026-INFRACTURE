@@ -65,5 +65,9 @@ jobs:
       - name: Run unit tests
         run: npm test
 
+      - name: Run load-generator script tests
+        working-directory: load-generator
+        run: node --test test/*.test.js
+
       - name: Build
         run: npm run build

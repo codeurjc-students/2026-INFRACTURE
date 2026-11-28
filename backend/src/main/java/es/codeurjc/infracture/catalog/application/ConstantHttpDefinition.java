@@ -6,10 +6,11 @@ import es.codeurjc.infracture.catalog.domain.WorkloadContract;
 import es.codeurjc.infracture.catalog.domain.WorkloadProfileDefinition;
 import java.util.List;
 import java.util.Map;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
-// A steady rate of HTTP requests, with the limits of ADR 0016.
 @Component
+@Order(10)
 public class ConstantHttpDefinition implements WorkloadProfileDefinition {
 
     private static final WorkloadContract CONTRACT = new WorkloadContract("CONSTANT_HTTP", List.of(
