@@ -910,7 +910,7 @@ test("runs WEIGHTED_CRUD against DATABASE_CRUD, rejects invalid weights, and sho
       { steps: 10 },
     );
     await page.mouse.up();
-    await page.getByRole("button", { name: "Load" }).click();
+    await page.getByRole("button", { name: "Load", exact: true }).click();
     await inspector(page).getByRole("button", { name: "Add load" }).click();
     await inspector(page).getByLabel("Profile").click();
     await page.getByRole("option", { name: "WEIGHTED_CRUD" }).click();
@@ -945,7 +945,6 @@ test("runs WEIGHTED_CRUD against DATABASE_CRUD, rejects invalid weights, and sho
     await page.waitForTimeout(4_000);
     await page.getByRole("button", { name: "Stop" }).click();
     await expect(status(page)).toHaveText("Completed", { timeout: 120_000 });
-    await page.getByRole("button", { name: "Load" }).click();
     const ops = inspector(page).getByRole("table", {
       name: "Operations summary",
     });
