@@ -36,7 +36,8 @@ export function arrivalRateOptions({ discardResponseBodies = true, env = __ENV }
 }
 
 // One line the backend can find in the logs. A metric k6 never recorded stays null instead of 0.
-export function summary(data) {
+// Profiles with per-operation metrics pass their operation names to include an `operations` breakdown.
+export function summary(data, operationNames = null) {
   const value = (metric, stat) => data.metrics[metric]?.values[stat] ?? null;
   const report = {
     requests: value("http_reqs", "count") ?? 0,
@@ -45,5 +46,19 @@ export function summary(data) {
     averageLatencyMs: value("http_req_duration", "avg"),
     p95LatencyMs: value("http_req_duration", "p(95)"),
   };
+  if (Array.isArray(operationNames) && operationNames.length > 0) {
+    const operations = {};
+    for (const op of operationNames) {
+      const failed = value(`op_${op}_failed`, "passes") ?? 0;
+      const succeeded = value(`op_${op}_failed`, "fails") ?? 0;
+      operations[op] = {
+        requests: failed + succeeded,
+        failedRequests: failed,
+        averageLatencyMs: value(`op_${op}_duration`, "avg"),
+        p95LatencyMs: value(`op_${op}_duration`, "p(95)"),
+      };
+    }
+    report.operations = operations;
+  }
   return { stdout: `INFRACTURE_SUMMARY ${JSON.stringify(report)}\n` };
 }

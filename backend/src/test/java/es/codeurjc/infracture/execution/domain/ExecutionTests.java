@@ -28,7 +28,7 @@ class ExecutionTests {
     private static final Instant RESTARTED = Instant.parse("2026-11-13T10:05:00Z");
 
     private final Scenario scenario = statelessScenario();
-    private final Execution execution = new Execution(scenario, CONTRACTS);
+    private final Execution execution = new Execution(scenario, CONTRACTS, null);
 
     @Test
     void freezesTheRevisionAndEachNodeWhenReserved() {
@@ -56,11 +56,12 @@ class ExecutionTests {
                 Map.of("requestsPerSecond", 10, "virtualUsers", 5, "durationSeconds", 60), 42);
         scenario.replaceGraph(2, List.of(orders()), List.of(), load, templates());
 
-        Execution loaded = new Execution(scenario, CONTRACTS);
+        Execution loaded = new Execution(scenario, CONTRACTS, 1);
         scenario.replaceGraph(3, List.of(orders()), List.of(), null, templates());
 
         assertThat(loaded.getWorkload().getTargetKey()).isEqualTo(ORDERS);
         assertThat(loaded.getWorkload().getProfile()).isEqualTo("CONSTANT_HTTP");
+        assertThat(loaded.getWorkload().getContractVersion()).isEqualTo(1);
         assertThat(loaded.getWorkload().getParameters())
                 .isEqualTo(Map.of("requestsPerSecond", 10, "virtualUsers", 5, "durationSeconds", 60));
         assertThat(loaded.getWorkload().getSeed()).isEqualTo(42);
@@ -70,11 +71,11 @@ class ExecutionTests {
     void keepsTheFirstLoadSummaryAndRefusesOneWithoutLoad() {
         scenario.replaceGraph(2, List.of(orders()), List.of(), new Workload(ORDERS, "CONSTANT_HTTP",
                 Map.of("requestsPerSecond", 10, "virtualUsers", 5, "durationSeconds", 60), 42), templates());
-        Execution loaded = new Execution(scenario, CONTRACTS);
-        LoadSummary first = new LoadSummary(600L, 2L, 0L, 51.0, 60.0);
+        Execution loaded = new Execution(scenario, CONTRACTS, 1);
+        LoadSummary first = new LoadSummary(600L, 2L, 0L, 51.0, 60.0, null);
 
         loaded.recordLoadSummary(first, true);
-        loaded.recordLoadSummary(new LoadSummary(1L, null, null, null, null), false);
+        loaded.recordLoadSummary(new LoadSummary(1L, null, null, null, null, null), false);
 
         assertThat(loaded.getWorkload().getSummary()).isEqualTo(first);
         assertThat(loaded.getWorkload().getCompleted()).isTrue();

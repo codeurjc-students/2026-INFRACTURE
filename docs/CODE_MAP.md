@@ -98,7 +98,7 @@ Rutas relativas a `backend/src/main/java/es/codeurjc/infracture/`. Los `*DTO` so
 | Clase | Qué hace | Quién la usa |
 | --- | --- | --- |
 | `ComponentTemplateController` | `GET /api/v1/component-templates`, paginado y con filtros por nombre y tipo. | Front: catálogo y lienzo. |
-| `WorkloadProfileController`, `WorkloadProfileDTO` | `GET /api/v1/workload-profiles`: cada perfil de carga con sus límites, la semilla, lo que pide al objetivo y sus valores iniciales. | Front: lienzo (panel Load). |
+| `WorkloadProfileController`, `WorkloadProfileDTO` | `GET /api/v1/workload-profiles`: cada perfil de carga con su versión de contrato, sus límites, la semilla, lo que pide al objetivo, sus valores iniciales y sus reglas de suma entre campos. | Front: lienzo (panel Load). |
 | `ComponentTemplateDTO`, `TemplateContractDTO`, `ComponentConfigurationDTO`, `ComponentTemplateMapper` | La plantilla en JSON con su contrato y su configuración inicial; el mapper también convierte los perfiles de carga. | `ComponentTemplateController`, `WorkloadProfileController`. |
 | `ComponentTemplateService` | Lista las plantillas activas y las busca por clave. | Controlador, `ScenarioService`. |
 | `ContractCatalog` | Reúne el contrato de cada tipo y cada perfil de carga, cada uno de su bean. No deja arrancar si a un tipo le falta o le sobra uno, o si dos beans declaran el mismo perfil de carga. | Validación, `ExecutionService`, `WorkloadProfileController`. |
@@ -232,7 +232,7 @@ Rutas relativas a `frontend/app/`. Los ficheros de `features/*/model/` son los t
 | `components/traffic-lane.tsx` | El carril de la carga que entra en su objetivo: frecuencia y peticiones que lo recorren mientras k6 envía tráfico (animación en `app.css`). |
 | `components/node-inspector.tsx` | Formulario del nodo seleccionado, sus conexiones y la sección "In the experiment" con la respuesta y sus contadores. |
 | `components/parameter-field.tsx` | Campo de un parámetro entero con sus límites; lo usan el nodo y la carga. |
-| `components/workload-inspector.tsx` | Panel Load: añadir, configurar o quitar la carga (objetivo, perfil, números y semilla) y lo que hizo en el último experimento, con el resumen de k6. |
+| `components/workload-inspector.tsx` | Panel Load: añadir, configurar o quitar la carga (objetivo, perfil, números, suma en vivo de pesos y semilla) y lo que hizo en el último experimento, con el resumen global y por operación de k6. |
 | `components/issue-list.tsx`, `issue-note.tsx` | Panel de incidencias y una incidencia en una línea. Las de la carga abren el panel Load. |
 | `components/scenario-details.tsx` | Nombre y descripción del escenario en el panel lateral. |
 | `components/run-button.tsx`, `execution-badge.tsx`, `status-icon.tsx` | Botón Run/Stop/Retry cleanup, estado del experimento en la barra e icono de cada estado. |

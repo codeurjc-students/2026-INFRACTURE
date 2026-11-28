@@ -2909,6 +2909,9 @@ components:
           format: uuid
         profile:
           type: string
+        contractVersion:
+          type: integer
+          format: int32
         parameters:
           type: object
           additionalProperties:
@@ -3082,6 +3085,10 @@ components:
         p95LatencyMs:
           type: number
           format: double
+        operations:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/OperationSummaryDTO"
     Node:
       type: object
       properties:
@@ -3105,6 +3112,21 @@ components:
           $ref: "#/components/schemas/Counters"
         limits:
           $ref: "#/components/schemas/Limits"
+    OperationSummaryDTO:
+      type: object
+      properties:
+        requests:
+          type: integer
+          format: int64
+        failedRequests:
+          type: integer
+          format: int64
+        averageLatencyMs:
+          type: number
+          format: double
+        p95LatencyMs:
+          type: number
+          format: double
     Probe:
       discriminator:
         propertyName: type
@@ -3175,11 +3197,24 @@ components:
         max:
           type: integer
           format: int32
+    ParameterSumDTO:
+      type: object
+      properties:
+        fields:
+          type: array
+          items:
+            type: string
+        target:
+          type: integer
+          format: int32
     WorkloadProfileDTO:
       type: object
       properties:
         name:
           type: string
+        version:
+          type: integer
+          format: int32
         parameters:
           type: array
           items:
@@ -3203,6 +3238,10 @@ components:
           additionalProperties:
             type: integer
             format: int32
+        parameterSums:
+          type: array
+          items:
+            $ref: "#/components/schemas/ParameterSumDTO"
     PageMetadata:
       type: object
       properties:

@@ -82,7 +82,7 @@ class ExecutionEventSignalIntegrationTests {
                     0, stateless)), List.of(), null, Map.of("http-service",
                             new ComponentTemplate("http-service",
                                     "HTTP Service", ComponentType.HTTP_SERVICE, true, stateless)));
-            Execution execution = new Execution(scenario, Map.of(ComponentType.HTTP_SERVICE, 1));
+            Execution execution = new Execution(scenario, Map.of(ComponentType.HTTP_SERVICE, 1), null);
             entityManager.persist(execution);
             entityManager.flush();
             return execution.getId();

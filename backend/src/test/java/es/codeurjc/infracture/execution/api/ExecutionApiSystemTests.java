@@ -202,6 +202,63 @@ class ExecutionApiSystemTests {
     }
 
     @Test
+    void runsWeightedCrudWithOperationSummaryAndRejectsInvalidWeightsOrTarget() {
+        ApiSession alice = ApiSession.signUp(port);
+        String scenario = createScenario(alice);
+
+        // Weights that do not sum to 100 save as a draft with WEIGHTS_MUST_SUM_100 and block Run.
+        alice.write().body("""
+                {"revision":1,"components":[%s,%s],"connections":[%s],
+                 "workload":{"targetKey":"%s","profile":"WEIGHTED_CRUD",
+                  "parameters":{"requestsPerSecond":5,"virtualUsers":2,"durationSeconds":30,"datasetSize":10,
+                   "readWeight":50,"createWeight":20,"updateWeight":20},"seed":42}}
+                """.formatted(http(ORDERS, "DATABASE_CRUD"), postgresql(DATABASE),
+                connection(ORDERS, "database", DATABASE), ORDERS))
+                .put(scenario + "/graph").then().statusCode(200)
+                .body("issues[0].code", equalTo("WEIGHTS_MUST_SUM_100"))
+                .body("issues[0].field", nullValue());
+        alice.write().body(run(2)).post(scenario + "/executions").then().statusCode(422)
+                .body("issues[0].code", equalTo("WEIGHTS_MUST_SUM_100"));
+
+        // Valid WEIGHTED_CRUD compiles weights into k6 env and exposes contractVersion + per-operation summary.
+        alice.write().body("""
+                {"revision":2,"components":[%s,%s],"connections":[%s],
+                 "workload":{"targetKey":"%s","profile":"WEIGHTED_CRUD",
+                  "parameters":{"requestsPerSecond":5,"virtualUsers":2,"durationSeconds":30,"datasetSize":10,
+                   "readWeight":60,"createWeight":20,"updateWeight":20},"seed":42}}
+                """.formatted(http(ORDERS, "DATABASE_CRUD"), postgresql(DATABASE),
+                connection(ORDERS, "database", DATABASE), ORDERS))
+                .put(scenario + "/graph").then().statusCode(200)
+                .body("issues", equalTo(List.of()));
+        long id = alice.write().body(run(3)).post(scenario + "/executions").then().statusCode(202)
+                .body("workload.profile", equalTo("WEIGHTED_CRUD"))
+                .body("workload.contractVersion", equalTo(1))
+                .body("plan.load.environment.WORKLOAD_PROFILE", equalTo("WEIGHTED_CRUD"))
+                .body("plan.load.environment.READ_WEIGHT", equalTo("60"))
+                .body("plan.load.environment.CREATE_WEIGHT", equalTo("20"))
+                .body("plan.load.environment.UPDATE_WEIGHT", equalTo("20"))
+                .body("plan.load.environment.DATASET_SIZE", equalTo("10"))
+                .extract().jsonPath().getLong("id");
+
+        when(engine.stopLoad(any())).thenReturn(new LoadReport(0, new LoadSummary(100L, 1L, 0L, 8.2, 18.5, Map.of(
+                "read", new LoadSummary.OperationSummary(60L, 0L, 6.1, 12.0),
+                "create", new LoadSummary.OperationSummary(20L, 1L, 11.4, 21.0),
+                "update", new LoadSummary.OperationSummary(20L, 0L, 9.0, 17.5)))));
+        reconciler.reconcile();
+        reconciler.reconcile();
+        alice.write().post(scenario + "/executions/" + id + "/stop").then().statusCode(202);
+        reconciler.reconcile();
+
+        alice.read().get(scenario + "/executions/current").then()
+                .body("phase", equalTo("RELEASED"))
+                .body("workload.contractVersion", equalTo(1))
+                .body("workload.summary.requests", equalTo(100))
+                .body("workload.summary.operations.read.requests", equalTo(60))
+                .body("workload.summary.operations.create.failedRequests", equalTo(1))
+                .body("workload.summary.operations.update.p95LatencyMs", equalTo(17.5f));
+    }
+
+    @Test
     void stopsTheLoadFirstAndShowsItsSummaryAfterStop() {
         ApiSession alice = ApiSession.signUp(port);
         String scenario = createScenario(alice);
@@ -212,7 +269,7 @@ class ExecutionApiSystemTests {
                 """.formatted(http(ORDERS), ORDERS)).put(scenario + "/graph").then().statusCode(200);
         long id = alice.write().body(run(2)).post(scenario + "/executions").then().statusCode(202)
                 .extract().jsonPath().getLong("id");
-        when(engine.stopLoad(any())).thenReturn(new LoadReport(105, new LoadSummary(120L, 1L, 0L, 52.5, null)));
+        when(engine.stopLoad(any())).thenReturn(new LoadReport(105, new LoadSummary(120L, 1L, 0L, 52.5, null, null)));
         reconciler.reconcile();
         reconciler.reconcile();
 

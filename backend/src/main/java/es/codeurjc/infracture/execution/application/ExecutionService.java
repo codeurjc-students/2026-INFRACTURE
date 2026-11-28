@@ -81,7 +81,10 @@ public class ExecutionService {
         // transaction commits, so no database transaction waits for Docker.
         Execution execution;
         try {
-            execution = repository.saveAndFlush(new Execution(scenario, contractVersions(scenario)));
+            Integer workloadVersion = scenario.getWorkload()
+                    .map(load -> contracts.workload(load.profile()).orElseThrow().version())
+                    .orElse(null);
+            execution = repository.saveAndFlush(new Execution(scenario, contractVersions(scenario), workloadVersion));
         } catch (DataIntegrityViolationException exception) {
             // Another scenario reserved the instance between the check above and this
             // insert.

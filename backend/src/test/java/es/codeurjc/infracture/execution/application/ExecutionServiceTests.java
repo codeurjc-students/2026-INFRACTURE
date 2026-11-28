@@ -98,7 +98,7 @@ class ExecutionServiceTests {
     @Test
     void returnsTheSameExecutionWhenTheSameRunArrivesAgain() {
         Scenario scenario = scenario(3L, stateless());
-        Execution active = new Execution(scenario, Map.of(ComponentType.HTTP_SERVICE, 1));
+        Execution active = new Execution(scenario, Map.of(ComponentType.HTTP_SERVICE, 1), null);
         when(scenarioService.lockOwnScenario(OWNER, 5L, 3L)).thenReturn(scenario);
         when(repository.findByReleasedAtIsNull()).thenReturn(Optional.of(active));
 
@@ -108,7 +108,7 @@ class ExecutionServiceTests {
 
     @Test
     void rejectsARunWhileAnotherScenarioIsRunning() {
-        Execution other = new Execution(scenario(9L, stateless()), Map.of(ComponentType.HTTP_SERVICE, 1));
+        Execution other = new Execution(scenario(9L, stateless()), Map.of(ComponentType.HTTP_SERVICE, 1), null);
         when(scenarioService.lockOwnScenario(OWNER, 5L, 3L)).thenReturn(scenario(3L, stateless()));
         when(repository.findByReleasedAtIsNull()).thenReturn(Optional.of(other));
 
@@ -123,7 +123,7 @@ class ExecutionServiceTests {
         Scenario scenario = scenario(3L, stateless());
         when(scenarioService.lockOwnScenario(OWNER, 5L, 3L)).thenReturn(scenario);
         when(repository.findByReleasedAtIsNull())
-                .thenReturn(Optional.of(new Execution(scenario, Map.of(ComponentType.HTTP_SERVICE, 1))));
+                .thenReturn(Optional.of(new Execution(scenario, Map.of(ComponentType.HTTP_SERVICE, 1), null)));
 
         assertThatThrownBy(() -> service.run(OWNER, 5L, 3L, 1))
                 .isInstanceOf(ConflictException.class)
@@ -216,7 +216,7 @@ class ExecutionServiceTests {
     @Test
     void recordsStopWithoutTouchingDocker() {
         Scenario scenario = scenario(3L, stateless());
-        Execution active = new Execution(scenario, Map.of(ComponentType.HTTP_SERVICE, 1));
+        Execution active = new Execution(scenario, Map.of(ComponentType.HTTP_SERVICE, 1), null);
         ReflectionTestUtils.setField(active, "id", 12L);
         when(scenarioService.getScenario(OWNER, 5L, 3L)).thenReturn(scenario);
         when(repository.findForUpdateById(12L)).thenReturn(Optional.of(active));
@@ -236,7 +236,8 @@ class ExecutionServiceTests {
         when(scenarioService.getScenario(OWNER, 5L, 3L)).thenReturn(scenario(3L, stateless()));
         when(repository.findForUpdateById(12L))
                 .thenReturn(
-                        Optional.of(new Execution(scenario(9L, stateless()), Map.of(ComponentType.HTTP_SERVICE, 1))));
+                        Optional.of(
+                                new Execution(scenario(9L, stateless()), Map.of(ComponentType.HTTP_SERVICE, 1), null)));
 
         assertThatThrownBy(() -> service.stop(OWNER, 5L, 3L, 12L))
                 .isInstanceOf(NotFoundException.class).hasMessage("Execution not found");
@@ -247,7 +248,7 @@ class ExecutionServiceTests {
     @Test
     void findsTheLatestExecutionOfAnOwnScenario() {
         Scenario scenario = scenario(3L, stateless());
-        Execution latest = new Execution(scenario, Map.of(ComponentType.HTTP_SERVICE, 1));
+        Execution latest = new Execution(scenario, Map.of(ComponentType.HTTP_SERVICE, 1), null);
         when(scenarioService.getScenario(OWNER, 5L, 3L)).thenReturn(scenario);
         when(repository.findFirstByScenarioIdOrderByCreatedAtDescIdDesc(3L)).thenReturn(Optional.of(latest));
 

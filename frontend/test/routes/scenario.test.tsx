@@ -54,6 +54,7 @@ import {
   httpService,
   redis,
   repeatedRead,
+  weightedCrud,
 } from "../fixtures/component-templates";
 
 vi.mock("~/features/projects/api/project-service");
@@ -265,6 +266,7 @@ beforeEach(() => {
   vi.mocked(getWorkloadProfiles).mockResolvedValue([
     constantHttp,
     repeatedRead,
+    weightedCrud,
   ]);
 });
 
@@ -534,6 +536,7 @@ describe("scenario route", () => {
         workload: {
           targetKey: "11111111-1111-4111-8111-111111111111",
           profile: "CONSTANT_HTTP",
+          contractVersion: 1,
           parameters: {
             requestsPerSecond: 5,
             virtualUsers: 2,
@@ -548,6 +551,7 @@ describe("scenario route", () => {
             droppedIterations: 0,
             averageLatencyMs: 28.36,
             p95LatencyMs: null,
+            operations: null,
           },
         },
       }),
@@ -608,6 +612,7 @@ describe("scenario route", () => {
         workload: {
           targetKey: "11111111-1111-4111-8111-111111111111",
           profile: "REPEATED_READ",
+          contractVersion: 1,
           parameters: {
             requestsPerSecond: 5,
             virtualUsers: 2,
@@ -623,6 +628,7 @@ describe("scenario route", () => {
             droppedIterations: 0,
             averageLatencyMs: 9.2,
             p95LatencyMs: 18.5,
+            operations: null,
           },
         },
       }),
@@ -649,6 +655,116 @@ describe("scenario route", () => {
     ).toHaveAttribute("aria-disabled", "true");
   });
 
+  it("shows live WEIGHTED_CRUD weight sum, server sum error, and sorted per-operation summary", async () => {
+    vi.mocked(getProject).mockResolvedValue(project);
+    vi.mocked(getScenario).mockResolvedValue({ ...scenario, revision: 2 });
+    vi.mocked(getGraph).mockResolvedValue({
+      ...runnableGraph,
+      workload: {
+        targetKey: "11111111-1111-4111-8111-111111111111",
+        profile: "WEIGHTED_CRUD",
+        parameters: {
+          requestsPerSecond: 5,
+          virtualUsers: 2,
+          durationSeconds: 60,
+          datasetSize: 10,
+          readWeight: 60,
+          createWeight: 20,
+          updateWeight: 20,
+        },
+        seed: 42,
+      },
+      issues: [
+        {
+          severity: "ERROR",
+          code: "WEIGHTS_MUST_SUM_100",
+          message:
+            "readWeight, createWeight and updateWeight must sum to 100 (got 90)",
+          target: { kind: "WORKLOAD", key: null },
+          field: null,
+        },
+      ],
+    });
+    vi.mocked(getCurrentExecution).mockResolvedValue(
+      execution({
+        phase: "RELEASED",
+        stopCause: "STOP_REQUESTED",
+        outcome: "COMPLETED",
+        releasedAt: "2026-11-09T10:01:00Z",
+        workload: {
+          targetKey: "11111111-1111-4111-8111-111111111111",
+          profile: "WEIGHTED_CRUD",
+          contractVersion: 1,
+          parameters: {
+            requestsPerSecond: 5,
+            virtualUsers: 2,
+            durationSeconds: 60,
+            datasetSize: 10,
+            readWeight: 60,
+            createWeight: 20,
+            updateWeight: 20,
+          },
+          seed: 42,
+          summaryCollectedAt: "2026-11-09T10:00:50Z",
+          completed: true,
+          summary: {
+            requests: 100,
+            failedRequests: 1,
+            droppedIterations: 0,
+            averageLatencyMs: 8.5,
+            p95LatencyMs: 17.0,
+            operations: {
+              update: {
+                requests: 0,
+                failedRequests: 0,
+                averageLatencyMs: null,
+                p95LatencyMs: null,
+              },
+              read: {
+                requests: 70,
+                failedRequests: 0,
+                averageLatencyMs: 6.2,
+                p95LatencyMs: 12.1,
+              },
+              create: {
+                requests: 30,
+                failedRequests: 1,
+                averageLatencyMs: 11.4,
+                p95LatencyMs: 21.0,
+              },
+            },
+          },
+        },
+      }),
+    );
+    renderScenario();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Load" }));
+    const inspector = screen.getByRole("complementary", { name: "Inspector" });
+    expect(within(inspector).getByText("Total: 100 / 100")).toBeInTheDocument();
+    expect(
+      within(inspector).getByText(
+        "readWeight, createWeight and updateWeight must sum to 100 (got 90)",
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.change(within(inspector).getByLabelText("readWeight"), {
+      target: { value: "50" },
+    });
+    expect(within(inspector).getByText("Total: 90 / 100")).toBeInTheDocument();
+
+    const table = within(inspector).getByRole("table", {
+      name: "Operations summary",
+    });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(
+      rows.map((row) => within(row).getAllByRole("cell")[0].textContent),
+    ).toEqual(["create", "read", "update"]);
+    expect(rows[0]).toHaveTextContent("create30111.4 ms21 ms");
+    expect(rows[1]).toHaveTextContent("read7006.2 ms12.1 ms");
+    expect(rows[2]).toHaveTextContent("update00——");
+  });
+
   it("shows the load but changes nothing while the experiment holds the scenario", async () => {
     vi.mocked(getProject).mockResolvedValue(project);
     vi.mocked(getScenario).mockResolvedValue({ ...scenario, revision: 2 });
@@ -671,6 +787,7 @@ describe("scenario route", () => {
         workload: {
           targetKey: "11111111-1111-4111-8111-111111111111",
           profile: "CONSTANT_HTTP",
+          contractVersion: 1,
           parameters: {
             requestsPerSecond: 5,
             virtualUsers: 2,

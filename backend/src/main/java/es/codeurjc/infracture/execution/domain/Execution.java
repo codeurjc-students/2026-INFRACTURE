@@ -116,14 +116,19 @@ public class Execution {
     protected Execution() {
     }
 
-    public Execution(Scenario scenario, Map<ComponentType, Integer> contractVersions) {
+    public Execution(Scenario scenario, Map<ComponentType, Integer> contractVersions, Integer workloadContractVersion) {
         this.scenario = scenario;
         this.scenarioRevision = scenario.getRevision();
         for (Component component : scenario.getComponents()) {
             components.add(new ExecutedComponent(this, component, contractVersions.get(component.getType())));
         }
         this.connections.addAll(scenario.getConnections());
-        scenario.getWorkload().ifPresent(load -> workload.add(new ExecutedWorkload(this, load)));
+        scenario.getWorkload().ifPresent(load -> {
+            if (workloadContractVersion == null) {
+                throw new IllegalArgumentException("workloadContractVersion is required when the scenario has a load");
+            }
+            workload.add(new ExecutedWorkload(this, load, workloadContractVersion));
+        });
         this.phase = Phase.RESERVED;
     }
 

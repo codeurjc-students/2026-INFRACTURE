@@ -36,7 +36,7 @@ class ComposeRuntimeEngineIntegrationTests {
             new ExecutionCredentials(), "");
     private static final UUID PROBE = UUID.fromString("0b6c1f4e-8a2d-4e7b-9c3f-5d1a2b3c4d5e");
     private static final Limits LIMITS = new Limits(0.5, 384L << 20, 200);
-    private static final LoadSummary SUMMARY = new LoadSummary(3L, 0L, 0L, 1.5, 2.0);
+    private static final LoadSummary SUMMARY = new LoadSummary(3L, 0L, 0L, 1.5, 2.0, null);
     private static final BooleanSupplier NEVER = () -> false;
 
     @AfterEach

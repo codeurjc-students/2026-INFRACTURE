@@ -4,6 +4,7 @@
 case "${WORKLOAD_PROFILE}" in
   CONSTANT_HTTP) script=/scripts/constant-http.js ;;
   REPEATED_READ) script=/scripts/repeated-read.js ;;
+  WEIGHTED_CRUD) script=/scripts/weighted-crud.js ;;
   *) echo "Unknown WORKLOAD_PROFILE: ${WORKLOAD_PROFILE}" >&2; exit 2 ;;
 esac
 exec k6 run --quiet "${script}"

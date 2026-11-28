@@ -99,6 +99,7 @@ describe("execution status", () => {
   const frozen: ExecutedWorkloadDTO = {
     targetKey: "a",
     profile: "CONSTANT_HTTP",
+    contractVersion: 1,
     parameters: { requestsPerSecond: 5 },
     seed: 7,
     summaryCollectedAt: null,

@@ -65,6 +65,9 @@ function LoadInExperiment({
     ["average", measure(summary?.averageLatencyMs, " ms")],
     ["p95", measure(summary?.p95LatencyMs, " ms")],
   ];
+  const operations = summary?.operations
+    ? Object.entries(summary.operations).sort(([a], [b]) => a.localeCompare(b))
+    : [];
 
   return (
     <section aria-labelledby="load-run-heading" className="flex flex-col gap-2">
@@ -94,17 +97,60 @@ function LoadInExperiment({
         ))}
       </dl>
       {load.summaryCollectedAt !== null ? (
-        <dl
-          aria-label="Load summary"
-          className="flex flex-col gap-1 rounded-lg bg-background px-2.5 py-2 font-mono text-xs leading-4"
-        >
-          {summaryRows.map(([name, value]) => (
-            <div key={name} className="flex justify-between gap-3">
-              <dt className="text-muted-foreground">{name}</dt>
-              <dd className="tabular-nums">{value}</dd>
-            </div>
-          ))}
-        </dl>
+        <>
+          <dl
+            aria-label="Load summary"
+            className="flex flex-col gap-1 rounded-lg bg-background px-2.5 py-2 font-mono text-xs leading-4"
+          >
+            {summaryRows.map(([name, value]) => (
+              <div key={name} className="flex justify-between gap-3">
+                <dt className="text-muted-foreground">{name}</dt>
+                <dd className="tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          {operations.length > 0 && (
+            <table
+              aria-label="Operations summary"
+              className="w-full rounded-lg bg-background font-mono text-xs leading-4 tabular-nums"
+            >
+              <thead>
+                <tr className="text-left text-muted-foreground">
+                  <th className="px-2.5 pt-2 pb-1 font-normal">op</th>
+                  <th className="px-1 pt-2 pb-1 text-right font-normal">req</th>
+                  <th className="px-1 pt-2 pb-1 text-right font-normal">
+                    fail
+                  </th>
+                  <th className="px-1 pt-2 pb-1 text-right font-normal">avg</th>
+                  <th className="px-2.5 pt-2 pb-1 text-right font-normal">
+                    p95
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {operations.map(([name, stats]) => (
+                  <tr key={name}>
+                    <td className="px-2.5 py-1 text-muted-foreground">
+                      {name}
+                    </td>
+                    <td className="px-1 py-1 text-right">
+                      {measure(stats.requests)}
+                    </td>
+                    <td className="px-1 py-1 text-right">
+                      {measure(stats.failedRequests)}
+                    </td>
+                    <td className="px-1 py-1 text-right">
+                      {measure(stats.averageLatencyMs, " ms")}
+                    </td>
+                    <td className="px-2.5 py-1 text-right">
+                      {measure(stats.p95LatencyMs, " ms")}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </>
       ) : (
         <p className="type-small text-muted-foreground">
           {execution.phase === "RELEASED"
@@ -343,6 +389,29 @@ export default function WorkloadInspector({
                 }
               />
             ))}
+
+            {profile?.parameterSums.map((sum) => {
+              const allPresent = sum.fields.every(
+                (name) => typeof workload.parameters[name] === "number",
+              );
+              const total = sum.fields.reduce(
+                (acc, name) => acc + (workload.parameters[name] ?? 0),
+                0,
+              );
+              const valid = allPresent && total === sum.target;
+              return (
+                <p
+                  key={sum.fields.join("+")}
+                  role="status"
+                  className={cn(
+                    "type-small font-mono tabular-nums",
+                    valid ? "text-muted-foreground" : "text-destructive",
+                  )}
+                >
+                  Total: {total} / {sum.target}
+                </p>
+              );
+            })}
 
             {profile && (
               <div className="flex flex-col gap-2">

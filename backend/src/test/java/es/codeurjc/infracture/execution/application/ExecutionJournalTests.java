@@ -41,7 +41,7 @@ class ExecutionJournalTests {
         scenario.replaceGraph(1, List.of(new ComponentDraft(ORDERS, "http-service", "orders-api", 0, 0,
                 new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0)))), List.of(), null,
                 Map.of("http-service", http));
-        execution = new Execution(scenario, Map.of(ComponentType.HTTP_SERVICE, 1));
+        execution = new Execution(scenario, Map.of(ComponentType.HTTP_SERVICE, 1), null);
         ReflectionTestUtils.setField(execution, "id", 12L);
         execution.attachPlan(new PlanCompiler(List.of(new HttpServiceDriver("image")), "local", "k6")
                 .compile(execution));
