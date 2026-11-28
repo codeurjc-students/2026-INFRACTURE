@@ -3,6 +3,7 @@ package es.codeurjc.infracture.project.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -12,29 +13,41 @@ import es.codeurjc.infracture.identity.application.UserService;
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.identity.domain.UserRole;
 import es.codeurjc.infracture.project.domain.Project;
+import es.codeurjc.infracture.project.domain.ProjectVisibility;
 import es.codeurjc.infracture.project.persistence.ProjectRepository;
+import es.codeurjc.infracture.shared.InvalidDataException;
 import es.codeurjc.infracture.shared.NotFoundException;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validation;
 import jakarta.validation.ValidatorFactory;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
 class ProjectServiceTests {
 
     private static final ValidatorFactory VALIDATORS = Validation.buildDefaultValidatorFactory();
     private static final String OWNER_EMAIL = "alice@example.com";
+    private static final Instant FIXED_NOW = Instant.parse("2026-10-20T12:00:00Z");
 
     private final ProjectRepository repository = mock(ProjectRepository.class);
     private final UserService userService = mock(UserService.class);
-    private final ProjectService service = new ProjectService(repository, userService, VALIDATORS.getValidator());
+    private final Clock clock = Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
+    private final ProjectService service =
+            new ProjectService(repository, userService, VALIDATORS.getValidator(), clock);
     private final User owner = new User("alice", "hash", OWNER_EMAIL, "Alice", UserRole.USER);
 
     @AfterAll
@@ -51,12 +64,14 @@ class ProjectServiceTests {
     }
 
     @Test
-    void createsProjectOwnedBySessionUserWithNormalizedDetails() {
+    void createsPrivateProjectOwnedBySessionUserWithNormalizedDetails() {
         Project created = service.createProject(OWNER_EMAIL, "  Cache lab  ", "   ");
 
         assertThat(created.getOwner()).isSameAs(owner);
         assertThat(created.getName()).isEqualTo("Cache lab");
         assertThat(created.getDescription()).isNull();
+        assertThat(created.getVisibility()).isEqualTo(ProjectVisibility.PRIVATE);
+        assertThat(created.getPublishedAt()).isNull();
         verify(repository).save(created);
     }
 
@@ -91,7 +106,7 @@ class ProjectServiceTests {
     @Test
     void listsOnlyProjectsOfTheSessionUser() {
         PageRequest pageable = PageRequest.of(1, 10);
-        Page<Project> page = new PageImpl<>(java.util.List.of(new Project(owner, "Lab", null)), pageable, 11);
+        Page<Project> page = new PageImpl<>(List.of(new Project(owner, "Lab", null)), pageable, 11);
         when(repository.findAllByOwnerIdOrderByCreatedAtDescIdDesc(7L, pageable)).thenReturn(page);
 
         assertThat(service.getOwnProjects(OWNER_EMAIL, pageable)).isSameAs(page);
@@ -104,6 +119,8 @@ class ProjectServiceTests {
         assertThatThrownBy(() -> service.getOwnProject(OWNER_EMAIL, 99L))
                 .isInstanceOf(NotFoundException.class);
         assertThatThrownBy(() -> service.updateProject(OWNER_EMAIL, 99L, "Taken over", null))
+                .isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> service.changeVisibility(OWNER_EMAIL, 99L, ProjectVisibility.PUBLIC))
                 .isInstanceOf(NotFoundException.class);
         verify(repository, never()).saveAndFlush(any());
     }
@@ -128,5 +145,77 @@ class ProjectServiceTests {
         assertThatThrownBy(() -> service.updateProject(OWNER_EMAIL, 3L, " ", null))
                 .isInstanceOf(ConstraintViolationException.class);
         verify(repository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void publishesAndWithdrawsOwnProjectReversibly() {
+        Project existing = new Project(owner, "Cache lab", null);
+        when(repository.findByIdAndOwnerId(3L, 7L)).thenReturn(Optional.of(existing));
+
+        Project published = service.changeVisibility(OWNER_EMAIL, 3L, ProjectVisibility.PUBLIC);
+        assertThat(published.getVisibility()).isEqualTo(ProjectVisibility.PUBLIC);
+        assertThat(published.getPublishedAt()).isEqualTo(FIXED_NOW);
+
+        // Publishing an already public project keeps its original publication timestamp.
+        ProjectService laterService = new ProjectService(repository, userService, VALIDATORS.getValidator(),
+                Clock.fixed(FIXED_NOW.plusSeconds(60), ZoneOffset.UTC));
+        Project republished = laterService.changeVisibility(OWNER_EMAIL, 3L, ProjectVisibility.PUBLIC);
+        assertThat(republished.getPublishedAt()).isEqualTo(FIXED_NOW);
+
+        Project withdrawn = laterService.changeVisibility(OWNER_EMAIL, 3L, ProjectVisibility.PRIVATE);
+        assertThat(withdrawn.getVisibility()).isEqualTo(ProjectVisibility.PRIVATE);
+        assertThat(withdrawn.getPublishedAt()).isNull();
+
+        Project publishedAgain = laterService.changeVisibility(OWNER_EMAIL, 3L, ProjectVisibility.PUBLIC);
+        assertThat(publishedAgain.getVisibility()).isEqualTo(ProjectVisibility.PUBLIC);
+        assertThat(publishedAgain.getPublishedAt()).isEqualTo(FIXED_NOW.plusSeconds(60));
+    }
+
+    @Test
+    void rejectsNullVisibilityWithoutSaving() {
+        assertThatThrownBy(() -> service.changeVisibility(OWNER_EMAIL, 3L, null))
+                .isInstanceOf(InvalidDataException.class)
+                .hasMessageContaining("visibility is required");
+        verify(repository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void queriesPublicProjectsWithoutSearchUsingRecentOrderByDefault() {
+        Page<Project> page = new PageImpl<>(List.of());
+        when(repository.findAllPublicProjects(any(Pageable.class))).thenReturn(page);
+
+        assertThat(service.getPublicProjects("   ", null, PageRequest.of(0, 10))).isSameAs(page);
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(repository).findAllPublicProjects(captor.capture());
+        assertThat(captor.getValue().getSort()).isEqualTo(
+                Sort.by(Sort.Order.desc("publishedAt"), Sort.Order.desc("id")));
+    }
+
+    @Test
+    void escapesWildcardsAndAppliesNameSortWhenSearchingPublicProjects() {
+        Page<Project> page = new PageImpl<>(List.of());
+        when(repository.searchPublicProjects(eq("%100\\%\\_\\\\lab%"), any(Pageable.class))).thenReturn(page);
+
+        assertThat(service.getPublicProjects(" 100%_\\Lab ", PublicProjectSort.NAME, PageRequest.of(1, 10)))
+                .isSameAs(page);
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(repository).searchPublicProjects(eq("%100\\%\\_\\\\lab%"), captor.capture());
+        assertThat(captor.getValue().getPageNumber()).isEqualTo(1);
+        assertThat(captor.getValue().getSort()).isEqualTo(
+                Sort.by(Sort.Order.asc("name").ignoreCase(), Sort.Order.asc("id")));
+    }
+
+    @Test
+    void loadsPublicProjectOrThrowsNotFound() {
+        Project existing = new Project(owner, "Public lab", null);
+        when(repository.findPublicProjectById(5L)).thenReturn(Optional.of(existing));
+        when(repository.findPublicProjectById(6L)).thenReturn(Optional.empty());
+
+        assertThat(service.getPublicProject(5L)).isSameAs(existing);
+        assertThatThrownBy(() -> service.getPublicProject(6L))
+                .isInstanceOf(NotFoundException.class)
+                .hasMessage("Project not found");
     }
 }

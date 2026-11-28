@@ -6,13 +6,18 @@ import static es.codeurjc.infracture.project.application.DetailNormalizer.normal
 import es.codeurjc.infracture.identity.application.UserService;
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.project.domain.Project;
+import es.codeurjc.infracture.project.domain.ProjectVisibility;
 import es.codeurjc.infracture.project.persistence.ProjectRepository;
+import es.codeurjc.infracture.shared.InvalidDataException;
 import es.codeurjc.infracture.shared.NotFoundException;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
+import java.time.Clock;
+import java.util.Locale;
 import java.util.Set;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,11 +28,14 @@ public class ProjectService {
     private final ProjectRepository projectRepository;
     private final UserService userService;
     private final Validator validator;
+    private final Clock clock;
 
-    public ProjectService(ProjectRepository projectRepository, UserService userService, Validator validator) {
+    public ProjectService(ProjectRepository projectRepository, UserService userService, Validator validator,
+            Clock clock) {
         this.projectRepository = projectRepository;
         this.userService = userService;
         this.validator = validator;
+        this.clock = clock;
     }
 
     public Project createProject(String ownerEmail, String name, String description) {
@@ -54,6 +62,44 @@ public class ProjectService {
         project.changeDetails(normalizeText(name), normalizeDescription(description));
         validate(project);
         return projectRepository.saveAndFlush(project);
+    }
+
+    @Transactional
+    public Project changeVisibility(String ownerEmail, Long id, ProjectVisibility visibility) {
+        if (visibility == null) {
+            throw new InvalidDataException("Project visibility is required");
+        }
+        Project project = getOwnProject(ownerEmail, id);
+        switch (visibility) {
+            case PUBLIC -> project.publish(clock.instant());
+            case PRIVATE -> project.makePrivate();
+        }
+        return projectRepository.saveAndFlush(project);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Project> getPublicProjects(String query, PublicProjectSort sort, Pageable pageable) {
+        PublicProjectSort effectiveSort = sort == null ? PublicProjectSort.RECENT : sort;
+        Pageable sorted = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), effectiveSort.toSort());
+        String normalizedQuery = query == null ? "" : query.trim();
+        if (normalizedQuery.isEmpty()) {
+            return projectRepository.findAllPublicProjects(sorted);
+        }
+        return projectRepository.searchPublicProjects(toContainsLikePattern(normalizedQuery), sorted);
+    }
+
+    @Transactional(readOnly = true)
+    public Project getPublicProject(Long id) {
+        return projectRepository.findPublicProjectById(id)
+                .orElseThrow(() -> new NotFoundException("Project not found"));
+    }
+
+    private static String toContainsLikePattern(String query) {
+        String escaped = query.toLowerCase(Locale.ROOT)
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
+        return "%" + escaped + "%";
     }
 
     private void validate(Project project) {

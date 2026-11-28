@@ -1,9 +1,14 @@
 import { apiFetch } from "~/shared/api/api-fetch";
 import type { PageDTO } from "~/shared/model/PageDTO";
-import type { ProjectDTO } from "../model/ProjectDTO";
+import type {
+  ProjectDTO,
+  ProjectVisibility,
+  PublicProjectSort,
+} from "../model/ProjectDTO";
 import type { SaveProjectDTO } from "../model/SaveProjectDTO";
 
 const API_PATH = "/api/v1/projects";
+const PUBLIC_API_PATH = "/api/v1/public/projects";
 
 export function getProjects(page = 0): Promise<PageDTO<ProjectDTO>> {
   return apiFetch<PageDTO<ProjectDTO>>(`${API_PATH}?page=${page}`);
@@ -28,4 +33,38 @@ export function updateProject(
     method: "PUT",
     body: JSON.stringify(project),
   });
+}
+
+export function changeProjectVisibility(
+  id: string,
+  visibility: ProjectVisibility,
+): Promise<ProjectDTO> {
+  return apiFetch<ProjectDTO>(
+    `${API_PATH}/${encodeURIComponent(id)}/visibility`,
+    {
+      method: "PUT",
+      body: JSON.stringify({ visibility }),
+    },
+  );
+}
+
+export function getPublicProjects(
+  options: { page?: number; q?: string; sort?: PublicProjectSort } = {},
+): Promise<PageDTO<ProjectDTO>> {
+  const params = new URLSearchParams();
+  params.set("page", String(options.page ?? 0));
+  const query = options.q?.trim();
+  if (query) {
+    params.set("q", query);
+  }
+  if (options.sort) {
+    params.set("sort", options.sort);
+  }
+  return apiFetch<PageDTO<ProjectDTO>>(
+    `${PUBLIC_API_PATH}?${params.toString()}`,
+  );
+}
+
+export function getPublicProject(id: string): Promise<ProjectDTO> {
+  return apiFetch<ProjectDTO>(`${PUBLIC_API_PATH}/${encodeURIComponent(id)}`);
 }

@@ -33,6 +33,14 @@ public final class ApiSession {
         return session;
     }
 
+    public static ApiSession login(int port, String email, String password) {
+        ApiSession session = new ApiSession(port);
+        session.write().body("""
+                {"email":"%s","password":"%s"}
+                """.formatted(email, password)).post("/api/v1/auth/login").then().statusCode(200);
+        return session;
+    }
+
     // The session cookies as one Cookie header, for clients other than REST Assured.
     public String cookieHeader() {
         return cookies.getCookieStore().getCookies().stream()

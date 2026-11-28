@@ -115,20 +115,21 @@ Rutas relativas a `backend/src/main/java/es/codeurjc/infracture/`. Los `*DTO` so
 
 | Clase | Qué hace | Quién la usa |
 | --- | --- | --- |
-| `ProjectController` | Crear, listar, leer y editar proyectos propios. | Front: `project-service`. |
+| `ProjectController` | Crear, listar, leer, editar y cambiar la visibilidad (`PUT /{id}/visibility`) de proyectos propios. | Front: `project-service`. |
+| `PublicProjectController` | Descubrimiento paginado (`GET /api/v1/public/projects`, filtros `q` y `sort`) y detalle solo lectura (`GET /api/v1/public/projects/{id}`) de proyectos publicados. | Front: `project-service` (Discover y detalle público). |
 | `ScenarioController` | Escenarios de un proyecto, y leer o guardar su grafo (`/graph`). | Front: `scenario-service`, `graph-service`. |
-| `*DTO`, `ProjectMapper`, `ScenarioMapper` | Proyecto, escenario, grafo, nodo, conexión, carga (`WorkloadDTO`), posición e incidencia en JSON. | Controladores de `project`, `ExecutionExceptionHandler`. |
-| `ProjectService` | Reglas de los proyectos: solo el dueño los ve, nombres válidos y normalizados. | `ProjectController`, `ScenarioService`. |
+| `*DTO`, `ChangeProjectVisibilityDTO`, `ProjectMapper`, `ScenarioMapper` | Proyecto (con `visibility`, `publishedAt` y `author` público), cambio de visibilidad, escenario, grafo, nodo, conexión, carga (`WorkloadDTO`), posición e incidencia en JSON. | Controladores de `project`, `ExecutionExceptionHandler`. |
+| `ProjectService`, `PublicProjectSort` | Reglas de proyectos: solo el dueño gestiona los propios y cambia su visibilidad (`publish`/`makePrivate`); consulta pública paginada con búsqueda escapada y orden (`recent`/`name`). | `ProjectController`, `PublicProjectController`, `ScenarioService`. |
 | `ScenarioService` | Escenarios y grafo: bloquea la fila al escribir, impide editar si hay una ejecución y devuelve el grafo con sus incidencias. | `ScenarioController`, `ExecutionService`. |
 | `ScenarioValidator` | Revisa el escenario guardado contra los contratos: rangos, conexiones obligatorias, ciclos, escenario vacío, broker al que no lee ningún puerto consumidor y la carga (sin carga, sin objetivo, objetivo sin `HTTP`, límites). Nunca impide guardar. | `ScenarioService`, `ExecutionService`. |
 | `ScenarioGraph` | El escenario más sus incidencias, lo que devuelve el servicio. | `ScenarioService`, controlador. |
 | `ScenarioReservations` | Pregunta "¿hay una ejecución usando este escenario?". La implementa `execution`, así `project` no depende de él. | `ScenarioService`. |
 | `DetailNormalizer` | Recorta y normaliza nombres y descripciones. | `ProjectService`, `ScenarioService`. |
-| `Project`, `Scenario` | Las entidades. `Scenario.replaceGraph` comprueba la revisión y las reglas estructurales del grafo y de su carga. | Servicios. |
+| `Project`, `ProjectVisibility`, `Scenario` | Las entidades y visibilidad (`PRIVATE`/`PUBLIC` con `publishedAt` coherente). `Scenario.replaceGraph` comprueba la revisión y las reglas estructurales del grafo y de su carga. | Servicios. |
 | `Workload` | La carga del escenario: objetivo (puede quedar vacío), perfil, parámetros y semilla. No es un nodo; se guarda con el grafo en `scenario_workload`. | `Scenario`, validador, `Execution`. |
 | `Component`, `ComponentDraft`, `Connection` | Un nodo guardado, un nodo recibido para guardar y una flecha (origen, puerto, destino). | `Scenario`, validador, `Execution`. |
 | `ValidationIssue` | Una incidencia: gravedad, código, mensaje, elemento y campo. | Validador, front. |
-| `ProjectRepository`, `ScenarioRepository` | Búsquedas por dueño y proyecto; `findForUpdate…` bloquea la fila. | Servicios. |
+| `ProjectRepository`, `ScenarioRepository` | Búsquedas por dueño, proyecto y proyectos públicos de cuentas activas (`@EntityGraph` de `owner`); `findForUpdate…` bloquea la fila. | Servicios. |
 
 ### `execution`
 
@@ -187,10 +188,11 @@ Rutas relativas a `frontend/app/`. Los ficheros de `features/*/model/` son los t
 
 | Fichero | Qué hace |
 | --- | --- |
-| `home.tsx`, `component-catalogue.tsx` | Página de inicio y catálogo público de plantillas. |
+| `home.tsx`, `component-catalogue.tsx` | Portada con estado actual y accesos coherentes, y catálogo público de plantillas. |
+| `public-layout.tsx`, `discover.tsx`, `public-project.tsx` | Layout público con sesión opcional, descubrimiento paginado con búsqueda dinámica y orden (`recent`/`name`), y detalle público solo lectura. |
 | `register.tsx`, `login.tsx`, `logout.tsx`, `account.tsx` | Alta, inicio y cierre de sesión, y la página para ver y editar la cuenta. |
 | `private-layout.tsx` | Envuelve las páginas privadas y exige sesión (`requireUser`). |
-| `projects.tsx`, `new-project.tsx`, `project.tsx` | Lista, alta y detalle editable de proyectos. |
+| `projects.tsx`, `new-project.tsx`, `project.tsx` | Lista, alta, detalle editable y publicación/retirada de proyectos propios. |
 | `new-scenario.tsx`, `scenario.tsx` | Alta de escenario y el editor; `scenario.tsx` carga todo lo que necesita el lienzo, también la ejecución actual. |
 
 ### `shared/` y `components/`
@@ -198,7 +200,7 @@ Rutas relativas a `frontend/app/`. Los ficheros de `features/*/model/` son los t
 | Fichero | Qué hace |
 | --- | --- |
 | `shared/api/api-fetch.ts` | Todas las llamadas HTTP: añade CSRF, renueva la sesión ante un 401 y convierte los errores en `HttpError`. |
-| `components/app-header.tsx`, `logo.tsx`, `paged-list.tsx`, `user-avatar.tsx` | Barra de las páginas privadas, isotipo, lista paginada y la foto de la cuenta en círculo, con las iniciales si no hay. `components/ui/` son los componentes de shadcn sin cambios. |
+| `components/app-header.tsx`, `logo.tsx`, `paged-list.tsx`, `user-avatar.tsx` | Barra superior compartida (Discover, Projects con sesión, catálogo y cuenta/acceso), isotipo, lista paginada y la foto de la cuenta en círculo, con las iniciales si no hay. `components/ui/` son los componentes de shadcn sin cambios. |
 
 ### `features/auth` y `features/projects`
 
@@ -208,7 +210,7 @@ Rutas relativas a `frontend/app/`. Los ficheros de `features/*/model/` son los t
 | `auth/components/*` | Formularios de acceso, registro y cuenta, campo de contraseña y la banda térmica de la portada de acceso. `avatar-form.tsx` elige, recorta en círculo y sube o quita la foto. |
 | `auth/crop-image.ts` | Dibuja el recorte elegido en un PNG de 512 px antes de subirlo. |
 | `projects/api/*` | Llamadas de proyectos y escenarios. |
-| `projects/components/*`, `details-form-data.ts` | Tarjetas, migas, formulario de nombre y descripción, edición en la propia página y página de error o 404. |
+| `projects/components/*`, `details-form-data.ts` | Tarjetas de proyectos propios y públicos (`public-project-card.tsx`), migas, formulario de nombre y descripción, edición en la propia página y página de error o 404. |
 
 ### `features/scenario-canvas`
 

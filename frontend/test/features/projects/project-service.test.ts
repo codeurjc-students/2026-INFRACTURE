@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  changeProjectVisibility,
   createProject,
   getProject,
   getProjects,
+  getPublicProject,
+  getPublicProjects,
   updateProject,
 } from "~/features/projects/api/project-service";
 import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
@@ -13,8 +16,21 @@ const project: ProjectDTO = {
   id: 7,
   name: "Cache lab",
   description: "Redis in front of PostgreSQL.",
+  visibility: "PRIVATE",
+  publishedAt: null,
+  author: {
+    username: "alice",
+    displayName: "Alice",
+  },
   createdAt: "2026-10-20T10:00:00Z",
   updatedAt: "2026-10-20T10:00:00Z",
+};
+
+const publicProject: ProjectDTO = {
+  ...project,
+  visibility: "PUBLIC",
+  publishedAt: "2026-10-21T10:00:00Z",
+  updatedAt: "2026-10-21T10:00:00Z",
 };
 
 const details = {
@@ -88,6 +104,58 @@ describe("project service", () => {
       path: "/api/v1/projects/7",
       method: "PUT",
       body: JSON.stringify(details),
+    });
+  });
+
+  it("changes project visibility", async () => {
+    const published: ProjectDTO = {
+      ...project,
+      visibility: "PUBLIC",
+      publishedAt: "2026-10-21T10:00:00Z",
+    };
+    const fetch = vi.fn().mockResolvedValue(Response.json(published));
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(changeProjectVisibility("7", "PUBLIC")).resolves.toEqual(
+      published,
+    );
+
+    expect(requestOf(fetch)).toEqual({
+      path: "/api/v1/projects/7/visibility",
+      method: "PUT",
+      body: JSON.stringify({ visibility: "PUBLIC" }),
+    });
+  });
+
+  it("reads public projects with search and sort query params", async () => {
+    const page = {
+      content: [publicProject],
+      page: { size: 10, totalElements: 1, totalPages: 1, number: 0 },
+    };
+    const fetch = vi.fn().mockResolvedValue(Response.json(page));
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(
+      getPublicProjects({ page: 1, q: "  cache  ", sort: "name" }),
+    ).resolves.toEqual(page);
+
+    expect(requestOf(fetch)).toEqual({
+      path: "/api/v1/public/projects?page=1&q=cache&sort=name",
+      method: "GET",
+      body: undefined,
+    });
+  });
+
+  it("reads one public project by id", async () => {
+    const fetch = vi.fn().mockResolvedValue(Response.json(publicProject));
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(getPublicProject("7")).resolves.toEqual(publicProject);
+
+    expect(requestOf(fetch)).toEqual({
+      path: "/api/v1/public/projects/7",
+      method: "GET",
+      body: undefined,
     });
   });
 

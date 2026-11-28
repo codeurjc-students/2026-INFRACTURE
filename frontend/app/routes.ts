@@ -11,6 +11,10 @@ export default [
   route("login", "routes/login.tsx"),
   route("register", "routes/register.tsx"),
   route("logout", "routes/logout.tsx"),
+  layout("routes/public-layout.tsx", [
+    route("discover", "routes/discover.tsx"),
+    route("discover/:projectId", "routes/public-project.tsx"),
+  ]),
   layout("routes/private-layout.tsx", [
     route("account", "routes/account.tsx"),
     route("projects", "routes/projects.tsx"),
