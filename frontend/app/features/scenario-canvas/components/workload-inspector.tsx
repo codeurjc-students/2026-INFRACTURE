@@ -47,9 +47,9 @@ function LoadInExperiment({
             (name) =>
               !contract.parameters.some((parameter) => parameter.name === name),
           )
-          .sort(),
+          .sort((a, b) => a.localeCompare(b)),
       ]
-    : Object.keys(load.parameters).sort();
+    : Object.keys(load.parameters).sort((a, b) => a.localeCompare(b));
   const configRows: [string, string][] = [
     ["profile", load.profile],
     ...orderedNames.map(
