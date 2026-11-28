@@ -100,7 +100,7 @@ class ExecutionPersistenceIntegrationTests {
 
     @Test
     void keepsASeriesInOrderWithAbsentValuesAndRemovesItWithTheExecution() {
-        Execution execution = repository.saveAndFlush(new Execution(cache, CONTRACTS));
+        Execution execution = repository.saveAndFlush(new Execution(cache, CONTRACTS, null));
         Long node = execution.getComponents().getFirst().getId();
         Long otherNode = execution.getComponents().getLast().getId();
         Instant start = Instant.parse("2026-11-23T10:00:00Z");
@@ -137,7 +137,7 @@ class ExecutionPersistenceIntegrationTests {
 
     @Test
     void rejectsANegativeSample() {
-        Execution execution = repository.saveAndFlush(new Execution(cache, CONTRACTS));
+        Execution execution = repository.saveAndFlush(new Execution(cache, CONTRACTS, null));
         Long node = execution.getComponents().getFirst().getId();
 
         assertThatThrownBy(() -> samples.saveAndFlush(new MetricSample(node, Instant.now(), -1.0, 0L, Map.of())))
@@ -146,7 +146,7 @@ class ExecutionPersistenceIntegrationTests {
 
     @Test
     void rejectsANegativeCounter() {
-        Execution execution = repository.saveAndFlush(new Execution(cache, CONTRACTS));
+        Execution execution = repository.saveAndFlush(new Execution(cache, CONTRACTS, null));
         Long node = execution.getComponents().getFirst().getId();
 
         assertThatThrownBy(() -> samples.saveAndFlush(
@@ -156,7 +156,7 @@ class ExecutionPersistenceIntegrationTests {
 
     @Test
     void reopensTheFrozenRevisionNodesAndConnections() {
-        Execution execution = repository.saveAndFlush(new Execution(cache, CONTRACTS));
+        Execution execution = repository.saveAndFlush(new Execution(cache, CONTRACTS, null));
         ExecutionPlan plan = new ExecutionPlan("infracture-local-exec-" + execution.getId(),
                 Map.of("io.infracture.instance", "local"), List.of(new Node(orders, "c-" + orders,
                         new ExecutionPlan.Container("infracture/demo-app:0.1.0", null, null, List.of()),
@@ -193,26 +193,27 @@ class ExecutionPersistenceIntegrationTests {
                         Map.of("requestsPerSecond", 10, "virtualUsers", 5, "durationSeconds", 60), 42),
                 catalogue());
         entityManager.flush();
-        Execution execution = repository.saveAndFlush(new Execution(cache, CONTRACTS));
+        Execution execution = repository.saveAndFlush(new Execution(cache, CONTRACTS, 1));
         entityManager.clear();
 
         Execution reopened = repository.findById(execution.getId()).orElseThrow();
         ExecutedWorkload load = reopened.getWorkload();
         assertThat(load.getTargetKey()).isEqualTo(orders);
         assertThat(load.getProfile()).isEqualTo("CONSTANT_HTTP");
+        assertThat(load.getContractVersion()).isEqualTo(1);
         assertThat(load.getParameters()).containsEntry("requestsPerSecond", 10).hasSize(3);
         assertThat(load.getSeed()).isEqualTo(42);
         assertThat(load.hasSummary()).isFalse();
         assertThat(load.getSummary()).isNull();
 
-        reopened.recordLoadSummary(new LoadSummary(600L, 0L, 3L, 51.5, null), false);
+        reopened.recordLoadSummary(new LoadSummary(600L, 0L, 3L, 51.5, null, null), false);
         repository.saveAndFlush(reopened);
         entityManager.clear();
 
         ExecutedWorkload ended = repository.findById(execution.getId()).orElseThrow().getWorkload();
         assertThat(ended.getSummaryCollectedAt()).isNotNull();
         assertThat(ended.getCompleted()).isFalse();
-        assertThat(ended.getSummary()).isEqualTo(new LoadSummary(600L, 0L, 3L, 51.5, null));
+        assertThat(ended.getSummary()).isEqualTo(new LoadSummary(600L, 0L, 3L, 51.5, null, null));
     }
 
     @Test
@@ -226,51 +227,85 @@ class ExecutionPersistenceIntegrationTests {
                         99),
                 catalogue());
         entityManager.flush();
-        Execution execution = repository.saveAndFlush(new Execution(cache, CONTRACTS));
-        execution.recordLoadSummary(new LoadSummary(300L, 0L, 0L, 12.4, 24.1), true);
+        Execution execution = repository.saveAndFlush(new Execution(cache, CONTRACTS, 1));
+        execution.recordLoadSummary(new LoadSummary(300L, 0L, 0L, 12.4, 24.1, null), true);
         repository.saveAndFlush(execution);
         entityManager.clear();
 
         ExecutedWorkload load = repository.findById(execution.getId()).orElseThrow().getWorkload();
         assertThat(load.getProfile()).isEqualTo("REPEATED_READ");
+        assertThat(load.getContractVersion()).isEqualTo(1);
         assertThat(load.getParameters())
                 .containsEntry("datasetSize", 10)
                 .containsEntry("requestsPerSecond", 10)
                 .hasSize(4);
         assertThat(load.getSeed()).isEqualTo(99);
         assertThat(load.getCompleted()).isTrue();
-        assertThat(load.getSummary()).isEqualTo(new LoadSummary(300L, 0L, 0L, 12.4, 24.1));
+        assertThat(load.getSummary()).isEqualTo(new LoadSummary(300L, 0L, 0L, 12.4, 24.1, null));
+    }
+
+    @Test
+    void reopensTheFrozenWeightedCrudLoadWithContractVersionAndOperationSummaries() {
+        cache.replaceGraph(2, List.of(
+                new ComponentDraft(orders, "http-service", "orders-api", 0, 0,
+                        new ComponentConfiguration("DATABASE_CRUD", Map.of("responseDelayMs", 0)))),
+                List.of(),
+                new Workload(orders, "WEIGHTED_CRUD",
+                        Map.of("requestsPerSecond", 10, "virtualUsers", 4, "durationSeconds", 30, "datasetSize", 10,
+                                "readWeight", 60, "createWeight", 20, "updateWeight", 20),
+                        77),
+                catalogue());
+        entityManager.flush();
+        Map<String, LoadSummary.OperationSummary> operations = Map.of(
+                "read", new LoadSummary.OperationSummary(60L, 0L, 5.2, 11.4),
+                "create", new LoadSummary.OperationSummary(20L, 1L, 9.8, 18.0),
+                "update", new LoadSummary.OperationSummary(20L, 0L, 7.1, 14.5));
+        LoadSummary expected = new LoadSummary(100L, 1L, 0L, 6.5, 16.0, operations);
+        Execution execution = repository.saveAndFlush(new Execution(cache, CONTRACTS, 1));
+        execution.recordLoadSummary(expected, true);
+        repository.saveAndFlush(execution);
+        entityManager.clear();
+
+        ExecutedWorkload load = repository.findById(execution.getId()).orElseThrow().getWorkload();
+        assertThat(load.getProfile()).isEqualTo("WEIGHTED_CRUD");
+        assertThat(load.getContractVersion()).isEqualTo(1);
+        assertThat(load.getParameters())
+                .containsEntry("readWeight", 60)
+                .containsEntry("createWeight", 20)
+                .containsEntry("updateWeight", 20);
+        assertThat(load.getSeed()).isEqualTo(77);
+        assertThat(load.getSummary()).isEqualTo(expected);
     }
 
     @Test
     void rejectsAFrozenLoadOnANodeOutsideItsExecution() {
-        Execution execution = repository.saveAndFlush(new Execution(cache, CONTRACTS));
+        Execution execution = repository.saveAndFlush(new Execution(cache, CONTRACTS, null));
 
         assertThatThrownBy(() -> entityManager.createNativeQuery("""
-                INSERT INTO executed_workloads (execution_id, target_key, profile, parameters, seed)
-                VALUES (:execution, gen_random_uuid(), 'CONSTANT_HTTP', '{}', 42)
+                INSERT INTO executed_workloads (execution_id, target_key, profile, contract_version, parameters, seed)
+                VALUES (:execution, gen_random_uuid(), 'CONSTANT_HTTP', 1, '{}', 42)
                 """).setParameter("execution", execution.getId()).executeUpdate())
                 .hasMessageContaining("fk_executed_workloads_target");
     }
 
     @Test
     void allowsOnlyOneUnreleasedExecutionAcrossAllUsers() {
-        repository.saveAndFlush(new Execution(cache, CONTRACTS));
+        repository.saveAndFlush(new Execution(cache, CONTRACTS, null));
 
-        assertThatThrownBy(() -> repository.saveAndFlush(new Execution(queue, CONTRACTS)))
+        assertThatThrownBy(() -> repository.saveAndFlush(new Execution(queue, CONTRACTS, null)))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ux_executions_single_active");
     }
 
     @Test
     void freesTheReservationOnlyWhenReleased() {
-        Execution first = repository.saveAndFlush(new Execution(cache, CONTRACTS));
+        Execution first = repository.saveAndFlush(new Execution(cache, CONTRACTS, null));
         first.fail("Image infracture/demo-app:0.1.0 not found");
         first.beginStopping();
         first.release();
         repository.saveAndFlush(first);
 
-        Execution second = repository.saveAndFlush(new Execution(queue, CONTRACTS));
+        Execution second = repository.saveAndFlush(new Execution(queue, CONTRACTS, null));
         entityManager.clear();
 
         Execution released = repository.findById(first.getId()).orElseThrow();
@@ -282,7 +317,7 @@ class ExecutionPersistenceIntegrationTests {
 
     @Test
     void keepsTheReservationWhileAFailedCleanupWaitsForItsRetry() {
-        Execution stopping = repository.saveAndFlush(new Execution(cache, CONTRACTS));
+        Execution stopping = repository.saveAndFlush(new Execution(cache, CONTRACTS, null));
         assertThat(repository.existsByIdAndStopCauseIsNotNull(stopping.getId())).isFalse();
         stopping.requestStop();
         stopping.beginStopping();
@@ -295,13 +330,13 @@ class ExecutionPersistenceIntegrationTests {
         assertThat(reopened.getCleanupError()).isEqualTo("docker volume rm failed: volume is in use");
         assertThat(reopened.getStopCause()).isEqualTo(StopCause.STOP_REQUESTED);
         assertThat(repository.existsByIdAndStopCauseIsNotNull(stopping.getId())).isTrue();
-        assertThatThrownBy(() -> repository.saveAndFlush(new Execution(queue, CONTRACTS)))
+        assertThatThrownBy(() -> repository.saveAndFlush(new Execution(queue, CONTRACTS, null)))
                 .hasMessageContaining("ux_executions_single_active");
     }
 
     @Test
     void keepsTheDeadlineAndTheTimeLimitAsTheCause() {
-        Execution limited = new Execution(cache, CONTRACTS);
+        Execution limited = new Execution(cache, CONTRACTS, null);
         limited.startStarting();
         limited.markRunning(Instant.parse("2026-11-13T10:00:00Z"), Duration.ofMinutes(30));
         limited.reachTimeLimit();
@@ -317,7 +352,7 @@ class ExecutionPersistenceIntegrationTests {
 
     @Test
     void keepsTheInterruptionAndTheReservationUntilTheCleanupEnds() {
-        Execution interrupted = new Execution(cache, CONTRACTS);
+        Execution interrupted = new Execution(cache, CONTRACTS, null);
         interrupted.startStarting();
         interrupted.interrupt(Instant.parse("2026-11-13T10:05:00Z"));
         interrupted.beginStopping();
@@ -333,7 +368,7 @@ class ExecutionPersistenceIntegrationTests {
 
     @Test
     void rejectsAnInterruptionWithAnotherCause() {
-        Execution execution = new Execution(cache, CONTRACTS);
+        Execution execution = new Execution(cache, CONTRACTS, null);
         execution.requestStop();
         repository.saveAndFlush(execution);
 
@@ -345,7 +380,7 @@ class ExecutionPersistenceIntegrationTests {
 
     @Test
     void rejectsARunningRowWithoutDeadline() {
-        Execution execution = repository.saveAndFlush(new Execution(cache, CONTRACTS));
+        Execution execution = repository.saveAndFlush(new Execution(cache, CONTRACTS, null));
 
         assertThatThrownBy(() -> entityManager.createNativeQuery(
                 "UPDATE executions SET phase = 'RUNNING' WHERE id = :id")
@@ -355,7 +390,7 @@ class ExecutionPersistenceIntegrationTests {
 
     @Test
     void rejectsAReleasedRowWithoutOutcome() {
-        Execution execution = repository.saveAndFlush(new Execution(cache, CONTRACTS));
+        Execution execution = repository.saveAndFlush(new Execution(cache, CONTRACTS, null));
 
         assertThatThrownBy(() -> entityManager.createNativeQuery(
                 "UPDATE executions SET phase = 'RELEASED' WHERE id = :id")
@@ -365,7 +400,7 @@ class ExecutionPersistenceIntegrationTests {
 
     @Test
     void readsEachExecutionsEventsInOrderAfterACursorAndDropsThemWithTheExecution() {
-        Execution execution = repository.saveAndFlush(new Execution(cache, CONTRACTS));
+        Execution execution = repository.saveAndFlush(new Execution(cache, CONTRACTS, null));
         Instant at = Instant.parse("2026-11-21T10:00:00Z");
         ExecutionEvent reserved = events.save(ExecutionEvent.event(execution.getId(), null, ExecutionEvent.PHASE,
                 Map.of("phase", "RESERVED"), at));
@@ -397,7 +432,7 @@ class ExecutionPersistenceIntegrationTests {
 
     @Test
     void rejectsAnEventOfAnUnknownKind() {
-        Execution execution = repository.saveAndFlush(new Execution(cache, CONTRACTS));
+        Execution execution = repository.saveAndFlush(new Execution(cache, CONTRACTS, null));
 
         assertThatThrownBy(() -> entityManager.createNativeQuery(
                 "INSERT INTO execution_events (execution_id, kind, at, payload) VALUES (:id, 'METRIC', now(), '{}')")
@@ -408,7 +443,7 @@ class ExecutionPersistenceIntegrationTests {
     // History keeps whatever type ran; a type added later must not need a migration of the history tables.
     @Test
     void keepsAFrozenNodeOfATypeTheHistoryTableDidNotListWhenItWasCreated() {
-        Execution execution = repository.saveAndFlush(new Execution(cache, CONTRACTS));
+        Execution execution = repository.saveAndFlush(new Execution(cache, CONTRACTS, null));
 
         int inserted = entityManager.createNativeQuery("""
                 INSERT INTO executed_components (execution_id, component_key, name, type, contract_version, profile,

@@ -54,7 +54,7 @@ class ExecutionReconcilerTests {
     private static final String STOP_LOAD = "stop-load";
     private static final Workload LOAD = new Workload(ORDERS, "CONSTANT_HTTP",
             Map.of("requestsPerSecond", 10, "virtualUsers", 5, "durationSeconds", 60), 42);
-    private static final LoadSummary SUMMARY = new LoadSummary(100L, 0L, 0L, 52.5, 61.0);
+    private static final LoadSummary SUMMARY = new LoadSummary(100L, 0L, 0L, 52.5, 61.0, null);
 
     private final ExecutionRepository repository = mock(ExecutionRepository.class);
     private final FakeEngine engine = new FakeEngine();
@@ -80,7 +80,8 @@ class ExecutionReconcilerTests {
     }
 
     private void reserve(Workload load) {
-        execution = new Execution(statelessScenario(load), Map.of(ComponentType.HTTP_SERVICE, 1));
+        execution = new Execution(statelessScenario(load), Map.of(ComponentType.HTTP_SERVICE, 1),
+                load == null ? null : 1);
         ReflectionTestUtils.setField(execution, "id", 12L);
         // Created by the process under test unless a test restarts the backend.
         ReflectionTestUtils.setField(execution, "createdAt", STARTED);

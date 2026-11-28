@@ -35,6 +35,9 @@ public class ExecutedWorkload {
     @Column(nullable = false, updatable = false)
     private String profile;
 
+    @Column(name = "contract_version", nullable = false, updatable = false)
+    private int contractVersion;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false, updatable = false)
     private Map<String, Integer> parameters;
@@ -55,10 +58,11 @@ public class ExecutedWorkload {
     protected ExecutedWorkload() {
     }
 
-    ExecutedWorkload(Execution execution, Workload workload) {
+    ExecutedWorkload(Execution execution, Workload workload, int contractVersion) {
         this.execution = execution;
         this.targetKey = workload.targetKey();
         this.profile = workload.profile();
+        this.contractVersion = contractVersion;
         this.parameters = Map.copyOf(workload.parameters());
         this.seed = workload.seed();
     }
@@ -94,6 +98,10 @@ public class ExecutedWorkload {
 
     public String getProfile() {
         return profile;
+    }
+
+    public int getContractVersion() {
+        return contractVersion;
     }
 
     public Map<String, Integer> getParameters() {

@@ -139,6 +139,26 @@ class PlanCompilerTests {
         return execution(id, null);
     }
 
+    @Test
+    void compilesWeightedCrudParametersIntoLoadEnvironment() {
+        Workload weighted = new Workload(ORDERS, "WEIGHTED_CRUD",
+                Map.of("requestsPerSecond", 10, "virtualUsers", 4, "durationSeconds", 30, "datasetSize", 10,
+                        "readWeight", 60, "createWeight", 20, "updateWeight", 20),
+                77);
+        ExecutionPlan plan = compiler.compile(execution(12L, weighted));
+
+        assertThat(plan.load().environment())
+                .containsEntry("WORKLOAD_PROFILE", "WEIGHTED_CRUD")
+                .containsEntry("REQUESTS_PER_SECOND", "10")
+                .containsEntry("VIRTUAL_USERS", "4")
+                .containsEntry("DURATION_SECONDS", "30")
+                .containsEntry("DATASET_SIZE", "10")
+                .containsEntry("READ_WEIGHT", "60")
+                .containsEntry("CREATE_WEIGHT", "20")
+                .containsEntry("UPDATE_WEIGHT", "20")
+                .containsEntry("RANDOM_SEED", "77");
+    }
+
     static Execution execution(Long id, Workload workload) {
         ComponentTemplate http = new ComponentTemplate("http-service", "HTTP Service", ComponentType.HTTP_SERVICE,
                 true, new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0)));
@@ -147,7 +167,8 @@ class PlanCompilerTests {
         scenario.replaceGraph(1, List.of(new ComponentDraft(ORDERS, "http-service", "orders-api", 0, 0,
                 new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 50)))), List.of(), workload,
                 Map.of("http-service", http));
-        Execution execution = new Execution(scenario, Map.of(ComponentType.HTTP_SERVICE, 1));
+        Execution execution = new Execution(scenario, Map.of(ComponentType.HTTP_SERVICE, 1),
+                workload == null ? null : 1);
         ReflectionTestUtils.setField(execution, "id", id);
         return execution;
     }
@@ -171,7 +192,7 @@ class PlanCompilerTests {
                 List.of(new Connection(ORDERS, "database", DATABASE), new Connection(STOCK, "database", DATABASE)),
                 null, templates);
         Execution execution = new Execution(scenario,
-                Map.of(ComponentType.HTTP_SERVICE, 1, ComponentType.POSTGRESQL, 1));
+                Map.of(ComponentType.HTTP_SERVICE, 1, ComponentType.POSTGRESQL, 1), null);
         ReflectionTestUtils.setField(execution, "id", id);
         return execution;
     }
@@ -191,7 +212,7 @@ class PlanCompilerTests {
                         new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0)))),
                 List.of(new Connection(GATEWAY, "downstream", ORDERS), new Connection(EDGE, "downstream", ORDERS)),
                 null, Map.of("http-service", http));
-        Execution execution = new Execution(scenario, Map.of(ComponentType.HTTP_SERVICE, 1));
+        Execution execution = new Execution(scenario, Map.of(ComponentType.HTTP_SERVICE, 1), null);
         ReflectionTestUtils.setField(execution, "id", id);
         return execution;
     }

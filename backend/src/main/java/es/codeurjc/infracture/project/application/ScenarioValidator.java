@@ -223,8 +223,7 @@ public class ScenarioValidator {
                 issues.add(new ValidationIssue(Severity.ERROR, "UNKNOWN_PROFILE",
                         "There is no load profile " + workload.profile(), WORKLOAD, "profile"));
             } else {
-                for (ContractViolation violation : ParameterContract.check(contract.parameters(),
-                        workload.parameters(), contract.profile())) {
+                for (ContractViolation violation : contract.check(workload.parameters())) {
                     issues.add(new ValidationIssue(Severity.ERROR, violation.code(), violation.message(), WORKLOAD,
                             violation.field()));
                 }

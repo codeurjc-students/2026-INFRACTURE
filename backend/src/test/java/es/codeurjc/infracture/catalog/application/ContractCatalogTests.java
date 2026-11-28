@@ -82,17 +82,38 @@ class ContractCatalogTests {
     @Test
     void findsTheLoadProfilesRegisteredAsDefinitions() {
         assertThat(catalog.workloads()).extracting(WorkloadContract::profile)
-                .containsExactly("CONSTANT_HTTP", "REPEATED_READ");
-        assertThat(catalog.workload("CONSTANT_HTTP")).hasValueSatisfying(
-                contract -> assertThat(contract.requires()).containsExactly(Capability.HTTP));
+                .containsExactly("CONSTANT_HTTP", "REPEATED_READ", "WEIGHTED_CRUD");
+        assertThat(catalog.workload("CONSTANT_HTTP")).hasValueSatisfying(contract -> {
+            assertThat(contract.version()).isEqualTo(1);
+            assertThat(contract.requires()).containsExactly(Capability.HTTP);
+            assertThat(contract.parameterSums()).isEmpty();
+        });
         assertThat(catalog.workload("REPEATED_READ")).hasValueSatisfying(contract -> {
+            assertThat(contract.version()).isEqualTo(1);
             assertThat(contract.requires()).containsExactly(Capability.HTTP, Capability.RESOURCE_READ);
             assertThat(contract.parameters()).extracting(p -> p.name() + ":" + p.min() + ".." + p.max())
                     .containsExactly("requestsPerSecond:1..50", "virtualUsers:1..20", "durationSeconds:10..600",
                             "datasetSize:1..100");
             assertThat(contract.initialParameters()).containsEntry("datasetSize", 10);
+            assertThat(contract.parameterSums()).isEmpty();
         });
-        assertThat(catalog.workload("WEIGHTED_CRUD")).isEmpty();
+        assertThat(catalog.workload("WEIGHTED_CRUD")).hasValueSatisfying(contract -> {
+            assertThat(contract.version()).isEqualTo(1);
+            assertThat(contract.requires()).containsExactly(Capability.HTTP, Capability.RESOURCE_READ,
+                    Capability.RESOURCE_WRITE);
+            assertThat(contract.parameters()).extracting(p -> p.name() + ":" + p.min() + ".." + p.max())
+                    .containsExactly("requestsPerSecond:1..50", "virtualUsers:1..20", "durationSeconds:10..600",
+                            "datasetSize:1..100", "readWeight:0..100", "createWeight:0..100", "updateWeight:0..100");
+            assertThat(contract.initialParameters())
+                    .containsEntry("datasetSize", 10)
+                    .containsEntry("readWeight", 60)
+                    .containsEntry("createWeight", 20)
+                    .containsEntry("updateWeight", 20);
+            assertThat(contract.parameterSums()).containsExactly(
+                    new WorkloadContract.ParameterSumContract(
+                            List.of("readWeight", "createWeight", "updateWeight"), 100, "WEIGHTS_MUST_SUM_100"));
+        });
+        assertThat(catalog.workload("TASK_PRODUCER")).isEmpty();
     }
 
     @Test

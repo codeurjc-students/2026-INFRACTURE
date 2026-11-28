@@ -56,7 +56,7 @@ class TelemetryCollectorTests {
 
     @BeforeEach
     void runTwoNodes() {
-        execution = new Execution(twoNodes(), Map.of(ComponentType.HTTP_SERVICE, 1));
+        execution = new Execution(twoNodes(), Map.of(ComponentType.HTTP_SERVICE, 1), null);
         ReflectionTestUtils.setField(execution, "id", 12L);
         long id = 100;
         for (ExecutedComponent component : execution.getComponents()) {
@@ -129,7 +129,7 @@ class TelemetryCollectorTests {
 
     @Test
     void readsNothingBeforeTheExecutionRuns() {
-        execution = new Execution(twoNodes(), Map.of(ComponentType.HTTP_SERVICE, 1));
+        execution = new Execution(twoNodes(), Map.of(ComponentType.HTTP_SERVICE, 1), null);
         execution.startStarting();
 
         collector.collect();

@@ -6,6 +6,16 @@ import {
   integer,
   summary,
 } from "../scripts/lib/load.js";
+import {
+  CRUD_OPERATIONS,
+  MAX_RETAINED_IDS,
+  createState,
+  parseCreatedId,
+  pickOperation,
+  planIteration,
+  retainId,
+  validateWeights,
+} from "../scripts/lib/crud.js";
 import { iterationRandom, pickItemId } from "../scripts/lib/selection.js";
 
 describe("selection", () => {
@@ -114,5 +124,177 @@ describe("load helpers", () => {
       output.stdout,
       'INFRACTURE_SUMMARY {"requests":42,"failedRequests":1,"droppedIterations":0,"averageLatencyMs":12.5,"p95LatencyMs":null}\n',
     );
+  });
+
+  it("includes per-operation breakdown and maps unused operations to zero requests with null latencies", () => {
+    const output = summary(
+      {
+        metrics: {
+          http_reqs: { values: { count: 10 } },
+          http_req_failed: { values: { passes: 1 } },
+          dropped_iterations: { values: { count: 0 } },
+          http_req_duration: { values: { avg: 10.0, "p(95)": 20.0 } },
+          op_read_failed: { values: { passes: 0, fails: 7 } },
+          op_read_duration: { values: { avg: 6.5, "p(95)": 12.0 } },
+          op_create_failed: { values: { passes: 1, fails: 2 } },
+          op_create_duration: { values: { avg: 15.0, "p(95)": 25.0 } },
+        },
+      },
+      CRUD_OPERATIONS,
+    );
+
+    const parsed = JSON.parse(
+      output.stdout.replace(/^INFRACTURE_SUMMARY /, ""),
+    );
+    assert.deepEqual(parsed.operations, {
+      read: {
+        requests: 7,
+        failedRequests: 0,
+        averageLatencyMs: 6.5,
+        p95LatencyMs: 12.0,
+      },
+      create: {
+        requests: 3,
+        failedRequests: 1,
+        averageLatencyMs: 15.0,
+        p95LatencyMs: 25.0,
+      },
+      update: {
+        requests: 0,
+        failedRequests: 0,
+        averageLatencyMs: null,
+        p95LatencyMs: null,
+      },
+    });
+  });
+});
+
+describe("weighted crud helpers", () => {
+  it("validates integer weights in [0..100] summing to 100", () => {
+    assert.doesNotThrow(() =>
+      validateWeights({ read: 60, create: 20, update: 20 }),
+    );
+    assert.doesNotThrow(() =>
+      validateWeights({ read: 100, create: 0, update: 0 }),
+    );
+    assert.throws(
+      () => validateWeights({ read: 50, create: 20, update: 20 }),
+      /sum to 100/,
+    );
+    assert.throws(
+      () => validateWeights({ read: -1, create: 51, update: 50 }),
+      /between 0 and 100/,
+    );
+    assert.throws(
+      () => validateWeights({ read: 50.5, create: 29.5, update: 20 }),
+      /between 0 and 100/,
+    );
+  });
+
+  it("maps uniform draws to read, create, and update according to weights", () => {
+    const weights = { read: 60, create: 25, update: 15 };
+    assert.equal(pickOperation(0.0, weights), "read");
+    assert.equal(pickOperation(0.599, weights), "read");
+    assert.equal(pickOperation(0.6, weights), "create");
+    assert.equal(pickOperation(0.849, weights), "create");
+    assert.equal(pickOperation(0.85, weights), "update");
+    assert.equal(pickOperation(0.999, weights), "update");
+    assert.equal(pickOperation(0.5, { read: 0, create: 100, update: 0 }), "create");
+    assert.equal(pickOperation(0.0, { read: 0, create: 0, update: 100 }), "update");
+  });
+
+  it("retains at most MAX_RETAINED_IDS in FIFO order and ignores invalid ids", () => {
+    const state = createState();
+    assert.equal(retainId(state, 0), false);
+    assert.equal(retainId(state, -3), false);
+    assert.equal(retainId(state, 1.5), false);
+    assert.equal(state.createdIds.length, 0);
+
+    for (let id = 101; id <= 100 + MAX_RETAINED_IDS + 5; id++) {
+      assert.equal(retainId(state, id), true);
+    }
+    assert.equal(state.createdIds.length, MAX_RETAINED_IDS);
+    assert.equal(state.createdIds[0], 106);
+    assert.equal(state.createdIds.at(-1), 100 + MAX_RETAINED_IDS + 5);
+  });
+
+  it("parses positive integer item ids from create responses", () => {
+    assert.equal(parseCreatedId('{"id":101,"name":"x"}'), 101);
+    assert.equal(parseCreatedId('{"id":0}'), null);
+    assert.equal(parseCreatedId('{"id":"101"}'), null);
+    assert.equal(parseCreatedId("not json"), null);
+    assert.equal(parseCreatedId(""), null);
+  });
+
+  it("keeps operation and payload identical regardless of retained VU state (fixed draw order)", () => {
+    const weights = { read: 40, create: 30, update: 30 };
+    const emptyState = createState();
+    const populatedState = createState();
+    retainId(populatedState, 101);
+    retainId(populatedState, 102);
+
+    for (let iteration = 0; iteration < 60; iteration++) {
+      const withoutHistory = planIteration({
+        seed: 77,
+        iteration,
+        datasetSize: 10,
+        weights,
+        state: emptyState,
+      });
+      const withHistory = planIteration({
+        seed: 77,
+        iteration,
+        datasetSize: 10,
+        weights,
+        state: populatedState,
+      });
+
+      assert.equal(withoutHistory.operation, withHistory.operation);
+      assert.deepEqual(withoutHistory.payload, withHistory.payload);
+      if (withoutHistory.payload !== null) {
+        assert.ok(
+          withoutHistory.payload.name.length >= 1 &&
+            withoutHistory.payload.name.length <= 100,
+        );
+        assert.ok(
+          Number.isInteger(withoutHistory.payload.quantity) &&
+            withoutHistory.payload.quantity >= 0 &&
+            withoutHistory.payload.quantity <= 1_000_000,
+        );
+      }
+    }
+  });
+
+  it("mixes retained created ids and initial dataset ids for reads and updates", () => {
+    const weights = { read: 50, create: 0, update: 50 };
+    const state = createState();
+    retainId(state, 101);
+    retainId(state, 102);
+
+    let reusedReads = 0;
+    let initialReads = 0;
+    let reusedUpdates = 0;
+    let initialUpdates = 0;
+    for (let iteration = 0; iteration < 200; iteration++) {
+      const step = planIteration({
+        seed: 42,
+        iteration,
+        datasetSize: 10,
+        weights,
+        state,
+      });
+      const isCreated = step.id === 101 || step.id === 102;
+      const isInitial = step.id >= 1 && step.id <= 10;
+      assert.ok(isCreated || isInitial, `unexpected id ${step.id}`);
+      if (step.operation === "read") {
+        if (isCreated) reusedReads++;
+        else initialReads++;
+      } else if (step.operation === "update") {
+        if (isCreated) reusedUpdates++;
+        else initialUpdates++;
+      }
+    }
+    assert.ok(reusedReads > 0 && initialReads > 0);
+    assert.ok(reusedUpdates > 0 && initialUpdates > 0);
   });
 });

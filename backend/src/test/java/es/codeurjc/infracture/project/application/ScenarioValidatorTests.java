@@ -338,10 +338,10 @@ class ScenarioValidatorTests {
                 new ValidationIssue(Severity.ERROR, "MISSING_PROFILE", "The load needs a profile", LOAD, "profile"));
 
         scenario.replaceGraph(2, List.of(stateless(ORDERS)), List.of(),
-                load(ORDERS, "WEIGHTED_CRUD", Map.of(), 42), templates);
+                load(ORDERS, "TASK_PRODUCER", Map.of(), 42), templates);
 
         assertThat(validator.validate(scenario)).containsExactly(
-                new ValidationIssue(Severity.ERROR, "UNKNOWN_PROFILE", "There is no load profile WEIGHTED_CRUD",
+                new ValidationIssue(Severity.ERROR, "UNKNOWN_PROFILE", "There is no load profile TASK_PRODUCER",
                         LOAD, "profile"));
     }
 
@@ -382,6 +382,53 @@ class ScenarioValidatorTests {
         assertThat(validator.validate(scenario)).containsExactly(
                 new ValidationIssue(Severity.ERROR, "PARAMETER_OUT_OF_RANGE",
                         "datasetSize must be between 1 and 100", LOAD, "datasetSize"));
+    }
+
+    @Test
+    void acceptsWeightedCrudWithValidWeightsAndRejectsBadSumsOrIncompatibleTargets() {
+        UUID database = UUID.randomUUID();
+        ComponentDraft crud = node(ORDERS, "http-service", "orders-api", "DATABASE_CRUD",
+                Map.of("responseDelayMs", 0));
+        ComponentDraft pg = node(database, "postgresql", "orders-db", "DEFAULT", Map.of());
+        Map<String, Integer> valid = Map.of("requestsPerSecond", 10, "virtualUsers", 4, "durationSeconds", 60,
+                "datasetSize", 10, "readWeight", 60, "createWeight", 20, "updateWeight", 20);
+
+        scenario.replaceGraph(1, List.of(crud, pg), List.of(new Connection(ORDERS, "database", database)),
+                load(ORDERS, "WEIGHTED_CRUD", valid, 42), templates);
+        assertThat(validator.validate(scenario)).isEmpty();
+
+        // Boundary 100/0/0 is valid.
+        scenario.replaceGraph(2, List.of(crud, pg), List.of(new Connection(ORDERS, "database", database)),
+                load(ORDERS, "WEIGHTED_CRUD", Map.of("requestsPerSecond", 5, "virtualUsers", 2, "durationSeconds", 30,
+                        "datasetSize", 10, "readWeight", 0, "createWeight", 100, "updateWeight", 0), 42),
+                templates);
+        assertThat(validator.validate(scenario)).isEmpty();
+
+        // Weights that do not sum to 100 report WEIGHTS_MUST_SUM_100 without pinning a single field.
+        scenario.replaceGraph(3, List.of(crud, pg), List.of(new Connection(ORDERS, "database", database)),
+                load(ORDERS, "WEIGHTED_CRUD", Map.of("requestsPerSecond", 10, "virtualUsers", 4, "durationSeconds", 60,
+                        "datasetSize", 10, "readWeight", 50, "createWeight", 20, "updateWeight", 20), 42),
+                templates);
+        assertThat(validator.validate(scenario)).containsExactly(
+                new ValidationIssue(Severity.ERROR, "WEIGHTS_MUST_SUM_100",
+                        "readWeight, createWeight and updateWeight must sum to 100 (got 90)", LOAD, null));
+
+        // When a weight is out of range, only PARAMETER_OUT_OF_RANGE is reported (no redundant sum violation).
+        scenario.replaceGraph(4, List.of(crud, pg), List.of(new Connection(ORDERS, "database", database)),
+                load(ORDERS, "WEIGHTED_CRUD", Map.of("requestsPerSecond", 10, "virtualUsers", 4, "durationSeconds", 60,
+                        "datasetSize", 10, "readWeight", 101, "createWeight", 0, "updateWeight", 0), 42),
+                templates);
+        assertThat(validator.validate(scenario)).containsExactly(
+                new ValidationIssue(Severity.ERROR, "PARAMETER_OUT_OF_RANGE",
+                        "readWeight must be between 0 and 100", LOAD, "readWeight"));
+
+        // Incompatible target (STATELESS lacks RESOURCE_READ and RESOURCE_WRITE).
+        scenario.replaceGraph(5, List.of(stateless(ORDERS)), List.of(),
+                load(ORDERS, "WEIGHTED_CRUD", valid, 42), templates);
+        assertThat(validator.validate(scenario)).containsExactly(
+                new ValidationIssue(Severity.ERROR, "CAPABILITY_MISMATCH",
+                        "The load WEIGHTED_CRUD needs HTTP and RESOURCE_READ and RESOURCE_WRITE, which orders-api does not offer",
+                        LOAD, "targetKey"));
     }
 
     // The graph tests leave the load out; the load tests check its issues.

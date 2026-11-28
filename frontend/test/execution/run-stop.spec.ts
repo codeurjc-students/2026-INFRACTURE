@@ -869,3 +869,93 @@ test("interrupts the experiment after a backend restart, removes only its contai
     removeQuietly("container", foreigner);
   }
 });
+
+test("runs WEIGHTED_CRUD against DATABASE_CRUD, rejects invalid weights, and shows per-operation summary", async ({
+  page,
+}, testInfo) => {
+  const shot = (name: string) =>
+    page.screenshot({
+      path: testInfo.outputPath(`weighted-crud-${name}.png`),
+      fullPage: true,
+    });
+  const node = (name: string) =>
+    page.locator(".react-flow__node").filter({ hasText: name });
+
+  await test.step("Configure DATABASE_CRUD + PostgreSQL with WEIGHTED_CRUD and reject bad weight sum", async () => {
+    await register(page, "weighted");
+    const project = await post(page, "/api/v1/projects", "Weighted lab");
+    const scenario = await post(
+      page,
+      `/api/v1/projects/${project.id}/scenarios`,
+      "Weighted CRUD",
+    );
+    await page.goto(`/projects/${project.id}/scenarios/${scenario.id}`);
+    await page.getByRole("button", { name: "Add HTTP Service" }).click();
+    await inspector(page).getByLabel("Name").fill("orders-api");
+    await inspector(page).getByLabel("Profile").click();
+    await page.getByRole("option", { name: "DATABASE_CRUD" }).click();
+    await page.getByRole("button", { name: "Add PostgreSQL" }).click();
+    const handle = await node("orders-api")
+      .locator('.react-flow__handle[data-handleid="database"]')
+      .boundingBox();
+    const target = await node("PostgreSQL").boundingBox();
+    await page.mouse.move(
+      handle!.x + handle!.width / 2,
+      handle!.y + handle!.height / 2,
+    );
+    await page.mouse.down();
+    await page.mouse.move(
+      target!.x + target!.width / 2,
+      target!.y + target!.height / 2,
+      { steps: 10 },
+    );
+    await page.mouse.up();
+    await page.getByRole("button", { name: "Load", exact: true }).click();
+    await inspector(page).getByRole("button", { name: "Add load" }).click();
+    await inspector(page).getByLabel("Profile").click();
+    await page.getByRole("option", { name: "WEIGHTED_CRUD" }).click();
+    await inspector(page).getByLabel("Target").click();
+    await page.getByRole("option", { name: "orders-api" }).click();
+    await inspector(page).getByLabel("readWeight").fill("50");
+    await expect(inspector(page).getByText("Total: 90 / 100")).toBeVisible();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(
+      inspector(page).getByText(/must sum to 100 \(got 90\)/),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Run" })).toBeDisabled();
+
+    await inspector(page).getByLabel("readWeight").fill("50");
+    await inspector(page).getByLabel("createWeight").fill("25");
+    await inspector(page).getByLabel("updateWeight").fill("25");
+    await expect(inspector(page).getByText("Total: 100 / 100")).toBeVisible();
+    await inspector(page).getByLabel("requestsPerSecond").fill("5");
+    await inspector(page).getByLabel("virtualUsers").fill("2");
+    await inspector(page).getByLabel("durationSeconds").fill("120");
+    await inspector(page).getByLabel("datasetSize").fill("10");
+    await inspector(page).getByLabel("seed").fill("42");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Saved", exact: true }),
+    ).toBeVisible();
+  });
+
+  await test.step("Run, wait for mixed CRUD traffic, Stop, and inspect per-operation summary", async () => {
+    await page.getByRole("button", { name: "Run" }).click();
+    await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
+    await page.waitForTimeout(4_000);
+    await page.getByRole("button", { name: "Stop" }).click();
+    await expect(status(page)).toHaveText("Completed", { timeout: 120_000 });
+    const ops = inspector(page).getByRole("table", {
+      name: "Operations summary",
+    });
+    await expect(ops).toBeVisible();
+    for (const op of ["create", "read", "update"]) {
+      const row = ops.locator("tbody tr", { hasText: op });
+      await expect(row).toBeVisible();
+      await expect(row.locator("td").nth(1)).toHaveText(/^[1-9]\d*$/);
+      await expect(row.locator("td").nth(2)).toHaveText("0");
+    }
+    expect(experimentResources()).toEqual([]);
+    await shot("1-summary");
+  });
+});

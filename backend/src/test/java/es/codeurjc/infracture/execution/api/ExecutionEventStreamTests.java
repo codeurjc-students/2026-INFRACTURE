@@ -67,7 +67,7 @@ class ExecutionEventStreamTests {
         scenario.replaceGraph(1, List.of(new ComponentDraft(ORDERS, "http-service", "orders-api", 0, 0,
                 new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0)))), List.of(), null,
                 Map.of("http-service", http));
-        Execution execution = new Execution(scenario, Map.of(ComponentType.HTTP_SERVICE, 1));
+        Execution execution = new Execution(scenario, Map.of(ComponentType.HTTP_SERVICE, 1), null);
         ReflectionTestUtils.setField(execution, "id", 12L);
         view = new ExecutionView(execution, Map.of(), null);
     }

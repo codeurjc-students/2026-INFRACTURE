@@ -262,7 +262,7 @@ Lo que k6 no midió queda vacío, nunca como 0. Si k6 nunca arrancó o no se pud
 - **Sin carga se puede ejecutar.** Un escenario sin `Workload` muestra la advertencia «no habrá tráfico» y deja ejecutar, por ejemplo para observar solo el arranque y el consumo.
 - **La carga arranca la última.** Solo empieza cuando todos los servicios están sanos, para que los resultados se puedan interpretar.
 - **Que la carga termine no termina el experimento.** Cuando k6 cumple su duración, el backend guarda su resumen y el experimento sigue hasta `Stop` o el tiempo máximo, para observar el sistema después de la carga. Si k6 sale con un error, la ejecución falla.
-- **Estado de 0.1.0.** Existen `CONSTANT_HTTP` (#87) y `REPEATED_READ` (#98), con la librería compartida de selección determinista por semilla (`load-generator/scripts/lib/`). `WEIGHTED_CRUD` y `TASK_PRODUCER` llegarán en los siguientes pasos.
+- **Estado de 0.1.0.** Existen `CONSTANT_HTTP` (#87), `REPEATED_READ` (#98) y `WEIGHTED_CRUD` (#99), con las librerías compartidas de selección determinista por semilla y mezcla CRUD con estado acotado (`load-generator/scripts/lib/`), versión de contrato en `executed_workloads` y desglose por operación en `operation_summaries`. `TASK_PRODUCER` llegará en los siguientes pasos.
 
 ## 8. La validación
 
@@ -815,7 +815,7 @@ El backend es un monolito modular ([ADR 0018](adr/0018-monolito-modular-con-spri
 | Guardado del grafo con revisión esperada | `project` | Implementado (#79). |
 | `Connection`, puertos y capacidades | `project`, `catalog` | Implementado (#80). |
 | `ScenarioValidator`, `ValidationIssue` | `project` | Implementado (#81). |
-| `Workload`, `WorkloadContract`, `ExecutedWorkload` | `project`, `catalog`, `execution` | Implementado para `CONSTANT_HTTP` (#87) y `REPEATED_READ` (#98), con su panel en el lienzo y `GET /api/v1/workload-profiles`. Cada perfil es un bean ordenado que registra `ContractCatalog`. `WEIGHTED_CRUD` y `TASK_PRODUCER`, pendientes. |
+| `Workload`, `WorkloadContract`, `ExecutedWorkload` | `project`, `catalog`, `execution` | Implementado para `CONSTANT_HTTP` (#87), `REPEATED_READ` (#98) y `WEIGHTED_CRUD` (#99), con su panel en el lienzo, suma declarativa de pesos, `GET /api/v1/workload-profiles`, versión de contrato congelada y resumen por operación. Cada perfil es un bean ordenado que registra `ContractCatalog`. `TASK_PRODUCER`, pendiente. |
 | Motor: `PlanCompiler`, drivers, `RuntimeEngine`, `ExecutionReconciler` | `execution` | Implementado para HTTP Service `STATELESS` (#86), `DATABASE_CRUD` con PostgreSQL temporal (#97) y cadenas acíclicas `DOWNSTREAM_HTTP` (#106). Cada driver declara sus perfiles y `Run` pregunta al compilador. El resto de tipos, en P07. |
 | Eventos, logs y SSE: `ExecutionEvent`, `ExecutionJournal`, `ExecutionEventStream` | `execution` | Implementado (#92). |
 | CPU, memoria y contadores: `TelemetryCollector`, `CounterScraper`, `MetricSample`, `ExecutionMetricsService` | `execution` | Implementado (#93, #97, #106): CPU y memoria de todos los nodos, y contadores Prometheus del HTTP Service (`requests`, `errors`, `database_queries`, `downstream_calls`, `downstream_failures`, `downstream_timeouts`). |

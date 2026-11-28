@@ -281,6 +281,7 @@ describe("execution client against the real API", () => {
     expect(profiles.map((profile) => profile.name)).toEqual([
       "CONSTANT_HTTP",
       "REPEATED_READ",
+      "WEIGHTED_CRUD",
     ]);
     const ordersKey = crypto.randomUUID();
     const databaseKey = crypto.randomUUID();
@@ -355,6 +356,108 @@ describe("execution client against the real API", () => {
         parameters: { datasetSize: 10 },
         seed: 42,
       },
+    });
+
+    current = await stopExecution(projectId, scenarioId, current.id);
+    await expect(released(scenarioId)).resolves.toMatchObject({
+      phase: "RELEASED",
+      outcome: "COMPLETED",
+    });
+  }, 240_000);
+
+  it("serializes WEIGHTED_CRUD, surfaces WEIGHTS_MUST_SUM_100, and reserves a valid run with contractVersion", async () => {
+    const ordersKey = crypto.randomUUID();
+    const databaseKey = crypto.randomUUID();
+    scenarioId = await createScenario(projectId, "Weighted CRUD");
+    const components = [
+      {
+        key: ordersKey,
+        templateKey: "http-service",
+        name: "orders-api",
+        position: { x: 0, y: 0 },
+        profile: "DATABASE_CRUD",
+        parameters: { responseDelayMs: 0 } as Record<string, number>,
+      },
+      {
+        key: databaseKey,
+        templateKey: "postgresql",
+        name: "orders-db",
+        position: { x: 300, y: 0 },
+        profile: "DEFAULT",
+        parameters: {} as Record<string, number>,
+      },
+    ];
+    const connections = [
+      { sourceKey: ordersKey, port: "database", targetKey: databaseKey },
+    ];
+
+    const invalid = await saveGraph(projectId, scenarioId, {
+      revision: 1,
+      components,
+      connections,
+      workload: {
+        targetKey: ordersKey,
+        profile: "WEIGHTED_CRUD",
+        parameters: {
+          requestsPerSecond: 5,
+          virtualUsers: 2,
+          durationSeconds: 30,
+          datasetSize: 10,
+          readWeight: 50,
+          createWeight: 20,
+          updateWeight: 20,
+        },
+        seed: 42,
+      },
+    });
+    expect(invalid.issues).toContainEqual(
+      expect.objectContaining({
+        code: "WEIGHTS_MUST_SUM_100",
+        field: null,
+      }),
+    );
+
+    const rejectedRun = await runScenario(
+      projectId,
+      scenarioId,
+      invalid.revision,
+    ).catch((caught: unknown) => caught);
+    expect(rejectedRun).toBeInstanceOf(HttpError);
+    expect(rejectedRun).toMatchObject({ status: 422 });
+
+    const valid = await saveGraph(projectId, scenarioId, {
+      revision: invalid.revision,
+      components,
+      connections,
+      workload: {
+        targetKey: ordersKey,
+        profile: "WEIGHTED_CRUD",
+        parameters: {
+          requestsPerSecond: 5,
+          virtualUsers: 2,
+          durationSeconds: 30,
+          datasetSize: 10,
+          readWeight: 60,
+          createWeight: 20,
+          updateWeight: 20,
+        },
+        seed: 42,
+      },
+    });
+    expect(valid.issues).toEqual([]);
+
+    current = await runScenario(projectId, scenarioId, valid.revision);
+    expect(current.workload).toMatchObject({
+      targetKey: ordersKey,
+      profile: "WEIGHTED_CRUD",
+      contractVersion: 1,
+      parameters: {
+        readWeight: 60,
+        createWeight: 20,
+        updateWeight: 20,
+        datasetSize: 10,
+      },
+      seed: 42,
     });
 
     current = await stopExecution(projectId, scenarioId, current.id);

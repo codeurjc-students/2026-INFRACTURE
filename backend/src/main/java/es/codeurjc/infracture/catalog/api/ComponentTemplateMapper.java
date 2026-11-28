@@ -28,6 +28,8 @@ public interface ComponentTemplateMapper {
     @Mapping(target = "seed", expression = "java(toDTO(WorkloadContract.SEED))")
     WorkloadProfileDTO toDTO(WorkloadContract contract);
 
+    WorkloadProfileDTO.ParameterSumDTO toDTO(WorkloadContract.ParameterSumContract sum);
+
     TemplateContractDTO.ParameterDTO toDTO(ParameterContract parameter);
 
 }

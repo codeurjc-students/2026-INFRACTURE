@@ -95,6 +95,7 @@ export const postgresql = template(
 // Load profiles, as GET /workload-profiles returns them.
 export const constantHttp: WorkloadProfileDTO = {
   name: "CONSTANT_HTTP",
+  version: 1,
   parameters: [
     { name: "requestsPerSecond", min: 1, max: 50 },
     { name: "virtualUsers", min: 1, max: 20 },
@@ -107,10 +108,12 @@ export const constantHttp: WorkloadProfileDTO = {
     virtualUsers: 2,
     durationSeconds: 60,
   },
+  parameterSums: [],
 };
 
 export const repeatedRead: WorkloadProfileDTO = {
   name: "REPEATED_READ",
+  version: 1,
   parameters: [
     { name: "requestsPerSecond", min: 1, max: 50 },
     { name: "virtualUsers", min: 1, max: 20 },
@@ -125,4 +128,33 @@ export const repeatedRead: WorkloadProfileDTO = {
     durationSeconds: 60,
     datasetSize: 10,
   },
+  parameterSums: [],
+};
+
+export const weightedCrud: WorkloadProfileDTO = {
+  name: "WEIGHTED_CRUD",
+  version: 1,
+  parameters: [
+    { name: "requestsPerSecond", min: 1, max: 50 },
+    { name: "virtualUsers", min: 1, max: 20 },
+    { name: "durationSeconds", min: 10, max: 600 },
+    { name: "datasetSize", min: 1, max: 100 },
+    { name: "readWeight", min: 0, max: 100 },
+    { name: "createWeight", min: 0, max: 100 },
+    { name: "updateWeight", min: 0, max: 100 },
+  ],
+  seed: { name: "seed", min: 0, max: 2147483647 },
+  requires: ["HTTP", "RESOURCE_READ", "RESOURCE_WRITE"],
+  initialParameters: {
+    requestsPerSecond: 5,
+    virtualUsers: 2,
+    durationSeconds: 60,
+    datasetSize: 10,
+    readWeight: 60,
+    createWeight: 20,
+    updateWeight: 20,
+  },
+  parameterSums: [
+    { fields: ["readWeight", "createWeight", "updateWeight"], target: 100 },
+  ],
 };
