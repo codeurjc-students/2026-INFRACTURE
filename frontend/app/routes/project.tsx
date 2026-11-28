@@ -1,9 +1,19 @@
 import type { Route } from "./+types/project";
-import { LockIcon, PlusIcon } from "lucide-react";
-import { Link } from "react-router";
-import PagedList from "~/components/paged-list";
-import { buttonVariants } from "~/components/ui/button";
 import {
+  CircleAlertIcon,
+  CircleCheckIcon,
+  ExternalLinkIcon,
+  GlobeIcon,
+  LockIcon,
+  PlusIcon,
+} from "lucide-react";
+import { Link, useFetcher } from "react-router";
+import PagedList from "~/components/paged-list";
+import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
+import { Button, buttonVariants } from "~/components/ui/button";
+import { Spinner } from "~/components/ui/spinner";
+import {
+  changeProjectVisibility,
   getProject,
   updateProject,
 } from "~/features/projects/api/project-service";
@@ -21,6 +31,7 @@ import {
   formatDateTime,
   readDetailsForm,
 } from "~/features/projects/details-form-data";
+import type { ProjectVisibility } from "~/features/projects/model/ProjectDTO";
 
 export function meta({ loaderData }: Route.MetaArgs) {
   return [{ title: `${loaderData?.project.name ?? "Project"} | Infracture` }];
@@ -33,14 +44,29 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs) {
   return { project, scenarios };
 }
 
+type VisibilityActionResult =
+  | { visibilityChanged: ProjectVisibility }
+  | { visibilityError: string };
+
 export async function clientAction({
   request,
   params,
 }: Route.ClientActionArgs) {
-  const { details, nameError } = readDetailsForm(
-    await request.formData(),
-    "project",
-  );
+  const formData = await request.formData();
+  if (formData.get("intent") === "visibility") {
+    const rawVisibility = formData.get("visibility");
+    if (rawVisibility !== "PUBLIC" && rawVisibility !== "PRIVATE") {
+      return { visibilityError: "Invalid project visibility." };
+    }
+    try {
+      await changeProjectVisibility(params.projectId, rawVisibility);
+      return { visibilityChanged: rawVisibility };
+    } catch (error) {
+      return { visibilityError: detailsErrorMessage(error) };
+    }
+  }
+
+  const { details, nameError } = readDetailsForm(formData, "project");
   if (nameError) {
     return { nameError };
   }
@@ -65,7 +91,12 @@ export default function ProjectRoute({
   loaderData,
 }: Pick<Route.ComponentProps, "loaderData">) {
   const { project, scenarios } = loaderData;
+  const visibilityFetcher = useFetcher<VisibilityActionResult>();
   const newScenarioPath = `/projects/${project.id}/scenarios/new`;
+  const isPublic = project.visibility === "PUBLIC";
+  const nextVisibility: ProjectVisibility = isPublic ? "PRIVATE" : "PUBLIC";
+  const changingVisibility = visibilityFetcher.state !== "idle";
+  const visibilityData = visibilityFetcher.data;
 
   return (
     <DetailsPage breadcrumb={<ProjectsBreadcrumb current={project.name} />}>
@@ -76,14 +107,97 @@ export default function ProjectRoute({
         meta={
           <>
             <span className="inline-flex items-center gap-1.5">
-              <LockIcon aria-hidden="true" className="size-3.5" />
-              Private
+              {isPublic ? (
+                <>
+                  <GlobeIcon aria-hidden="true" className="size-3.5" />
+                  Public
+                </>
+              ) : (
+                <>
+                  <LockIcon aria-hidden="true" className="size-3.5" />
+                  Private
+                </>
+              )}
             </span>
+            {isPublic && project.publishedAt && (
+              <span>Published {formatDate(project.publishedAt)}</span>
+            )}
             <span>Created {formatDate(project.createdAt)}</span>
             <span>Last edited {formatDateTime(project.updatedAt)}</span>
           </>
         }
       />
+
+      <section
+        aria-label="Project visibility"
+        className="flex flex-col gap-3 rounded-xl border bg-card p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
+      >
+        <div className="flex flex-col gap-1">
+          <h2 className="type-body font-medium text-foreground">
+            {isPublic ? "This project is public" : "This project is private"}
+          </h2>
+          <p className="max-w-[58ch] type-small text-muted-foreground">
+            {isPublic
+              ? "Visitors can discover its public details read-only. Only you can edit or run its scenarios."
+              : "Only you can see this project. Publish it to share its name, description and author in Discover."}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {isPublic && (
+            <Link
+              to={`/discover/${project.id}`}
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              View public page
+              <ExternalLinkIcon data-icon="inline-end" />
+            </Link>
+          )}
+          <visibilityFetcher.Form method="post">
+            <input type="hidden" name="intent" value="visibility" />
+            <input type="hidden" name="visibility" value={nextVisibility} />
+            <Button
+              type="submit"
+              variant={isPublic ? "outline" : "default"}
+              size="sm"
+              disabled={changingVisibility}
+            >
+              {changingVisibility && <Spinner data-icon="inline-start" />}
+              {changingVisibility
+                ? isPublic
+                  ? "Making private…"
+                  : "Publishing…"
+                : isPublic
+                  ? "Make private"
+                  : "Publish project"}
+            </Button>
+          </visibilityFetcher.Form>
+        </div>
+      </section>
+
+      {visibilityData && "visibilityChanged" in visibilityData && (
+        <Alert role="status" className="enter-soft max-w-3xl">
+          <CircleCheckIcon className="text-healthy-text" />
+          <AlertTitle>
+            {visibilityData.visibilityChanged === "PUBLIC"
+              ? "Project published"
+              : "Project is now private"}
+          </AlertTitle>
+          <AlertDescription>
+            {visibilityData.visibilityChanged === "PUBLIC"
+              ? "Visitors can now find this project in Discover."
+              : "This project is hidden from Discover and public links."}
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {visibilityData && "visibilityError" in visibilityData && (
+        <Alert variant="destructive" className="enter-soft max-w-3xl">
+          <CircleAlertIcon />
+          <AlertTitle>Could not change project visibility</AlertTitle>
+          <AlertDescription>{visibilityData.visibilityError}</AlertDescription>
+        </Alert>
+      )}
+
       <section aria-labelledby="scenarios-heading" className="pt-6">
         <div className="flex flex-wrap items-end justify-between gap-4 pb-4">
           <h2 id="scenarios-heading" className="type-page-title">

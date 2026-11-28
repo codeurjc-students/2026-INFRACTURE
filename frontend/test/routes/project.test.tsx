@@ -7,6 +7,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  changeProjectVisibility,
   getProject,
   updateProject,
 } from "~/features/projects/api/project-service";
@@ -28,6 +29,9 @@ const project: ProjectDTO = {
   id: 7,
   name: "Cache lab",
   description: "Redis in front of PostgreSQL.",
+  visibility: "PRIVATE",
+  publishedAt: null,
+  author: { username: "alice", displayName: "Alice" },
   createdAt: "2026-10-18T10:00:00Z",
   updatedAt: "2026-10-20T10:00:00Z",
 };
@@ -117,6 +121,8 @@ describe("project route", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Created 18 Oct 2026")).toBeInTheDocument();
     expect(screen.getByText(/^Last edited 20 Oct 2026/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Publish project" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /View public page/ })).not.toBeInTheDocument();
     expect(
       screen.getByRole("navigation", { name: "Breadcrumb" }),
     ).toHaveTextContent("Cache lab");
@@ -286,5 +292,57 @@ describe("project route", () => {
     );
 
     expect(await screen.findByText("New scenario page")).toBeInTheDocument();
+  });
+
+  it("publishes a private project and can make it private again", async () => {
+    const published: ProjectDTO = {
+      ...project,
+      visibility: "PUBLIC",
+      publishedAt: "2026-10-21T10:00:00Z",
+    };
+    vi.mocked(getProject)
+      .mockResolvedValueOnce(project)
+      .mockResolvedValueOnce(published)
+      .mockResolvedValueOnce(project);
+    vi.mocked(changeProjectVisibility)
+      .mockResolvedValueOnce(published)
+      .mockResolvedValueOnce(project);
+    renderProject();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Publish project" }),
+    );
+
+    expect(await screen.findByText("Project published")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /View public page/ }),
+    ).toHaveAttribute("href", "/discover/7");
+    expect(changeProjectVisibility).toHaveBeenCalledWith("7", "PUBLIC");
+
+    fireEvent.click(screen.getByRole("button", { name: "Make private" }));
+
+    expect(
+      await screen.findByText("Project is now private"),
+    ).toBeInTheDocument();
+    expect(changeProjectVisibility).toHaveBeenLastCalledWith("7", "PRIVATE");
+  });
+
+  it("reports a visibility change failure without losing the page", async () => {
+    vi.mocked(getProject).mockResolvedValue(project);
+    vi.mocked(changeProjectVisibility).mockRejectedValue(
+      new HttpError(500, "Could not update visibility."),
+    );
+    renderProject();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Publish project" }),
+    );
+
+    expect(
+      await screen.findByText("Could not change project visibility"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Something went wrong. Try again in a moment."),
+    ).toBeInTheDocument();
   });
 });

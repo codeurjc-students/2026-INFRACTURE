@@ -64,4 +64,13 @@ public class ProjectController {
         return mapper.toDTO(project);
     }
 
+    @PutMapping("/{id}/visibility")
+    public ProjectDTO changeVisibility(
+            @PathVariable Long id,
+            @RequestBody ChangeProjectVisibilityDTO visibilityDTO,
+            Principal principal) {
+        Project project = service.changeVisibility(principal.getName(), id, visibilityDTO.visibility());
+        return mapper.toDTO(project);
+    }
+
 }

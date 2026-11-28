@@ -3,14 +3,23 @@ package es.codeurjc.infracture.project.api;
 import static es.codeurjc.infracture.shared.api.ProblemResponses.problem;
 import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.anyOf;
 import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 
+import es.codeurjc.infracture.identity.domain.User;
+import es.codeurjc.infracture.identity.persistence.UserRepository;
+import es.codeurjc.infracture.project.domain.Project;
 import es.codeurjc.infracture.project.persistence.ProjectRepository;
+import es.codeurjc.infracture.project.persistence.ScenarioRepository;
+import io.restassured.http.ContentType;
 import io.restassured.response.Response;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -40,8 +49,15 @@ class ProjectApiSystemTests {
     @Autowired
     private ProjectRepository repository;
 
+    @Autowired
+    private ScenarioRepository scenarioRepository;
+
+    @Autowired
+    private UserRepository userRepository;
+
     @BeforeEach
     void clearProjects() {
+        scenarioRepository.deleteAllInBatch();
         repository.deleteAllInBatch();
     }
 
@@ -181,6 +197,200 @@ class ProjectApiSystemTests {
 
         alice.write().delete("/api/v1/projects/" + id).then().spec(problem(405, not(emptyOrNullString())));
         assertThat(repository.existsById(id)).isTrue();
+    }
+
+    @Test
+    void publishesDiscoversWithAllowedProjectionAndWithdrawsProject() {
+        ApiSession alice = signUp();
+        long id = alice.write().body("""
+                {"name":"Cache lab","description":"Redis in front of PostgreSQL"}
+                """).post("/api/v1/projects")
+                .then().statusCode(201)
+                .body("visibility", equalTo("PRIVATE"))
+                .body("publishedAt", nullValue())
+                .extract().jsonPath().getLong("id");
+
+        given().port(port).get("/api/v1/public/projects/" + id).then().spec(problem(404, "Project not found"));
+        given().port(port).get("/api/v1/public/projects").then().statusCode(200)
+                .body("content", hasSize(0));
+
+        alice.write().body("{\"visibility\":\"PUBLIC\"}")
+                .put("/api/v1/projects/" + id + "/visibility")
+                .then().statusCode(200)
+                .body("visibility", equalTo("PUBLIC"))
+                .body("publishedAt", notNullValue());
+
+        given().port(port).get("/api/v1/public/projects")
+                .then().statusCode(200)
+                .body("content", hasSize(1))
+                .body("content[0].id", equalTo((int) id))
+                .body("content[0].name", equalTo("Cache lab"))
+                .body("content[0].description", equalTo("Redis in front of PostgreSQL"))
+                .body("content[0].author.displayName", equalTo("Project User"))
+                .body("content[0].author.username", not(emptyOrNullString()))
+                .body("content[0].author", not(hasKey("email")))
+                .body("content[0].author", not(hasKey("role")))
+                .body("content[0].author", not(hasKey("active")))
+                .body("content[0].author", not(hasKey("avatarKey")))
+                .body("content[0]", not(hasKey("scenarios")))
+                .body("content[0]", not(hasKey("executions")))
+                .body("content[0]", not(hasKey("history")));
+
+        given().port(port).get("/api/v1/public/projects/" + id)
+                .then().statusCode(200)
+                .body("name", equalTo("Cache lab"))
+                .body("author.displayName", equalTo("Project User"))
+                .body("author", not(hasKey("email")))
+                .body("author", not(hasKey("role")))
+                .body("author", not(hasKey("active")))
+                .body("author", not(hasKey("avatarKey")));
+
+        alice.write().body("{\"visibility\":\"PRIVATE\"}")
+                .put("/api/v1/projects/" + id + "/visibility")
+                .then().statusCode(200)
+                .body("visibility", equalTo("PRIVATE"))
+                .body("publishedAt", nullValue());
+
+        given().port(port).get("/api/v1/public/projects/" + id).then().spec(problem(404, "Project not found"));
+        given().port(port).get("/api/v1/public/projects").then().statusCode(200)
+                .body("content", hasSize(0));
+    }
+
+    @Test
+    void pagesFiltersAndOrdersPublicProjectsAndRejectsInvalidParams() {
+        ApiSession alice = signUp();
+        for (int number = 1; number <= 11; number++) {
+            long id = alice.write()
+                    .body("{\"name\":\"Lab " + String.format("%02d", number) + "\",\"description\":\"Public setup\"}")
+                    .post("/api/v1/projects")
+                    .then().statusCode(201).extract().jsonPath().getLong("id");
+            alice.write().body("{\"visibility\":\"PUBLIC\"}")
+                    .put("/api/v1/projects/" + id + "/visibility").then().statusCode(200);
+        }
+        alice.write().body("{\"name\":\"Hidden\",\"description\":\"Secret 100%_match\"}")
+                .post("/api/v1/projects").then().statusCode(201);
+        long specialId = alice.write().body("{\"name\":\"Alpha\",\"description\":\"Public 100%_match\"}")
+                .post("/api/v1/projects").then().statusCode(201).extract().jsonPath().getLong("id");
+        alice.write().body("{\"visibility\":\"PUBLIC\"}")
+                .put("/api/v1/projects/" + specialId + "/visibility").then().statusCode(200);
+
+        given().port(port).get("/api/v1/public/projects")
+                .then().statusCode(200)
+                .body("content", hasSize(10))
+                .body("content[0].name", equalTo("Alpha"))
+                .body("page.totalElements", equalTo(12))
+                .body("page.totalPages", equalTo(2));
+
+        given().port(port).queryParam("page", 1).get("/api/v1/public/projects")
+                .then().statusCode(200)
+                .body("content", hasSize(2));
+
+        given().port(port).queryParam("sort", "name").get("/api/v1/public/projects")
+                .then().statusCode(200)
+                .body("content[0].name", equalTo("Alpha"))
+                .body("content[1].name", equalTo("Lab 01"));
+
+        given().port(port).queryParam("q", "100%_match").get("/api/v1/public/projects")
+                .then().statusCode(200)
+                .body("content.name", equalTo(List.of("Alpha")));
+
+        given().port(port).queryParam("size", 101).get("/api/v1/public/projects")
+                .then().spec(problem(400, not(emptyOrNullString())));
+        given().port(port).queryParam("sort", "oldest").get("/api/v1/public/projects")
+                .then().spec(problem(400, not(emptyOrNullString())));
+        given().port(port).get("/api/v1/public/projects/not-a-number")
+                .then().spec(problem(400, not(emptyOrNullString())));
+    }
+
+    @Test
+    void hidesPublicProjectsOfDeactivatedAccountsAndRestoresOnReactivation() {
+        ApiSession alice = signUp();
+        long id = alice.write().body("{\"name\":\"Active lab\"}")
+                .post("/api/v1/projects").then().statusCode(201).extract().jsonPath().getLong("id");
+        alice.write().body("{\"visibility\":\"PUBLIC\"}")
+                .put("/api/v1/projects/" + id + "/visibility").then().statusCode(200);
+
+        Project saved = repository.findById(id).orElseThrow();
+        User owner = userRepository.findById(saved.getOwner().getId()).orElseThrow();
+        owner.setActive(false);
+        userRepository.saveAndFlush(owner);
+
+        given().port(port).get("/api/v1/public/projects").then().statusCode(200).body("content", hasSize(0));
+        given().port(port).get("/api/v1/public/projects/" + id).then().spec(problem(404, "Project not found"));
+
+        owner.setActive(true);
+        userRepository.saveAndFlush(owner);
+
+        given().port(port).get("/api/v1/public/projects").then().statusCode(200)
+                .body("content.name", equalTo(List.of("Active lab")));
+        given().port(port).get("/api/v1/public/projects/" + id).then().statusCode(200)
+                .body("name", equalTo("Active lab"));
+    }
+
+    @Test
+    void rejectsVisibilityChangesByOthersAdminsAndInvalidPayloadsAndPublicWrites() {
+        ApiSession alice = signUp();
+        ApiSession bob = signUp();
+        ApiSession admin = ApiSession.login(port, "admin@example.com", "A secure initial admin 2026!");
+        long id = alice.write().body("{\"name\":\"Owned lab\"}")
+                .post("/api/v1/projects").then().statusCode(201).extract().jsonPath().getLong("id");
+
+        bob.write().body("{\"visibility\":\"PUBLIC\"}")
+                .put("/api/v1/projects/" + id + "/visibility")
+                .then().spec(problem(404, "Project not found"));
+        admin.write().body("{\"visibility\":\"PUBLIC\"}")
+                .put("/api/v1/projects/" + id + "/visibility")
+                .then().spec(problem(404, "Project not found"));
+
+        given().port(port).contentType(ContentType.JSON).body("{\"visibility\":\"PUBLIC\"}")
+                .put("/api/v1/projects/" + id + "/visibility")
+                .then().statusCode(anyOf(equalTo(401), equalTo(403)));
+
+        alice.write().body("{\"visibility\":\"SECRET\"}")
+                .put("/api/v1/projects/" + id + "/visibility")
+                .then().spec(problem(400, not(emptyOrNullString())));
+        alice.write().body("{}")
+                .put("/api/v1/projects/" + id + "/visibility")
+                .then().spec(problem(400, "Project visibility is required"));
+        alice.write().body("{\"visibility\":null}")
+                .put("/api/v1/projects/" + id + "/visibility")
+                .then().spec(problem(400, "Project visibility is required"));
+        alice.write().body("{\"visibility\":\"PUBLIC\",\"extra\":1}")
+                .put("/api/v1/projects/" + id + "/visibility")
+                .then().spec(problem(400, not(emptyOrNullString())));
+
+        bob.write().body("{\"name\":\"Injected\"}")
+                .post("/api/v1/public/projects")
+                .then().statusCode(405);
+        given().port(port).contentType(ContentType.JSON).body("{\"name\":\"Injected\"}")
+                .post("/api/v1/public/projects")
+                .then().statusCode(anyOf(equalTo(401), equalTo(403)));
+    }
+
+    @Test
+    void rejectsOtherUsersScenarioAndExecutionActionsEvenWhenProjectIsPublic() {
+        ApiSession alice = signUp();
+        ApiSession bob = signUp();
+        long projectId = alice.write().body("{\"name\":\"Shared lab\"}")
+                .post("/api/v1/projects").then().statusCode(201).extract().jsonPath().getLong("id");
+        long scenarioId = alice.write().body("{\"name\":\"Main scenario\"}")
+                .post("/api/v1/projects/" + projectId + "/scenarios")
+                .then().statusCode(201).extract().jsonPath().getLong("id");
+        alice.write().body("{\"visibility\":\"PUBLIC\"}")
+                .put("/api/v1/projects/" + projectId + "/visibility").then().statusCode(200);
+
+        bob.write().body("{\"name\":\"Foreign scenario\"}")
+                .post("/api/v1/projects/" + projectId + "/scenarios")
+                .then().spec(problem(404, "Project not found"));
+        bob.write().body("{\"revision\":1,\"components\":[],\"connections\":[],\"workload\":null}")
+                .put("/api/v1/projects/" + projectId + "/scenarios/" + scenarioId + "/graph")
+                .then().spec(problem(404, "Project not found"));
+        bob.write().body("{\"revision\":1}")
+                .post("/api/v1/projects/" + projectId + "/scenarios/" + scenarioId + "/executions")
+                .then().spec(problem(404, "Project not found"));
+        bob.write()
+                .post("/api/v1/projects/" + projectId + "/scenarios/" + scenarioId + "/executions/1/stop")
+                .then().spec(problem(404, "Project not found"));
     }
 
     private ApiSession signUp() {

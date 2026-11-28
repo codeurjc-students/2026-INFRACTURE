@@ -49,6 +49,14 @@ describe("home route", () => {
     expect(
       await screen.findByRole("link", { name: "Sign in" }),
     ).toHaveAttribute("href", "/login");
+    expect(screen.getByRole("link", { name: "Create account" })).toHaveAttribute(
+      "href",
+      "/register",
+    );
+    expect(
+      screen.getByRole("link", { name: "Discover projects" }),
+    ).toHaveAttribute("href", "/discover");
+    expect(screen.getByText("0.1.0 in development")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Infracture" })).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Open component catalogue" }),

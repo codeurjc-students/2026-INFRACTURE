@@ -1,4 +1,4 @@
-import { LockIcon, NetworkIcon, PauseIcon } from "lucide-react";
+import { GlobeIcon, LockIcon, NetworkIcon, PauseIcon } from "lucide-react";
 import { Link } from "react-router";
 import type { ProjectDTO } from "../model/ProjectDTO";
 import { formatUpdated } from "../details-form-data";
@@ -71,8 +71,17 @@ export default function ProjectCard({ project }: { project: ProjectDTO }) {
       <div className="flex flex-wrap justify-between gap-x-3 gap-y-1.5 px-4 pt-3 pb-4 type-caption text-muted-foreground">
         <span>Updated {formatUpdated(project.updatedAt)}</span>
         <span className="inline-flex items-center gap-1.5">
-          <LockIcon aria-hidden="true" className="size-3.5" />
-          Private
+          {project.visibility === "PUBLIC" ? (
+            <>
+              <GlobeIcon aria-hidden="true" className="size-3.5" />
+              Public
+            </>
+          ) : (
+            <>
+              <LockIcon aria-hidden="true" className="size-3.5" />
+              Private
+            </>
+          )}
         </span>
       </div>
     </Link>

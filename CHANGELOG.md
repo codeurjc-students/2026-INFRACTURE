@@ -12,7 +12,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - A session lasts 7 days and the web app renews it on its own in the meantime. Restarting the backend ends all sessions.
 - Account page at `/account` to view and edit your name, username, email and password. Changing the email or password signs you out on your other devices.
 - A profile photo on `/account`: choose a PNG, JPEG or WebP image, crop it in a circle and save it, or remove it. It shows in the top bar, and a failed upload keeps the previous photo.
-- Private projects at `/projects`: each account creates, lists and edits its own, and nobody else can see them. They cannot be deleted or published yet.
+- Projects at `/projects`: each account creates, lists and edits its own private projects, and nobody else can see them while private. They cannot be deleted yet.
+- Voluntary project publication and public discovery at `/discover` and `/discover/{id}`: owners can publish or withdraw a project via `PUT /api/v1/projects/{id}/visibility`, and visitors can search, sort and page through public project details without exposing private account data or controls.
 - Scenarios inside each project, with an editable name and description. They cannot be deleted yet.
 - Public catalogue at `/catalogue` with the HTTP Service, Worker, PostgreSQL, Redis and RabbitMQ templates, with search by name and a filter by type.
 - Scenario canvas: add up to 50 catalogue components with a click or by dragging them, and configure each one with a form that only accepts values within its type's limits.

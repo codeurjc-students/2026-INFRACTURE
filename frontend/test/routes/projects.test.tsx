@@ -21,6 +21,9 @@ function project(id: number): ProjectDTO {
     id,
     name: `Project ${id}`,
     description: id === 1 ? "Redis in front of PostgreSQL." : null,
+    visibility: id === 11 ? "PUBLIC" : "PRIVATE",
+    publishedAt: id === 11 ? "2026-10-20T10:00:00Z" : null,
+    author: { username: "alice", displayName: "Alice Smith" },
     createdAt: "2026-10-20T10:00:00Z",
     updatedAt: "2026-10-20T10:00:00Z",
   };
@@ -101,7 +104,8 @@ describe("projects route", () => {
     expect(cards[0]).toHaveTextContent("Updated");
     expect(cards[1]).toHaveTextContent("Example runs");
     expect(cards[0]).toHaveTextContent("Private");
-    expect(screen.getByText("12 projects, all private")).toBeInTheDocument();
+    expect(cards[1]).toHaveTextContent("Public");
+    expect(screen.getByText("12 projects")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Showing 10 of 12");
     expect(screen.getByRole("link", { name: "New project" })).toHaveAttribute(
       "href",
@@ -192,6 +196,6 @@ describe("projects route", () => {
     expect(
       await screen.findByRole("heading", { name: "Project 1" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("1 project, all private")).toBeInTheDocument();
+    expect(screen.getByText("1 project")).toBeInTheDocument();
   });
 });

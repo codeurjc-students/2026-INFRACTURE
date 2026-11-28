@@ -240,3 +240,103 @@ test("creates, renames and reopens empty scenarios that another account cannot o
     await other.close();
   });
 });
+
+test("owner publishes, visitor discovers with pagination and search, and withdrawal hides direct access", async ({
+  browser,
+  page,
+}, testInfo) => {
+  const owner = account("pub");
+  let publishedProjectId = "";
+
+  async function csrfHeader() {
+    return {
+      "X-XSRF-TOKEN": (await page.context().cookies()).find(
+        (c) => c.name === "XSRF-TOKEN",
+      )!.value,
+    };
+  }
+
+  await test.step("Owner creates and publishes eleven projects", async () => {
+    await register(page, owner);
+
+    const created = await page.request.post("/api/v1/projects", {
+      data: {
+        name: "Edge cache lab",
+        description: "Redis read-through architecture.",
+      },
+      headers: await csrfHeader(),
+    });
+    expect(created.status()).toBe(201);
+    const mainProject = await created.json();
+    publishedProjectId = String(mainProject.id);
+
+    await page.goto(`/projects/${publishedProjectId}`);
+    await page.getByRole("button", { name: "Publish project" }).click();
+    await expect(page.getByText("Project published")).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: /View public page/ }),
+    ).toBeVisible();
+
+    for (let index = 1; index <= 10; index++) {
+      const res = await page.request.post("/api/v1/projects", {
+        data: { name: `Public lab ${index}`, description: "Shared topology" },
+        headers: await csrfHeader(),
+      });
+      expect(res.status()).toBe(201);
+      const item = await res.json();
+      const pub = await page.request.put(
+        `/api/v1/projects/${item.id}/visibility`,
+        {
+          data: { visibility: "PUBLIC" },
+          headers: await csrfHeader(),
+        },
+      );
+      expect(pub.status()).toBe(200);
+    }
+  });
+
+  const visitor = await browser.newPage({
+    baseURL: testInfo.project.use.baseURL,
+  });
+
+  await test.step("Visitor opens Landing, browses Discover with More results and filters", async () => {
+    await visitor.goto("/");
+    await expect(visitor.getByText("0.1.0 in development")).toBeVisible();
+    await visitor.getByRole("link", { name: "Discover projects" }).click();
+    await expect(visitor).toHaveURL("/discover");
+
+    const cards = visitor.getByRole("main").getByRole("list").getByRole("link");
+    await expect(cards).toHaveCount(10);
+    await visitor.getByRole("button", { name: "More results" }).click();
+    await expect(cards).toHaveCount(11);
+
+    await visitor.getByLabel("Search projects").fill("Edge cache");
+    await expect(cards).toHaveCount(1);
+    await expect(cards.first()).toContainText("Edge cache lab");
+    await cards.first().click();
+
+    await expect(visitor).toHaveURL(`/discover/${publishedProjectId}`);
+    await expect(
+      visitor.getByRole("heading", { level: 1, name: "Edge cache lab" }),
+    ).toBeVisible();
+    await expect(
+      visitor.getByText(`${owner.displayName} (@${owner.username})`),
+    ).toBeVisible();
+    await expect(
+      visitor.getByRole("button", { name: "Edit details" }),
+    ).toHaveCount(0);
+    await expect(visitor.getByText(owner.email)).toHaveCount(0);
+  });
+
+  await test.step("Owner withdraws project and visitor reload gets not found", async () => {
+    await page.goto(`/projects/${publishedProjectId}`);
+    await page.getByRole("button", { name: "Make private" }).click();
+    await expect(page.getByText("Project is now private")).toBeVisible();
+
+    await visitor.reload();
+    await expect(
+      visitor.getByRole("heading", { name: "Project not found" }),
+    ).toBeVisible();
+    await visitor.close();
+  });
+});

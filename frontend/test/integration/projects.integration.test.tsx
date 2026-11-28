@@ -3,8 +3,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { login } from "~/features/auth/api/auth-service";
 
 import {
+  changeProjectVisibility,
   getProject,
   getProjects,
+  getPublicProject,
+  getPublicProjects,
 } from "~/features/projects/api/project-service";
 import { getScenarios } from "~/features/projects/api/scenario-service";
 import {
@@ -431,6 +434,49 @@ describe("projects client against the real API", () => {
     });
     await expect(getProjects()).resolves.toMatchObject({
       page: { totalElements: 0 },
+    });
+  });
+
+  it("publishes a project, exposes only the public projection, and hides it after withdrawal", async () => {
+    await logoutAction();
+    const owner = account("owner");
+    await login(owner.email, owner.password);
+
+    const published = await changeProjectVisibility(projectId, "PUBLIC");
+    expect(published.visibility).toBe("PUBLIC");
+    expect(published.publishedAt).toBeTruthy();
+
+    await logoutAction();
+
+    const discovered = await getPublicProjects({ q: "Cache drill" });
+    expect(discovered.content).toHaveLength(1);
+    expect(discovered.content[0]).toMatchObject({
+      id: Number(projectId),
+      name: "Cache drill",
+      author: {
+        username: owner.username,
+        displayName: owner.displayName,
+      },
+    });
+    expect(discovered.content[0].author).not.toHaveProperty("email");
+    expect(discovered.content[0]).not.toHaveProperty("scenarios");
+    expect(discovered.content[0]).not.toHaveProperty("executions");
+
+    const detail = await getPublicProject(projectId);
+    expect(detail.author).toEqual({
+      username: owner.username,
+      displayName: owner.displayName,
+    });
+
+    await login(owner.email, owner.password);
+    const withdrawn = await changeProjectVisibility(projectId, "PRIVATE");
+    expect(withdrawn.visibility).toBe("PRIVATE");
+    expect(withdrawn.publishedAt).toBeNull();
+
+    await logoutAction();
+    await expect(getPublicProject(projectId)).rejects.toMatchObject({
+      status: 404,
+      message: "Project not found",
     });
   });
 });

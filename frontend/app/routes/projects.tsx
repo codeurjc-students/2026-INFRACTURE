@@ -31,8 +31,8 @@ function ProjectsPage({
             <div className="@container flex min-w-0 flex-[1_1_520px] flex-col gap-4">
               <h1 className="type-headline">Projects</h1>
               <p className="max-w-[52ch] type-title text-muted-foreground">
-                Each project holds the scenarios you build, run and break. Only
-                you can see them.
+                Each project holds the scenarios you build, run and break.
+                Projects start private and can be published whenever you choose.
               </p>
             </div>
             {aside}
@@ -109,7 +109,7 @@ export default function ProjectsRoute({
             New project
           </Link>
           <p className="type-small text-muted-foreground tabular-nums">
-            {total === 1 ? "1 project" : `${total} projects`}, all private
+            {total === 1 ? "1 project" : `${total} projects`}
           </p>
         </div>
       }

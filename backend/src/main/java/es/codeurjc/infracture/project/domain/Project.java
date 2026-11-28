@@ -3,6 +3,8 @@ package es.codeurjc.infracture.project.domain;
 import es.codeurjc.infracture.identity.domain.User;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -14,6 +16,7 @@ import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotBlank;
 import java.time.Instant;
+import java.util.Objects;
 import org.hibernate.validator.constraints.CodePointLength;
 
 @Entity
@@ -34,6 +37,13 @@ public class Project {
 
     @CodePointLength(max = 280, message = "Project description must contain at most 280 characters")
     private String description;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    private ProjectVisibility visibility = ProjectVisibility.PRIVATE;
+
+    @Column(name = "published_at")
+    private Instant publishedAt;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -67,6 +77,19 @@ public class Project {
         this.description = description;
     }
 
+    public void publish(Instant now) {
+        Objects.requireNonNull(now, "Published timestamp is required");
+        if (this.visibility != ProjectVisibility.PUBLIC) {
+            this.visibility = ProjectVisibility.PUBLIC;
+            this.publishedAt = now;
+        }
+    }
+
+    public void makePrivate() {
+        this.visibility = ProjectVisibility.PRIVATE;
+        this.publishedAt = null;
+    }
+
     public Long getId() {
         return id;
     }
@@ -81,6 +104,14 @@ public class Project {
 
     public String getDescription() {
         return description;
+    }
+
+    public ProjectVisibility getVisibility() {
+        return visibility;
+    }
+
+    public Instant getPublishedAt() {
+        return publishedAt;
     }
 
     public Instant getCreatedAt() {
