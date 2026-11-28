@@ -81,10 +81,18 @@ class ContractCatalogTests {
 
     @Test
     void findsTheLoadProfilesRegisteredAsDefinitions() {
-        assertThat(catalog.workloads()).extracting(WorkloadContract::profile).containsExactly("CONSTANT_HTTP");
+        assertThat(catalog.workloads()).extracting(WorkloadContract::profile)
+                .containsExactly("CONSTANT_HTTP", "REPEATED_READ");
         assertThat(catalog.workload("CONSTANT_HTTP")).hasValueSatisfying(
                 contract -> assertThat(contract.requires()).containsExactly(Capability.HTTP));
-        assertThat(catalog.workload("REPEATED_READ")).isEmpty();
+        assertThat(catalog.workload("REPEATED_READ")).hasValueSatisfying(contract -> {
+            assertThat(contract.requires()).containsExactly(Capability.HTTP, Capability.RESOURCE_READ);
+            assertThat(contract.parameters()).extracting(p -> p.name() + ":" + p.min() + ".." + p.max())
+                    .containsExactly("requestsPerSecond:1..50", "virtualUsers:1..20", "durationSeconds:10..600",
+                            "datasetSize:1..100");
+            assertThat(contract.initialParameters()).containsEntry("datasetSize", 10);
+        });
+        assertThat(catalog.workload("WEIGHTED_CRUD")).isEmpty();
     }
 
     @Test

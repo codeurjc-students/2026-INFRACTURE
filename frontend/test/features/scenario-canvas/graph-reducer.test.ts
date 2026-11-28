@@ -13,6 +13,7 @@ import {
   constantHttp,
   httpService,
   redis,
+  repeatedRead,
 } from "../../fixtures/component-templates";
 
 const empty = toCanvasState({
@@ -401,6 +402,56 @@ describe("graph reducer", () => {
     expect(
       graphReducer(state, { type: "workloadRemoved" }).workload,
     ).toBeNull();
+  });
+
+  it("keeps the target, connections and shared parameters when switching load profiles", () => {
+    let state = toCanvasState(savedGraph);
+    state = graphReducer(state, {
+      type: "workloadAdded",
+      profile: constantHttp,
+      seed: 42,
+    });
+    state = graphReducer(state, {
+      type: "workloadTargetChanged",
+      targetKey: "a",
+    });
+    state = graphReducer(state, {
+      type: "workloadParameterChanged",
+      name: "requestsPerSecond",
+      value: 15,
+    });
+
+    const repeated = graphReducer(state, {
+      type: "workloadProfileChanged",
+      profile: repeatedRead,
+    });
+    expect(repeated.edges).toEqual(state.edges);
+    expect(repeated.workload).toEqual({
+      targetKey: "a",
+      profile: "REPEATED_READ",
+      parameters: {
+        requestsPerSecond: 15,
+        virtualUsers: 2,
+        durationSeconds: 60,
+        datasetSize: 10,
+      },
+      seed: 42,
+    });
+
+    const back = graphReducer(repeated, {
+      type: "workloadProfileChanged",
+      profile: constantHttp,
+    });
+    expect(back.workload).toEqual({
+      targetKey: "a",
+      profile: "CONSTANT_HTTP",
+      parameters: {
+        requestsPerSecond: 15,
+        virtualUsers: 2,
+        durationSeconds: 60,
+      },
+      seed: 42,
+    });
   });
 
   it("ignores load changes when there is no load", () => {

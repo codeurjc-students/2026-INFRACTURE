@@ -247,7 +247,9 @@ VIRTUAL_USERS=2
 RANDOM_SEED=7
 ```
 
-`CONSTANT_HTTP` usa el executor `constant-arrival-rate` de k6: empieza `REQUESTS_PER_SECOND` peticiones `GET` por segundo, con como mucho `VIRTUAL_USERS` en vuelo a la vez. Si no bastan, k6 no empieza las que faltan y las cuenta en `dropped_iterations`, que es evidencia de saturación. k6 no tiene opción de semilla, así que los scripts que eligen datos al azar usarán una propia; en `CONSTANT_HTTP` la petición es siempre la misma. Los límites de cada número y lo que fija Infracture están en el [ADR 0016](adr/0016-limites-de-la-carga-constant-http.md).
+`CONSTANT_HTTP` usa el executor `constant-arrival-rate` de k6: empieza `REQUESTS_PER_SECOND` peticiones `GET` por segundo, con como mucho `VIRTUAL_USERS` en vuelo a la vez. Si no bastan, k6 no empieza las que faltan y las cuenta en `dropped_iterations`, que es evidencia de saturación. k6 no tiene opción de semilla, así que los scripts que eligen datos usan una propia en `load-generator/scripts/lib/selection.js`; en `CONSTANT_HTTP` la petición es siempre la misma. Los límites de cada número y lo que fija Infracture están en el [ADR 0016](adr/0016-limites-de-la-carga-constant-http.md).
+
+`REPEATED_READ` exige un destino que ofrezca `HTTP` y `RESOURCE_READ` y añade el parámetro `datasetSize` (1 a 100, acotado por los 100 ítems iniciales de `ItemStore.INITIAL_ITEMS` en `demo-app`). En cada iteración *i* del test (`exec.scenario.iterationInTest`), calcula el identificador en `1..datasetSize` mediante un generador `mulberry32` con mezcla asimétrica de `(seed, i)` y lanza `GET /items/{id}` (solo HTTP `200` cuenta como éxito). Las iteraciones descartadas no consumen índice, de modo que dos ejecuciones con la misma semilla reproducen la secuencia de identificadores elegidos aunque el número total de peticiones varíe con la saturación.
 
 k6 agrega los resultados; Spring no envía las peticiones una a una. Al terminar, el script imprime una sola línea con el resumen y el backend la guarda en el snapshot de la ejecución (tabla `executed_workloads`):
 
@@ -260,7 +262,7 @@ Lo que k6 no midió queda vacío, nunca como 0. Si k6 nunca arrancó o no se pud
 - **Sin carga se puede ejecutar.** Un escenario sin `Workload` muestra la advertencia «no habrá tráfico» y deja ejecutar, por ejemplo para observar solo el arranque y el consumo.
 - **La carga arranca la última.** Solo empieza cuando todos los servicios están sanos, para que los resultados se puedan interpretar.
 - **Que la carga termine no termina el experimento.** Cuando k6 cumple su duración, el backend guarda su resumen y el experimento sigue hasta `Stop` o el tiempo máximo, para observar el sistema después de la carga. Si k6 sale con un error, la ejecución falla.
-- **Estado de 0.1.0.** Solo existe `CONSTANT_HTTP`, contra un HTTP Service `STATELESS`. Los otros tres perfiles llegarán con su script y su contrato.
+- **Estado de 0.1.0.** Existen `CONSTANT_HTTP` (#87) y `REPEATED_READ` (#98), con la librería compartida de selección determinista por semilla (`load-generator/scripts/lib/`). `WEIGHTED_CRUD` y `TASK_PRODUCER` llegarán en los siguientes pasos.
 
 ## 8. La validación
 
@@ -813,7 +815,7 @@ El backend es un monolito modular ([ADR 0018](adr/0018-monolito-modular-con-spri
 | Guardado del grafo con revisión esperada | `project` | Implementado (#79). |
 | `Connection`, puertos y capacidades | `project`, `catalog` | Implementado (#80). |
 | `ScenarioValidator`, `ValidationIssue` | `project` | Implementado (#81). |
-| `Workload`, `WorkloadContract`, `ExecutedWorkload` | `project`, `catalog`, `execution` | Implementado para `CONSTANT_HTTP` (#87), con su panel en el lienzo y `GET /api/v1/workload-profiles`. Cada perfil es un bean que registra `ContractCatalog`. Los otros tres perfiles, pendientes. |
+| `Workload`, `WorkloadContract`, `ExecutedWorkload` | `project`, `catalog`, `execution` | Implementado para `CONSTANT_HTTP` (#87) y `REPEATED_READ` (#98), con su panel en el lienzo y `GET /api/v1/workload-profiles`. Cada perfil es un bean ordenado que registra `ContractCatalog`. `WEIGHTED_CRUD` y `TASK_PRODUCER`, pendientes. |
 | Motor: `PlanCompiler`, drivers, `RuntimeEngine`, `ExecutionReconciler` | `execution` | Implementado para HTTP Service `STATELESS` (#86), `DATABASE_CRUD` con PostgreSQL temporal (#97) y cadenas acíclicas `DOWNSTREAM_HTTP` (#106). Cada driver declara sus perfiles y `Run` pregunta al compilador. El resto de tipos, en P07. |
 | Eventos, logs y SSE: `ExecutionEvent`, `ExecutionJournal`, `ExecutionEventStream` | `execution` | Implementado (#92). |
 | CPU, memoria y contadores: `TelemetryCollector`, `CounterScraper`, `MetricSample`, `ExecutionMetricsService` | `execution` | Implementado (#93, #97, #106): CPU y memoria de todos los nodos, y contadores Prometheus del HTTP Service (`requests`, `errors`, `database_queries`, `downstream_calls`, `downstream_failures`, `downstream_timeouts`). |

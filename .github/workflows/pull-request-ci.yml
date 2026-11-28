@@ -90,6 +90,10 @@ jobs:
       - name: Run unit tests with coverage
         run: npm run test:coverage
 
+      - name: Run load-generator script tests
+        working-directory: load-generator
+        run: node --test test/*.test.js
+
       - name: Build
         run: npm run build
 

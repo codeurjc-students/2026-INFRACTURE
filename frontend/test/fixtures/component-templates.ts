@@ -92,7 +92,7 @@ export const postgresql = template(
   ["SQL_DATABASE"],
 );
 
-// The one load profile, as GET /workload-profiles returns it (ADR 0016).
+// Load profiles, as GET /workload-profiles returns them.
 export const constantHttp: WorkloadProfileDTO = {
   name: "CONSTANT_HTTP",
   parameters: [
@@ -106,5 +106,23 @@ export const constantHttp: WorkloadProfileDTO = {
     requestsPerSecond: 5,
     virtualUsers: 2,
     durationSeconds: 60,
+  },
+};
+
+export const repeatedRead: WorkloadProfileDTO = {
+  name: "REPEATED_READ",
+  parameters: [
+    { name: "requestsPerSecond", min: 1, max: 50 },
+    { name: "virtualUsers", min: 1, max: 20 },
+    { name: "durationSeconds", min: 10, max: 600 },
+    { name: "datasetSize", min: 1, max: 100 },
+  ],
+  seed: { name: "seed", min: 0, max: 2147483647 },
+  requires: ["HTTP", "RESOURCE_READ"],
+  initialParameters: {
+    requestsPerSecond: 5,
+    virtualUsers: 2,
+    durationSeconds: 60,
+    datasetSize: 10,
   },
 };

@@ -225,6 +225,17 @@ test("runs an HTTP DATABASE_CRUD service on its own temporary PostgreSQL and rem
     await expect(
       page.getByLabel("orders-api Database PostgreSQL"),
     ).toBeVisible();
+    await page.getByRole("button", { name: "Load" }).click();
+    await inspector(page).getByRole("button", { name: "Add load" }).click();
+    await inspector(page).getByLabel("Profile").click();
+    await page.getByRole("option", { name: "REPEATED_READ" }).click();
+    await inspector(page).getByLabel("Target").click();
+    await page.getByRole("option", { name: "orders-api" }).click();
+    await inspector(page).getByLabel("requestsPerSecond").fill("5");
+    await inspector(page).getByLabel("virtualUsers").fill("2");
+    await inspector(page).getByLabel("durationSeconds").fill("120");
+    await inspector(page).getByLabel("datasetSize").fill("5");
+    await inspector(page).getByLabel("seed").fill("42");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(
       page.getByRole("button", { name: "Saved", exact: true }),
@@ -294,7 +305,7 @@ test("runs an HTTP DATABASE_CRUD service on its own temporary PostgreSQL and rem
     ).toBe("t");
   });
 
-  await test.step("See the service's Prometheus counters in the inspector", async () => {
+  await test.step("See the service's Prometheus counters from the REPEATED_READ traffic in the inspector", async () => {
     const counters = inspector(page).getByRole("figure", { name: "Counters" });
     const value = (label: string) =>
       counters.locator("div", { hasText: label }).locator("dd");
@@ -310,9 +321,32 @@ test("runs an HTTP DATABASE_CRUD service on its own temporary PostgreSQL and rem
     await shot("2b-counters");
   });
 
-  await test.step("Stop it: the service, PostgreSQL and its data are gone", async () => {
+  await test.step("Stop it: the REPEATED_READ summary is kept and everything is gone", async () => {
     await page.getByRole("button", { name: "Stop" }).click();
     await expect(status(page)).toHaveText("Completed", { timeout: 120_000 });
+    await page.getByRole("button", { name: "Load" }).click();
+    const executed = inspector(page).getByLabel("Executed load");
+    await expect(
+      executed.locator("div", { hasText: /^profile/ }).locator("dd"),
+    ).toHaveText("REPEATED_READ");
+    await expect(
+      executed.locator("div", { hasText: /^datasetSize/ }).locator("dd"),
+    ).toHaveText("5");
+    await expect(
+      executed.locator("div", { hasText: /^seed/ }).locator("dd"),
+    ).toHaveText("42");
+    const summary = inspector(page).getByLabel("Load summary");
+    const requests = Number(
+      (await summary
+        .locator("div", { hasText: /^requests/ })
+        .locator("dd")
+        .textContent()) ?? "0",
+    );
+    expect(requests).toBeGreaterThan(0);
+    await expect(
+      summary.locator("div", { hasText: /^failed/ }).locator("dd"),
+    ).toHaveText("0");
+    expect(loadContainers()).toEqual([]);
     expect(experimentResources()).toEqual([]);
     await shot("3-completed");
   });
@@ -372,13 +406,13 @@ test("sends real traffic with a constant load, stops it first and keeps its summ
     const summary = inspector(page).getByLabel("Load summary");
     const requests = Number(
       (await summary
-        .locator("div", { hasText: "requests" })
+        .locator("div", { hasText: /^requests/ })
         .locator("dd")
         .textContent()) ?? "0",
     );
     expect(requests).toBeGreaterThan(0);
     await expect(
-      summary.locator("div", { hasText: "failed" }).locator("dd"),
+      summary.locator("div", { hasText: /^failed/ }).locator("dd"),
     ).toHaveText("0");
     expect(loadContainers()).toEqual([]);
     expect(experimentResources()).toEqual([]);

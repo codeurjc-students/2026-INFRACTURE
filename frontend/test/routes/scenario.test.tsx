@@ -53,6 +53,7 @@ import {
   constantHttp,
   httpService,
   redis,
+  repeatedRead,
 } from "../fixtures/component-templates";
 
 vi.mock("~/features/projects/api/project-service");
@@ -261,7 +262,10 @@ beforeEach(() => {
     content: [httpService, redis],
     page: { size: 100, number: 0, totalElements: 2, totalPages: 1 },
   });
-  vi.mocked(getWorkloadProfiles).mockResolvedValue([constantHttp]);
+  vi.mocked(getWorkloadProfiles).mockResolvedValue([
+    constantHttp,
+    repeatedRead,
+  ]);
 });
 
 afterEach(() => {
@@ -435,7 +439,7 @@ describe("scenario route", () => {
     );
     expect(
       within(inspector).getByText(
-        "Only components that accept HTTP are listed.",
+        "Components that offer HTTP can receive this load.",
       ),
     ).toBeInTheDocument();
     fireEvent.click(within(inspector).getByLabelText("Target"));
@@ -554,6 +558,10 @@ describe("scenario route", () => {
     const inspector = screen.getByRole("complementary", { name: "Inspector" });
     expect(within(inspector).getByText("Last experiment")).toBeInTheDocument();
     expect(within(inspector).getByText("Stopped early")).toBeInTheDocument();
+    const executed = within(inspector).getByLabelText("Executed load");
+    expect(executed).toHaveTextContent("profileCONSTANT_HTTP");
+    expect(executed).toHaveTextContent("requestsPerSecond5");
+    expect(executed).toHaveTextContent("seed7");
     const summary = within(inspector).getByLabelText("Load summary");
     expect(summary).toHaveTextContent("requests42");
     expect(summary).toHaveTextContent("failed0");
@@ -562,6 +570,83 @@ describe("scenario route", () => {
     expect(
       within(inspector).getByRole("button", { name: "Add load" }),
     ).toBeInTheDocument();
+  });
+
+  it("shows REPEATED_READ fields, keeps an incompatible target disabled with its error, and shows its executed summary", async () => {
+    vi.mocked(getProject).mockResolvedValue(project);
+    vi.mocked(getScenario).mockResolvedValue({ ...scenario, revision: 2 });
+    vi.mocked(getGraph).mockResolvedValue({
+      ...runnableGraph,
+      workload: {
+        targetKey: "11111111-1111-4111-8111-111111111111",
+        profile: "REPEATED_READ",
+        parameters: {
+          requestsPerSecond: 5,
+          virtualUsers: 2,
+          durationSeconds: 60,
+          datasetSize: 10,
+        },
+        seed: 42,
+      },
+      issues: [
+        {
+          severity: "ERROR",
+          code: "CAPABILITY_MISMATCH",
+          message:
+            "The load REPEATED_READ needs HTTP and RESOURCE_READ, which Orders API does not offer",
+          target: { kind: "WORKLOAD", key: null },
+          field: "targetKey",
+        },
+      ],
+    });
+    vi.mocked(getCurrentExecution).mockResolvedValue(
+      execution({
+        phase: "RELEASED",
+        stopCause: "STOP_REQUESTED",
+        outcome: "COMPLETED",
+        releasedAt: "2026-11-09T10:01:00Z",
+        workload: {
+          targetKey: "11111111-1111-4111-8111-111111111111",
+          profile: "REPEATED_READ",
+          parameters: {
+            requestsPerSecond: 5,
+            virtualUsers: 2,
+            durationSeconds: 60,
+            datasetSize: 10,
+          },
+          seed: 42,
+          summaryCollectedAt: "2026-11-09T10:00:50Z",
+          completed: true,
+          summary: {
+            requests: 150,
+            failedRequests: 0,
+            droppedIterations: 0,
+            averageLatencyMs: 9.2,
+            p95LatencyMs: 18.5,
+          },
+        },
+      }),
+    );
+    renderScenario();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Load" }));
+    const inspector = screen.getByRole("complementary", { name: "Inspector" });
+    expect(within(inspector).getByLabelText("datasetSize")).toHaveValue(10);
+    expect(
+      within(inspector).getByText(
+        "The load REPEATED_READ needs HTTP and RESOURCE_READ, which Orders API does not offer",
+      ),
+    ).toBeInTheDocument();
+    const executed = within(inspector).getByLabelText("Executed load");
+    expect(executed).toHaveTextContent("profileREPEATED_READ");
+    expect(executed).toHaveTextContent("datasetSize10");
+    expect(executed).toHaveTextContent("seed42");
+    const summary = within(inspector).getByLabelText("Load summary");
+    expect(summary).toHaveTextContent("requests150");
+    fireEvent.click(within(inspector).getByLabelText("Target"));
+    expect(
+      await screen.findByRole("option", { name: "Orders API" }),
+    ).toHaveAttribute("aria-disabled", "true");
   });
 
   it("shows the load but changes nothing while the experiment holds the scenario", async () => {

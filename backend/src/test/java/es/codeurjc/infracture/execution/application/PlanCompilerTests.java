@@ -61,6 +61,25 @@ class PlanCompilerTests {
     }
 
     @Test
+    void compilesRepeatedReadLoadWithDatasetSizeAndSeed() {
+        Workload repeatedRead = new Workload(ORDERS, "REPEATED_READ",
+                Map.of("requestsPerSecond", 10, "virtualUsers", 4, "durationSeconds", 30, "datasetSize", 15), 42);
+
+        ExecutionPlan plan = compiler.compile(execution(12L, repeatedRead));
+
+        assertThat(plan.load()).isNotNull();
+        assertThat(plan.load().target()).isEqualTo(ORDERS);
+        assertThat(plan.load().environment())
+                .containsEntry("WORKLOAD_PROFILE", "REPEATED_READ")
+                .containsEntry("TARGET_URL", "http://c-" + ORDERS + ":8080/")
+                .containsEntry("REQUESTS_PER_SECOND", "10")
+                .containsEntry("VIRTUAL_USERS", "4")
+                .containsEntry("DURATION_SECONDS", "30")
+                .containsEntry("DATASET_SIZE", "15")
+                .containsEntry("RANDOM_SEED", "42");
+    }
+
+    @Test
     void compilesServicesThatShareATemporaryPostgresqlIntoTheReferencePlan() throws Exception {
         ExecutionPlan plan = compiler.compile(databaseExecution(12L));
 

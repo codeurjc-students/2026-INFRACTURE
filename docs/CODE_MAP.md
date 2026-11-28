@@ -244,7 +244,7 @@ Rutas relativas a `frontend/app/`. Los ficheros de `features/*/model/` son los t
 | --- | --- |
 | `backend/src/main/resources/db/migration/` | Migraciones de Flyway, de `V1` en adelante. Nunca se editan una vez en `main`. |
 | `demo-app/` | La imagen `infracture/demo-app`, el HTTP Service que corre dentro del experimento: `STATELESS`, `DATABASE_CRUD` (`GET`/`POST`/`PUT /items` sobre su PostgreSQL temporal, con 100 ítems iniciales creados de forma idempotente) y `DOWNSTREAM_HTTP` (`DownstreamClient` llama por `GET /` al destino con timeouts 1 s/3 s, límite 16 KiB y errores `502`/`504` `problem+json`), con contadores Prometheus en `/metrics` (`ApiCounters`, `ItemStore` y `DownstreamClient`). |
-| `load-generator/` | La imagen `infracture/load-generator`: k6 con un script fijo por perfil de carga y `run.sh`, que elige el script. |
+| `load-generator/` | La imagen `infracture/load-generator`: k6 con un script fijo por perfil de carga, la librería compartida `scripts/lib/` (selección determinista por semilla y resumen común), sus pruebas unitarias en `test/` y `run.sh`, que elige el script. |
 | `docker/Dockerfile`, `docker/docker-proxy/haproxy.cfg` | Imagen de la aplicación y lista blanca del proxy de Docker. |
 | `compose.yaml` | Postgres de desarrollo y, con `--profile app`, el proxy y el backend en contenedor. |
 | `backend/eclipse-formatter.xml`, `.zed/settings.json` | El formato único del código Java: Spotless lo comprueba en `./mvnw verify` y jdtls lo aplica al guardar en Zed. |
