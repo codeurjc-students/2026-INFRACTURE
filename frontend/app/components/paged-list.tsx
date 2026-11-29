@@ -10,6 +10,7 @@ type PagedListProps<T extends { id: number }> = {
   loadPage: (page: number) => Promise<PageDTO<T>>;
   noun: string;
   renderItem: (item: T) => ReactNode;
+  listClassName?: string;
 };
 
 export default function PagedList<T extends { id: number }>({
@@ -17,6 +18,7 @@ export default function PagedList<T extends { id: number }>({
   loadPage,
   noun,
   renderItem,
+  listClassName = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,340px),1fr))] gap-2",
 }: PagedListProps<T>) {
   const [items, setItems] = useState(initialPage);
   const [loading, setLoading] = useState(false);
@@ -48,7 +50,7 @@ export default function PagedList<T extends { id: number }>({
 
   return (
     <>
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,340px),1fr))] gap-2">
+      <ul className={listClassName}>
         {items.content.map((item) => (
           <li key={item.id}>{renderItem(item)}</li>
         ))}

@@ -41,6 +41,11 @@ export default function AppHeader() {
               Projects
             </NavLink>
           )}
+          {user?.role === "ADMIN" && (
+            <NavLink to="/admin/accounts" className={navLinkClass}>
+              Admin
+            </NavLink>
+          )}
           <NavLink
             to="/catalogue"
             className={(state) =>
