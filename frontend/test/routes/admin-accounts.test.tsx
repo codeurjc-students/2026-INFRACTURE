@@ -456,4 +456,27 @@ describe("admin accounts route", () => {
       callsBefore,
     );
   });
+
+  it("submits and clears search queries and renders empty state with Clear filters", async () => {
+    vi.mocked(getAdminUsers)
+      .mockResolvedValueOnce(pageOf([ordinaryUser], 0, 1))
+      .mockResolvedValueOnce(pageOf([], 0, 0))
+      .mockResolvedValueOnce(pageOf([ordinaryUser], 0, 1));
+
+    renderAdminAccounts({ user: adminUser });
+
+    const searchInput = await screen.findByLabelText("Search accounts");
+    fireEvent.change(searchInput, { target: { value: "nobody" } });
+    fireEvent.submit(searchInput.closest("form")!);
+
+    expect(
+      await screen.findByRole("heading", { name: "No matching accounts" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Clear filters" }),
+    ).toHaveAttribute("href", "/admin/accounts");
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(await screen.findByText("@alice")).toBeInTheDocument();
+  });
 });
