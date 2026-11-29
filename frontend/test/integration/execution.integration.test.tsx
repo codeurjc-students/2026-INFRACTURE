@@ -466,4 +466,95 @@ describe("execution client against the real API", () => {
       outcome: "COMPLETED",
     });
   }, 240_000);
+
+  it("configures CACHE_ASIDE with Redis and PostgreSQL, declares cache counters on HTTP only, and stops cleanly", async () => {
+    await signUp("cacheaside");
+    projectId = await create("Cache lab");
+    scenarioId = await createScenario(projectId, "Cache aside");
+    const ordersKey = crypto.randomUUID();
+    const cacheKey = crypto.randomUUID();
+    const dbKey = crypto.randomUUID();
+
+    const saved = await saveGraph(projectId, scenarioId, {
+      revision: 1,
+      components: [
+        {
+          key: ordersKey,
+          templateKey: "http-service",
+          name: "orders-api",
+          position: { x: 0, y: 0 },
+          profile: "CACHE_ASIDE",
+          parameters: { responseDelayMs: 0 },
+        },
+        {
+          key: cacheKey,
+          templateKey: "redis",
+          name: "orders-cache",
+          position: { x: 250, y: -80 },
+          profile: "DEFAULT",
+          parameters: {},
+        },
+        {
+          key: dbKey,
+          templateKey: "postgresql",
+          name: "orders-db",
+          position: { x: 250, y: 80 },
+          profile: "DEFAULT",
+          parameters: {},
+        },
+      ],
+      connections: [
+        { sourceKey: ordersKey, port: "cache", targetKey: cacheKey },
+        { sourceKey: ordersKey, port: "database", targetKey: dbKey },
+      ],
+      workload: {
+        targetKey: ordersKey,
+        profile: "REPEATED_READ",
+        parameters: {
+          requestsPerSecond: 5,
+          virtualUsers: 2,
+          durationSeconds: 30,
+          datasetSize: 10,
+        },
+        seed: 42,
+      },
+    });
+    expect(saved.issues).toEqual([]);
+
+    current = await runScenario(projectId, scenarioId, saved.revision);
+    await expect(
+      getExecutionMetrics(projectId, scenarioId, current.id),
+    ).resolves.toMatchObject({
+      components: expect.arrayContaining([
+        expect.objectContaining({
+          key: ordersKey,
+          name: "orders-api",
+          counters: expect.arrayContaining([
+            "requests",
+            "errors",
+            "cache_hits",
+            "cache_misses",
+            "cache_errors",
+            "database_queries",
+          ]),
+        }),
+        expect.objectContaining({
+          key: cacheKey,
+          name: "orders-cache",
+          counters: [],
+        }),
+        expect.objectContaining({
+          key: dbKey,
+          name: "orders-db",
+          counters: [],
+        }),
+      ]),
+    });
+
+    current = await stopExecution(projectId, scenarioId, current.id);
+    await expect(released(scenarioId)).resolves.toMatchObject({
+      phase: "RELEASED",
+      outcome: "COMPLETED",
+    });
+  }, 240_000);
 });

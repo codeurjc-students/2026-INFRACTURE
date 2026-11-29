@@ -50,11 +50,11 @@ class ExecutionServiceTests {
 
     private static final String OWNER = "alice@example.com";
     private static final UUID ORDERS = UUID.fromString("3f0c8a1e-5b7d-4c2a-9f1e-2d6b8a4c7e10");
-    private static final UUID CACHE = UUID.fromString("0b9c8d7e-6f5a-4b3c-8d2e-1f0a9b8c7d6e");
+    private static final UUID BROKER = UUID.fromString("0b9c8d7e-6f5a-4b3c-8d2e-1f0a9b8c7d6e");
     private static final Map<String, ComponentTemplate> TEMPLATES = Map.of(
             "http-service", new ComponentTemplate("http-service", "HTTP Service", ComponentType.HTTP_SERVICE, true,
                     new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0))),
-            "redis", new ComponentTemplate("redis", "Redis", ComponentType.REDIS, true,
+            "rabbitmq", new ComponentTemplate("rabbitmq", "RabbitMQ", ComponentType.RABBITMQ, true,
                     new ComponentConfiguration("DEFAULT", Map.of())));
 
     private final ExecutionRepository repository = mock(ExecutionRepository.class);
@@ -143,28 +143,28 @@ class ExecutionServiceTests {
 
     @Test
     void rejectsNodesWhoseProfileNoDriverRuns() {
-        when(scenarioService.lockOwnScenario(OWNER, 5L, 3L)).thenReturn(scenario(3L, stateless(), redis()));
+        when(scenarioService.lockOwnScenario(OWNER, 5L, 3L)).thenReturn(scenario(3L, stateless(), rabbitmq()));
         when(repository.findByReleasedAtIsNull()).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.run(OWNER, 5L, 3L, 2))
                 .isInstanceOfSatisfying(ScenarioNotRunnableException.class,
                         exception -> assertThat(exception.getIssues()).containsExactly(new ValidationIssue(
                                 Severity.ERROR, "UNSUPPORTED_IN_THIS_VERSION",
-                                "cache cannot run yet: this version has no driver for REDIS DEFAULT",
-                                new Target(Kind.COMPONENT, CACHE.toString()), "profile")));
+                                "broker cannot run yet: this version has no driver for RABBITMQ DEFAULT",
+                                new Target(Kind.COMPONENT, BROKER.toString()), "profile")));
         verify(repository, never()).saveAndFlush(any());
     }
 
     // Run asks the drivers, so a type runs as soon as a driver declares its profile.
     @Test
     void reservesNodesOfAnyProfileADriverDeclares() {
-        ExecutionService withRedis = new ExecutionService(repository, scenarioService,
+        ExecutionService withBroker = new ExecutionService(repository, scenarioService,
                 new ScenarioValidator(contracts), contracts,
-                new PlanCompiler(List.of(new HttpServiceDriver("infracture/demo-app:0.1.0"), new RedisDriver()),
+                new PlanCompiler(List.of(new HttpServiceDriver("infracture/demo-app:0.1.0"), new StubRabbitmqDriver()),
                         "local", "infracture/load-generator:0.1.0"),
                 new ExecutionJournal(events.repository, new LogRedactor(new ExecutionCredentials(), "", "")),
                 Clock.fixed(NOW, ZoneOffset.UTC));
-        when(scenarioService.lockOwnScenario(OWNER, 5L, 3L)).thenReturn(scenario(3L, stateless(), redis()));
+        when(scenarioService.lockOwnScenario(OWNER, 5L, 3L)).thenReturn(scenario(3L, stateless(), rabbitmq()));
         when(repository.findByReleasedAtIsNull()).thenReturn(Optional.empty());
         when(repository.saveAndFlush(any(Execution.class))).thenAnswer(invocation -> {
             Execution saved = invocation.getArgument(0);
@@ -172,10 +172,10 @@ class ExecutionServiceTests {
             return saved;
         });
 
-        Execution execution = withRedis.run(OWNER, 5L, 3L, 2).execution();
+        Execution execution = withBroker.run(OWNER, 5L, 3L, 2).execution();
 
         assertThat(execution.getPlan().nodes()).extracting(node -> node.container().image())
-                .containsExactlyInAnyOrder("infracture/demo-app:0.1.0", "redis:test");
+                .containsExactlyInAnyOrder("infracture/demo-app:0.1.0", "rabbitmq:test");
     }
 
     @Test
@@ -267,11 +267,11 @@ class ExecutionServiceTests {
                 new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0)));
     }
 
-    private static final class RedisDriver implements ComponentDriver {
+    private static final class StubRabbitmqDriver implements ComponentDriver {
 
         @Override
         public ComponentType type() {
-            return ComponentType.REDIS;
+            return ComponentType.RABBITMQ;
         }
 
         @Override
@@ -281,12 +281,12 @@ class ExecutionServiceTests {
 
         @Override
         public Service service(ExecutedComponent component, Map<String, Dependency> dependencies) {
-            return new Service(new Container("redis:test", null, null, List.of()), Map.of(), Map.of(),
-                    new HttpProbe(6379, "/", 2, 2, 15, 60));
+            return new Service(new Container("rabbitmq:test", null, null, List.of()), Map.of(), Map.of(),
+                    new HttpProbe(5672, "/", 2, 2, 15, 60));
         }
     }
 
-    private static ComponentDraft redis() {
-        return new ComponentDraft(CACHE, "redis", "cache", 0, 0, new ComponentConfiguration("DEFAULT", Map.of()));
+    private static ComponentDraft rabbitmq() {
+        return new ComponentDraft(BROKER, "rabbitmq", "broker", 0, 0, new ComponentConfiguration("DEFAULT", Map.of()));
     }
 }

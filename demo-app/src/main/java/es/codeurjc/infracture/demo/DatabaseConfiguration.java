@@ -7,10 +7,11 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-// The experiment's PostgreSQL, only for DATABASE_CRUD. The plan gives its address and user in DATABASE_URL
-// and DATABASE_USER, and its temporary password in DATABASE_PASSWORD. Health includes the connection.
+// The experiment's PostgreSQL, active whenever DATABASE_URL is provided (DATABASE_CRUD, CACHE_ASIDE, ...).
+// The plan gives its address and user in DATABASE_URL and DATABASE_USER, and its temporary password in
+// DATABASE_PASSWORD. Health includes the connection.
 @Configuration
-@ConditionalOnProperty(name = "APP_MODE", havingValue = "DATABASE_CRUD")
+@ConditionalOnProperty(name = "DATABASE_URL")
 public class DatabaseConfiguration {
 
     // A short wait for a connection, so /health answers DOWN before its check times out.

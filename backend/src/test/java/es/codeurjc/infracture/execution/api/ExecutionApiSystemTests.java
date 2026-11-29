@@ -4,6 +4,8 @@ import static es.codeurjc.infracture.shared.api.ProblemResponses.problem;
 import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasKey;
@@ -539,15 +541,15 @@ class ExecutionApiSystemTests {
         ApiSession alice = ApiSession.signUp(port);
         String stateless = statelessScenario(alice);
         String empty = createScenario(alice);
-        String redisOnly = createScenario(alice);
-        alice.write().body(graph(1, redis(CACHE))).put(redisOnly + "/graph").then().statusCode(200);
+        String rabbitmqOnly = createScenario(alice);
+        alice.write().body(graph(1, rabbitmq(CACHE))).put(rabbitmqOnly + "/graph").then().statusCode(200);
 
         alice.write().body(run(1)).post(stateless + "/executions").then()
                 .spec(problem(409, "The scenario was saved after revision 1. Reload it to run revision 2."));
         alice.write().body(run(1)).post(empty + "/executions").then()
                 .spec(problem(422, "The scenario has errors that block Run"))
                 .body("issues[0].code", equalTo("EMPTY_SCENARIO"));
-        alice.write().body(run(2)).post(redisOnly + "/executions").then().statusCode(422)
+        alice.write().body(run(2)).post(rabbitmqOnly + "/executions").then().statusCode(422)
                 .body("issues[0].code", equalTo("UNSUPPORTED_IN_THIS_VERSION"))
                 .body("issues[0].target.key", equalTo(CACHE));
         alice.write().body("{}").post(stateless + "/executions").then().statusCode(400);
@@ -578,6 +580,72 @@ class ExecutionApiSystemTests {
                 .body("plan.nodes[1].container.storage", contains("/var/lib/postgresql", "/var/run/postgresql"))
                 .body("plan.nodes[1].wiring.secrets.POSTGRES_PASSWORD", equalTo(DATABASE))
                 .body("plan.nodes[1].wiring.environment", not(hasKey("POSTGRES_PASSWORD")));
+    }
+
+    @Test
+    void runsACacheAsideServiceOnlyWithRedisAndPostgresqlAndRejectsIncompatibleDrafts() {
+        ApiSession alice = ApiSession.signUp(port);
+        String missingCache = createScenario(alice);
+        alice.write().body(graph(1, http(ORDERS, "CACHE_ASIDE") + "," + postgresql(DATABASE),
+                connection(ORDERS, "database", DATABASE))).put(missingCache + "/graph").then().statusCode(200);
+        alice.write().body(run(2)).post(missingCache + "/executions").then().statusCode(422)
+                .body("issues[0].code", equalTo("MISSING_CONNECTION"))
+                .body("issues[0].field", equalTo("cache"));
+
+        // Changing profile from CACHE_ASIDE to DATABASE_CRUD preserves the flagged cache connection as a draft
+        // and blocks Run until corrected.
+        String switchedProfile = createScenario(alice);
+        alice.write().body(graph(1,
+                http(ORDERS, "CACHE_ASIDE") + "," + redis(CACHE) + "," + postgresql(DATABASE),
+                connection(ORDERS, "cache", CACHE) + "," + connection(ORDERS, "database", DATABASE)))
+                .put(switchedProfile + "/graph").then().statusCode(200);
+        alice.write().body(graph(2,
+                http(ORDERS, "DATABASE_CRUD") + "," + redis(CACHE) + "," + postgresql(DATABASE),
+                connection(ORDERS, "cache", CACHE) + "," + connection(ORDERS, "database", DATABASE)))
+                .put(switchedProfile + "/graph").then().statusCode(200)
+                .body("issues[0].code", equalTo("UNKNOWN_PORT"));
+        alice.write().body(run(3)).post(switchedProfile + "/executions").then().statusCode(422)
+                .body("issues[0].code", equalTo("UNKNOWN_PORT"));
+
+        // Direct Redis -> PostgreSQL connection is not allowed by RedisDefinition.
+        String redisToDb = createScenario(alice);
+        alice.write().body(graph(1, redis(CACHE) + "," + postgresql(DATABASE),
+                connection(CACHE, "database", DATABASE))).put(redisToDb + "/graph").then().statusCode(200)
+                .body("issues[0].code", equalTo("UNKNOWN_PORT"));
+        alice.write().body(run(2)).post(redisToDb + "/executions").then().statusCode(422)
+                .body("issues[0].code", equalTo("UNKNOWN_PORT"));
+
+        // Compatible CACHE_ASIDE + Redis + PostgreSQL with REPEATED_READ runs with both dependencies and counters.
+        String valid = createScenario(alice);
+        alice.write().body("""
+                {"revision":1,"components":[%s,%s,%s],
+                 "connections":[%s,%s],
+                 "workload":{"targetKey":"%s","profile":"REPEATED_READ",
+                  "parameters":{"requestsPerSecond":5,"virtualUsers":2,"durationSeconds":30,"datasetSize":10},"seed":42}}
+                """.formatted(http(ORDERS, "CACHE_ASIDE"), redis(CACHE), postgresql(DATABASE),
+                connection(ORDERS, "cache", CACHE), connection(ORDERS, "database", DATABASE), ORDERS))
+                .put(valid + "/graph").then().statusCode(200)
+                .body("issues", empty());
+        alice.write().body(run(2)).post(valid + "/executions").then().statusCode(202)
+                .body("plan.nodes.key", contains(ORDERS, CACHE, DATABASE))
+                .body("plan.nodes[0].wiring.dependencies", containsInAnyOrder(CACHE, DATABASE))
+                .body("plan.nodes[0].wiring.environment.CACHE_URL", equalTo("redis://c-" + CACHE + ":6379"))
+                .body("plan.nodes[0].wiring.environment.CACHE_TTL_SECONDS", equalTo("60"))
+                .body("plan.nodes[0].wiring.secrets.CACHE_PASSWORD", equalTo(CACHE))
+                .body("plan.nodes[0].wiring.environment.DATABASE_URL",
+                        equalTo("postgresql://c-" + DATABASE + ":5432/app"))
+                .body("plan.nodes[0].wiring.secrets.DATABASE_PASSWORD", equalTo(DATABASE))
+                .body("plan.nodes[0].counters.series.cache_hits", equalTo("infracture_cache_hits_total"))
+                .body("plan.nodes[0].counters.series.cache_misses", equalTo("infracture_cache_misses_total"))
+                .body("plan.nodes[0].counters.series.cache_errors", equalTo("infracture_cache_errors_total"))
+                .body("plan.nodes[0].counters.series.database_queries", equalTo("infracture_database_queries_total"))
+                .body("plan.nodes[1].container.image", startsWith("redis:8-alpine@sha256:"))
+                .body("plan.nodes[1].container.user.uid", equalTo(999))
+                .body("plan.nodes[1].container.user.gid", equalTo(1000))
+                .body("plan.nodes[1].container.storage", empty())
+                .body("plan.nodes[1].wiring.secrets.REDISCLI_AUTH", equalTo(CACHE))
+                .body("plan.nodes[1].wiring.environment", not(hasKey("REDISCLI_AUTH")))
+                .body("plan.nodes[1].counters", nullValue());
     }
 
     @Test
@@ -790,6 +858,13 @@ class ExecutionApiSystemTests {
     private static String redis(String key) {
         return """
                 {"key":"%s","templateKey":"redis","name":"cache","position":{"x":0,"y":0},
+                 "profile":"DEFAULT","parameters":{}}
+                """.formatted(key);
+    }
+
+    private static String rabbitmq(String key) {
+        return """
+                {"key":"%s","templateKey":"rabbitmq","name":"broker","position":{"x":0,"y":0},
                  "profile":"DEFAULT","parameters":{}}
                 """.formatted(key);
     }

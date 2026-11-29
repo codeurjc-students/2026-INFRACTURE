@@ -6,6 +6,9 @@ import type {
 const LABELS: Record<string, string> = {
   requests: "Requests",
   errors: "Errors",
+  cache_hits: "Cache hits",
+  cache_misses: "Cache misses",
+  cache_errors: "Cache errors",
   database_queries: "Database queries",
   downstream_calls: "Downstream calls",
   downstream_failures: "Downstream failures",
@@ -15,6 +18,9 @@ const LABELS: Record<string, string> = {
 const ORDER = [
   "requests",
   "errors",
+  "cache_hits",
+  "cache_misses",
+  "cache_errors",
   "database_queries",
   "downstream_calls",
   "downstream_failures",

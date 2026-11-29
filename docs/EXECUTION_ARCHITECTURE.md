@@ -174,7 +174,7 @@ Es como un portátil: cada puerto tiene nombre y forma, y acepta cualquier apara
 | Tipo | Perfil | Ofrece | Notas |
 | --- | --- | --- | --- |
 | PostgreSQL | `DEFAULT` | `SQL_DATABASE` | Datos iniciales controlados por Infracture. |
-| Redis | `DEFAULT` | `KEY_VALUE` | Sin persistencia; política de memoria segura. |
+| Redis | `DEFAULT` | `KEY_VALUE` | Sin persistencia (`--save '' --appendonly no`); límite `64mb` con `volatile-lru` y contraseña HMAC. |
 | RabbitMQ | `DEFAULT` | `MESSAGE_BROKER` | Cola controlada, con la interfaz de gestión para leer métricas. |
 
 Cada perfil declara también los nombres de sus **evidencias**, es decir, las métricas que producirá al ejecutarse ([sección 11](#11-observación-salud-métricas-y-eventos)). Los fallos que admite cada nodo no se declaran todavía, porque están fuera de la Fase 3.
@@ -687,15 +687,15 @@ Así lo hace hoy el motor (#86):
 
 ### 11.2 Qué mide cada tipo
 
-Cada `ComponentDriver` declara su endpoint Prometheus y las series que lee (`ExecutionPlan.Counters`), y un único `TelemetryCollector` las recoge con el mismo bucle cada 5 s junto a la CPU y la memoria (#93, #97). El HTTP Service publica `requests`, `errors`, `database_queries` en `DATABASE_CRUD`, y `downstream_calls`, `downstream_failures` y `downstream_timeouts` en `DOWNSTREAM_HTTP` (#106) en `/metrics`; PostgreSQL no tiene endpoint propio y su evidencia es `database_queries` contado por el servicio que lo usa. El resto de tipos añadirán sus fuentes con sus issues.
+Cada `ComponentDriver` declara su endpoint Prometheus y las series que lee (`ExecutionPlan.Counters`), y un único `TelemetryCollector` las recoge con el mismo bucle cada 5 s junto a la CPU y la memoria (#93, #97). El HTTP Service publica `requests`, `errors`, `database_queries` en `DATABASE_CRUD`, `cache_hits`, `cache_misses`, `cache_errors` y `database_queries` en `CACHE_ASIDE` (#100), y `downstream_calls`, `downstream_failures` y `downstream_timeouts` en `DOWNSTREAM_HTTP` (#106) en `/metrics`; PostgreSQL y Redis no tienen endpoint propio y sus evidencias las cuenta el servicio que los usa (`database_queries`, `cache_hits`, `cache_misses` y `cache_errors`, donde `cache_errors` contabiliza cualquier operación fallida contra Redis: lectura, rellenado o invalidación). El resto de tipos añadirán sus fuentes con sus issues.
 
 | Tipo | Salud | Métricas propias | Fuente |
 | --- | --- | --- | --- |
 | Todos | — | CPU (% de un núcleo) y memoria (bytes) | `docker stats --no-stream`, cada 5 s con la ejecución en `RUNNING`. |
-| HTTP Service | `GET /health` | `requests`, `errors`, `database_queries` (#97), `downstream_calls`, `downstream_failures`, `downstream_timeouts` (#106); caché y tareas llegarán con sus perfiles | Endpoint `/metrics` (formato Prometheus) de la imagen de demostración. |
+| HTTP Service | `GET /health` | `requests`, `errors`, `database_queries` (#97), `cache_hits`, `cache_misses`, `cache_errors` (#100), `downstream_calls`, `downstream_failures`, `downstream_timeouts` (#106); tareas llegarán con su perfil | Endpoint `/metrics` (formato Prometheus) de la imagen de demostración. |
 | Worker | Señal de salud de la imagen | Tareas procesadas, fallidas y reintentadas; tiempo de proceso | `/metrics` de la imagen de demostración. |
 | PostgreSQL | `pg_isready` por TCP (#97) | Las cuenta el servicio que la usa (`database_queries`) | `/metrics` del HTTP Service que la usa. |
-| Redis | `redis-cli ping` | Memoria y claves | Comando `INFO`. |
+| Redis | `redis-cli ping` comprobando salida exacta `PONG` con `REDISCLI_AUTH` (#100) | Las cuenta el servicio que la usa (`cache_hits`, `cache_misses`, `cache_errors`) | `/metrics` del HTTP Service que la usa. |
 | RabbitMQ | Diagnóstico del broker | Mensajes preparados, sin confirmar, publicados y consumidos | API de gestión de RabbitMQ. |
 | Workload (k6) | Progreso de k6 | Peticiones, errores, latencia media y p95, rendimiento | Resultados agregados de k6. Hoy, solo el resumen final ([sección 7.3](#73-cómo-se-genera)); por intervalos en P08. |
 | Load Balancer | Comprobaciones de HAProxy | Tráfico y estado de cada backend | Endpoint Prometheus de HAProxy. |
@@ -718,14 +718,19 @@ Para leer esas fuentes, el backend se une a la red de la ejecución. No hace fal
 
 ```json
 {
-  "component": "orders-api",
-  "interval": "2026-10-30T18:42:10Z/PT5S",
-  "requestCount": 50,
-  "failedRequests": 0,
-  "averageLatencyMs": 12,
-  "p95LatencyMs": 31,
-  "cacheHits": 46,
-  "cacheMisses": 4
+  "id": 14,
+  "componentKey": "3f0c8a1e-5b7d-4c2a-9f1e-2d6b8a4c7e10",
+  "at": "2026-10-30T18:42:10Z",
+  "cpuPercent": 4.2,
+  "memoryBytes": 134217728,
+  "counters": {
+    "requests": 50,
+    "errors": 0,
+    "cache_hits": 45,
+    "cache_misses": 5,
+    "cache_errors": 0,
+    "database_queries": 6
+  }
 }
 ```
 
@@ -759,7 +764,7 @@ Redis no se conecta a PostgreSQL. Es el servicio quien coordina los dos:
 
 ![Lectura con caché](images/execution-architecture/14-lectura-con-cache.png)
 
-Al modificar un ítem, el servicio actualiza PostgreSQL y borra la entrada de Redis. La siguiente lectura vuelve a llenar la caché. Las evidencias muestran cómo suben los aciertos a medida que la caché se calienta.
+Al leer un ítem (`GET /items/{id}`), el servicio consulta la clave `item:<host-bd>:<id>` en Redis (con espacio de nombres por base de datos para permitir compartir Redis entre bases de datos distintas): si acierta responde con `X-Cache: HIT` sin consultar PostgreSQL; si falla (`X-Cache: MISS`), consulta PostgreSQL y rellena Redis con TTL de 60 s (`CACHE_TTL_SECONDS`, fijado en el plan); si Redis falla o contiene JSON corrupto, cuenta `cache_errors` (nunca `cache_misses` ni `cache_hits`) y recurre a PostgreSQL (`X-Cache: BYPASS`). Al modificar un ítem (`PUT /items/{id}`), aplica borrar → escribir → borrar: invalida primero en Redis (si falla, responde `503` sin tocar PostgreSQL), actualiza PostgreSQL y vuelve a invalidar en Redis para cerrar lecturas concurrentes (manteniendo la carrera residual clásica de cache-aside acotada por el TTL). Las evidencias muestran cómo los `cache_misses` se estabilizan mientras suben los `cache_hits`.
 
 ### 13.2 Tareas con RabbitMQ
 

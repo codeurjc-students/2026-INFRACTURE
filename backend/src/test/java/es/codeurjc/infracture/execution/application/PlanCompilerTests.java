@@ -32,15 +32,17 @@ class PlanCompilerTests {
     private static final UUID ORDERS = UUID.fromString("3f0c8a1e-5b7d-4c2a-9f1e-2d6b8a4c7e10");
     static final UUID STOCK = UUID.fromString("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
     static final UUID DATABASE = UUID.fromString("7c2e4a6b-8d0f-4b1c-9e3a-5f7b9d1c3e5a");
+    static final UUID CACHE = UUID.fromString("9d8c7b6a-5e4f-4a3b-9c2d-1e0f9a8b7c6d");
     static final UUID GATEWAY = UUID.fromString("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d");
     static final UUID EDGE = UUID.fromString("2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e");
     static final String POSTGRESQL_IMAGE = "postgres:18.7-alpine";
+    static final String REDIS_IMAGE = "redis:8-alpine";
     static final String LOAD_IMAGE = "infracture/load-generator:0.1.0";
     static final Workload LOAD = new Workload(ORDERS, "CONSTANT_HTTP",
             Map.of("requestsPerSecond", 10, "virtualUsers", 5, "durationSeconds", 60), 42);
 
     private final PlanCompiler compiler = new PlanCompiler(List.of(new HttpServiceDriver("infracture/demo-app:0.1.0"),
-            new PostgresqlDriver(POSTGRESQL_IMAGE)), "local", LOAD_IMAGE);
+            new PostgresqlDriver(POSTGRESQL_IMAGE), new RedisDriver(REDIS_IMAGE)), "local", LOAD_IMAGE);
 
     // Reference file: given this snapshot, exactly this plan.
     @Test
@@ -104,13 +106,48 @@ class PlanCompilerTests {
     }
 
     @Test
+    void compilesCacheAsideServicesSharingRedisAndPostgresql() {
+        ExecutionPlan plan = compiler.compile(cacheAsideExecution(12L));
+
+        assertThat(plan.nodes()).extracting(ExecutionPlan.Node::key).containsExactly(ORDERS, STOCK, CACHE, DATABASE);
+        ExecutionPlan.Node orders = plan.node(ORDERS);
+        assertThat(orders.wiring().dependencies()).containsExactlyInAnyOrder(CACHE, DATABASE);
+        assertThat(orders.wiring().environment())
+                .containsEntry("APP_MODE", "CACHE_ASIDE")
+                .containsEntry("DATABASE_URL", "postgresql://c-" + DATABASE + ":5432/app")
+                .containsEntry("DATABASE_USER", "app")
+                .containsEntry("CACHE_URL", "redis://c-" + CACHE + ":6379")
+                .containsEntry("CACHE_TTL_SECONDS", "60");
+        assertThat(orders.wiring().secrets())
+                .containsEntry("DATABASE_PASSWORD", DATABASE)
+                .containsEntry("CACHE_PASSWORD", CACHE);
+        assertThat(orders.counters().series())
+                .containsEntry("requests", "infracture_requests_total")
+                .containsEntry("errors", "infracture_request_errors_total")
+                .containsEntry("cache_hits", "infracture_cache_hits_total")
+                .containsEntry("cache_misses", "infracture_cache_misses_total")
+                .containsEntry("cache_errors", "infracture_cache_errors_total")
+                .containsEntry("database_queries", "infracture_database_queries_total");
+
+        ExecutionPlan.Node redis = plan.node(CACHE);
+        assertThat(redis.container().image()).isEqualTo(REDIS_IMAGE);
+        assertThat(redis.container().user()).isEqualTo(new ExecutionPlan.RunAs(999, 1000));
+        assertThat(redis.container().storage()).isEmpty();
+        assertThat(redis.wiring().secrets()).containsExactlyEntriesOf(Map.of("REDISCLI_AUTH", CACHE));
+        assertThat(redis.counters()).isNull();
+        assertThat(redis.evidence()).isNull();
+    }
+
+    @Test
     void runsOnlyTheProfilesItsDriversDeclare() {
         assertThat(compiler.runs(ComponentType.HTTP_SERVICE, "STATELESS")).isTrue();
         assertThat(compiler.runs(ComponentType.HTTP_SERVICE, "DATABASE_CRUD")).isTrue();
+        assertThat(compiler.runs(ComponentType.HTTP_SERVICE, "CACHE_ASIDE")).isTrue();
         assertThat(compiler.runs(ComponentType.HTTP_SERVICE, "DOWNSTREAM_HTTP")).isTrue();
         assertThat(compiler.runs(ComponentType.POSTGRESQL, "DEFAULT")).isTrue();
-        assertThat(compiler.runs(ComponentType.HTTP_SERVICE, "CACHE_ASIDE")).isFalse();
-        assertThat(compiler.runs(ComponentType.REDIS, "DEFAULT")).isFalse();
+        assertThat(compiler.runs(ComponentType.REDIS, "DEFAULT")).isTrue();
+        assertThat(compiler.runs(ComponentType.HTTP_SERVICE, "QUEUE_PRODUCER")).isFalse();
+        assertThat(compiler.runs(ComponentType.RABBITMQ, "DEFAULT")).isFalse();
     }
 
     @Test
@@ -213,6 +250,38 @@ class PlanCompilerTests {
                 List.of(new Connection(GATEWAY, "downstream", ORDERS), new Connection(EDGE, "downstream", ORDERS)),
                 null, Map.of("http-service", http));
         Execution execution = new Execution(scenario, Map.of(ComponentType.HTTP_SERVICE, 1), null);
+        ReflectionTestUtils.setField(execution, "id", id);
+        return execution;
+    }
+
+    // orders-api and stock-api, both CACHE_ASIDE, sharing one Redis and one PostgreSQL.
+    static Execution cacheAsideExecution(Long id) {
+        Map<String, ComponentTemplate> templates = Map.of(
+                "http-service", new ComponentTemplate("http-service", "HTTP Service", ComponentType.HTTP_SERVICE,
+                        true, new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0))),
+                "redis", new ComponentTemplate("redis", "Redis", ComponentType.REDIS, true,
+                        new ComponentConfiguration("DEFAULT", Map.of())),
+                "postgresql", new ComponentTemplate("postgresql", "PostgreSQL", ComponentType.POSTGRESQL, true,
+                        new ComponentConfiguration("DEFAULT", Map.of())));
+        Scenario scenario = new Scenario(new Project(
+                new User("alice", "hash", "alice@example.com", "Alice", UserRole.USER), "Lab", null), "Run", null);
+        scenario.replaceGraph(1, List.of(
+                new ComponentDraft(ORDERS, "http-service", "orders-api", 0, 0,
+                        new ComponentConfiguration("CACHE_ASIDE", Map.of("responseDelayMs", 0))),
+                new ComponentDraft(STOCK, "http-service", "stock-api", 0, 0,
+                        new ComponentConfiguration("CACHE_ASIDE", Map.of("responseDelayMs", 5))),
+                new ComponentDraft(CACHE, "redis", "orders-cache", 0, 0,
+                        new ComponentConfiguration("DEFAULT", Map.of())),
+                new ComponentDraft(DATABASE, "postgresql", "orders-db", 0, 0,
+                        new ComponentConfiguration("DEFAULT", Map.of()))),
+                List.of(
+                        new Connection(ORDERS, "cache", CACHE),
+                        new Connection(ORDERS, "database", DATABASE),
+                        new Connection(STOCK, "cache", CACHE),
+                        new Connection(STOCK, "database", DATABASE)),
+                null, templates);
+        Execution execution = new Execution(scenario, Map.of(
+                ComponentType.HTTP_SERVICE, 1, ComponentType.REDIS, 1, ComponentType.POSTGRESQL, 1), null);
         ReflectionTestUtils.setField(execution, "id", id);
         return execution;
     }

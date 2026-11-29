@@ -1,8 +1,12 @@
 package es.codeurjc.infracture.execution.application;
 
+import static es.codeurjc.infracture.execution.application.PlanCompilerTests.CACHE;
+import static es.codeurjc.infracture.execution.application.PlanCompilerTests.DATABASE;
 import static es.codeurjc.infracture.execution.application.PlanCompilerTests.LOAD;
 import static es.codeurjc.infracture.execution.application.PlanCompilerTests.LOAD_IMAGE;
 import static es.codeurjc.infracture.execution.application.PlanCompilerTests.POSTGRESQL_IMAGE;
+import static es.codeurjc.infracture.execution.application.PlanCompilerTests.REDIS_IMAGE;
+import static es.codeurjc.infracture.execution.application.PlanCompilerTests.cacheAsideExecution;
 import static es.codeurjc.infracture.execution.application.PlanCompilerTests.databaseExecution;
 import static es.codeurjc.infracture.execution.application.PlanCompilerTests.downstreamExecution;
 import static es.codeurjc.infracture.execution.application.PlanCompilerTests.execution;
@@ -25,7 +29,7 @@ import tools.jackson.databind.json.JsonMapper;
 class ComposeRenderTests {
 
     private final PlanCompiler compiler = new PlanCompiler(List.of(new HttpServiceDriver("infracture/demo-app:0.1.0"),
-            new PostgresqlDriver(POSTGRESQL_IMAGE)), "local", LOAD_IMAGE);
+            new PostgresqlDriver(POSTGRESQL_IMAGE), new RedisDriver(REDIS_IMAGE)), "local", LOAD_IMAGE);
 
     @Test
     void rendersAStatelessServiceAsTheSameComposeFile() throws Exception {
@@ -116,5 +120,46 @@ class ComposeRenderTests {
         assertThat(services.get(orders.host()).get("environment"))
                 .containsEntry("COMPONENT_NAME", "$${HOME} costs $$5")
                 .containsEntry("DATABASE_PASSWORD", "${INFRACTURE_SECRET_7c2e4a6b8d0f4b1c9e3a5f7b9d1c3e5a}");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void rendersCacheAsideWithTwoHealthyDependenciesAndEscapedRedisAuth() {
+        ExecutionPlan plan = compiler.compile(cacheAsideExecution(12L));
+        Map<String, Object> file = ComposeRuntimeEngine.render(plan);
+        Map<String, Map<String, Object>> services = (Map<String, Map<String, Object>>) file.get("services");
+
+        assertThat(file).doesNotContainKeys("volumes", "secrets");
+        assertThat(services).allSatisfy((name, service) -> assertThat(service)
+                .doesNotContainKeys("ports", "volumes", "privileged", "secrets", "network_mode"));
+
+        String cacheHost = "c-" + CACHE;
+        String dbHost = "c-" + DATABASE;
+        String cacheSecret = "${" + ExecutionCredentials.variable(CACHE) + "}";
+        String dbSecret = "${" + ExecutionCredentials.variable(DATABASE) + "}";
+
+        Map<String, Object> orders = services.get(plan.nodes().getFirst().host());
+        assertThat(orders.get("depends_on")).isEqualTo(Map.of(
+                cacheHost, Map.of("condition", "service_healthy"),
+                dbHost, Map.of("condition", "service_healthy")));
+        assertThat((Map<String, Object>) orders.get("environment"))
+                .containsEntry("CACHE_URL", "redis://" + cacheHost + ":6379")
+                .containsEntry("CACHE_TTL_SECONDS", "60")
+                .containsEntry("CACHE_PASSWORD", cacheSecret)
+                .containsEntry("DATABASE_PASSWORD", dbSecret);
+
+        Map<String, Object> redis = services.get(cacheHost);
+        assertThat(redis.get("user")).isEqualTo("999:1000");
+        assertThat(redis.get("tmpfs")).isEqualTo(List.of("/tmp"));
+        assertThat(redis.get("read_only")).isEqualTo(true);
+        assertThat(redis.get("cap_drop")).isEqualTo(List.of("ALL"));
+        assertThat((List<String>) redis.get("command")).last().asString()
+                .contains("exec redis-server")
+                .contains("--maxmemory-policy volatile-lru")
+                .contains("--requirepass \"$$REDISCLI_AUTH\"");
+        assertThat((Map<String, Object>) redis.get("environment"))
+                .containsExactlyEntriesOf(Map.of("REDISCLI_AUTH", cacheSecret));
+        Map<String, Object> health = (Map<String, Object>) redis.get("healthcheck");
+        assertThat((List<String>) health.get("test")).last().asString().contains("$$(redis-cli");
     }
 }

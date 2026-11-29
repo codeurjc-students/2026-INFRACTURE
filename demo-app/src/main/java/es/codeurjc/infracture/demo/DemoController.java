@@ -11,7 +11,7 @@ import tools.jackson.databind.JsonNode;
 @RestController
 public class DemoController {
 
-    private static final Set<String> MODES = Set.of("STATELESS", "DATABASE_CRUD", "DOWNSTREAM_HTTP");
+    private static final Set<String> MODES = Set.of("STATELESS", "DATABASE_CRUD", "CACHE_ASIDE", "DOWNSTREAM_HTTP");
 
     private final String component;
     private final String role;
@@ -26,6 +26,7 @@ public class DemoController {
             @Value("${COMPONENT_NAME}") String component,
             @Value("${RESPONSE_DELAY_MS:0}") int responseDelayMs,
             Optional<ItemStore> items,
+            Optional<ItemCache> cache,
             Optional<DownstreamClient> downstream) {
         if (!"http".equals(role) || !MODES.contains(mode)) {
             throw new IllegalStateException("Unsupported APP_ROLE=%s APP_MODE=%s; this image supports http with %s"
@@ -33,6 +34,15 @@ public class DemoController {
         }
         if (responseDelayMs < 0) {
             throw new IllegalStateException("RESPONSE_DELAY_MS must not be negative");
+        }
+        if (("DATABASE_CRUD".equals(mode) || "CACHE_ASIDE".equals(mode)) && items.isEmpty()) {
+            throw new IllegalStateException(mode + " requires DATABASE_URL");
+        }
+        if ("CACHE_ASIDE".equals(mode) && cache.isEmpty()) {
+            throw new IllegalStateException("CACHE_ASIDE requires CACHE_URL");
+        }
+        if ("DOWNSTREAM_HTTP".equals(mode) && downstream.isEmpty()) {
+            throw new IllegalStateException("DOWNSTREAM_HTTP requires DOWNSTREAM_URL");
         }
         this.component = component;
         this.role = role;
