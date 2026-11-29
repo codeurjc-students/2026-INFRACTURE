@@ -60,7 +60,14 @@ public class AvatarService implements SmartInitializingSingleton {
     }
 
     public Optional<Avatar> read(Long userId) {
-        String key = users.findById(userId).map(User::getAvatarKey).orElse(null);
+        return readKey(users.findById(userId).map(User::getAvatarKey).orElse(null));
+    }
+
+    public Optional<Avatar> read(User user) {
+        return readKey(user == null ? null : user.getAvatarKey());
+    }
+
+    private Optional<Avatar> readKey(String key) {
         if (key == null) {
             return Optional.empty();
         }

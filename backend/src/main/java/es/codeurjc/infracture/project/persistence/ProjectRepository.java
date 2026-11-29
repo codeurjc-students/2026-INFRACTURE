@@ -20,26 +20,29 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
     @EntityGraph(attributePaths = "owner")
     @Query("""
             SELECT p FROM Project p
-            WHERE p.visibility = es.codeurjc.infracture.project.domain.ProjectVisibility.PUBLIC
+            WHERE p.visibility = PUBLIC
               AND p.owner.active = true
+              AND (:author = '' OR LOWER(p.owner.username) = :author)
             """)
-    Page<Project> findAllPublicProjects(Pageable pageable);
+    Page<Project> findAllPublicProjects(@Param("author") String author, Pageable pageable);
 
     @EntityGraph(attributePaths = "owner")
     @Query("""
             SELECT p FROM Project p
-            WHERE p.visibility = es.codeurjc.infracture.project.domain.ProjectVisibility.PUBLIC
+            WHERE p.visibility = PUBLIC
               AND p.owner.active = true
+              AND (:author = '' OR LOWER(p.owner.username) = :author)
               AND (LOWER(p.name) LIKE :pattern ESCAPE '\\'
                    OR LOWER(COALESCE(p.description, '')) LIKE :pattern ESCAPE '\\')
             """)
-    Page<Project> searchPublicProjects(@Param("pattern") String pattern, Pageable pageable);
+    Page<Project> searchPublicProjects(@Param("author") String author, @Param("pattern") String pattern,
+            Pageable pageable);
 
     @EntityGraph(attributePaths = "owner")
     @Query("""
             SELECT p FROM Project p
             WHERE p.id = :id
-              AND p.visibility = es.codeurjc.infracture.project.domain.ProjectVisibility.PUBLIC
+              AND p.visibility = PUBLIC
               AND p.owner.active = true
             """)
     Optional<Project> findPublicProjectById(@Param("id") Long id);

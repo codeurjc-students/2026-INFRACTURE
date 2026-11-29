@@ -14,8 +14,17 @@ public interface UserMapper {
     @Mapping(target = "avatarUrl", source = "avatarKey", qualifiedByName = "avatarUrl")
     UserDTO toDTO(User user);
 
+    default PublicProfileDTO toPublicProfileDTO(User user) {
+        String avatarUrl = avatarPath("/api/v1/public/users/" + user.getUsername() + "/avatar", user.getAvatarKey());
+        return new PublicProfileDTO(user.getUsername(), user.getDisplayName(), avatarUrl);
+    }
+
     @Named("avatarUrl")
     default String avatarUrl(String avatarKey) {
-        return avatarKey == null ? null : "/api/v1/users/me/avatar?v=" + AvatarService.version(avatarKey);
+        return avatarPath("/api/v1/users/me/avatar", avatarKey);
+    }
+
+    private String avatarPath(String base, String avatarKey) {
+        return avatarKey == null ? null : base + "?v=" + AvatarService.version(avatarKey);
     }
 }

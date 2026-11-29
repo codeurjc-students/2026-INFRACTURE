@@ -29,9 +29,10 @@ public class PublicProjectController {
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size,
             @RequestParam(required = false) String q,
+            @RequestParam(required = false) String author,
             @RequestParam(defaultValue = "recent") String sort) {
         return service
-                .getPublicProjects(q, PublicProjectSort.fromValue(sort), PageRequest.of(page, size))
+                .getPublicProjects(author, q, PublicProjectSort.fromValue(sort), PageRequest.of(page, size))
                 .map(mapper::toDTO);
     }
 

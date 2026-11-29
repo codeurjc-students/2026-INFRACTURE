@@ -14,6 +14,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - A profile photo on `/account`: choose a PNG, JPEG or WebP image, crop it in a circle and save it, or remove it. It shows in the top bar, and a failed upload keeps the previous photo.
 - Projects at `/projects`: each account creates, lists and edits its own private projects, and nobody else can see them while private. They cannot be deleted yet.
 - Voluntary project publication and public discovery at `/discover` and `/discover/{id}`: owners can publish or withdraw a project via `PUT /api/v1/projects/{id}/visibility`, and visitors can search, sort and page through public project details without exposing private account data or controls.
+- Public profiles at `/users/{username}`: visitors can view active accounts' username, display name, avatar and paginated published projects with search and sorting (`GET /api/v1/public/users/{username}`, `/avatar` and `GET /api/v1/public/projects?author={username}`), while inactive accounts, private projects and private data stay hidden.
 - Scenarios inside each project, with an editable name and description. They cannot be deleted yet.
 - Public catalogue at `/catalogue` with the HTTP Service, Worker, PostgreSQL, Redis and RabbitMQ templates, with search by name and a filter by type.
 - Scenario canvas: add up to 50 catalogue components with a click or by dragging them, and configure each one with a form that only accepts values within its type's limits.

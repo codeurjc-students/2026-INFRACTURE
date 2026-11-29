@@ -4,6 +4,7 @@ import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.identity.domain.UserRole;
 import es.codeurjc.infracture.identity.persistence.UserRepository;
 import es.codeurjc.infracture.shared.InvalidDataException;
+import es.codeurjc.infracture.shared.NotFoundException;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
@@ -34,6 +35,15 @@ public class UserService {
     public User getUserByEmail(String email) {
         return userRepository.findByEmailIgnoreCase(normalizeIdentifier(email))
                 .orElseThrow();
+    }
+
+    public User getActivePublicUser(String username) {
+        String normalized = normalizeIdentifier(username);
+        if (normalized == null || normalized.isEmpty()) {
+            throw new NotFoundException("User not found");
+        }
+        return userRepository.findByUsernameIgnoreCaseAndActiveTrue(normalized)
+                .orElseThrow(() -> new NotFoundException("User not found"));
     }
 
     public boolean existsByUsername(String username) {

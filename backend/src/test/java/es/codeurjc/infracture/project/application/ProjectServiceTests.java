@@ -182,26 +182,27 @@ class ProjectServiceTests {
     @Test
     void queriesPublicProjectsWithoutSearchUsingRecentOrderByDefault() {
         Page<Project> page = new PageImpl<>(List.of());
-        when(repository.findAllPublicProjects(any(Pageable.class))).thenReturn(page);
+        when(repository.findAllPublicProjects(eq(""), any(Pageable.class))).thenReturn(page);
 
-        assertThat(service.getPublicProjects("   ", null, PageRequest.of(0, 10))).isSameAs(page);
+        assertThat(service.getPublicProjects(null, "   ", null, PageRequest.of(0, 10))).isSameAs(page);
 
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
-        verify(repository).findAllPublicProjects(captor.capture());
+        verify(repository).findAllPublicProjects(eq(""), captor.capture());
         assertThat(captor.getValue().getSort()).isEqualTo(
                 Sort.by(Sort.Order.desc("publishedAt"), Sort.Order.desc("id")));
     }
 
     @Test
-    void escapesWildcardsAndAppliesNameSortWhenSearchingPublicProjects() {
+    void escapesWildcardsAndAppliesAuthorAndNameSortWhenSearchingPublicProjects() {
         Page<Project> page = new PageImpl<>(List.of());
-        when(repository.searchPublicProjects(eq("%100\\%\\_\\\\lab%"), any(Pageable.class))).thenReturn(page);
+        when(repository.searchPublicProjects(eq("alice"), eq("%100\\%\\_\\\\lab%"), any(Pageable.class)))
+                .thenReturn(page);
 
-        assertThat(service.getPublicProjects(" 100%_\\Lab ", PublicProjectSort.NAME, PageRequest.of(1, 10)))
+        assertThat(service.getPublicProjects(" ALICE ", " 100%_\\Lab ", PublicProjectSort.NAME, PageRequest.of(1, 10)))
                 .isSameAs(page);
 
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
-        verify(repository).searchPublicProjects(eq("%100\\%\\_\\\\lab%"), captor.capture());
+        verify(repository).searchPublicProjects(eq("alice"), eq("%100\\%\\_\\\\lab%"), captor.capture());
         assertThat(captor.getValue().getPageNumber()).isEqualTo(1);
         assertThat(captor.getValue().getSort()).isEqualTo(
                 Sort.by(Sort.Order.asc("name").ignoreCase(), Sort.Order.asc("id")));

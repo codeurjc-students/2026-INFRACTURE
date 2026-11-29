@@ -106,10 +106,13 @@ export default function PublicProjectRoute({
             <GlobeIcon aria-hidden="true" className="size-3.5" />
             Public read-only
           </span>
-          <span className="inline-flex items-center gap-1.5">
+          <Link
+            to={`/users/${encodeURIComponent(project.author.username)}`}
+            className="inline-flex items-center gap-1.5 text-muted-foreground no-underline hover:text-foreground"
+          >
             <UserIcon aria-hidden="true" className="size-3.5" />
             {project.author.displayName} (@{project.author.username})
-          </span>
+          </Link>
           {project.publishedAt && (
             <span>Published {formatDate(project.publishedAt)}</span>
           )}

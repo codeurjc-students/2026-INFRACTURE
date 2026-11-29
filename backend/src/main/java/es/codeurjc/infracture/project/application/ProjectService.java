@@ -78,14 +78,15 @@ public class ProjectService {
     }
 
     @Transactional(readOnly = true)
-    public Page<Project> getPublicProjects(String query, PublicProjectSort sort, Pageable pageable) {
+    public Page<Project> getPublicProjects(String author, String query, PublicProjectSort sort, Pageable pageable) {
         PublicProjectSort effectiveSort = sort == null ? PublicProjectSort.RECENT : sort;
         Pageable sorted = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), effectiveSort.toSort());
+        String normalizedAuthor = author == null ? "" : author.trim().toLowerCase(Locale.ROOT);
         String normalizedQuery = query == null ? "" : query.trim();
         if (normalizedQuery.isEmpty()) {
-            return projectRepository.findAllPublicProjects(sorted);
+            return projectRepository.findAllPublicProjects(normalizedAuthor, sorted);
         }
-        return projectRepository.searchPublicProjects(toContainsLikePattern(normalizedQuery), sorted);
+        return projectRepository.searchPublicProjects(normalizedAuthor, toContainsLikePattern(normalizedQuery), sorted);
     }
 
     @Transactional(readOnly = true)
