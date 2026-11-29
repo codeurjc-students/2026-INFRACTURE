@@ -959,3 +959,100 @@ test("runs WEIGHTED_CRUD against DATABASE_CRUD, rejects invalid weights, and sho
     await shot("1-summary");
   });
 });
+
+test("runs REPEATED_READ against CACHE_ASIDE with Redis and PostgreSQL, shows cache counters, and cleans up", async ({
+  page,
+}, testInfo) => {
+  const shot = (name: string) =>
+    page.screenshot({
+      path: testInfo.outputPath(`cache-aside-${name}.png`),
+      fullPage: true,
+    });
+  const node = (name: string) =>
+    page.locator(".react-flow__node").filter({ hasText: name });
+
+  await test.step("Configure CACHE_ASIDE connected to Redis and PostgreSQL with REPEATED_READ", async () => {
+    await register(page, "cacheaside");
+    const project = await post(page, "/api/v1/projects", "Cache lab");
+    const scenario = await post(
+      page,
+      `/api/v1/projects/${project.id}/scenarios`,
+      "Cache aside",
+    );
+    await page.goto(`/projects/${project.id}/scenarios/${scenario.id}`);
+    await page.getByRole("button", { name: "Add HTTP Service" }).click();
+    await inspector(page).getByLabel("Name").fill("orders-api");
+    await inspector(page).getByLabel("Profile").click();
+    await page.getByRole("option", { name: "CACHE_ASIDE" }).click();
+    await page.getByRole("button", { name: "Add Redis" }).click();
+    await page.getByRole("button", { name: "Add PostgreSQL" }).click();
+    await page.getByRole("button", { name: "Fit view" }).click();
+    await page.waitForTimeout(300);
+
+    const connect = async (port: string, label: string, targetName: string) => {
+      const handle = await node("orders-api")
+        .locator(`.react-flow__handle[data-handleid="${port}"]`)
+        .boundingBox();
+      const target = await node(targetName).boundingBox();
+      await page.mouse.move(
+        handle!.x + handle!.width / 2,
+        handle!.y + handle!.height / 2,
+      );
+      await page.mouse.down();
+      await page.mouse.move(
+        target!.x + target!.width / 2,
+        target!.y + target!.height / 2,
+        { steps: 10 },
+      );
+      await page.mouse.up();
+      await expect(
+        page.getByRole("group", { name: `orders-api ${label} ${targetName}` }),
+      ).toBeVisible();
+    };
+    await connect("cache", "Cache", "Redis");
+    await connect("database", "Database", "PostgreSQL");
+
+    await page.getByRole("button", { name: "Load", exact: true }).click();
+    await inspector(page).getByRole("button", { name: "Add load" }).click();
+    await inspector(page).getByLabel("Profile").click();
+    await page.getByRole("option", { name: "REPEATED_READ" }).click();
+    await inspector(page).getByLabel("Target").click();
+    await page.getByRole("option", { name: "orders-api" }).click();
+    await inspector(page).getByLabel("requestsPerSecond").fill("5");
+    await inspector(page).getByLabel("virtualUsers").fill("2");
+    await inspector(page).getByLabel("durationSeconds").fill("120");
+    await inspector(page).getByLabel("datasetSize").fill("5");
+    await inspector(page).getByLabel("seed").fill("42");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Saved", exact: true }),
+    ).toBeVisible();
+  });
+
+  await test.step("Run, observe real cache hits/misses on orders-api and no fabricated counters on Redis, then Stop", async () => {
+    await page.getByRole("button", { name: "Run" }).click();
+    await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
+
+    // Wait for at least one metrics scrape after repeated reads warm the cache.
+    await node("orders-api").click();
+    const counters = inspector(page).getByRole("figure", { name: "Counters" });
+    await expect(counters).toBeVisible({ timeout: 30_000 });
+    await expect(counters).toContainText(/Cache hits[1-9]\d*/, {
+      timeout: 30_000,
+    });
+    await expect(counters).toContainText(/Cache misses[1-9]\d*/);
+    await expect(counters).toContainText(/Cache errors0/);
+    await expect(counters).toContainText(/Database queries[1-9]\d*/);
+    await shot("1-running-counters");
+
+    // Redis declares no Prometheus counters of its own and must not fabricate zeros.
+    await node("Redis").click();
+    await expect(
+      inspector(page).getByRole("figure", { name: "Counters" }),
+    ).not.toBeVisible();
+
+    await page.getByRole("button", { name: "Stop" }).click();
+    await expect(status(page)).toHaveText("Completed", { timeout: 120_000 });
+    expect(experimentResources()).toEqual([]);
+  });
+});

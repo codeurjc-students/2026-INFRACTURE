@@ -138,7 +138,62 @@ describe("execution counters", () => {
     ]);
   });
 
+  it("orders and labels cache-aside counters before database queries", () => {
+    const readings = counterReadings(
+      component([
+        "database_queries",
+        "cache_errors",
+        "cache_misses",
+        "errors",
+        "cache_hits",
+        "requests",
+      ]),
+      [
+        sample(1, 0, {
+          requests: 20,
+          errors: 0,
+          cache_hits: 10,
+          cache_misses: 10,
+          cache_errors: 0,
+          database_queries: 11,
+        }),
+        sample(2, 5, {
+          requests: 70,
+          errors: 1,
+          cache_hits: 55,
+          cache_misses: 14,
+          cache_errors: 1,
+          database_queries: 16,
+        }),
+      ],
+    );
+
+    expect(readings).toEqual([
+      { name: "requests", label: "Requests", total: 70, ratePerSecond: 10 },
+      { name: "errors", label: "Errors", total: 1, ratePerSecond: 0.2 },
+      { name: "cache_hits", label: "Cache hits", total: 55, ratePerSecond: 9 },
+      {
+        name: "cache_misses",
+        label: "Cache misses",
+        total: 14,
+        ratePerSecond: 0.8,
+      },
+      {
+        name: "cache_errors",
+        label: "Cache errors",
+        total: 1,
+        ratePerSecond: 0.2,
+      },
+      {
+        name: "database_queries",
+        label: "Database queries",
+        total: 16,
+        ratePerSecond: 1,
+      },
+    ]);
+  });
+
   it("humanizes future counter names", () => {
-    expect(counterLabel("cache_hits")).toBe("Cache hits");
+    expect(counterLabel("queue_depth")).toBe("Queue depth");
   });
 });

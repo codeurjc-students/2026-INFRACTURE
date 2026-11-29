@@ -61,13 +61,16 @@ vi.mock("~/features/projects/api/project-service");
 vi.mock("~/features/projects/api/scenario-service");
 vi.mock("~/features/scenario-canvas/api/graph-service");
 // The stream URL stays real, so a test reads which cursor the page resumes from.
-vi.mock("~/features/scenario-canvas/api/execution-service", async (original) => ({
-  ...(await original()),
-  getCurrentExecution: vi.fn(),
-  getExecutionMetrics: vi.fn(),
-  runScenario: vi.fn(),
-  stopExecution: vi.fn(),
-}));
+vi.mock(
+  "~/features/scenario-canvas/api/execution-service",
+  async (original) => ({
+    ...(await original()),
+    getCurrentExecution: vi.fn(),
+    getExecutionMetrics: vi.fn(),
+    runScenario: vi.fn(),
+    stopExecution: vi.fn(),
+  }),
+);
 vi.mock("~/shared/api/api-fetch", async (original) => ({
   ...(await original()),
   renewSession: vi.fn(),
@@ -1690,7 +1693,9 @@ describe("running the scenario", () => {
 
     expect(await screen.findByText("Starting")).toBeInTheDocument();
     const stream = FakeEventSource.latest();
-    expect(stream.url).toBe("/api/v1/projects/7/scenarios/3/executions/12/events");
+    expect(stream.url).toBe(
+      "/api/v1/projects/7/scenarios/3/executions/12/events",
+    );
     stream.open();
     stream.emit("event", phase(1, "RUNNING"));
     expect(await screen.findByText("Running")).toBeInTheDocument();
@@ -2014,5 +2019,141 @@ describe("running the scenario", () => {
     expect(counters).toHaveTextContent("Requests150 · 10/s");
     expect(counters).toHaveTextContent("Errors0 · 0/s");
     expect(counters).toHaveTextContent("Database queriesNo reading");
+  });
+
+  it("shows cache-aside counters on the HTTP node and no fabricated counters on Redis", async () => {
+    const httpKey = "3f0c8a1e-5b7d-4c2a-9f1e-2d6b8a4c7e10";
+    const redisKey = "0b9c8d7e-6f5a-4b3c-8d2e-1f0a9b8c7d6e";
+    vi.mocked(getGraph).mockResolvedValue({
+      revision: 2,
+      components: [
+        {
+          key: httpKey,
+          templateKey: "http-service",
+          type: "HTTP_SERVICE",
+          name: "Orders API",
+          position: { x: 100, y: 100 },
+          profile: "CACHE_ASIDE",
+          parameters: { responseDelayMs: 0 },
+        },
+        {
+          key: redisKey,
+          templateKey: "redis",
+          type: "REDIS",
+          name: "Orders Cache",
+          position: { x: 350, y: 100 },
+          profile: "DEFAULT",
+          parameters: {},
+        },
+      ],
+      connections: [{ sourceKey: httpKey, port: "cache", targetKey: redisKey }],
+      workload: null,
+      issues: [],
+    });
+    vi.mocked(getCurrentExecution).mockResolvedValue(
+      execution({
+        phase: "RUNNING",
+        components: [
+          {
+            key: httpKey,
+            name: "Orders API",
+            type: "HTTP_SERVICE",
+            status: "HEALTHY",
+            response:
+              '{"component":"orders-api","mode":"CACHE_ASIDE","items":100}',
+          },
+          {
+            key: redisKey,
+            name: "Orders Cache",
+            type: "REDIS",
+            status: "HEALTHY",
+            response: null,
+          },
+        ],
+      }),
+    );
+    vi.mocked(getExecutionMetrics).mockResolvedValue({
+      source: "DOCKER_STATS",
+      cpuUnit: "PERCENT_OF_ONE_CORE",
+      memoryUnit: "BYTES",
+      intervalSeconds: 5,
+      capturing: true,
+      hasMore: false,
+      nextAfter: 2,
+      components: [
+        {
+          key: httpKey,
+          name: "Orders API",
+          cpuLimitPercent: 50,
+          memoryLimitBytes: 384 * 1024 * 1024,
+          counters: [
+            "requests",
+            "errors",
+            "cache_hits",
+            "cache_misses",
+            "cache_errors",
+            "database_queries",
+          ],
+        },
+        {
+          key: redisKey,
+          name: "Orders Cache",
+          cpuLimitPercent: 50,
+          memoryLimitBytes: 384 * 1024 * 1024,
+          counters: [],
+        },
+      ],
+      samples: [
+        {
+          id: 1,
+          componentKey: httpKey,
+          at: "2026-11-07T10:00:00Z",
+          cpuPercent: 5,
+          memoryBytes: 1024,
+          counters: {
+            requests: 20,
+            errors: 0,
+            cache_hits: 15,
+            cache_misses: 5,
+            cache_errors: 0,
+            database_queries: 6,
+          },
+        },
+        {
+          id: 2,
+          componentKey: httpKey,
+          at: "2026-11-07T10:00:05Z",
+          cpuPercent: 6,
+          memoryBytes: 1024,
+          counters: {
+            requests: 40,
+            errors: 0,
+            cache_hits: 35,
+            cache_misses: 5,
+            cache_errors: 0,
+            database_queries: 6,
+          },
+        },
+      ],
+    });
+    renderScenario();
+
+    const httpNode = await screen.findByText("Orders API");
+    fireEvent.click(httpNode);
+    const inspector = screen.getByRole("complementary", { name: "Inspector" });
+    const counters = await within(inspector).findByRole("figure", {
+      name: "Counters",
+    });
+
+    expect(counters).toHaveTextContent("Cache hits35 · 4/s");
+    expect(counters).toHaveTextContent("Cache misses5 · 0/s");
+    expect(counters).toHaveTextContent("Cache errors0 · 0/s");
+    expect(counters).toHaveTextContent("Database queries6 · 0/s");
+
+    const redisNode = screen.getByRole("group", { name: /^Orders Cache/ });
+    fireEvent.click(within(redisNode).getByText("Orders Cache"));
+    expect(
+      within(inspector).queryByRole("figure", { name: "Counters" }),
+    ).not.toBeInTheDocument();
   });
 });

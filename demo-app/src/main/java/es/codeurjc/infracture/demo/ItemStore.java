@@ -9,10 +9,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-// The items of DATABASE_CRUD in the experiment's PostgreSQL. Several services may share one database, so
-// creating the table and the 100 fixed items is idempotent and serialized by a lock of the database itself.
+// The items in the experiment's PostgreSQL. Several services may share one database, so creating the table
+// and the 100 fixed items is idempotent and serialized by a lock of the database itself.
 @Repository
-@ConditionalOnProperty(name = "APP_MODE", havingValue = "DATABASE_CRUD")
+@ConditionalOnProperty(name = "DATABASE_URL")
 public class ItemStore {
 
     public static final int INITIAL_ITEMS = 100;

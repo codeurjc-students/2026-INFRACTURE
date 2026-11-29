@@ -20,7 +20,9 @@ class HttpServiceDriver implements ComponentDriver {
 
     private static final int PORT = 8080;
     private static final String DATABASE_PORT = "database";
+    private static final String CACHE_PORT = "cache";
     private static final String DOWNSTREAM_PORT = "downstream";
+    private static final int CACHE_TTL_SECONDS = 60;
 
     private final String image;
 
@@ -35,7 +37,7 @@ class HttpServiceDriver implements ComponentDriver {
 
     @Override
     public Set<String> profiles() {
-        return Set.of("STATELESS", "DATABASE_CRUD", "DOWNSTREAM_HTTP");
+        return Set.of("STATELESS", "DATABASE_CRUD", "CACHE_ASIDE", "DOWNSTREAM_HTTP");
     }
 
     @Override
@@ -51,6 +53,12 @@ class HttpServiceDriver implements ComponentDriver {
             environment.put("DATABASE_URL", database.address().url().toString());
             environment.put("DATABASE_USER", database.address().user());
             secrets.put("DATABASE_PASSWORD", database.key());
+        }
+        Dependency cache = dependencies.get(CACHE_PORT);
+        if (cache != null) {
+            environment.put("CACHE_URL", cache.address().url().toString());
+            environment.put("CACHE_TTL_SECONDS", String.valueOf(CACHE_TTL_SECONDS));
+            secrets.put("CACHE_PASSWORD", cache.key());
         }
         Dependency downstream = dependencies.get(DOWNSTREAM_PORT);
         if (downstream != null) {
@@ -73,6 +81,11 @@ class HttpServiceDriver implements ComponentDriver {
         series.put("requests", "infracture_requests_total");
         series.put("errors", "infracture_request_errors_total");
         if ("DATABASE_CRUD".equals(component.getProfile())) {
+            series.put("database_queries", "infracture_database_queries_total");
+        } else if ("CACHE_ASIDE".equals(component.getProfile())) {
+            series.put("cache_hits", "infracture_cache_hits_total");
+            series.put("cache_misses", "infracture_cache_misses_total");
+            series.put("cache_errors", "infracture_cache_errors_total");
             series.put("database_queries", "infracture_database_queries_total");
         } else if ("DOWNSTREAM_HTTP".equals(component.getProfile())) {
             series.put("downstream_calls", "infracture_downstream_calls_total");
