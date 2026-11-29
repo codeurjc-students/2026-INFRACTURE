@@ -11,6 +11,7 @@ import es.codeurjc.infracture.project.domain.ProjectVisibility;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceException;
 import java.time.Instant;
+import java.util.List;
 import java.time.temporal.ChronoUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -122,9 +123,9 @@ class ProjectPersistenceIntegrationTests {
         entityManager.flush();
         entityManager.clear();
 
-        Page<Project> first = repository.findAllPublicProjects(
+        Page<Project> first = repository.findAllPublicProjects("",
                 PageRequest.of(0, 10, PublicProjectSort.RECENT.toSort()));
-        Page<Project> second = repository.findAllPublicProjects(
+        Page<Project> second = repository.findAllPublicProjects("",
                 PageRequest.of(1, 10, PublicProjectSort.RECENT.toSort()));
 
         assertThat(first.getTotalElements()).isEqualTo(11);
@@ -140,7 +141,7 @@ class ProjectPersistenceIntegrationTests {
         entityManager.flush();
         entityManager.clear();
 
-        Page<Project> afterReactivation = repository.findAllPublicProjects(
+        Page<Project> afterReactivation = repository.findAllPublicProjects("",
                 PageRequest.of(0, 10, PublicProjectSort.RECENT.toSort()));
         assertThat(afterReactivation.getTotalElements()).isEqualTo(12);
         assertThat(afterReactivation.getContent().get(0).getName()).isEqualTo("Bob public lab");
@@ -161,11 +162,11 @@ class ProjectPersistenceIntegrationTests {
         repository.flush();
         entityManager.clear();
 
-        Page<Project> matched = repository.searchPublicProjects("%100\\%\\_literal%",
+        Page<Project> matched = repository.searchPublicProjects("", "%100\\%\\_literal%",
                 PageRequest.of(0, 10, PublicProjectSort.RECENT.toSort()));
         assertThat(matched.getContent()).extracting(Project::getName).containsExactly("Gateway");
 
-        Page<Project> cacheMatched = repository.searchPublicProjects("%cache%",
+        Page<Project> cacheMatched = repository.searchPublicProjects("", "%cache%",
                 PageRequest.of(0, 10, PublicProjectSort.NAME.toSort()));
         assertThat(cacheMatched.getContent()).extracting(Project::getName).containsExactly("Cache node", "Gateway");
     }
@@ -182,15 +183,50 @@ class ProjectPersistenceIntegrationTests {
         repository.flush();
         entityManager.clear();
 
-        Page<Project> byRecent = repository.findAllPublicProjects(
+        Page<Project> byRecent = repository.findAllPublicProjects("",
                 PageRequest.of(0, 10, PublicProjectSort.RECENT.toSort()));
         assertThat(byRecent.getContent()).extracting(Project::getId)
                 .containsExactly(second.getId(), first.getId());
 
-        Page<Project> byName = repository.findAllPublicProjects(
+        Page<Project> byName = repository.findAllPublicProjects("",
                 PageRequest.of(0, 10, PublicProjectSort.NAME.toSort()));
         assertThat(byName.getContent()).extracting(Project::getId)
                 .containsExactly(first.getId(), second.getId());
+    }
+
+    @Test
+    void queriesPublicProjectsByOwnerExcludingPrivateOtherOwnersAndInactiveAccount() {
+        Instant now = Instant.parse("2026-10-20T10:00:00Z");
+        Project alicePublic1 = new Project(alice, "Alpha cache", "Redis setup");
+        alicePublic1.publish(now);
+        Project alicePublic2 = new Project(alice, "Beta queue", "RabbitMQ setup");
+        alicePublic2.publish(now.plusSeconds(10));
+        Project alicePrivate = new Project(alice, "Private cache", "Secret Redis setup");
+        Project bobPublic = new Project(bob, "Bob cache", "Other author public");
+        bobPublic.publish(now.plusSeconds(20));
+        repository.saveAll(List.of(alicePublic1, alicePublic2, alicePrivate, bobPublic));
+        repository.flush();
+        entityManager.clear();
+
+        Page<Project> allAlice = repository.findAllPublicProjects("alice",
+                PageRequest.of(0, 10, PublicProjectSort.RECENT.toSort()));
+        assertThat(allAlice.getContent()).extracting(Project::getName)
+                .containsExactly("Beta queue", "Alpha cache");
+
+        Page<Project> searchedAlice = repository.searchPublicProjects("alice", "%cache%",
+                PageRequest.of(0, 10, PublicProjectSort.NAME.toSort()));
+        assertThat(searchedAlice.getContent()).extracting(Project::getName)
+                .containsExactly("Alpha cache");
+
+        User managedAlice = entityManager.find(User.class, alice.getId());
+        managedAlice.setActive(false);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(repository.findAllPublicProjects("alice",
+                PageRequest.of(0, 10, PublicProjectSort.RECENT.toSort())).getContent()).isEmpty();
+        assertThat(repository.searchPublicProjects("alice", "%cache%",
+                PageRequest.of(0, 10, PublicProjectSort.NAME.toSort())).getContent()).isEmpty();
     }
 
     @Test

@@ -152,4 +152,18 @@ class AvatarServiceTests {
 
         verify(storage, never()).delete(anyString());
     }
+
+    @Test
+    void readsAvatarFromAnExistingUserOrReturnsEmptyWhenMissing() {
+        when(storage.get(OLD_KEY)).thenReturn(Optional.of(new StoredObject(new byte[] { 1, 2 }, "image/png")));
+
+        assertThat(service.read(user)).hasValueSatisfying(avatar -> {
+            assertThat(avatar.version()).isEqualTo("old");
+            assertThat(avatar.image().content()).containsExactly(1, 2);
+        });
+        assertThat(service.read((User) null)).isEmpty();
+
+        user.setAvatarKey(null);
+        assertThat(service.read(user)).isEmpty();
+    }
 }

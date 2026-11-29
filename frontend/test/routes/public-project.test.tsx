@@ -82,6 +82,9 @@ describe("public project route", () => {
       screen.getByText("Redis in front of PostgreSQL."),
     ).toBeInTheDocument();
     expect(screen.getByText("Alice (@alice)")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Alice (@alice)" }),
+    ).toHaveAttribute("href", "/users/alice");
     expect(screen.getByText("Published 21 Oct 2026")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Edit details" }),

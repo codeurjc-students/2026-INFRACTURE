@@ -136,11 +136,16 @@ describe("project service", () => {
     vi.stubGlobal("fetch", fetch);
 
     await expect(
-      getPublicProjects({ page: 1, q: "  cache  ", sort: "name" }),
+      getPublicProjects({
+        page: 1,
+        q: "  cache  ",
+        author: "  alice  ",
+        sort: "name",
+      }),
     ).resolves.toEqual(page);
 
     expect(requestOf(fetch)).toEqual({
-      path: "/api/v1/public/projects?page=1&q=cache&sort=name",
+      path: "/api/v1/public/projects?page=1&q=cache&author=alice&sort=name",
       method: "GET",
       body: undefined,
     });

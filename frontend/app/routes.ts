@@ -14,6 +14,7 @@ export default [
   layout("routes/public-layout.tsx", [
     route("discover", "routes/discover.tsx"),
     route("discover/:projectId", "routes/public-project.tsx"),
+    route("users/:username", "routes/public-profile.tsx"),
   ]),
   layout("routes/private-layout.tsx", [
     route("account", "routes/account.tsx"),

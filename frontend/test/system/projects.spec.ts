@@ -340,3 +340,125 @@ test("owner publishes, visitor discovers with pagination and search, and withdra
     await visitor.close();
   });
 });
+
+test("visitor opens a public profile without a session, sees avatar and published projects only, and gets not found for missing profiles", async ({
+  browser,
+  page,
+}, testInfo) => {
+  const author = account("profile");
+  let firstPublicId = "";
+
+  async function csrfHeader() {
+    return {
+      "X-XSRF-TOKEN": (await page.context().cookies()).find(
+        (c) => c.name === "XSRF-TOKEN",
+      )!.value,
+    };
+  }
+
+  await test.step("Author registers, uploads an avatar, publishes eleven projects and keeps one private", async () => {
+    await register(page, author);
+
+    const pngDataUrl = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 256;
+      canvas.height = 256;
+      const context = canvas.getContext("2d")!;
+      context.fillStyle = "#1d4ed8";
+      context.fillRect(0, 0, 256, 256);
+      return canvas.toDataURL("image/png");
+    });
+    const pngBuffer = Buffer.from(pngDataUrl.split(",")[1], "base64");
+
+    const uploadResponse = await page.request.put("/api/v1/users/me/avatar", {
+      multipart: {
+        file: {
+          name: "avatar.png",
+          mimeType: "image/png",
+          buffer: pngBuffer,
+        },
+      },
+      headers: await csrfHeader(),
+    });
+    expect(uploadResponse.status()).toBe(200);
+
+    const privateRes = await page.request.post("/api/v1/projects", {
+      data: { name: "Author secret lab", description: "Must stay private" },
+      headers: await csrfHeader(),
+    });
+    expect(privateRes.status()).toBe(201);
+
+    for (let index = 1; index <= 11; index++) {
+      const created = await page.request.post("/api/v1/projects", {
+        data: {
+          name:
+            index === 11
+              ? "Profile edge lab"
+              : `Author public ${String(index).padStart(2, "0")}`,
+          description: "Public profile project",
+        },
+        headers: await csrfHeader(),
+      });
+      expect(created.status()).toBe(201);
+      const item = await created.json();
+      if (index === 11) {
+        firstPublicId = String(item.id);
+      }
+      const pub = await page.request.put(
+        `/api/v1/projects/${item.id}/visibility`,
+        {
+          data: { visibility: "PUBLIC" },
+          headers: await csrfHeader(),
+        },
+      );
+      expect(pub.status()).toBe(200);
+    }
+  });
+
+  const visitor = await browser.newPage({
+    baseURL: testInfo.project.use.baseURL,
+  });
+
+  await test.step("Visitor opens public project, navigates to author profile and browses published projects", async () => {
+    await visitor.goto(`/discover/${firstPublicId}`);
+    await visitor
+      .getByRole("link", { name: `${author.displayName} (@${author.username})` })
+      .click();
+
+    await expect(visitor).toHaveURL(`/users/${author.username}`);
+    await expect(
+      visitor.getByRole("heading", { level: 1, name: author.displayName }),
+    ).toBeVisible();
+    await expect(visitor.getByText(author.email)).toHaveCount(0);
+
+    const avatarImg = visitor.locator("header img").first();
+    await expect(avatarImg).toBeVisible();
+    const naturalWidth = await avatarImg.evaluate(
+      (img: HTMLImageElement) => img.naturalWidth,
+    );
+    expect(naturalWidth).toBeGreaterThan(0);
+
+    const cards = visitor.getByRole("main").getByRole("list").getByRole("link");
+    await expect(cards).toHaveCount(10);
+    await expect(visitor.getByText("Author secret lab")).toHaveCount(0);
+
+    await visitor.getByRole("button", { name: "More results" }).click();
+    await expect(cards).toHaveCount(11);
+    await expect(visitor.getByText("Author secret lab")).toHaveCount(0);
+
+    await visitor.getByLabel("Search published projects").fill("Profile edge");
+    await expect(cards).toHaveCount(1);
+    await expect(cards.first()).toContainText("Profile edge lab");
+
+    await testInfo.attach("public-profile.png", {
+      body: await visitor.screenshot({ fullPage: true }),
+      contentType: "image/png",
+    });
+
+    await visitor.goto(`/users/missing_author_${suffix}`);
+    await expect(
+      visitor.getByRole("heading", { name: "Profile not found" }),
+    ).toBeVisible();
+    await visitor.close();
+  });
+});

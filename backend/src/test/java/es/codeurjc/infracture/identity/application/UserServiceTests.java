@@ -13,6 +13,7 @@ import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.identity.domain.UserRole;
 import es.codeurjc.infracture.identity.persistence.UserRepository;
 import es.codeurjc.infracture.shared.InvalidDataException;
+import es.codeurjc.infracture.shared.NotFoundException;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validation;
 import jakarta.validation.ValidatorFactory;
@@ -285,5 +286,23 @@ class UserServiceTests {
 
         assertThat(service.isSessionCurrent(7L, 3)).isTrue();
         assertThat(service.isSessionCurrent(7L, 2)).isFalse();
+    }
+
+    @Test
+    void loadsActivePublicUserByNormalizedUsernameOrThrowsNotFound() {
+        User active = new User("alice", "hash", "alice@example.com", "Alice", UserRole.USER);
+        when(repository.findByUsernameIgnoreCaseAndActiveTrue("alice")).thenReturn(Optional.of(active));
+        when(repository.findByUsernameIgnoreCaseAndActiveTrue("inactive")).thenReturn(Optional.empty());
+
+        assertThat(service.getActivePublicUser("  ALICE  ")).isSameAs(active);
+        assertThatThrownBy(() -> service.getActivePublicUser("inactive"))
+                .isInstanceOf(NotFoundException.class)
+                .hasMessage("User not found");
+        assertThatThrownBy(() -> service.getActivePublicUser("   "))
+                .isInstanceOf(NotFoundException.class)
+                .hasMessage("User not found");
+        assertThatThrownBy(() -> service.getActivePublicUser(null))
+                .isInstanceOf(NotFoundException.class)
+                .hasMessage("User not found");
     }
 }

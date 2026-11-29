@@ -67,6 +67,7 @@ Rutas relativas a `backend/src/main/java/es/codeurjc/infracture/`. Los `*DTO` so
 | Clase | Qué hace | Quién la usa |
 | --- | --- | --- |
 | `UserController` | `POST /api/v1/users` (registro), `GET` y `PATCH /api/v1/users/me`, `PUT /api/v1/users/me/email` y `/password`, y `PUT`, `GET` y `DELETE /api/v1/users/me/avatar`. | Front: `auth-service`, `<img>` de la foto. |
+| `PublicUserController`, `PublicProfileDTO` | Perfil público solo lectura (`GET /api/v1/public/users/{username}`) y avatar público (`GET /api/v1/public/users/{username}/avatar`) de cuentas activas, sin correo ni datos privados. | Front: `public-profile-service`, `<img>` del perfil público. |
 | `AuthController` | `login`, `refresh`, `logout` y `csrf` bajo `/api/v1/auth`. | Front: `auth-service`, `api-fetch`. |
 | `UserExceptionHandler` | Convierte usuario repetido y contraseña rechazada en errores 409 y 400. | Spring, ante esas excepciones. |
 | `RegisterUserDTO`, `UserDTO`, `UserMapper` | Datos de registro y de la cuenta visible; rechazan campos desconocidos. `UserMapper` convierte la clave de la foto en `avatarUrl` con su versión. | Controladores de `identity`. |
@@ -116,7 +117,7 @@ Rutas relativas a `backend/src/main/java/es/codeurjc/infracture/`. Los `*DTO` so
 | Clase | Qué hace | Quién la usa |
 | --- | --- | --- |
 | `ProjectController` | Crear, listar, leer, editar y cambiar la visibilidad (`PUT /{id}/visibility`) de proyectos propios. | Front: `project-service`. |
-| `PublicProjectController` | Descubrimiento paginado (`GET /api/v1/public/projects`, filtros `q` y `sort`) y detalle solo lectura (`GET /api/v1/public/projects/{id}`) de proyectos publicados. | Front: `project-service` (Discover y detalle público). |
+| `PublicProjectController` | Descubrimiento paginado (`GET /api/v1/public/projects`, filtros `q`, `author` y `sort`) y detalle solo lectura (`GET /api/v1/public/projects/{id}`) de proyectos publicados. | Front: `project-service` (Discover, detalle público y perfil público). |
 | `ScenarioController` | Escenarios de un proyecto, y leer o guardar su grafo (`/graph`). | Front: `scenario-service`, `graph-service`. |
 | `*DTO`, `ChangeProjectVisibilityDTO`, `ProjectMapper`, `ScenarioMapper` | Proyecto (con `visibility`, `publishedAt` y `author` público), cambio de visibilidad, escenario, grafo, nodo, conexión, carga (`WorkloadDTO`), posición e incidencia en JSON. | Controladores de `project`, `ExecutionExceptionHandler`. |
 | `ProjectService`, `PublicProjectSort` | Reglas de proyectos: solo el dueño gestiona los propios y cambia su visibilidad (`publish`/`makePrivate`); consulta pública paginada con búsqueda escapada y orden (`recent`/`name`). | `ProjectController`, `PublicProjectController`, `ScenarioService`. |
@@ -189,7 +190,7 @@ Rutas relativas a `frontend/app/`. Los ficheros de `features/*/model/` son los t
 | Fichero | Qué hace |
 | --- | --- |
 | `home.tsx`, `component-catalogue.tsx` | Portada con estado actual y accesos coherentes, y catálogo público de plantillas. |
-| `public-layout.tsx`, `discover.tsx`, `public-project.tsx` | Layout público con sesión opcional, descubrimiento paginado con búsqueda dinámica y orden (`recent`/`name`), y detalle público solo lectura. |
+| `public-layout.tsx`, `discover.tsx`, `public-project.tsx`, `public-profile.tsx` | Layout público con sesión opcional, descubrimiento paginado con búsqueda dinámica y orden (`recent`/`name`), detalle público solo lectura y perfil público de cuentas activas con avatar y proyectos publicados. |
 | `register.tsx`, `login.tsx`, `logout.tsx`, `account.tsx` | Alta, inicio y cierre de sesión, y la página para ver y editar la cuenta. |
 | `private-layout.tsx` | Envuelve las páginas privadas y exige sesión (`requireUser`). |
 | `projects.tsx`, `new-project.tsx`, `project.tsx` | Lista, alta, detalle editable y publicación/retirada de proyectos propios. |
@@ -206,11 +207,11 @@ Rutas relativas a `frontend/app/`. Los ficheros de `features/*/model/` son los t
 
 | Fichero | Qué hace |
 | --- | --- |
-| `auth/api/auth-service.ts`, `auth/session.ts` | Llamadas de cuenta y sesión; `requireUser` y la redirección segura tras iniciar sesión. |
+| `auth/api/auth-service.ts`, `auth/api/public-profile-service.ts`, `auth/session.ts` | Llamadas de cuenta, sesión y perfil público; `requireUser` y la redirección segura tras iniciar sesión. |
 | `auth/components/*` | Formularios de acceso, registro y cuenta, campo de contraseña y la banda térmica de la portada de acceso. `avatar-form.tsx` elige, recorta en círculo y sube o quita la foto. |
 | `auth/crop-image.ts` | Dibuja el recorte elegido en un PNG de 512 px antes de subirlo. |
 | `projects/api/*` | Llamadas de proyectos y escenarios. |
-| `projects/components/*`, `details-form-data.ts` | Tarjetas de proyectos propios y públicos (`public-project-card.tsx`), migas, formulario de nombre y descripción, edición en la propia página y página de error o 404. |
+| `projects/components/*`, `details-form-data.ts` | Tarjetas de proyectos propios y públicos (`public-project-card.tsx`), navegador reutilizable de proyectos públicos (`public-project-browser.tsx`), migas, formulario de nombre y descripción, edición en la propia página y página de error o 404. |
 
 ### `features/scenario-canvas`
 

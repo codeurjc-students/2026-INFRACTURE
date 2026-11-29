@@ -1,6 +1,9 @@
+import { Blob as NodeBlob, File as NodeFile } from "node:buffer";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { login } from "~/features/auth/api/auth-service";
+import { getPublicProfile } from "~/features/auth/api/public-profile-service";
+import { clientAction as accountAction } from "~/routes/account";
 
 import {
   changeProjectVisibility,
@@ -478,5 +481,81 @@ describe("projects client against the real API", () => {
       status: 404,
       message: "Project not found",
     });
+  });
+
+  it("loads a public profile, real avatar and paginated published projects without a session", async () => {
+    const NodeFormData = (
+      await new Response(new URLSearchParams()).formData()
+    ).constructor as typeof FormData;
+    const SQUARE_PNG =
+      "iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAAAAADmVT4XAAABEklEQVR42u3O4UZDAQCA0Wsyk8xkkslMkslMJjOZTCaZZDKTZJJkMjOZmZnJzEwmSTJJkkmSTJIkyWSSJDMzmcxMkklmMjOzx+jPd57gCIKoSyzp7pHKeuV9/YoBpWpwaFg9otGO6sb0hnHjhGnSPDVtmZm1ztns8wuLjqXllVXnmsvtWff6/IFgaCMcicY241vbO7t7if2Dw6Pj5Mnp2flF6vLq+ub27v4h/Zh5en55fcvm8oX34kepXPn8+q7+/Nbqf41mqy0QIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBP470AF7D8HSZO7hZAAAAABJRU5ErkJggg==";
+
+    const owner = account("owner");
+    await login(owner.email, owner.password);
+    await changeProjectVisibility(projectId, "PUBLIC");
+
+    const originalFormData = globalThis.FormData;
+    const originalBlob = globalThis.Blob;
+    const originalFile = globalThis.File;
+    vi.stubGlobal("FormData", NodeFormData);
+    vi.stubGlobal("Blob", NodeBlob);
+    vi.stubGlobal("File", NodeFile);
+    try {
+      const body = new NodeFormData();
+      body.set("intent", "avatar");
+      body.set(
+        "avatar",
+        new NodeBlob([Buffer.from(SQUARE_PNG, "base64")], {
+          type: "image/png",
+        }) as Blob,
+        "avatar.png",
+      );
+      const uploaded = await accountAction({
+        request: new Request(new URL("/account", window.location.origin), {
+          method: "POST",
+          body,
+        }),
+      } as never);
+      expect(uploaded).toMatchObject({ saved: true });
+    } finally {
+      vi.stubGlobal("FormData", originalFormData);
+      vi.stubGlobal("Blob", originalBlob);
+      vi.stubGlobal("File", originalFile);
+    }
+
+    await logoutAction();
+
+    const profile = await getPublicProfile(owner.username);
+    expect(profile).toMatchObject({
+      username: owner.username,
+      displayName: owner.displayName,
+    });
+    expect(profile).not.toHaveProperty("email");
+    expect(profile.avatarUrl).toMatch(
+      new RegExp(`^/api/v1/public/users/${owner.username}/avatar\\?v=`),
+    );
+
+    const avatarResponse = await fetch(profile.avatarUrl!);
+    expect(avatarResponse.status).toBe(200);
+    expect(avatarResponse.headers.get("content-type")).toBe("image/png");
+
+    const userProjects = await getPublicProjects({
+      author: owner.username,
+      q: "Cache drill",
+      sort: "name",
+    });
+    expect(userProjects.content).toHaveLength(1);
+    expect(userProjects.content[0].name).toBe("Cache drill");
+
+    await expect(
+      getPublicProfile(`missing_${suffix}`),
+    ).rejects.toMatchObject({
+      status: 404,
+      message: "User not found",
+    });
+
+    await login(owner.email, owner.password);
+    await changeProjectVisibility(projectId, "PRIVATE");
+    await logoutAction();
   });
 });

@@ -49,13 +49,22 @@ export function changeProjectVisibility(
 }
 
 export function getPublicProjects(
-  options: { page?: number; q?: string; sort?: PublicProjectSort } = {},
+  options: {
+    page?: number;
+    q?: string;
+    author?: string;
+    sort?: PublicProjectSort;
+  } = {},
 ): Promise<PageDTO<ProjectDTO>> {
   const params = new URLSearchParams();
   params.set("page", String(options.page ?? 0));
   const query = options.q?.trim();
   if (query) {
     params.set("q", query);
+  }
+  const author = options.author?.trim();
+  if (author) {
+    params.set("author", author);
   }
   if (options.sort) {
     params.set("sort", options.sort);
