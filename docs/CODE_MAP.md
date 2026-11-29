@@ -68,10 +68,11 @@ Rutas relativas a `backend/src/main/java/es/codeurjc/infracture/`. Los `*DTO` so
 | --- | --- | --- |
 | `UserController` | `POST /api/v1/users` (registro), `GET` y `PATCH /api/v1/users/me`, `PUT /api/v1/users/me/email` y `/password`, y `PUT`, `GET` y `DELETE /api/v1/users/me/avatar`. | Front: `auth-service`, `<img>` de la foto. |
 | `PublicUserController`, `PublicProfileDTO` | Perfil público solo lectura (`GET /api/v1/public/users/{username}`) y avatar público (`GET /api/v1/public/users/{username}/avatar`) de cuentas activas, sin correo ni datos privados. | Front: `public-profile-service`, `<img>` del perfil público. |
+| `AdminUserController`, `AdminUpdateUserDTO` | Administración de cuentas solo para `ADMIN` (`/api/v1/admin/users`): listado paginado con búsqueda y filtros, consulta por id, edición exclusiva de `displayName` (rechazando campos extra), y lectura o retirada de avatar. | Front: `admin-user-service`, `<img>` del panel admin. |
 | `AuthController` | `login`, `refresh`, `logout` y `csrf` bajo `/api/v1/auth`. | Front: `auth-service`, `api-fetch`. |
 | `UserExceptionHandler` | Convierte usuario repetido y contraseña rechazada en errores 409 y 400. | Spring, ante esas excepciones. |
-| `RegisterUserDTO`, `UserDTO`, `UserMapper` | Datos de registro y de la cuenta visible; rechazan campos desconocidos. `UserMapper` convierte la clave de la foto en `avatarUrl` con su versión. | Controladores de `identity`. |
-| `UserService` | Registra usuarios, edita la cuenta propia, comprueba duplicados y crea el administrador inicial. | Controladores, `AdminInitializer`, seguridad. |
+| `RegisterUserDTO`, `UserDTO`, `UserMapper` | Datos de registro y de la cuenta visible; rechazan campos desconocidos. `UserMapper` convierte la clave de la foto en `avatarUrl` con su versión (propia, pública o administrativa). | Controladores de `identity`. |
+| `UserService`, `AdminUserSort` | Registra usuarios, edita la cuenta propia o el nombre visible en administración, busca y ordena cuentas paginadas, comprueba duplicados y crea el administrador inicial. | Controladores, `AdminInitializer`, seguridad. |
 | `AvatarService` | Sustituye, quita y lee la foto: guarda la nueva, cambia la clave en una transacción corta y borra la anterior. Al arrancar borra las imágenes que ninguna cuenta usa. | `UserController`, Spring al iniciar. |
 | `AvatarImage` | Acepta solo PNG o JPEG cuadrados de 128 a 1024 px y hasta 2 MB, mira el tamaño antes de decodificar y los vuelve a codificar como PNG sin metadatos. | `AvatarService`. |
 | `PasswordPolicy` | Exige de 15 a 128 caracteres y rechaza las contraseñas más comunes de una lista incluida. | `UserService`. |
@@ -191,7 +192,7 @@ Rutas relativas a `frontend/app/`. Los ficheros de `features/*/model/` son los t
 | --- | --- |
 | `home.tsx`, `component-catalogue.tsx` | Portada con estado actual y accesos coherentes, y catálogo público de plantillas. |
 | `public-layout.tsx`, `discover.tsx`, `public-project.tsx`, `public-profile.tsx` | Layout público con sesión opcional, descubrimiento paginado con búsqueda dinámica y orden (`recent`/`name`), detalle público solo lectura y perfil público de cuentas activas con avatar y proyectos publicados. |
-| `register.tsx`, `login.tsx`, `logout.tsx`, `account.tsx` | Alta, inicio y cierre de sesión, y la página para ver y editar la cuenta. |
+| `register.tsx`, `login.tsx`, `logout.tsx`, `account.tsx`, `admin-accounts.tsx` | Alta, inicio y cierre de sesión, página de cuenta propia y panel administrativo de cuentas (`/admin/accounts`) con guarda de rol `ADMIN`, filtros y paginación. |
 | `private-layout.tsx` | Envuelve las páginas privadas y exige sesión (`requireUser`). |
 | `projects.tsx`, `new-project.tsx`, `project.tsx` | Lista, alta, detalle editable y publicación/retirada de proyectos propios. |
 | `new-scenario.tsx`, `scenario.tsx` | Alta de escenario y el editor; `scenario.tsx` carga todo lo que necesita el lienzo, también la ejecución actual. |
@@ -203,13 +204,14 @@ Rutas relativas a `frontend/app/`. Los ficheros de `features/*/model/` son los t
 | `shared/api/api-fetch.ts` | Todas las llamadas HTTP: añade CSRF, renueva la sesión ante un 401 y convierte los errores en `HttpError`. |
 | `components/app-header.tsx`, `logo.tsx`, `paged-list.tsx`, `user-avatar.tsx` | Barra superior compartida (Discover, Projects con sesión, catálogo y cuenta/acceso), isotipo, lista paginada y la foto de la cuenta en círculo, con las iniciales si no hay. `components/ui/` son los componentes de shadcn sin cambios. |
 
-### `features/auth` y `features/projects`
+### `features/auth`, `features/admin` y `features/projects`
 
 | Fichero | Qué hace |
 | --- | --- |
 | `auth/api/auth-service.ts`, `auth/api/public-profile-service.ts`, `auth/session.ts` | Llamadas de cuenta, sesión y perfil público; `requireUser` y la redirección segura tras iniciar sesión. |
 | `auth/components/*` | Formularios de acceso, registro y cuenta, campo de contraseña y la banda térmica de la portada de acceso. `avatar-form.tsx` elige, recorta en círculo y sube o quita la foto. |
 | `auth/crop-image.ts` | Dibuja el recorte elegido en un PNG de 512 px antes de subirlo. |
+| `admin/api/admin-user-service.ts`, `admin/components/admin-account-row.tsx` | Llamadas de administración de cuentas (`/api/v1/admin/users`) y fila interactiva con edición inline del nombre visible y retirada de avatar con confirmación y reintento. |
 | `projects/api/*` | Llamadas de proyectos y escenarios. |
 | `projects/components/*`, `details-form-data.ts` | Tarjetas de proyectos propios y públicos (`public-project-card.tsx`), navegador reutilizable de proyectos públicos (`public-project-browser.tsx`), migas, formulario de nombre y descripción, edición en la propia página y página de error o 404. |
 

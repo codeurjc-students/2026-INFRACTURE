@@ -2,6 +2,7 @@ package es.codeurjc.infracture.identity.application;
 
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.identity.persistence.UserRepository;
+import es.codeurjc.infracture.shared.NotFoundException;
 import es.codeurjc.infracture.shared.storage.ObjectStorage;
 import es.codeurjc.infracture.shared.storage.ObjectStorage.StoredObject;
 import es.codeurjc.infracture.shared.storage.StorageUnavailableException;
@@ -99,7 +100,7 @@ public class AvatarService implements SmartInitializingSingleton {
     }
 
     private Change setKey(Long userId, String key) {
-        User user = users.findWithLockById(userId).orElseThrow();
+        User user = users.findWithLockById(userId).orElseThrow(() -> new NotFoundException("User not found"));
         String previous = user.getAvatarKey();
         user.setAvatarKey(key);
         return new Change(users.saveAndFlush(user), previous);
