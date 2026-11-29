@@ -194,6 +194,14 @@ font-style: italic;
 
   <h3>Table of Contents </h3>
   <div class="method-summary"></div>
+  <h4><a href="#AdminUserController">AdminUserController</a></h4>
+  <ul>
+  <li><a href="#getAvatar1"><code><span class="http-method">get</span> /api/v1/admin/users/{id}/avatar</code></a></li>
+  <li><a href="#getUser"><code><span class="http-method">get</span> /api/v1/admin/users/{id}</code></a></li>
+  <li><a href="#listUsers"><code><span class="http-method">get</span> /api/v1/admin/users</code></a></li>
+  <li><a href="#removeAvatar1"><code><span class="http-method">delete</span> /api/v1/admin/users/{id}/avatar</code></a></li>
+  <li><a href="#updateUser"><code><span class="http-method">patch</span> /api/v1/admin/users/{id}</code></a></li>
+  </ul>
   <h4><a href="#AuthController">AuthController</a></h4>
   <ul>
   <li><a href="#csrf"><code><span class="http-method">get</span> /api/v1/auth/csrf</code></a></li>
@@ -259,6 +267,585 @@ font-style: italic;
   <li><a href="#getWorkloadProfiles"><code><span class="http-method">get</span> /api/v1/workload-profiles</code></a></li>
   </ul>
 
+  <h1><a name="AdminUserController">AdminUserController</a></h1>
+  <div class="method"><a name="getAvatar1"/>
+    <div class="method-path">
+    <a class="up" href="#__Methods">Up</a>
+    <pre class="get"><code class="huge"><span class="http-method">get</span> /api/v1/admin/users/{id}/avatar</code></pre></div>
+    <div class="method-summary"> (<span class="nickname">getAvatar1</span>)</div>
+    <div class="method-notes"></div>
+
+    <h3 class="field-label">Path parameters</h3>
+    <div class="field-items">
+      <div class="param">id (required)</div>
+
+      <div class="param-desc"><span class="param-type">Path Parameter</span> &mdash;  default: null format: int64</div>
+    </div>  <!-- field-items -->
+
+
+
+
+    <h3 class="field-label">Query parameters</h3>
+    <div class="field-items">
+      <div class="param">v (optional)</div>
+
+      <div class="param-desc"><span class="param-type">Query Parameter</span> &mdash;  default: null </div>
+    </div>  <!-- field-items -->
+
+
+    <h3 class="field-label">Return type</h3>
+    <div class="return-type">
+
+      byte[]
+    </div>
+
+    <!--Todo: process Response Object and its headers, schema, examples -->
+
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+
+    <h3 class="field-label">Produces</h3>
+    This API call produces the following media types according to the <span class="header">Accept</span> request header;
+    the media type will be conveyed by the <span class="header">Content-Type</span> response header.
+    <ul>
+      <li><code>application/problem+json</code></li>
+      <li><code>*/*</code></li>
+    </ul>
+
+    <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">422</h4>
+    Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">400</h4>
+    Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">404</h4>
+    Not Found
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">403</h4>
+    Forbidden
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">500</h4>
+    Internal Server Error
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">200</h4>
+    OK
+        <a href="#byte[]">byte[]</a>
+  </div> <!-- method -->
+  <hr/>
+  <div class="method"><a name="getUser"/>
+    <div class="method-path">
+    <a class="up" href="#__Methods">Up</a>
+    <pre class="get"><code class="huge"><span class="http-method">get</span> /api/v1/admin/users/{id}</code></pre></div>
+    <div class="method-summary"> (<span class="nickname">getUser</span>)</div>
+    <div class="method-notes"></div>
+
+    <h3 class="field-label">Path parameters</h3>
+    <div class="field-items">
+      <div class="param">id (required)</div>
+
+      <div class="param-desc"><span class="param-type">Path Parameter</span> &mdash;  default: null format: int64</div>
+    </div>  <!-- field-items -->
+
+
+
+
+
+
+    <h3 class="field-label">Return type</h3>
+    <div class="return-type">
+      <a href="#UserDTO">UserDTO</a>
+
+    </div>
+
+    <!--Todo: process Response Object and its headers, schema, examples -->
+
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: */*</div>
+    <pre class="example"><code>{
+  "createdAt" : "2000-01-23T04:56:07.000+00:00",
+  "role" : "USER",
+  "avatarUrl" : "avatarUrl",
+  "displayName" : "displayName",
+  "active" : true,
+  "id" : 0,
+  "email" : "email",
+  "username" : "username",
+  "updatedAt" : "2000-01-23T04:56:07.000+00:00"
+}</code></pre>
+
+    <h3 class="field-label">Produces</h3>
+    This API call produces the following media types according to the <span class="header">Accept</span> request header;
+    the media type will be conveyed by the <span class="header">Content-Type</span> response header.
+    <ul>
+      <li><code>application/problem+json</code></li>
+      <li><code>*/*</code></li>
+    </ul>
+
+    <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">422</h4>
+    Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">400</h4>
+    Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">404</h4>
+    Not Found
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">403</h4>
+    Forbidden
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">500</h4>
+    Internal Server Error
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">200</h4>
+    OK
+        <a href="#UserDTO">UserDTO</a>
+  </div> <!-- method -->
+  <hr/>
+  <div class="method"><a name="listUsers"/>
+    <div class="method-path">
+    <a class="up" href="#__Methods">Up</a>
+    <pre class="get"><code class="huge"><span class="http-method">get</span> /api/v1/admin/users</code></pre></div>
+    <div class="method-summary"> (<span class="nickname">listUsers</span>)</div>
+    <div class="method-notes"></div>
+
+
+
+
+
+    <h3 class="field-label">Query parameters</h3>
+    <div class="field-items">
+      <div class="param">page (optional)</div>
+
+      <div class="param-desc"><span class="param-type">Query Parameter</span> &mdash;  default: 0 format: int32</div><div class="param">size (optional)</div>
+
+      <div class="param-desc"><span class="param-type">Query Parameter</span> &mdash;  default: 10 format: int32</div><div class="param">q (optional)</div>
+
+      <div class="param-desc"><span class="param-type">Query Parameter</span> &mdash;  default: null </div><div class="param">role (optional)</div>
+
+      <div class="param-desc"><span class="param-type">Query Parameter</span> &mdash;  default: null </div><div class="param">active (optional)</div>
+
+      <div class="param-desc"><span class="param-type">Query Parameter</span> &mdash;  default: null </div><div class="param">sort (optional)</div>
+
+      <div class="param-desc"><span class="param-type">Query Parameter</span> &mdash;  default: recent </div>
+    </div>  <!-- field-items -->
+
+
+    <h3 class="field-label">Return type</h3>
+    <div class="return-type">
+      <a href="#PagedModelUserDTO">PagedModelUserDTO</a>
+
+    </div>
+
+    <!--Todo: process Response Object and its headers, schema, examples -->
+
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: */*</div>
+    <pre class="example"><code>{
+  "page" : {
+    "number" : 6,
+    "size" : 0,
+    "totalPages" : 5,
+    "totalElements" : 1
+  },
+  "content" : [ {
+    "createdAt" : "2000-01-23T04:56:07.000+00:00",
+    "role" : "USER",
+    "avatarUrl" : "avatarUrl",
+    "displayName" : "displayName",
+    "active" : true,
+    "id" : 0,
+    "email" : "email",
+    "username" : "username",
+    "updatedAt" : "2000-01-23T04:56:07.000+00:00"
+  }, {
+    "createdAt" : "2000-01-23T04:56:07.000+00:00",
+    "role" : "USER",
+    "avatarUrl" : "avatarUrl",
+    "displayName" : "displayName",
+    "active" : true,
+    "id" : 0,
+    "email" : "email",
+    "username" : "username",
+    "updatedAt" : "2000-01-23T04:56:07.000+00:00"
+  } ]
+}</code></pre>
+
+    <h3 class="field-label">Produces</h3>
+    This API call produces the following media types according to the <span class="header">Accept</span> request header;
+    the media type will be conveyed by the <span class="header">Content-Type</span> response header.
+    <ul>
+      <li><code>application/problem+json</code></li>
+      <li><code>*/*</code></li>
+    </ul>
+
+    <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">422</h4>
+    Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">400</h4>
+    Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">404</h4>
+    Not Found
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">403</h4>
+    Forbidden
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">500</h4>
+    Internal Server Error
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">200</h4>
+    OK
+        <a href="#PagedModelUserDTO">PagedModelUserDTO</a>
+  </div> <!-- method -->
+  <hr/>
+  <div class="method"><a name="removeAvatar1"/>
+    <div class="method-path">
+    <a class="up" href="#__Methods">Up</a>
+    <pre class="delete"><code class="huge"><span class="http-method">delete</span> /api/v1/admin/users/{id}/avatar</code></pre></div>
+    <div class="method-summary"> (<span class="nickname">removeAvatar1</span>)</div>
+    <div class="method-notes"></div>
+
+    <h3 class="field-label">Path parameters</h3>
+    <div class="field-items">
+      <div class="param">id (required)</div>
+
+      <div class="param-desc"><span class="param-type">Path Parameter</span> &mdash;  default: null format: int64</div>
+    </div>  <!-- field-items -->
+
+
+
+
+
+
+    <h3 class="field-label">Return type</h3>
+    <div class="return-type">
+      <a href="#UserDTO">UserDTO</a>
+
+    </div>
+
+    <!--Todo: process Response Object and its headers, schema, examples -->
+
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: */*</div>
+    <pre class="example"><code>{
+  "createdAt" : "2000-01-23T04:56:07.000+00:00",
+  "role" : "USER",
+  "avatarUrl" : "avatarUrl",
+  "displayName" : "displayName",
+  "active" : true,
+  "id" : 0,
+  "email" : "email",
+  "username" : "username",
+  "updatedAt" : "2000-01-23T04:56:07.000+00:00"
+}</code></pre>
+
+    <h3 class="field-label">Produces</h3>
+    This API call produces the following media types according to the <span class="header">Accept</span> request header;
+    the media type will be conveyed by the <span class="header">Content-Type</span> response header.
+    <ul>
+      <li><code>application/problem+json</code></li>
+      <li><code>*/*</code></li>
+    </ul>
+
+    <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">422</h4>
+    Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">400</h4>
+    Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">404</h4>
+    Not Found
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">403</h4>
+    Forbidden
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">500</h4>
+    Internal Server Error
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">200</h4>
+    OK
+        <a href="#UserDTO">UserDTO</a>
+  </div> <!-- method -->
+  <hr/>
+  <div class="method"><a name="updateUser"/>
+    <div class="method-path">
+    <a class="up" href="#__Methods">Up</a>
+    <pre class="patch"><code class="huge"><span class="http-method">patch</span> /api/v1/admin/users/{id}</code></pre></div>
+    <div class="method-summary"> (<span class="nickname">updateUser</span>)</div>
+    <div class="method-notes"></div>
+
+    <h3 class="field-label">Path parameters</h3>
+    <div class="field-items">
+      <div class="param">id (required)</div>
+
+      <div class="param-desc"><span class="param-type">Path Parameter</span> &mdash;  default: null format: int64</div>
+    </div>  <!-- field-items -->
+
+    <h3 class="field-label">Consumes</h3>
+    This API call consumes the following media types via the <span class="header">Content-Type</span> request header:
+    <ul>
+      <li><code>application/json</code></li>
+    </ul>
+
+    <h3 class="field-label">Request body</h3>
+    <div class="field-items">
+      <div class="param">AdminUpdateUserDTO <a href="#AdminUpdateUserDTO">AdminUpdateUserDTO</a> (required)</div>
+
+      <div class="param-desc"><span class="param-type">Body Parameter</span> &mdash;  </div>
+
+    </div>  <!-- field-items -->
+
+
+
+
+    <h3 class="field-label">Return type</h3>
+    <div class="return-type">
+      <a href="#UserDTO">UserDTO</a>
+
+    </div>
+
+    <!--Todo: process Response Object and its headers, schema, examples -->
+
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: */*</div>
+    <pre class="example"><code>{
+  "createdAt" : "2000-01-23T04:56:07.000+00:00",
+  "role" : "USER",
+  "avatarUrl" : "avatarUrl",
+  "displayName" : "displayName",
+  "active" : true,
+  "id" : 0,
+  "email" : "email",
+  "username" : "username",
+  "updatedAt" : "2000-01-23T04:56:07.000+00:00"
+}</code></pre>
+
+    <h3 class="field-label">Produces</h3>
+    This API call produces the following media types according to the <span class="header">Accept</span> request header;
+    the media type will be conveyed by the <span class="header">Content-Type</span> response header.
+    <ul>
+      <li><code>application/problem+json</code></li>
+      <li><code>*/*</code></li>
+    </ul>
+
+    <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">422</h4>
+    Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">400</h4>
+    Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">404</h4>
+    Not Found
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">403</h4>
+    Forbidden
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">500</h4>
+    Internal Server Error
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">200</h4>
+    OK
+        <a href="#UserDTO">UserDTO</a>
+  </div> <!-- method -->
+  <hr/>
   <h1><a name="AuthController">AuthController</a></h1>
   <div class="method"><a name="csrf"/>
     <div class="method-path">
@@ -312,17 +899,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -332,12 +925,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -421,17 +1008,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -441,12 +1034,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -505,17 +1092,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -525,12 +1118,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -602,17 +1189,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -622,12 +1215,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -844,17 +1431,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -864,12 +1457,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -961,17 +1548,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -981,12 +1574,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -1220,17 +1807,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -1240,12 +1833,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -1491,17 +2078,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -1511,12 +2104,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -1752,17 +2339,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -1772,12 +2365,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -1908,17 +2495,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -1928,12 +2521,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -2032,17 +2619,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -2052,12 +2645,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -2149,17 +2736,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -2169,12 +2762,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -2260,17 +2847,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -2280,12 +2873,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -2393,17 +2980,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -2413,12 +3006,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -2516,17 +3103,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -2536,12 +3129,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -2628,17 +3215,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -2648,12 +3241,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -2767,17 +3354,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -2787,12 +3380,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -2864,17 +3451,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -2884,12 +3477,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -2967,17 +3554,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -2987,12 +3580,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -3086,17 +3673,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -3106,12 +3699,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -3252,17 +3839,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -3272,12 +3865,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -3360,17 +3947,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -3380,12 +3973,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -3489,17 +4076,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -3509,12 +4102,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -3667,17 +4254,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -3687,12 +4280,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -3787,17 +4374,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -3807,12 +4400,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -3903,17 +4490,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -3923,12 +4516,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -4018,17 +4605,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -4038,12 +4631,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -4114,17 +4701,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -4134,12 +4727,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -4217,17 +4804,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -4237,12 +4830,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -4332,17 +4919,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -4352,12 +4945,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -4435,17 +5022,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -4455,12 +5048,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -4549,17 +5136,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -4569,12 +5162,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -4664,17 +5251,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -4684,12 +5277,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -4814,17 +5401,23 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -4834,12 +5427,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -4852,6 +5439,7 @@ font-style: italic;
 
   <h3>Table of Contents</h3>
   <ol>
+    <li><a href="#AdminUpdateUserDTO"><code>AdminUpdateUserDTO</code> - </a></li>
     <li><a href="#AuthResponse"><code>AuthResponse</code> - </a></li>
     <li><a href="#AuthorDTO"><code>AuthorDTO</code> - </a></li>
     <li><a href="#ChangeEmailDTO"><code>ChangeEmailDTO</code> - </a></li>
@@ -4883,6 +5471,7 @@ font-style: italic;
     <li><a href="#PagedModelComponentTemplateDTO"><code>PagedModelComponentTemplateDTO</code> - </a></li>
     <li><a href="#PagedModelProjectDTO"><code>PagedModelProjectDTO</code> - </a></li>
     <li><a href="#PagedModelScenarioDTO"><code>PagedModelScenarioDTO</code> - </a></li>
+    <li><a href="#PagedModelUserDTO"><code>PagedModelUserDTO</code> - </a></li>
     <li><a href="#ParameterDTO"><code>ParameterDTO</code> - </a></li>
     <li><a href="#ParameterSumDTO"><code>ParameterSumDTO</code> - </a></li>
     <li><a href="#PortDTO"><code>PortDTO</code> - </a></li>
@@ -4912,6 +5501,13 @@ font-style: italic;
     <li><a href="#WorkloadProfileDTO"><code>WorkloadProfileDTO</code> - </a></li>
   </ol>
 
+  <div class="model">
+    <h3><a name="AdminUpdateUserDTO"><code>AdminUpdateUserDTO</code> - </a> <a class="up" href="#__Models">Up</a></h3>
+    <div class='model-description'></div>
+    <div class="field-items">
+      <div class="param">displayName (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
   <div class="model">
     <h3><a name="AuthResponse"><code>AuthResponse</code> - </a> <a class="up" href="#__Models">Up</a></h3>
     <div class='model-description'></div>
@@ -5263,6 +5859,14 @@ font-style: italic;
     <div class='model-description'></div>
     <div class="field-items">
       <div class="param">content (optional)</div><div class="param-desc"><span class="param-type"><a href="#ScenarioDTO">array[ScenarioDTO]</a></span>  </div>
+<div class="param">page (optional)</div><div class="param-desc"><span class="param-type"><a href="#PageMetadata">PageMetadata</a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="PagedModelUserDTO"><code>PagedModelUserDTO</code> - </a> <a class="up" href="#__Models">Up</a></h3>
+    <div class='model-description'></div>
+    <div class="field-items">
+      <div class="param">content (optional)</div><div class="param-desc"><span class="param-type"><a href="#UserDTO">array[UserDTO]</a></span>  </div>
 <div class="param">page (optional)</div><div class="param-desc"><span class="param-type"><a href="#PageMetadata">PageMetadata</a></span>  </div>
     </div>  <!-- field-items -->
   </div>

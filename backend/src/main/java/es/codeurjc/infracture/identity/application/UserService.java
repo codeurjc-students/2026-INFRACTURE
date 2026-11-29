@@ -11,9 +11,12 @@ import jakarta.validation.Validator;
 import java.text.Normalizer;
 import java.util.Locale;
 import java.util.Set;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -134,13 +137,27 @@ public class UserService {
         return saveValid(user);
     }
 
+    public User getUserById(Long userId) {
+        return userRepository.findById(userId)
+                .orElseThrow(() -> new NotFoundException("User not found"));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<User> searchAccounts(String query, UserRole role, Boolean active, AdminUserSort sort,
+            Pageable pageable) {
+        AdminUserSort effectiveSort = sort == null ? AdminUserSort.RECENT : sort;
+        Pageable sorted = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), effectiveSort.toSort());
+        return userRepository.searchAccounts(role, active, toContainsLikePattern(query), sorted);
+    }
+
     public boolean isSessionCurrent(Long userId, int tokenVersion) {
         return userRepository.existsByIdAndActiveTrueAndTokenVersion(userId, tokenVersion);
     }
 
     // Without the lock, a concurrent save could write back an older token version.
     private User lockedUser(Long userId) {
-        return userRepository.findWithLockById(userId).orElseThrow();
+        return userRepository.findWithLockById(userId)
+                .orElseThrow(() -> new NotFoundException("User not found"));
     }
 
     // Any exception rolls the transaction back, so a rejected change is never stored.
@@ -177,5 +194,16 @@ public class UserService {
 
     private String normalizeDisplayName(String value) {
         return value == null ? null : Normalizer.normalize(value.strip(), Normalizer.Form.NFC);
+    }
+
+    private String toContainsLikePattern(String query) {
+        if (query == null || query.isBlank()) {
+            return "";
+        }
+        String escaped = query.trim().toLowerCase(Locale.ROOT)
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
+        return "%" + escaped + "%";
     }
 }
