@@ -541,17 +541,18 @@ class ExecutionApiSystemTests {
         ApiSession alice = ApiSession.signUp(port);
         String stateless = statelessScenario(alice);
         String empty = createScenario(alice);
-        String rabbitmqOnly = createScenario(alice);
-        alice.write().body(graph(1, rabbitmq(CACHE))).put(rabbitmqOnly + "/graph").then().statusCode(200);
+        String unsupported = createScenario(alice);
+        alice.write().body(graph(1, worker(ORDERS) + "," + rabbitmq(CACHE),
+                connection(ORDERS, "queue", CACHE))).put(unsupported + "/graph").then().statusCode(200);
 
         alice.write().body(run(1)).post(stateless + "/executions").then()
                 .spec(problem(409, "The scenario was saved after revision 1. Reload it to run revision 2."));
         alice.write().body(run(1)).post(empty + "/executions").then()
                 .spec(problem(422, "The scenario has errors that block Run"))
                 .body("issues[0].code", equalTo("EMPTY_SCENARIO"));
-        alice.write().body(run(2)).post(rabbitmqOnly + "/executions").then().statusCode(422)
+        alice.write().body(run(2)).post(unsupported + "/executions").then().statusCode(422)
                 .body("issues[0].code", equalTo("UNSUPPORTED_IN_THIS_VERSION"))
-                .body("issues[0].target.key", equalTo(CACHE));
+                .body("issues[0].target.key", equalTo(ORDERS));
         alice.write().body("{}").post(stateless + "/executions").then().statusCode(400);
 
         assertThat(executions.count()).isZero();
@@ -635,10 +636,11 @@ class ExecutionApiSystemTests {
                 .body("plan.nodes[0].wiring.environment.DATABASE_URL",
                         equalTo("postgresql://c-" + DATABASE + ":5432/app"))
                 .body("plan.nodes[0].wiring.secrets.DATABASE_PASSWORD", equalTo(DATABASE))
-                .body("plan.nodes[0].counters.series.cache_hits", equalTo("infracture_cache_hits_total"))
-                .body("plan.nodes[0].counters.series.cache_misses", equalTo("infracture_cache_misses_total"))
-                .body("plan.nodes[0].counters.series.cache_errors", equalTo("infracture_cache_errors_total"))
-                .body("plan.nodes[0].counters.series.database_queries", equalTo("infracture_database_queries_total"))
+                .body("plan.nodes[0].counters.series.cache_hits.metric", equalTo("infracture_cache_hits_total"))
+                .body("plan.nodes[0].counters.series.cache_misses.metric", equalTo("infracture_cache_misses_total"))
+                .body("plan.nodes[0].counters.series.cache_errors.metric", equalTo("infracture_cache_errors_total"))
+                .body("plan.nodes[0].counters.series.database_queries.metric",
+                        equalTo("infracture_database_queries_total"))
                 .body("plan.nodes[1].container.image", startsWith("redis:8-alpine@sha256:"))
                 .body("plan.nodes[1].container.user.uid", equalTo(999))
                 .body("plan.nodes[1].container.user.gid", equalTo(1000))
@@ -646,6 +648,76 @@ class ExecutionApiSystemTests {
                 .body("plan.nodes[1].wiring.secrets.REDISCLI_AUTH", equalTo(CACHE))
                 .body("plan.nodes[1].wiring.environment", not(hasKey("REDISCLI_AUTH")))
                 .body("plan.nodes[1].counters", nullValue());
+    }
+
+    @Test
+    void runsAQueueProducerWithRabbitmqWarnsWithoutWorkerAndRejectsInvalidConnections() {
+        ApiSession alice = ApiSession.signUp(port);
+
+        // Missing required queue connection blocks Run.
+        String missingQueue = createScenario(alice);
+        alice.write().body(graph(1, http(ORDERS, "QUEUE_PRODUCER"), "")).put(missingQueue + "/graph").then()
+                .statusCode(200);
+        alice.write().body(run(2)).post(missingQueue + "/executions").then().statusCode(422)
+                .body("issues[0].code", equalTo("MISSING_CONNECTION"))
+                .body("issues[0].field", equalTo("queue"));
+
+        // Connecting queue to PostgreSQL (lacks MESSAGE_BROKER) blocks Run.
+        String wrongTarget = createScenario(alice);
+        alice.write().body(graph(1, http(ORDERS, "QUEUE_PRODUCER") + "," + postgresql(DATABASE),
+                connection(ORDERS, "queue", DATABASE))).put(wrongTarget + "/graph").then().statusCode(200)
+                .body("issues[0].code", equalTo("CAPABILITY_MISMATCH"));
+        alice.write().body(run(2)).post(wrongTarget + "/executions").then().statusCode(422)
+                .body("issues[0].code", equalTo("CAPABILITY_MISMATCH"));
+
+        // RabbitMQ has no outgoing ports.
+        String brokerOutgoing = createScenario(alice);
+        alice.write().body(graph(1, rabbitmq(CACHE) + "," + postgresql(DATABASE),
+                connection(CACHE, "database", DATABASE))).put(brokerOutgoing + "/graph").then().statusCode(200)
+                .body("issues[0].code", equalTo("UNKNOWN_PORT"));
+        alice.write().body(run(2)).post(brokerOutgoing + "/executions").then().statusCode(422)
+                .body("issues[0].code", equalTo("UNKNOWN_PORT"));
+
+        // QUEUE_PRODUCER -> RabbitMQ without Worker warns NO_CONSUMER, still allows Run, and compiles gauges/secrets.
+        String valid = createScenario(alice);
+        alice.write().body(graph(1, http(ORDERS, "QUEUE_PRODUCER") + "," + rabbitmq(CACHE),
+                connection(ORDERS, "queue", CACHE))).put(valid + "/graph").then().statusCode(200)
+                .body("issues.code", containsInAnyOrder("NO_CONSUMER", "NO_WORKLOAD"))
+                .body("issues.find { it.code == 'NO_CONSUMER' }.severity", equalTo("WARNING"));
+        alice.write().body(run(2)).post(valid + "/executions").then().statusCode(202)
+                .body("plan.nodes.key", contains(ORDERS, CACHE))
+                .body("plan.nodes[0].wiring.dependencies", contains(CACHE))
+                .body("plan.nodes[0].wiring.environment.APP_MODE", equalTo("QUEUE_PRODUCER"))
+                .body("plan.nodes[0].wiring.environment.QUEUE_URL", equalTo("amqp://c-" + CACHE + ":5672"))
+                .body("plan.nodes[0].wiring.environment.QUEUE_USER", equalTo("app"))
+                .body("plan.nodes[0].wiring.secrets.QUEUE_PASSWORD", equalTo(CACHE))
+                .body("plan.nodes[0].wiring.environment", not(hasKey("QUEUE_PASSWORD")))
+                .body("plan.nodes[0].counters.series.tasks_published.metric",
+                        equalTo("infracture_tasks_published_total"))
+                .body("plan.nodes[0].counters.series.tasks_published.kind", equalTo("COUNTER"))
+                .body("plan.nodes[0].counters.series.tasks_published.unit", equalTo("tasks"))
+                .body("plan.nodes[0].counters.series.tasks_publish_failed.metric",
+                        equalTo("infracture_tasks_publish_failed_total"))
+                .body("plan.nodes[1].container.image", startsWith("rabbitmq:4-management-alpine@sha256:"))
+                .body("plan.nodes[1].container.user.uid", equalTo(100))
+                .body("plan.nodes[1].container.user.gid", equalTo(101))
+                .body("plan.nodes[1].container.storage", contains("/var/lib/rabbitmq"))
+                .body("plan.nodes[1].wiring.environment.RABBITMQ_DEFAULT_USER", equalTo("app"))
+                .body("plan.nodes[1].wiring.secrets.RABBITMQ_DEFAULT_PASS", equalTo(CACHE))
+                .body("plan.nodes[1].wiring.environment", not(hasKey("RABBITMQ_DEFAULT_PASS")))
+                .body("plan.nodes[1].counters.endpoint", equalTo("http://c-" + CACHE + ":15692/metrics"))
+                .body("plan.nodes[1].counters.series.messages_ready.metric", equalTo("rabbitmq_queue_messages_ready"))
+                .body("plan.nodes[1].counters.series.messages_ready.kind", equalTo("GAUGE"))
+                .body("plan.nodes[1].counters.series.messages_ready.unit", equalTo("messages"))
+                .body("plan.nodes[1].counters.series.messages_unacked.metric",
+                        equalTo("rabbitmq_queue_messages_unacked"))
+                .body("plan.nodes[1].counters.series.messages_unacked.kind", equalTo("GAUGE"))
+                .body("plan.nodes[1].counters.series.messages_published.metric",
+                        equalTo("rabbitmq_global_messages_routed_total"))
+                .body("plan.nodes[1].counters.series.messages_published.kind", equalTo("COUNTER"))
+                .body("plan.nodes[1].counters.series.messages_delivered.metric",
+                        equalTo("rabbitmq_global_messages_delivered_total"))
+                .body("plan.nodes[1].counters.series.messages_delivered.kind", equalTo("COUNTER"));
     }
 
     @Test
@@ -693,10 +765,11 @@ class ExecutionApiSystemTests {
                         equalTo("http://c-" + ORDERS + ":8080/"))
                 .body("plan.nodes[0].wiring.environment.DOWNSTREAM_NAME", equalTo("orders-api"))
                 .body("plan.nodes[0].wiring.environment.DOWNSTREAM_KEY", equalTo(ORDERS))
-                .body("plan.nodes[0].counters.series.downstream_calls", equalTo("infracture_downstream_calls_total"))
-                .body("plan.nodes[0].counters.series.downstream_failures",
+                .body("plan.nodes[0].counters.series.downstream_calls.metric",
+                        equalTo("infracture_downstream_calls_total"))
+                .body("plan.nodes[0].counters.series.downstream_failures.metric",
                         equalTo("infracture_downstream_failures_total"))
-                .body("plan.nodes[0].counters.series.downstream_timeouts",
+                .body("plan.nodes[0].counters.series.downstream_timeouts.metric",
                         equalTo("infracture_downstream_timeouts_total"))
                 .body("plan.load.target", equalTo(GATEWAY))
                 .extract().jsonPath().getLong("id");
@@ -866,6 +939,13 @@ class ExecutionApiSystemTests {
         return """
                 {"key":"%s","templateKey":"rabbitmq","name":"broker","position":{"x":0,"y":0},
                  "profile":"DEFAULT","parameters":{}}
+                """.formatted(key);
+    }
+
+    private static String worker(String key) {
+        return """
+                {"key":"%s","templateKey":"worker","name":"orders-worker","position":{"x":0,"y":0},
+                 "profile":"CONSUMER","parameters":{}}
                 """.formatted(key);
     }
 

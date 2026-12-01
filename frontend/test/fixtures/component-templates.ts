@@ -64,6 +64,21 @@ export const cacheAside: Profile = {
   capabilities: ["HTTP", "RESOURCE_READ", "RESOURCE_WRITE"],
 };
 
+export const queueProducer: Profile = {
+  name: "QUEUE_PRODUCER",
+  parameters: [{ name: "responseDelayMs", min: 0, max: 5000 }],
+  ports: [
+    {
+      name: "queue",
+      label: "Publishes to",
+      accepts: ["MESSAGE_BROKER"],
+      min: 1,
+      max: 1,
+    },
+  ],
+  capabilities: ["HTTP", "TASK_CREATE"],
+};
+
 export const httpService = template(
   "http-service",
   "HTTP Service",
@@ -71,7 +86,7 @@ export const httpService = template(
   "STATELESS",
   [{ name: "responseDelayMs", min: 0, max: 5000, initial: 0 }],
   ["HTTP"],
-  [cacheAside],
+  [cacheAside, queueProducer],
 );
 
 export const redis = template(
@@ -90,6 +105,15 @@ export const postgresql = template(
   "DEFAULT",
   [],
   ["SQL_DATABASE"],
+);
+
+export const rabbitmq = template(
+  "rabbitmq",
+  "RabbitMQ",
+  "RABBITMQ",
+  "DEFAULT",
+  [],
+  ["MESSAGE_BROKER"],
 );
 
 // Load profiles, as GET /workload-profiles returns them.

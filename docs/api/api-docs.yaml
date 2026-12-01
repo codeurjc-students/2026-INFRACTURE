@@ -18,14 +18,14 @@ paths:
               $ref: "#/components/schemas/ChangePasswordDTO"
         required: true
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -90,14 +90,14 @@ paths:
               $ref: "#/components/schemas/ChangeEmailDTO"
         required: true
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -162,14 +162,14 @@ paths:
         schema:
           type: string
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -239,14 +239,14 @@ paths:
               required:
               - file
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -304,14 +304,14 @@ paths:
       - user-controller
       operationId: removeAvatar
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -383,14 +383,14 @@ paths:
           type: integer
           format: int64
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -467,14 +467,14 @@ paths:
               $ref: "#/components/schemas/SaveScenarioDTO"
         required: true
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -546,14 +546,14 @@ paths:
           type: integer
           format: int64
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -630,14 +630,14 @@ paths:
               $ref: "#/components/schemas/SaveScenarioGraphDTO"
         required: true
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -703,14 +703,14 @@ paths:
           type: integer
           format: int64
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -781,14 +781,14 @@ paths:
               $ref: "#/components/schemas/SaveProjectDTO"
         required: true
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -860,14 +860,14 @@ paths:
               $ref: "#/components/schemas/ChangeProjectVisibilityDTO"
         required: true
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -932,14 +932,14 @@ paths:
               $ref: "#/components/schemas/RegisterUserDTO"
         required: true
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -1016,14 +1016,14 @@ paths:
           maximum: 100
           minimum: 1
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -1087,14 +1087,14 @@ paths:
               $ref: "#/components/schemas/SaveProjectDTO"
         required: true
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -1177,14 +1177,14 @@ paths:
           maximum: 100
           minimum: 1
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -1255,14 +1255,14 @@ paths:
               $ref: "#/components/schemas/SaveScenarioDTO"
         required: true
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -1340,14 +1340,14 @@ paths:
               $ref: "#/components/schemas/RunExecutionDTO"
         required: true
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -1425,14 +1425,14 @@ paths:
           type: integer
           format: int64
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -1497,14 +1497,14 @@ paths:
         schema:
           type: string
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -1563,14 +1563,14 @@ paths:
       - auth-controller
       operationId: logout
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -1631,14 +1631,14 @@ paths:
               $ref: "#/components/schemas/LoginRequest"
         required: true
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -1697,14 +1697,14 @@ paths:
       - user-controller
       operationId: getUserLogged
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -1768,14 +1768,14 @@ paths:
               $ref: "#/components/schemas/UpdateProfileDTO"
         required: true
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -1841,14 +1841,14 @@ paths:
           type: integer
           format: int64
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -1919,14 +1919,14 @@ paths:
               $ref: "#/components/schemas/AdminUpdateUserDTO"
         required: true
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -1985,14 +1985,14 @@ paths:
       - workload-profile-controller
       operationId: getWorkloadProfiles
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -2059,14 +2059,14 @@ paths:
         schema:
           type: string
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -2131,14 +2131,14 @@ paths:
         schema:
           type: string
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -2232,14 +2232,14 @@ paths:
           type: string
           default: recent
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -2305,14 +2305,14 @@ paths:
           type: integer
           format: int64
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -2416,14 +2416,14 @@ paths:
           format: int32
           default: 1000
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -2513,14 +2513,14 @@ paths:
           type: integer
           format: int64
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -2592,14 +2592,14 @@ paths:
           type: integer
           format: int64
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -2693,14 +2693,14 @@ paths:
           maximum: 100
           minimum: 1
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -2759,14 +2759,14 @@ paths:
       - auth-controller
       operationId: csrf
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -2863,14 +2863,14 @@ paths:
           type: string
           default: recent
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -2941,14 +2941,14 @@ paths:
         schema:
           type: string
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -3014,14 +3014,14 @@ paths:
           type: integer
           format: int64
       responses:
-        "429":
-          description: Too Many Requests
+        "422":
+          description: Unprocessable Content
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-        "422":
-          description: Unprocessable Content
+        "429":
+          description: Too Many Requests
           content:
             application/problem+json:
               schema:
@@ -3435,7 +3435,7 @@ components:
         series:
           type: object
           additionalProperties:
-            type: string
+            $ref: "#/components/schemas/MetricSeries"
     ExecutedComponentDTO:
       type: object
       properties:
@@ -3649,6 +3649,18 @@ components:
           type: object
           additionalProperties:
             $ref: "#/components/schemas/OperationSummaryDTO"
+    MetricSeries:
+      type: object
+      properties:
+        metric:
+          type: string
+        kind:
+          type: string
+          enum:
+          - COUNTER
+          - GAUGE
+        unit:
+          type: string
     Node:
       type: object
       properties:
@@ -3893,7 +3905,19 @@ components:
         counters:
           type: array
           items:
-            type: string
+            $ref: "#/components/schemas/MetricDescriptorDTO"
+    MetricDescriptorDTO:
+      type: object
+      properties:
+        name:
+          type: string
+        kind:
+          type: string
+          enum:
+          - COUNTER
+          - GAUGE
+        unit:
+          type: string
     MetricSampleDTO:
       type: object
       properties:

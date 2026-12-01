@@ -11,10 +11,14 @@ import es.codeurjc.infracture.execution.domain.ExecutedWorkload;
 import es.codeurjc.infracture.execution.domain.Execution;
 import es.codeurjc.infracture.execution.domain.ExecutionEvent;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.CommandProbe;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Counters;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.HttpProbe;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Limits;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.MetricKind;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.MetricSeries;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Node;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.RunAs;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Wiring;
 import es.codeurjc.infracture.execution.domain.LoadSummary;
 import es.codeurjc.infracture.execution.domain.MetricSample;
@@ -30,11 +34,13 @@ import es.codeurjc.infracture.project.domain.Scenario;
 import es.codeurjc.infracture.project.domain.Workload;
 import jakarta.persistence.EntityManager;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.hibernate.Session;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -164,7 +170,7 @@ class ExecutionPersistenceIntegrationTests {
                         new HttpProbe(8080, "/health", 2, 2, 15, 60),
                         URI.create("http://c-" + orders + ":8080/"),
                         new Counters(URI.create("http://c-" + orders + ":8080/metrics"),
-                                Map.of("requests", "infracture_requests_total")),
+                                Map.of("requests", MetricSeries.counter("infracture_requests_total"))),
                         new Limits(0.5, 384L << 20, 200))),
                 null);
         execution.attachPlan(plan);
@@ -452,6 +458,138 @@ class ExecutionPersistenceIntegrationTests {
                 .setParameter("id", execution.getId()).executeUpdate();
 
         assertThat(inserted).isEqualTo(1);
+    }
+
+    @Test
+    void persistsQueueProducerAndRabbitmqSnapshotWithGaugeMetadataAndMessagingSamples() {
+        UUID broker = UUID.randomUUID();
+        Map<String, ComponentTemplate> templates = Map.of(
+                "http-service", new ComponentTemplate("http-service", "HTTP Service", ComponentType.HTTP_SERVICE,
+                        true, new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0))),
+                "rabbitmq", new ComponentTemplate("rabbitmq", "RabbitMQ", ComponentType.RABBITMQ, true,
+                        new ComponentConfiguration("DEFAULT", Map.of())));
+        cache.replaceGraph(2, List.of(
+                new ComponentDraft(orders, "http-service", "orders-api", 0, 0,
+                        new ComponentConfiguration("QUEUE_PRODUCER", Map.of("responseDelayMs", 25))),
+                new ComponentDraft(broker, "rabbitmq", "tasks-broker", 0, 0,
+                        new ComponentConfiguration("DEFAULT", Map.of()))),
+                List.of(new Connection(orders, "queue", broker)),
+                null, templates);
+        entityManager.flush();
+
+        Execution execution = repository.saveAndFlush(new Execution(cache,
+                Map.of(ComponentType.HTTP_SERVICE, 1, ComponentType.RABBITMQ, 1), null));
+        Counters brokerCounters = new Counters(URI.create("http://c-" + broker + ":15692/metrics"),
+                Map.of("messages_ready", MetricSeries.gauge("rabbitmq_queue_messages_ready", "messages"),
+                        "messages_unacked", MetricSeries.gauge("rabbitmq_queue_messages_unacked", "messages"),
+                        "messages_published", MetricSeries.counter("rabbitmq_global_messages_routed_total",
+                                "messages")));
+        ExecutionPlan plan = new ExecutionPlan("infracture-local-exec-" + execution.getId(),
+                Map.of("io.infracture.instance", "local"),
+                List.of(new Node(broker, "c-" + broker,
+                        new ExecutionPlan.Container("rabbitmq:4-management-alpine", null, new RunAs(100, 101),
+                                List.of("/var/lib/rabbitmq")),
+                        new Wiring(Map.of("RABBITMQ_DEFAULT_USER", "app"), Map.of("RABBITMQ_DEFAULT_PASS", broker),
+                                List.of()),
+                        new CommandProbe(List.of("rabbitmq-diagnostics", "-q", "check_port_connectivity"), 3, 5, 15,
+                                60),
+                        null, brokerCounters, new Limits(0.5, 384L << 20, 200))),
+                null);
+        execution.attachPlan(plan);
+        repository.saveAndFlush(execution);
+
+        Long brokerComponentId = execution.getComponents().stream()
+                .filter(component -> component.getKey().equals(broker)).findFirst().orElseThrow().getId();
+        samples.saveAndFlush(new MetricSample(brokerComponentId, Instant.parse("2026-11-29T19:00:00Z"), 2.5,
+                145_000_000L, Map.of("messages_ready", 4.0, "messages_unacked", 0.0, "messages_published", 4.0)));
+        entityManager.clear();
+
+        Execution reopened = repository.findById(execution.getId()).orElseThrow();
+        assertThat(reopened.getConnections()).containsExactly(new Connection(orders, "queue", broker));
+        assertThat(reopened.getPlan().node(broker).counters()).isEqualTo(brokerCounters);
+        assertThat(reopened.getPlan().node(broker).counters().series().get("messages_ready").kind())
+                .isEqualTo(MetricKind.GAUGE);
+        assertThat(reopened.getPlan().node(broker).counters().series().get("messages_ready").unit())
+                .isEqualTo("messages");
+        List<MetricSample> storedSamples = samples
+                .findByExecutedComponentIdInAndIdGreaterThanAndSampledAtBetweenOrderById(
+                        List.of(brokerComponentId), 0L, Instant.EPOCH, Instant.parse("9999-12-31T23:59:59Z"),
+                        Limit.of(10));
+        assertThat(storedSamples).singleElement().satisfies(sample -> assertThat(sample.getCounters())
+                .containsEntry("messages_ready", 4.0)
+                .containsEntry("messages_unacked", 0.0)
+                .containsEntry("messages_published", 4.0));
+    }
+
+    @Test
+    void migratesLegacyStringCounterSeriesToTypedMetricSeriesWithV26Sql() throws Exception {
+        Execution execution = repository.saveAndFlush(new Execution(cache, CONTRACTS, null));
+        String legacyPlan = """
+                {
+                  "project": "infracture-local-exec-%d",
+                  "labels": {"io.infracture.instance": "local"},
+                  "nodes": [
+                    {
+                      "key": "%s",
+                      "host": "c-%s",
+                      "container": {"image": "infracture/demo-app:0.1.0", "command": null, "user": null, "storage": []},
+                      "wiring": {"environment": {"APP_MODE": "STATELESS"}, "secrets": {}, "dependencies": []},
+                      "health": {"type": "http", "port": 8080, "path": "/health", "intervalSeconds": 2,
+                        "timeoutSeconds": 2, "retries": 15, "startPeriodSeconds": 60},
+                      "evidence": "http://c-%s:8080/",
+                      "counters": {
+                        "endpoint": "http://c-%s:8080/metrics",
+                        "series": {"requests": "infracture_requests_total", "errors": "infracture_request_errors_total"}
+                      },
+                      "limits": {"cpus": 0.5, "memoryBytes": 402653184, "pids": 200}
+                    },
+                    {
+                      "key": "%s",
+                      "host": "c-%s",
+                      "container": {"image": "redis:8-alpine", "command": null, "user": {"uid": 999, "gid": 1000},
+                        "storage": []},
+                      "wiring": {"environment": {}, "secrets": {}, "dependencies": []},
+                      "health": {"type": "command", "command": ["redis-cli", "ping"], "intervalSeconds": 2,
+                        "timeoutSeconds": 2, "retries": 15, "startPeriodSeconds": 60},
+                      "evidence": null,
+                      "counters": null,
+                      "limits": {"cpus": 0.5, "memoryBytes": 402653184, "pids": 200}
+                    }
+                  ],
+                  "load": null
+                }
+                """.formatted(execution.getId(), orders, orders, orders, orders, redis, redis);
+        entityManager.createNativeQuery("UPDATE executions SET plan = CAST(:plan AS JSONB) WHERE id = :id")
+                .setParameter("plan", legacyPlan)
+                .setParameter("id", execution.getId())
+                .executeUpdate();
+        String v26Sql;
+        try (var stream = getClass().getClassLoader()
+                .getResourceAsStream("db/migration/V26__type_execution_plan_metrics.sql")) {
+            v26Sql = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        }
+
+        entityManager.flush();
+        Session session = entityManager.unwrap(Session.class);
+        int updated = session.doReturningWork(connection -> {
+            try (var statement = connection.createStatement()) {
+                return statement.executeUpdate(v26Sql);
+            }
+        });
+        int secondRun = session.doReturningWork(connection -> {
+            try (var statement = connection.createStatement()) {
+                return statement.executeUpdate(v26Sql);
+            }
+        });
+        entityManager.clear();
+
+        assertThat(updated).isEqualTo(1);
+        assertThat(secondRun).isZero();
+        Execution migrated = repository.findById(execution.getId()).orElseThrow();
+        assertThat(migrated.getPlan().node(orders).counters().series())
+                .containsEntry("requests", MetricSeries.counter("infracture_requests_total"))
+                .containsEntry("errors", MetricSeries.counter("infracture_request_errors_total"));
+        assertThat(migrated.getPlan().node(redis).counters()).isNull();
     }
 
     private static Map<String, ComponentTemplate> catalogue() {

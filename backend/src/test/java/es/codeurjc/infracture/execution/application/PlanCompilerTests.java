@@ -33,16 +33,19 @@ class PlanCompilerTests {
     static final UUID STOCK = UUID.fromString("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
     static final UUID DATABASE = UUID.fromString("7c2e4a6b-8d0f-4b1c-9e3a-5f7b9d1c3e5a");
     static final UUID CACHE = UUID.fromString("9d8c7b6a-5e4f-4a3b-9c2d-1e0f9a8b7c6d");
+    static final UUID BROKER = UUID.fromString("0b9c8d7e-6f5a-4b3c-8d2e-1f0a9b8c7d6e");
     static final UUID GATEWAY = UUID.fromString("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d");
     static final UUID EDGE = UUID.fromString("2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e");
     static final String POSTGRESQL_IMAGE = "postgres:18.7-alpine";
     static final String REDIS_IMAGE = "redis:8-alpine";
+    static final String RABBITMQ_IMAGE = "rabbitmq:4-management-alpine";
     static final String LOAD_IMAGE = "infracture/load-generator:0.1.0";
     static final Workload LOAD = new Workload(ORDERS, "CONSTANT_HTTP",
             Map.of("requestsPerSecond", 10, "virtualUsers", 5, "durationSeconds", 60), 42);
 
     private final PlanCompiler compiler = new PlanCompiler(List.of(new HttpServiceDriver("infracture/demo-app:0.1.0"),
-            new PostgresqlDriver(POSTGRESQL_IMAGE), new RedisDriver(REDIS_IMAGE)), "local", LOAD_IMAGE);
+            new PostgresqlDriver(POSTGRESQL_IMAGE), new RedisDriver(REDIS_IMAGE),
+            new RabbitmqDriver(RABBITMQ_IMAGE)), "local", LOAD_IMAGE);
 
     // Reference file: given this snapshot, exactly this plan.
     @Test
@@ -122,12 +125,13 @@ class PlanCompilerTests {
                 .containsEntry("DATABASE_PASSWORD", DATABASE)
                 .containsEntry("CACHE_PASSWORD", CACHE);
         assertThat(orders.counters().series())
-                .containsEntry("requests", "infracture_requests_total")
-                .containsEntry("errors", "infracture_request_errors_total")
-                .containsEntry("cache_hits", "infracture_cache_hits_total")
-                .containsEntry("cache_misses", "infracture_cache_misses_total")
-                .containsEntry("cache_errors", "infracture_cache_errors_total")
-                .containsEntry("database_queries", "infracture_database_queries_total");
+                .containsEntry("requests", ExecutionPlan.MetricSeries.counter("infracture_requests_total"))
+                .containsEntry("errors", ExecutionPlan.MetricSeries.counter("infracture_request_errors_total"))
+                .containsEntry("cache_hits", ExecutionPlan.MetricSeries.counter("infracture_cache_hits_total"))
+                .containsEntry("cache_misses", ExecutionPlan.MetricSeries.counter("infracture_cache_misses_total"))
+                .containsEntry("cache_errors", ExecutionPlan.MetricSeries.counter("infracture_cache_errors_total"))
+                .containsEntry("database_queries",
+                        ExecutionPlan.MetricSeries.counter("infracture_database_queries_total"));
 
         ExecutionPlan.Node redis = plan.node(CACHE);
         assertThat(redis.container().image()).isEqualTo(REDIS_IMAGE);
@@ -139,15 +143,55 @@ class PlanCompilerTests {
     }
 
     @Test
+    void compilesQueueProducerWithRabbitmqDependenciesSecretsAndGaugeMetadata() {
+        ExecutionPlan plan = compiler.compile(queueProducerExecution(12L));
+
+        assertThat(plan.nodes()).extracting(ExecutionPlan.Node::key).containsExactly(ORDERS, BROKER);
+        ExecutionPlan.Node producer = plan.node(ORDERS);
+        assertThat(producer.wiring().dependencies()).containsExactly(BROKER);
+        assertThat(producer.wiring().environment())
+                .containsEntry("APP_MODE", "QUEUE_PRODUCER")
+                .containsEntry("QUEUE_URL", "amqp://c-" + BROKER + ":5672")
+                .containsEntry("QUEUE_USER", "app");
+        assertThat(producer.wiring().secrets()).containsExactlyEntriesOf(Map.of("QUEUE_PASSWORD", BROKER));
+        assertThat(producer.counters().series())
+                .containsEntry("requests", ExecutionPlan.MetricSeries.counter("infracture_requests_total"))
+                .containsEntry("errors", ExecutionPlan.MetricSeries.counter("infracture_request_errors_total"))
+                .containsEntry("tasks_published",
+                        ExecutionPlan.MetricSeries.counter("infracture_tasks_published_total", "tasks"))
+                .containsEntry("tasks_publish_failed",
+                        ExecutionPlan.MetricSeries.counter("infracture_tasks_publish_failed_total", "tasks"));
+
+        ExecutionPlan.Node broker = plan.node(BROKER);
+        assertThat(broker.container().image()).isEqualTo(RABBITMQ_IMAGE);
+        assertThat(broker.container().user()).isEqualTo(new ExecutionPlan.RunAs(100, 101));
+        assertThat(broker.container().storage()).containsExactly("/var/lib/rabbitmq");
+        assertThat(broker.wiring().secrets()).containsExactlyEntriesOf(Map.of("RABBITMQ_DEFAULT_PASS", BROKER));
+        assertThat(broker.evidence()).isNull();
+        assertThat(broker.counters().endpoint())
+                .isEqualTo(java.net.URI.create("http://c-" + BROKER + ":15692/metrics"));
+        assertThat(broker.counters().series())
+                .containsEntry("messages_ready",
+                        ExecutionPlan.MetricSeries.gauge("rabbitmq_queue_messages_ready", "messages"))
+                .containsEntry("messages_unacked",
+                        ExecutionPlan.MetricSeries.gauge("rabbitmq_queue_messages_unacked", "messages"))
+                .containsEntry("messages_published",
+                        ExecutionPlan.MetricSeries.counter("rabbitmq_global_messages_routed_total", "messages"))
+                .containsEntry("messages_delivered",
+                        ExecutionPlan.MetricSeries.counter("rabbitmq_global_messages_delivered_total", "messages"));
+    }
+
+    @Test
     void runsOnlyTheProfilesItsDriversDeclare() {
         assertThat(compiler.runs(ComponentType.HTTP_SERVICE, "STATELESS")).isTrue();
         assertThat(compiler.runs(ComponentType.HTTP_SERVICE, "DATABASE_CRUD")).isTrue();
         assertThat(compiler.runs(ComponentType.HTTP_SERVICE, "CACHE_ASIDE")).isTrue();
+        assertThat(compiler.runs(ComponentType.HTTP_SERVICE, "QUEUE_PRODUCER")).isTrue();
         assertThat(compiler.runs(ComponentType.HTTP_SERVICE, "DOWNSTREAM_HTTP")).isTrue();
         assertThat(compiler.runs(ComponentType.POSTGRESQL, "DEFAULT")).isTrue();
         assertThat(compiler.runs(ComponentType.REDIS, "DEFAULT")).isTrue();
-        assertThat(compiler.runs(ComponentType.HTTP_SERVICE, "QUEUE_PRODUCER")).isFalse();
-        assertThat(compiler.runs(ComponentType.RABBITMQ, "DEFAULT")).isFalse();
+        assertThat(compiler.runs(ComponentType.RABBITMQ, "DEFAULT")).isTrue();
+        assertThat(compiler.runs(ComponentType.WORKER, "CONSUMER")).isFalse();
     }
 
     @Test
@@ -282,6 +326,28 @@ class PlanCompilerTests {
                 null, templates);
         Execution execution = new Execution(scenario, Map.of(
                 ComponentType.HTTP_SERVICE, 1, ComponentType.REDIS, 1, ComponentType.POSTGRESQL, 1), null);
+        ReflectionTestUtils.setField(execution, "id", id);
+        return execution;
+    }
+
+    // orders-api in QUEUE_PRODUCER mode connected to one temporary RabbitMQ broker.
+    static Execution queueProducerExecution(Long id) {
+        Map<String, ComponentTemplate> templates = Map.of(
+                "http-service", new ComponentTemplate("http-service", "HTTP Service", ComponentType.HTTP_SERVICE,
+                        true, new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0))),
+                "rabbitmq", new ComponentTemplate("rabbitmq", "RabbitMQ", ComponentType.RABBITMQ, true,
+                        new ComponentConfiguration("DEFAULT", Map.of())));
+        Scenario scenario = new Scenario(new Project(
+                new User("alice", "hash", "alice@example.com", "Alice", UserRole.USER), "Lab", null), "Run", null);
+        scenario.replaceGraph(1, List.of(
+                new ComponentDraft(ORDERS, "http-service", "orders-api", 0, 0,
+                        new ComponentConfiguration("QUEUE_PRODUCER", Map.of("responseDelayMs", 0))),
+                new ComponentDraft(BROKER, "rabbitmq", "tasks-broker", 0, 0,
+                        new ComponentConfiguration("DEFAULT", Map.of()))),
+                List.of(new Connection(ORDERS, "queue", BROKER)),
+                null, templates);
+        Execution execution = new Execution(scenario, Map.of(
+                ComponentType.HTTP_SERVICE, 1, ComponentType.RABBITMQ, 1), null);
         ReflectionTestUtils.setField(execution, "id", id);
         return execution;
     }

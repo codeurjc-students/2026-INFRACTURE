@@ -8,6 +8,8 @@ import es.codeurjc.infracture.execution.domain.ExecutionPlan.Container;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Counters;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.HttpProbe;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Limits;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.MetricKind;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.MetricSeries;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Node;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.RunAs;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Wiring;
@@ -38,15 +40,23 @@ class ExecutionPlanTests {
     }
 
     @Test
-    void keepsACommandProbeThroughStorage() {
+    void keepsACommandProbeAndTypedMetricSeriesThroughStorage() {
         Node node = new Node(ORDERS, "c-1", new Container("postgres", null, new RunAs(70, 70),
                 List.of("/var/lib/postgresql")), new Wiring(Map.of(), Map.of("POSTGRES_PASSWORD", ORDERS), List.of()),
                 new CommandProbe(List.of("pg_isready"), 2, 2, 15, 60), null,
-                new Counters(URI.create("http://c-1:8080/metrics"), Map.of("requests", "infracture_requests_total")),
+                new Counters(URI.create("http://c-1:15692/metrics"), Map.of(
+                        "requests", MetricSeries.counter("infracture_requests_total"),
+                        "messages_ready", MetricSeries.gauge("rabbitmq_queue_messages_ready", "messages"))),
                 LIMITS);
         ExecutionPlan plan = new ExecutionPlan("p", Map.of(), List.of(node), null);
 
-        assertThat(json.readValue(json.writeValueAsString(plan), ExecutionPlan.class)).isEqualTo(plan);
+        String serialized = json.writeValueAsString(plan);
+        assertThat(serialized).contains("\"kind\":\"GAUGE\"");
+        assertThat(serialized).contains("\"unit\":\"messages\"");
+        ExecutionPlan roundTripped = json.readValue(serialized, ExecutionPlan.class);
+        assertThat(roundTripped).isEqualTo(plan);
+        assertThat(roundTripped.node(ORDERS).counters().series().get("messages_ready").kind())
+                .isEqualTo(MetricKind.GAUGE);
     }
 
     // Docker would create the directory as root, and the service could not write to it.

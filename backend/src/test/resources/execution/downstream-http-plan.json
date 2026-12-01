@@ -42,11 +42,26 @@
       "counters": {
         "endpoint": "http://c-1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d:8080/metrics",
         "series": {
-          "requests": "infracture_requests_total",
-          "errors": "infracture_request_errors_total",
-          "downstream_calls": "infracture_downstream_calls_total",
-          "downstream_failures": "infracture_downstream_failures_total",
-          "downstream_timeouts": "infracture_downstream_timeouts_total"
+          "requests": {
+            "metric": "infracture_requests_total",
+            "kind": "COUNTER"
+          },
+          "errors": {
+            "metric": "infracture_request_errors_total",
+            "kind": "COUNTER"
+          },
+          "downstream_calls": {
+            "metric": "infracture_downstream_calls_total",
+            "kind": "COUNTER"
+          },
+          "downstream_failures": {
+            "metric": "infracture_downstream_failures_total",
+            "kind": "COUNTER"
+          },
+          "downstream_timeouts": {
+            "metric": "infracture_downstream_timeouts_total",
+            "kind": "COUNTER"
+          }
         }
       },
       "limits": {
@@ -92,11 +107,26 @@
       "counters": {
         "endpoint": "http://c-2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e:8080/metrics",
         "series": {
-          "requests": "infracture_requests_total",
-          "errors": "infracture_request_errors_total",
-          "downstream_calls": "infracture_downstream_calls_total",
-          "downstream_failures": "infracture_downstream_failures_total",
-          "downstream_timeouts": "infracture_downstream_timeouts_total"
+          "requests": {
+            "metric": "infracture_requests_total",
+            "kind": "COUNTER"
+          },
+          "errors": {
+            "metric": "infracture_request_errors_total",
+            "kind": "COUNTER"
+          },
+          "downstream_calls": {
+            "metric": "infracture_downstream_calls_total",
+            "kind": "COUNTER"
+          },
+          "downstream_failures": {
+            "metric": "infracture_downstream_failures_total",
+            "kind": "COUNTER"
+          },
+          "downstream_timeouts": {
+            "metric": "infracture_downstream_timeouts_total",
+            "kind": "COUNTER"
+          }
         }
       },
       "limits": {
@@ -137,8 +167,14 @@
       "counters": {
         "endpoint": "http://c-3f0c8a1e-5b7d-4c2a-9f1e-2d6b8a4c7e10:8080/metrics",
         "series": {
-          "requests": "infracture_requests_total",
-          "errors": "infracture_request_errors_total"
+          "requests": {
+            "metric": "infracture_requests_total",
+            "kind": "COUNTER"
+          },
+          "errors": {
+            "metric": "infracture_request_errors_total",
+            "kind": "COUNTER"
+          }
         }
       },
       "limits": {

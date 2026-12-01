@@ -12,7 +12,11 @@ import {
 } from "~/components/ui/select";
 import type { ComponentTemplateDTO } from "~/features/component-catalogue/model/ComponentTemplateDTO";
 import { cn } from "cn";
-import { formatCounter, type CounterReading } from "../execution-counters";
+import {
+  formatCounter,
+  latestCounterAt,
+  type CounterReading,
+} from "../execution-counters";
 import { toneText, type StatusView } from "../execution-status";
 import type { CanvasAction, ComponentNode } from "../graph-reducer";
 import type { ValidationIssueDTO } from "../model/ValidationIssueDTO";
@@ -23,6 +27,14 @@ import { StatusIcon } from "./status-icon";
 
 // Same limit as the backend.
 const NAME_MAX_LENGTH = 30;
+
+function formatClock(at: string) {
+  return new Date(at).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
 
 // One arrow of the selected node, ready to list: which way it goes, its port label and the other node.
 export interface NodeConnection {
@@ -79,6 +91,10 @@ export default function NodeInspector({
   );
   const nameError = data.name.trim() ? undefined : "Enter a name.";
   const profileIssue = fieldIssue("profile");
+  const expectsHttpResponse = profile
+    ? profile.capabilities.includes("HTTP")
+    : data.type === "HTTP_SERVICE";
+  const countersUpdatedAt = latestCounterAt(counters);
 
   return (
     <section
@@ -127,7 +143,7 @@ export default function NodeInspector({
             <StatusIcon tone={runtime.tone} />
             {runtime.label}
           </p>
-          {response ? (
+          {response && (
             <figure
               aria-labelledby={responseId}
               className="flex flex-col gap-1"
@@ -142,7 +158,8 @@ export default function NodeInspector({
                 {response}
               </pre>
             </figure>
-          ) : (
+          )}
+          {!response && expectsHttpResponse && (
             <p className="type-small text-muted-foreground">
               No response yet. The backend asks the service once it is running,
               and only when the backend itself runs in Docker.
@@ -153,11 +170,13 @@ export default function NodeInspector({
               aria-labelledby={countersId}
               className="flex flex-col gap-1"
             >
-              <figcaption
-                id={countersId}
-                className="type-caption text-muted-foreground"
-              >
-                Counters
+              <figcaption className="flex items-baseline justify-between gap-2 type-caption text-muted-foreground">
+                <span id={countersId}>Counters</span>
+                {countersUpdatedAt && (
+                  <time dateTime={countersUpdatedAt} className="tabular-nums">
+                    Updated {formatClock(countersUpdatedAt)}
+                  </time>
+                )}
               </figcaption>
               <dl className="flex flex-col gap-1 rounded-lg bg-background px-2.5 py-2 font-mono text-xs leading-4">
                 {counters.map((counter) => (

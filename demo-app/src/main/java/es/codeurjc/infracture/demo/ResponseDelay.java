@@ -27,6 +27,6 @@ public class ResponseDelay implements WebMvcConfigurer {
                 Thread.sleep(Math.max(responseDelayMs, 0));
                 return true;
             }
-        }).addPathPatterns("/", "/items", "/items/**");
+        }).addPathPatterns("/", "/items", "/items/**", "/tasks");
     }
 }

@@ -1,15 +1,18 @@
 package es.codeurjc.infracture.execution.application;
 
+import static es.codeurjc.infracture.execution.application.PlanCompilerTests.BROKER;
 import static es.codeurjc.infracture.execution.application.PlanCompilerTests.CACHE;
 import static es.codeurjc.infracture.execution.application.PlanCompilerTests.DATABASE;
 import static es.codeurjc.infracture.execution.application.PlanCompilerTests.LOAD;
 import static es.codeurjc.infracture.execution.application.PlanCompilerTests.LOAD_IMAGE;
 import static es.codeurjc.infracture.execution.application.PlanCompilerTests.POSTGRESQL_IMAGE;
+import static es.codeurjc.infracture.execution.application.PlanCompilerTests.RABBITMQ_IMAGE;
 import static es.codeurjc.infracture.execution.application.PlanCompilerTests.REDIS_IMAGE;
 import static es.codeurjc.infracture.execution.application.PlanCompilerTests.cacheAsideExecution;
 import static es.codeurjc.infracture.execution.application.PlanCompilerTests.databaseExecution;
 import static es.codeurjc.infracture.execution.application.PlanCompilerTests.downstreamExecution;
 import static es.codeurjc.infracture.execution.application.PlanCompilerTests.execution;
+import static es.codeurjc.infracture.execution.application.PlanCompilerTests.queueProducerExecution;
 import static es.codeurjc.infracture.execution.application.PlanCompilerTests.reference;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -29,7 +32,8 @@ import tools.jackson.databind.json.JsonMapper;
 class ComposeRenderTests {
 
     private final PlanCompiler compiler = new PlanCompiler(List.of(new HttpServiceDriver("infracture/demo-app:0.1.0"),
-            new PostgresqlDriver(POSTGRESQL_IMAGE), new RedisDriver(REDIS_IMAGE)), "local", LOAD_IMAGE);
+            new PostgresqlDriver(POSTGRESQL_IMAGE), new RedisDriver(REDIS_IMAGE),
+            new RabbitmqDriver(RABBITMQ_IMAGE)), "local", LOAD_IMAGE);
 
     @Test
     void rendersAStatelessServiceAsTheSameComposeFile() throws Exception {
@@ -161,5 +165,43 @@ class ComposeRenderTests {
                 .containsExactlyEntriesOf(Map.of("REDISCLI_AUTH", cacheSecret));
         Map<String, Object> health = (Map<String, Object>) redis.get("healthcheck");
         assertThat((List<String>) health.get("test")).last().asString().contains("$$(redis-cli");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void rendersQueueProducerWaitingForHealthyRabbitmqWithTmpfsWatermarkAndHmacSecret() {
+        ExecutionPlan plan = compiler.compile(queueProducerExecution(12L));
+        Map<String, Object> file = ComposeRuntimeEngine.render(plan);
+        Map<String, Map<String, Object>> services = (Map<String, Map<String, Object>>) file.get("services");
+
+        assertThat(file).doesNotContainKeys("volumes", "secrets");
+        assertThat(services).allSatisfy((name, service) -> assertThat(service)
+                .doesNotContainKeys("ports", "volumes", "privileged", "secrets", "command", "network_mode"));
+
+        String brokerHost = "c-" + BROKER;
+        String brokerSecret = "${" + ExecutionCredentials.variable(BROKER) + "}";
+
+        Map<String, Object> producer = services.get(plan.nodes().getFirst().host());
+        assertThat(producer.get("depends_on")).isEqualTo(Map.of(brokerHost, Map.of("condition", "service_healthy")));
+        assertThat((Map<String, Object>) producer.get("environment"))
+                .containsEntry("APP_MODE", "QUEUE_PRODUCER")
+                .containsEntry("QUEUE_URL", "amqp://" + brokerHost + ":5672")
+                .containsEntry("QUEUE_USER", "app")
+                .containsEntry("QUEUE_PASSWORD", brokerSecret);
+
+        Map<String, Object> broker = services.get(brokerHost);
+        assertThat(broker.get("user")).isEqualTo("100:101");
+        assertThat(broker.get("tmpfs")).isEqualTo(List.of("/tmp", "/var/lib/rabbitmq:uid=100,gid=101,mode=0700"));
+        assertThat(broker.get("read_only")).isEqualTo(true);
+        assertThat(broker.get("cap_drop")).isEqualTo(List.of("ALL"));
+        assertThat(broker.get("security_opt")).isEqualTo(List.of("no-new-privileges:true"));
+        assertThat((Map<String, Object>) broker.get("environment"))
+                .containsEntry("RABBITMQ_DEFAULT_USER", "app")
+                .containsEntry("RABBITMQ_DEFAULT_PASS", brokerSecret)
+                .containsEntry("RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS", RabbitmqDriver.MEMORY_WATERMARK_ERL_ARGS);
+        Map<String, Object> health = (Map<String, Object>) broker.get("healthcheck");
+        assertThat(health.get("test"))
+                .isEqualTo(List.of("CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"));
+        assertThat(health.get("timeout")).isEqualTo("5s");
     }
 }

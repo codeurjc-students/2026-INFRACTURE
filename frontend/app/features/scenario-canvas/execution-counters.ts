@@ -1,11 +1,19 @@
 import type {
   MetricComponentDTO,
+  MetricDescriptorDTO,
+  MetricKind,
   MetricSampleDTO,
 } from "./model/ExecutionMetricsDTO";
 
 const LABELS: Record<string, string> = {
   requests: "Requests",
   errors: "Errors",
+  tasks_published: "Tasks published",
+  tasks_publish_failed: "Publish failures",
+  messages_ready: "Messages ready",
+  messages_unacked: "Messages unacked",
+  messages_published: "Messages published",
+  messages_delivered: "Messages delivered",
   cache_hits: "Cache hits",
   cache_misses: "Cache misses",
   cache_errors: "Cache errors",
@@ -18,6 +26,12 @@ const LABELS: Record<string, string> = {
 const ORDER = [
   "requests",
   "errors",
+  "tasks_published",
+  "tasks_publish_failed",
+  "messages_ready",
+  "messages_unacked",
+  "messages_published",
+  "messages_delivered",
   "cache_hits",
   "cache_misses",
   "cache_errors",
@@ -33,8 +47,11 @@ const rateFormat = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
 export interface CounterReading {
   name: string;
   label: string;
+  kind: MetricKind;
+  unit: string | null;
   total: number | null;
   ratePerSecond: number | null;
+  at: string | null;
 }
 
 export function counterLabel(name: string) {
@@ -44,27 +61,27 @@ export function counterLabel(name: string) {
 }
 
 // Orders known counters consistently because JSONB does not preserve key order.
-function orderedNames(names: string[]) {
-  return [...names].sort((left, right) => {
-    const leftIndex = ORDER.indexOf(left);
-    const rightIndex = ORDER.indexOf(right);
+function orderedDescriptors(descriptors: MetricDescriptorDTO[]) {
+  return [...descriptors].sort((left, right) => {
+    const leftIndex = ORDER.indexOf(left.name);
+    const rightIndex = ORDER.indexOf(right.name);
     if (leftIndex !== -1 && rightIndex !== -1) return leftIndex - rightIndex;
     if (leftIndex !== -1) return -1;
     if (rightIndex !== -1) return 1;
-    return left.localeCompare(right);
+    return left.name.localeCompare(right.name);
   });
 }
 
-// Summarizes each counter declared by the component: its latest cumulative total and its rate per second
-// between the two latest samples that read it. If the total went down (for example after a restart), the
-// rate is omitted instead of showing a negative number.
+// Summarizes each metric declared by the component:
+// - COUNTER: latest cumulative total and rate per second between the two latest readings (omitted on drop).
+// - GAUGE: latest instantaneous level only, never a per-second rate.
 export function counterReadings(
   component: MetricComponentDTO | undefined,
   samples: MetricSampleDTO[],
 ): CounterReading[] {
   if (!component || component.counters.length === 0) return [];
   const own = samples.filter((sample) => sample.componentKey === component.key);
-  return orderedNames(component.counters).map((name) => {
+  return orderedDescriptors(component.counters).map(({ name, kind, unit }) => {
     const present = own.filter(
       (sample) =>
         sample.counters != null &&
@@ -76,32 +93,58 @@ export function counterReadings(
       return {
         name,
         label: counterLabel(name),
+        kind,
+        unit,
         total: null,
         ratePerSecond: null,
+        at: null,
       };
     }
     const total = latest.counters[name];
-    const previous = present.at(-2);
     let ratePerSecond: number | null = null;
-    if (previous) {
-      const delta = total - previous.counters[name];
-      const seconds = (Date.parse(latest.at) - Date.parse(previous.at)) / 1000;
-      if (delta >= 0 && seconds > 0) {
-        ratePerSecond = delta / seconds;
+    if (kind === "COUNTER") {
+      const previous = present.at(-2);
+      if (previous) {
+        const delta = total - previous.counters[name];
+        const seconds =
+          (Date.parse(latest.at) - Date.parse(previous.at)) / 1000;
+        if (delta >= 0 && seconds > 0) {
+          ratePerSecond = delta / seconds;
+        }
       }
     }
     return {
       name,
       label: counterLabel(name),
+      kind,
+      unit,
       total,
       ratePerSecond,
+      at: latest.at,
     };
   });
 }
 
+export function latestCounterAt(readings: CounterReading[]): string | null {
+  let latest: string | null = null;
+  let latestMs = Number.NEGATIVE_INFINITY;
+  for (const reading of readings) {
+    if (!reading.at) continue;
+    const ms = Date.parse(reading.at);
+    if (Number.isFinite(ms) && ms > latestMs) {
+      latestMs = ms;
+      latest = reading.at;
+    }
+  }
+  return latest;
+}
+
 export function formatCounter(reading: CounterReading) {
   if (reading.total === null) return "No reading";
-  const total = totalFormat.format(reading.total);
-  if (reading.ratePerSecond === null) return total;
-  return `${total} · ${rateFormat.format(reading.ratePerSecond)}/s`;
+  const value = totalFormat.format(reading.total);
+  const withUnit = reading.unit ? `${value} ${reading.unit}` : value;
+  if (reading.kind === "GAUGE" || reading.ratePerSecond === null) {
+    return withUnit;
+  }
+  return `${withUnit} · ${rateFormat.format(reading.ratePerSecond)}/s`;
 }

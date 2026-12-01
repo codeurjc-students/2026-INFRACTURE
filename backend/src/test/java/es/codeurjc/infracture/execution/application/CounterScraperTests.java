@@ -8,6 +8,7 @@ import es.codeurjc.infracture.execution.domain.ExecutionPlan.Container;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Counters;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.HttpProbe;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Limits;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.MetricSeries;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Node;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Wiring;
 import java.io.IOException;
@@ -43,10 +44,10 @@ class CounterScraperTests {
                 infracture_unrelated_total 99.0
                 infracture_database_queries_total NaN
                 """;
-        Map<String, String> series = Map.of(
-                "requests", "infracture_requests_total",
-                "errors", "infracture_request_errors_total",
-                "database_queries", "infracture_database_queries_total");
+        Map<String, MetricSeries> series = Map.of(
+                "requests", MetricSeries.counter("infracture_requests_total"),
+                "errors", MetricSeries.counter("infracture_request_errors_total"),
+                "database_queries", MetricSeries.counter("infracture_database_queries_total"));
 
         assertThat(CounterScraper.parse(text, series))
                 .containsOnly(Map.entry("requests", 15.5), Map.entry("errors", 0.0));
@@ -83,9 +84,9 @@ class CounterScraperTests {
         CounterScraper scraper = new CounterScraper(Duration.ofMillis(400));
         try {
             int port = server.getAddress().getPort();
-            Map<String, String> series = Map.of(
-                    "requests", "infracture_requests_total",
-                    "errors", "infracture_request_errors_total");
+            Map<String, MetricSeries> series = Map.of(
+                    "requests", MetricSeries.counter("infracture_requests_total"),
+                    "errors", MetricSeries.counter("infracture_request_errors_total"));
             ExecutionPlan plan = new ExecutionPlan("p", Map.of(), List.of(
                     node(ORDERS, new Counters(URI.create("http://127.0.0.1:" + port + "/ok-a"), series)),
                     node(STOCK, new Counters(URI.create("http://127.0.0.1:" + port + "/ok-b"), series)),
