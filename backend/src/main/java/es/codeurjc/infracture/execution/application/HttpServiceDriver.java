@@ -5,6 +5,7 @@ import es.codeurjc.infracture.execution.domain.ExecutedComponent;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Container;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Counters;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.HttpProbe;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.MetricSeries;
 import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,8 +22,10 @@ class HttpServiceDriver implements ComponentDriver {
     private static final int PORT = 8080;
     private static final String DATABASE_PORT = "database";
     private static final String CACHE_PORT = "cache";
+    private static final String QUEUE_PORT = "queue";
     private static final String DOWNSTREAM_PORT = "downstream";
     private static final int CACHE_TTL_SECONDS = 60;
+    private static final String TASKS_UNIT = "tasks";
 
     private final String image;
 
@@ -37,7 +40,7 @@ class HttpServiceDriver implements ComponentDriver {
 
     @Override
     public Set<String> profiles() {
-        return Set.of("STATELESS", "DATABASE_CRUD", "CACHE_ASIDE", "DOWNSTREAM_HTTP");
+        return Set.of("STATELESS", "DATABASE_CRUD", "CACHE_ASIDE", "QUEUE_PRODUCER", "DOWNSTREAM_HTTP");
     }
 
     @Override
@@ -60,6 +63,12 @@ class HttpServiceDriver implements ComponentDriver {
             environment.put("CACHE_TTL_SECONDS", String.valueOf(CACHE_TTL_SECONDS));
             secrets.put("CACHE_PASSWORD", cache.key());
         }
+        Dependency queue = dependencies.get(QUEUE_PORT);
+        if (queue != null) {
+            environment.put("QUEUE_URL", queue.address().url().toString());
+            environment.put("QUEUE_USER", queue.address().user());
+            secrets.put("QUEUE_PASSWORD", queue.key());
+        }
         Dependency downstream = dependencies.get(DOWNSTREAM_PORT);
         if (downstream != null) {
             environment.put("DOWNSTREAM_URL", downstream.address().url().toString());
@@ -77,20 +86,24 @@ class HttpServiceDriver implements ComponentDriver {
 
     @Override
     public Counters counters(String host, ExecutedComponent component) {
-        Map<String, String> series = new LinkedHashMap<>();
-        series.put("requests", "infracture_requests_total");
-        series.put("errors", "infracture_request_errors_total");
+        Map<String, MetricSeries> series = new LinkedHashMap<>();
+        series.put("requests", MetricSeries.counter("infracture_requests_total"));
+        series.put("errors", MetricSeries.counter("infracture_request_errors_total"));
         if ("DATABASE_CRUD".equals(component.getProfile())) {
-            series.put("database_queries", "infracture_database_queries_total");
+            series.put("database_queries", MetricSeries.counter("infracture_database_queries_total"));
         } else if ("CACHE_ASIDE".equals(component.getProfile())) {
-            series.put("cache_hits", "infracture_cache_hits_total");
-            series.put("cache_misses", "infracture_cache_misses_total");
-            series.put("cache_errors", "infracture_cache_errors_total");
-            series.put("database_queries", "infracture_database_queries_total");
+            series.put("cache_hits", MetricSeries.counter("infracture_cache_hits_total"));
+            series.put("cache_misses", MetricSeries.counter("infracture_cache_misses_total"));
+            series.put("cache_errors", MetricSeries.counter("infracture_cache_errors_total"));
+            series.put("database_queries", MetricSeries.counter("infracture_database_queries_total"));
+        } else if ("QUEUE_PRODUCER".equals(component.getProfile())) {
+            series.put("tasks_published", MetricSeries.counter("infracture_tasks_published_total", TASKS_UNIT));
+            series.put("tasks_publish_failed",
+                    MetricSeries.counter("infracture_tasks_publish_failed_total", TASKS_UNIT));
         } else if ("DOWNSTREAM_HTTP".equals(component.getProfile())) {
-            series.put("downstream_calls", "infracture_downstream_calls_total");
-            series.put("downstream_failures", "infracture_downstream_failures_total");
-            series.put("downstream_timeouts", "infracture_downstream_timeouts_total");
+            series.put("downstream_calls", MetricSeries.counter("infracture_downstream_calls_total"));
+            series.put("downstream_failures", MetricSeries.counter("infracture_downstream_failures_total"));
+            series.put("downstream_timeouts", MetricSeries.counter("infracture_downstream_timeouts_total"));
         }
         return new Counters(URI.create("http://" + host + ":" + PORT + "/metrics"), series);
     }

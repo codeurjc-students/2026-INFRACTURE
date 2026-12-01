@@ -5,6 +5,7 @@ import es.codeurjc.infracture.execution.domain.Execution;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Counters;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Limits;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.MetricKind;
 import es.codeurjc.infracture.execution.domain.MetricSample;
 import es.codeurjc.infracture.execution.persistence.MetricSampleRepository;
 import es.codeurjc.infracture.shared.InvalidDataException;
@@ -36,8 +37,12 @@ public class ExecutionMetricsService {
         this.interval = interval;
     }
 
+    public record CounterDescriptor(String name, MetricKind kind, String unit) {
+    }
+
     // A node as it was frozen for the execution, with the limits it ran with and the counters it publishes.
-    public record NodeLimits(ExecutedComponent component, ResourceUsage limits, List<String> counters) {
+    public record NodeLimits(ExecutedComponent component, ResourceUsage limits,
+            List<CounterDescriptor> counters) {
     }
 
     // capturing: more samples may still come. nextAfter: the cursor of the next read.
@@ -52,9 +57,14 @@ public class ExecutionMetricsService {
         return new ResourceUsage(limits.cpus() * 100, limits.memoryBytes());
     }
 
-    private static List<String> counters(ExecutionPlan plan, ExecutedComponent component) {
+    private static List<CounterDescriptor> counters(ExecutionPlan plan, ExecutedComponent component) {
         Counters counters = plan.node(component.getKey()).counters();
-        return counters == null ? List.of() : List.copyOf(counters.series().keySet());
+        if (counters == null) {
+            return List.of();
+        }
+        return counters.series().entrySet().stream()
+                .map(entry -> new CounterDescriptor(entry.getKey(), entry.getValue().kind(), entry.getValue().unit()))
+                .toList();
     }
 
     @Transactional(readOnly = true)

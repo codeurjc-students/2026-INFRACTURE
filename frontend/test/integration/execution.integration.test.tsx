@@ -213,7 +213,10 @@ describe("execution client against the real API", () => {
           name: "orders-api",
           cpuLimitPercent: 50,
           memoryLimitBytes: 384 * 1024 * 1024,
-          counters: expect.arrayContaining(["requests", "errors"]),
+          counters: expect.arrayContaining([
+            { name: "requests", kind: "COUNTER", unit: null },
+            { name: "errors", kind: "COUNTER", unit: null },
+          ]),
         },
       ],
       samples: [],
@@ -530,12 +533,12 @@ describe("execution client against the real API", () => {
           key: ordersKey,
           name: "orders-api",
           counters: expect.arrayContaining([
-            "requests",
-            "errors",
-            "cache_hits",
-            "cache_misses",
-            "cache_errors",
-            "database_queries",
+            { name: "requests", kind: "COUNTER", unit: null },
+            { name: "errors", kind: "COUNTER", unit: null },
+            { name: "cache_hits", kind: "COUNTER", unit: null },
+            { name: "cache_misses", kind: "COUNTER", unit: null },
+            { name: "cache_errors", kind: "COUNTER", unit: null },
+            { name: "database_queries", kind: "COUNTER", unit: null },
           ]),
         }),
         expect.objectContaining({
@@ -547,6 +550,83 @@ describe("execution client against the real API", () => {
           key: dbKey,
           name: "orders-db",
           counters: [],
+        }),
+      ]),
+    });
+
+    current = await stopExecution(projectId, scenarioId, current.id);
+    await expect(released(scenarioId)).resolves.toMatchObject({
+      phase: "RELEASED",
+      outcome: "COMPLETED",
+    });
+  }, 240_000);
+
+  it("saves QUEUE_PRODUCER connected to RabbitMQ with NO_CONSUMER warning, exposes gauge descriptors, and stops cleanly", async () => {
+    await signUp("queueprod");
+    projectId = await create("Queue lab");
+    scenarioId = await createScenario(projectId, "Queue producer");
+    const ordersKey = crypto.randomUUID();
+    const brokerKey = crypto.randomUUID();
+
+    const saved = await saveGraph(projectId, scenarioId, {
+      revision: 1,
+      components: [
+        {
+          key: ordersKey,
+          templateKey: "http-service",
+          name: "orders-producer",
+          position: { x: 0, y: 0 },
+          profile: "QUEUE_PRODUCER",
+          parameters: { responseDelayMs: 0 },
+        },
+        {
+          key: brokerKey,
+          templateKey: "rabbitmq",
+          name: "tasks-broker",
+          position: { x: 250, y: 0 },
+          profile: "DEFAULT",
+          parameters: {},
+        },
+      ],
+      connections: [
+        { sourceKey: ordersKey, port: "queue", targetKey: brokerKey },
+      ],
+      workload: null,
+    });
+    expect(saved.issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          severity: "WARNING",
+          code: "NO_CONSUMER",
+          target: { kind: "COMPONENT", key: brokerKey },
+        }),
+      ]),
+    );
+
+    current = await runScenario(projectId, scenarioId, saved.revision);
+    await expect(
+      getExecutionMetrics(projectId, scenarioId, current.id),
+    ).resolves.toMatchObject({
+      components: expect.arrayContaining([
+        expect.objectContaining({
+          key: ordersKey,
+          name: "orders-producer",
+          counters: expect.arrayContaining([
+            { name: "requests", kind: "COUNTER", unit: null },
+            { name: "errors", kind: "COUNTER", unit: null },
+            { name: "tasks_published", kind: "COUNTER", unit: "tasks" },
+            { name: "tasks_publish_failed", kind: "COUNTER", unit: "tasks" },
+          ]),
+        }),
+        expect.objectContaining({
+          key: brokerKey,
+          name: "tasks-broker",
+          counters: expect.arrayContaining([
+            { name: "messages_ready", kind: "GAUGE", unit: "messages" },
+            { name: "messages_unacked", kind: "GAUGE", unit: "messages" },
+            { name: "messages_published", kind: "COUNTER", unit: "messages" },
+            { name: "messages_delivered", kind: "COUNTER", unit: "messages" },
+          ]),
         }),
       ]),
     });

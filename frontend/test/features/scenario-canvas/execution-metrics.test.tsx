@@ -44,20 +44,25 @@ function sample(
   } satisfies MetricSampleDTO;
 }
 
+const HTTP_COUNTERS = [
+  { name: "requests", kind: "COUNTER" as const, unit: null },
+  { name: "errors", kind: "COUNTER" as const, unit: null },
+];
+
 const COMPONENTS = [
   {
     key: ORDERS,
     name: "orders-api",
     cpuLimitPercent: 50,
     memoryLimitBytes: 384 * MIB,
-    counters: ["requests", "errors"],
+    counters: HTTP_COUNTERS,
   },
   {
     key: USERS,
     name: "users-api",
     cpuLimitPercent: 50,
     memoryLimitBytes: 384 * MIB,
-    counters: ["requests", "errors"],
+    counters: HTTP_COUNTERS,
   },
 ];
 

@@ -26,7 +26,7 @@ public class ApiCounters extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI();
-        return !"/".equals(path) && !"/items".equals(path) && !path.startsWith("/items/");
+        return !"/".equals(path) && !"/items".equals(path) && !path.startsWith("/items/") && !"/tasks".equals(path);
     }
 
     @Override

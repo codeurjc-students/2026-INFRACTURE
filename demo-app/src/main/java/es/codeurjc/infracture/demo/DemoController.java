@@ -11,13 +11,15 @@ import tools.jackson.databind.JsonNode;
 @RestController
 public class DemoController {
 
-    private static final Set<String> MODES = Set.of("STATELESS", "DATABASE_CRUD", "CACHE_ASIDE", "DOWNSTREAM_HTTP");
+    private static final Set<String> MODES =
+            Set.of("STATELESS", "DATABASE_CRUD", "CACHE_ASIDE", "QUEUE_PRODUCER", "DOWNSTREAM_HTTP");
 
     private final String component;
     private final String role;
     private final String mode;
     private final int responseDelayMs;
     private final Optional<ItemStore> items;
+    private final Optional<TaskPublisher> publisher;
     private final Optional<DownstreamClient> downstream;
 
     public DemoController(
@@ -27,6 +29,7 @@ public class DemoController {
             @Value("${RESPONSE_DELAY_MS:0}") int responseDelayMs,
             Optional<ItemStore> items,
             Optional<ItemCache> cache,
+            Optional<TaskPublisher> publisher,
             Optional<DownstreamClient> downstream) {
         if (!"http".equals(role) || !MODES.contains(mode)) {
             throw new IllegalStateException("Unsupported APP_ROLE=%s APP_MODE=%s; this image supports http with %s"
@@ -41,6 +44,9 @@ public class DemoController {
         if ("CACHE_ASIDE".equals(mode) && cache.isEmpty()) {
             throw new IllegalStateException("CACHE_ASIDE requires CACHE_URL");
         }
+        if ("QUEUE_PRODUCER".equals(mode) && publisher.isEmpty()) {
+            throw new IllegalStateException("QUEUE_PRODUCER requires QUEUE_URL");
+        }
         if ("DOWNSTREAM_HTTP".equals(mode) && downstream.isEmpty()) {
             throw new IllegalStateException("DOWNSTREAM_HTTP requires DOWNSTREAM_URL");
         }
@@ -49,20 +55,23 @@ public class DemoController {
         this.mode = mode;
         this.responseDelayMs = responseDelayMs;
         this.items = items;
+        this.publisher = publisher;
         this.downstream = downstream;
     }
 
     // With a database, the answer counts its items: every request is a real read.
+    // With a queue producer, the answer names the target queue without publishing a phantom task.
     // With a downstream service, the answer nests what that service replied.
     @GetMapping("/")
     public DemoResponse answer() {
         return new DemoResponse(component, role, mode, responseDelayMs,
                 items.map(ItemStore::count).orElse(null),
+                publisher.map(_ -> TaskTopology.TASKS_QUEUE).orElse(null),
                 downstream.map(DownstreamClient::call).orElse(null));
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record DemoResponse(String component, String role, String mode, int responseDelayMs, Long items,
-            JsonNode downstream) {
+            String queue, JsonNode downstream) {
     }
 }

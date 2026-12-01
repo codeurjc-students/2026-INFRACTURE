@@ -4,22 +4,34 @@ import {
   counterLabel,
   counterReadings,
   formatCounter,
+  latestCounterAt,
 } from "~/features/scenario-canvas/execution-counters";
 import type {
   MetricComponentDTO,
+  MetricDescriptorDTO,
   MetricSampleDTO,
 } from "~/features/scenario-canvas/model/ExecutionMetricsDTO";
 
 const ORDERS = "3f0c8a1e-5b7d-4c2a-9f1e-2d6b8a4c7e10";
 const DATABASE = "7c2e4a6b-8d0f-4b1c-9e3a-5f7b9d1c3e5a";
+const BROKER = "0b9c8d7e-6f5a-4b3c-8d2e-1f0a9b8c7d6e";
 
-function component(counters: string[]): MetricComponentDTO {
+function counter(name: string, unit: string | null = null): MetricDescriptorDTO {
+  return { name, kind: "COUNTER", unit };
+}
+
+function component(
+  counters: (string | MetricDescriptorDTO)[],
+  key = ORDERS,
+): MetricComponentDTO {
   return {
-    key: ORDERS,
-    name: "orders-api",
+    key,
+    name: key === BROKER ? "tasks-broker" : "orders-api",
     cpuLimitPercent: 50,
     memoryLimitBytes: 384 * 1024 * 1024,
-    counters,
+    counters: counters.map((entry) =>
+      typeof entry === "string" ? counter(entry) : entry,
+    ),
   };
 }
 
@@ -39,6 +51,9 @@ function sample(
   };
 }
 
+const T5 = new Date(Date.UTC(2026, 10, 23, 10, 0, 5)).toISOString();
+const T10 = new Date(Date.UTC(2026, 10, 23, 10, 0, 10)).toISOString();
+
 describe("execution counters", () => {
   it("computes the latest total and per-second rate between the two latest readings of each counter", () => {
     const readings = counterReadings(
@@ -53,13 +68,32 @@ describe("execution counters", () => {
     );
 
     expect(readings).toEqual([
-      { name: "requests", label: "Requests", total: 200, ratePerSecond: 10 },
-      { name: "errors", label: "Errors", total: 0, ratePerSecond: 0 },
+      {
+        name: "requests",
+        label: "Requests",
+        kind: "COUNTER",
+        unit: null,
+        total: 200,
+        ratePerSecond: 10,
+        at: T10,
+      },
+      {
+        name: "errors",
+        label: "Errors",
+        kind: "COUNTER",
+        unit: null,
+        total: 0,
+        ratePerSecond: 0,
+        at: T10,
+      },
       {
         name: "database_queries",
         label: "Database queries",
+        kind: "COUNTER",
+        unit: null,
         total: 125,
         ratePerSecond: 7.5,
+        at: T10,
       },
     ]);
     expect(readings.map(formatCounter)).toEqual([
@@ -67,6 +101,7 @@ describe("execution counters", () => {
       "0 · 0/s",
       "125 · 7.5/s",
     ]);
+    expect(latestCounterAt(readings)).toBe(T10);
   });
 
   it("omits the rate on a single reading or when the counter went down, and reports absent counters as No reading", () => {
@@ -76,15 +111,34 @@ describe("execution counters", () => {
     ]);
 
     expect(readings).toEqual([
-      { name: "requests", label: "Requests", total: 12, ratePerSecond: null },
-      { name: "errors", label: "Errors", total: null, ratePerSecond: null },
+      {
+        name: "requests",
+        label: "Requests",
+        kind: "COUNTER",
+        unit: null,
+        total: 12,
+        ratePerSecond: null,
+        at: T5,
+      },
+      {
+        name: "errors",
+        label: "Errors",
+        kind: "COUNTER",
+        unit: null,
+        total: null,
+        ratePerSecond: null,
+        at: null,
+      },
     ]);
     expect(readings.map(formatCounter)).toEqual(["12", "No reading"]);
   });
 
   it("returns no readings when the component declares no counters", () => {
     expect(counterReadings(undefined, [])).toEqual([]);
-    expect(counterReadings(component([]), [sample(1, 0, { requests: 1 })])).toEqual([]);
+    expect(
+      counterReadings(component([]), [sample(1, 0, { requests: 1 })]),
+    ).toEqual([]);
+    expect(latestCounterAt([])).toBeNull();
   });
 
   it("orders and labels downstream HTTP counters", () => {
@@ -115,25 +169,50 @@ describe("execution counters", () => {
     );
 
     expect(readings).toEqual([
-      { name: "requests", label: "Requests", total: 20, ratePerSecond: 2 },
-      { name: "errors", label: "Errors", total: 3, ratePerSecond: 0.2 },
+      {
+        name: "requests",
+        label: "Requests",
+        kind: "COUNTER",
+        unit: null,
+        total: 20,
+        ratePerSecond: 2,
+        at: T5,
+      },
+      {
+        name: "errors",
+        label: "Errors",
+        kind: "COUNTER",
+        unit: null,
+        total: 3,
+        ratePerSecond: 0.2,
+        at: T5,
+      },
       {
         name: "downstream_calls",
         label: "Downstream calls",
+        kind: "COUNTER",
+        unit: null,
         total: 20,
         ratePerSecond: 2,
+        at: T5,
       },
       {
         name: "downstream_failures",
         label: "Downstream failures",
+        kind: "COUNTER",
+        unit: null,
         total: 2,
         ratePerSecond: 0.2,
+        at: T5,
       },
       {
         name: "downstream_timeouts",
         label: "Downstream timeouts",
+        kind: "COUNTER",
+        unit: null,
         total: 1,
         ratePerSecond: 0,
+        at: T5,
       },
     ]);
   });
@@ -168,28 +247,143 @@ describe("execution counters", () => {
       ],
     );
 
+    expect(readings.map((reading) => reading.name)).toEqual([
+      "requests",
+      "errors",
+      "cache_hits",
+      "cache_misses",
+      "cache_errors",
+      "database_queries",
+    ]);
+    expect(readings.map(formatCounter)).toEqual([
+      "70 · 10/s",
+      "1 · 0.2/s",
+      "55 · 9/s",
+      "14 · 0.8/s",
+      "1 · 0.2/s",
+      "16 · 1/s",
+    ]);
+  });
+
+  it("treats RabbitMQ queue depth metrics as gauges without per-second rates and formats units", () => {
+    const readings = counterReadings(
+      component(
+        [
+          { name: "messages_delivered", kind: "COUNTER", unit: "messages" },
+          { name: "messages_ready", kind: "GAUGE", unit: "messages" },
+          { name: "messages_published", kind: "COUNTER", unit: "messages" },
+          { name: "messages_unacked", kind: "GAUGE", unit: "messages" },
+        ],
+        BROKER,
+      ),
+      [
+        sample(
+          1,
+          0,
+          {
+            messages_ready: 2,
+            messages_unacked: 1,
+            messages_published: 2,
+            messages_delivered: 0,
+          },
+          BROKER,
+        ),
+        sample(
+          2,
+          5,
+          {
+            messages_ready: 7,
+            messages_unacked: 0,
+            messages_published: 8,
+            messages_delivered: 0,
+          },
+          BROKER,
+        ),
+      ],
+    );
+
     expect(readings).toEqual([
-      { name: "requests", label: "Requests", total: 70, ratePerSecond: 10 },
-      { name: "errors", label: "Errors", total: 1, ratePerSecond: 0.2 },
-      { name: "cache_hits", label: "Cache hits", total: 55, ratePerSecond: 9 },
       {
-        name: "cache_misses",
-        label: "Cache misses",
-        total: 14,
-        ratePerSecond: 0.8,
+        name: "messages_ready",
+        label: "Messages ready",
+        kind: "GAUGE",
+        unit: "messages",
+        total: 7,
+        ratePerSecond: null,
+        at: T5,
       },
       {
-        name: "cache_errors",
-        label: "Cache errors",
-        total: 1,
-        ratePerSecond: 0.2,
+        name: "messages_unacked",
+        label: "Messages unacked",
+        kind: "GAUGE",
+        unit: "messages",
+        total: 0,
+        ratePerSecond: null,
+        at: T5,
       },
       {
-        name: "database_queries",
-        label: "Database queries",
-        total: 16,
-        ratePerSecond: 1,
+        name: "messages_published",
+        label: "Messages published",
+        kind: "COUNTER",
+        unit: "messages",
+        total: 8,
+        ratePerSecond: 1.2,
+        at: T5,
       },
+      {
+        name: "messages_delivered",
+        label: "Messages delivered",
+        kind: "COUNTER",
+        unit: "messages",
+        total: 0,
+        ratePerSecond: 0,
+        at: T5,
+      },
+    ]);
+    expect(readings.map(formatCounter)).toEqual([
+      "7 messages",
+      "0 messages",
+      "8 messages · 1.2/s",
+      "0 messages · 0/s",
+    ]);
+    expect(latestCounterAt(readings)).toBe(T5);
+  });
+
+  it("orders and formats QUEUE_PRODUCER task publication counters with units", () => {
+    const readings = counterReadings(
+      component([
+        { name: "tasks_publish_failed", kind: "COUNTER", unit: "tasks" },
+        "errors",
+        { name: "tasks_published", kind: "COUNTER", unit: "tasks" },
+        "requests",
+      ]),
+      [
+        sample(1, 0, {
+          requests: 5,
+          errors: 0,
+          tasks_published: 5,
+          tasks_publish_failed: 0,
+        }),
+        sample(2, 5, {
+          requests: 15,
+          errors: 1,
+          tasks_published: 14,
+          tasks_publish_failed: 1,
+        }),
+      ],
+    );
+
+    expect(readings.map((reading) => reading.label)).toEqual([
+      "Requests",
+      "Errors",
+      "Tasks published",
+      "Publish failures",
+    ]);
+    expect(readings.map(formatCounter)).toEqual([
+      "15 · 2/s",
+      "1 · 0.2/s",
+      "14 tasks · 1.8/s",
+      "1 tasks · 0.2/s",
     ]);
   });
 

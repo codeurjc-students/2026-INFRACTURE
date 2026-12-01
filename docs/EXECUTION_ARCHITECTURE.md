@@ -175,7 +175,7 @@ Es como un portátil: cada puerto tiene nombre y forma, y acepta cualquier apara
 | --- | --- | --- | --- |
 | PostgreSQL | `DEFAULT` | `SQL_DATABASE` | Datos iniciales controlados por Infracture. |
 | Redis | `DEFAULT` | `KEY_VALUE` | Sin persistencia (`--save '' --appendonly no`); límite `64mb` con `volatile-lru` y contraseña HMAC. |
-| RabbitMQ | `DEFAULT` | `MESSAGE_BROKER` | Cola controlada, con la interfaz de gestión para leer métricas. |
+| RabbitMQ | `DEFAULT` | `MESSAGE_BROKER` | Imagen `rabbitmq:4-management-alpine` fijada por digest, usuario `100:101`, `/var/lib/rabbitmq` en `tmpfs`, marca de agua de memoria `288MiB`, credenciales HMAC y métricas Prometheus en `:15692/metrics`. |
 
 Cada perfil declara también los nombres de sus **evidencias**, es decir, las métricas que producirá al ejecutarse ([sección 11](#11-observación-salud-métricas-y-eventos)). Los fallos que admite cada nodo no se declaran todavía, porque están fuera de la Fase 3.
 
@@ -687,16 +687,16 @@ Así lo hace hoy el motor (#86):
 
 ### 11.2 Qué mide cada tipo
 
-Cada `ComponentDriver` declara su endpoint Prometheus y las series que lee (`ExecutionPlan.Counters`), y un único `TelemetryCollector` las recoge con el mismo bucle cada 5 s junto a la CPU y la memoria (#93, #97). El HTTP Service publica `requests`, `errors`, `database_queries` en `DATABASE_CRUD`, `cache_hits`, `cache_misses`, `cache_errors` y `database_queries` en `CACHE_ASIDE` (#100), y `downstream_calls`, `downstream_failures` y `downstream_timeouts` en `DOWNSTREAM_HTTP` (#106) en `/metrics`; PostgreSQL y Redis no tienen endpoint propio y sus evidencias las cuenta el servicio que los usa (`database_queries`, `cache_hits`, `cache_misses` y `cache_errors`, donde `cache_errors` contabiliza cualquier operación fallida contra Redis: lectura, rellenado o invalidación). El resto de tipos añadirán sus fuentes con sus issues.
+Cada `ComponentDriver` declara su endpoint Prometheus y las series tipadas que lee (`ExecutionPlan.Counters` con `MetricSeries`: nombre de serie Prometheus, `MetricKind` `COUNTER`/`GAUGE` y unidad opcional; migración V26), y un único `TelemetryCollector` las recoge con el mismo bucle cada 5 s junto a la CPU y la memoria (#93, #97, #101). El HTTP Service publica `requests`, `errors`, `database_queries` en `DATABASE_CRUD`, `cache_hits`, `cache_misses`, `cache_errors` y `database_queries` en `CACHE_ASIDE` (#100), `tasks_published` y `tasks_publish_failed` (publicaciones no confirmadas por el broker; ante un *timeout*, el mensaje podría seguir entrando tras el `503`) en `QUEUE_PRODUCER` (#101), y `downstream_calls`, `downstream_failures` y `downstream_timeouts` en `DOWNSTREAM_HTTP` (#106) en `/metrics`; RabbitMQ publica en `:15692/metrics` los *gauges* `messages_ready` y `messages_unacked` y los contadores globales persistentes `messages_published` (`rabbitmq_global_messages_routed_total`) y `messages_delivered` (`rabbitmq_global_messages_delivered_total`, incluyendo entregas con ACK manual) (#101). PostgreSQL y Redis no tienen endpoint propio y sus evidencias las cuenta el servicio que los usa (`database_queries`, `cache_hits`, `cache_misses` y `cache_errors`, donde `cache_errors` contabiliza cualquier operación fallida contra Redis: lectura, rellenado o invalidación). El resto de tipos añadirán sus fuentes con sus issues.
 
 | Tipo | Salud | Métricas propias | Fuente |
 | --- | --- | --- | --- |
 | Todos | — | CPU (% de un núcleo) y memoria (bytes) | `docker stats --no-stream`, cada 5 s con la ejecución en `RUNNING`. |
-| HTTP Service | `GET /health` | `requests`, `errors`, `database_queries` (#97), `cache_hits`, `cache_misses`, `cache_errors` (#100), `downstream_calls`, `downstream_failures`, `downstream_timeouts` (#106); tareas llegarán con su perfil | Endpoint `/metrics` (formato Prometheus) de la imagen de demostración. |
+| HTTP Service | `GET /health` | `requests`, `errors`, `database_queries` (#97), `cache_hits`, `cache_misses`, `cache_errors` (#100), `tasks_published`, `tasks_publish_failed` (#101), `downstream_calls`, `downstream_failures`, `downstream_timeouts` (#106) | Endpoint `/metrics` (formato Prometheus) de la imagen de demostración. |
 | Worker | Señal de salud de la imagen | Tareas procesadas, fallidas y reintentadas; tiempo de proceso | `/metrics` de la imagen de demostración. |
 | PostgreSQL | `pg_isready` por TCP (#97) | Las cuenta el servicio que la usa (`database_queries`) | `/metrics` del HTTP Service que la usa. |
 | Redis | `redis-cli ping` comprobando salida exacta `PONG` con `REDISCLI_AUTH` (#100) | Las cuenta el servicio que la usa (`cache_hits`, `cache_misses`, `cache_errors`) | `/metrics` del HTTP Service que la usa. |
-| RabbitMQ | Diagnóstico del broker | Mensajes preparados, sin confirmar, publicados y consumidos | API de gestión de RabbitMQ. |
+| RabbitMQ | `rabbitmq-diagnostics -q check_port_connectivity` con `timeout` de 5 s (#101) | `messages_ready` (`GAUGE`), `messages_unacked` (`GAUGE`), `messages_published` (`COUNTER`), `messages_delivered` (`COUNTER`), en unidad `messages` | Plugin `rabbitmq_prometheus` en `:15692/metrics`. |
 | Workload (k6) | Progreso de k6 | Peticiones, errores, latencia media y p95, rendimiento | Resultados agregados de k6. Hoy, solo el resumen final ([sección 7.3](#73-cómo-se-genera)); por intervalos en P08. |
 | Load Balancer | Comprobaciones de HAProxy | Tráfico y estado de cada backend | Endpoint Prometheus de HAProxy. |
 

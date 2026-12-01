@@ -52,6 +52,7 @@ import { FakeEventSource } from "../event-source-mock";
 import {
   constantHttp,
   httpService,
+  rabbitmq,
   redis,
   repeatedRead,
   weightedCrud,
@@ -1985,7 +1986,11 @@ describe("running the scenario", () => {
           name: "Orders API",
           cpuLimitPercent: 50,
           memoryLimitBytes: 384 * 1024 * 1024,
-          counters: ["requests", "errors", "database_queries"],
+          counters: [
+            { name: "requests", kind: "COUNTER", unit: null },
+            { name: "errors", kind: "COUNTER", unit: null },
+            { name: "database_queries", kind: "COUNTER", unit: null },
+          ],
         },
       ],
       samples: [
@@ -2087,12 +2092,12 @@ describe("running the scenario", () => {
           cpuLimitPercent: 50,
           memoryLimitBytes: 384 * 1024 * 1024,
           counters: [
-            "requests",
-            "errors",
-            "cache_hits",
-            "cache_misses",
-            "cache_errors",
-            "database_queries",
+            { name: "requests", kind: "COUNTER", unit: null },
+            { name: "errors", kind: "COUNTER", unit: null },
+            { name: "cache_hits", kind: "COUNTER", unit: null },
+            { name: "cache_misses", kind: "COUNTER", unit: null },
+            { name: "cache_errors", kind: "COUNTER", unit: null },
+            { name: "database_queries", kind: "COUNTER", unit: null },
           ],
         },
         {
@@ -2155,5 +2160,195 @@ describe("running the scenario", () => {
     expect(
       within(inspector).queryByRole("figure", { name: "Counters" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("shows Publishes to dependency, NO_CONSUMER warning, and RabbitMQ gauges with unit and timestamp", async () => {
+    vi.mocked(getComponentTemplates).mockResolvedValue({
+      content: [httpService, redis, rabbitmq],
+      page: { size: 100, number: 0, totalElements: 3, totalPages: 1 },
+    });
+    const producerKey = "11111111-1111-4111-8111-111111111111";
+    const brokerKey = "22222222-2222-4222-8222-222222222222";
+    vi.mocked(getGraph).mockResolvedValue({
+      revision: 2,
+      components: [
+        {
+          key: producerKey,
+          templateKey: "http-service",
+          name: "Orders Producer",
+          type: "HTTP_SERVICE",
+          position: { x: 0, y: 0 },
+          profile: "QUEUE_PRODUCER",
+          parameters: { responseDelayMs: 0 },
+        },
+        {
+          key: brokerKey,
+          templateKey: "rabbitmq",
+          name: "Tasks Broker",
+          type: "RABBITMQ",
+          position: { x: 240, y: 0 },
+          profile: "DEFAULT",
+          parameters: {},
+        },
+      ],
+      connections: [
+        { sourceKey: producerKey, port: "queue", targetKey: brokerKey },
+      ],
+      workload: null,
+      issues: [
+        {
+          severity: "WARNING",
+          code: "NO_CONSUMER",
+          message:
+            "Tasks published to Tasks Broker accumulate because no Worker consumes them",
+          target: { kind: "COMPONENT", key: brokerKey },
+          field: null,
+        },
+      ],
+    });
+    vi.mocked(getCurrentExecution).mockResolvedValue(
+      execution({
+        phase: "RUNNING",
+        components: [
+          {
+            key: producerKey,
+            name: "Orders Producer",
+            type: "HTTP_SERVICE",
+            status: "HEALTHY",
+            response:
+              '{"component":"Orders Producer","mode":"QUEUE_PRODUCER","queue":"infracture.tasks"}',
+          },
+          {
+            key: brokerKey,
+            name: "Tasks Broker",
+            type: "RABBITMQ",
+            status: "HEALTHY",
+            response: null,
+          },
+        ],
+      }),
+    );
+    vi.mocked(getExecutionMetrics).mockResolvedValue({
+      source: "DOCKER_STATS",
+      cpuUnit: "PERCENT_OF_ONE_CORE",
+      memoryUnit: "BYTES",
+      intervalSeconds: 5,
+      capturing: true,
+      hasMore: false,
+      nextAfter: 2,
+      components: [
+        {
+          key: producerKey,
+          name: "Orders Producer",
+          cpuLimitPercent: 50,
+          memoryLimitBytes: 384 * 1024 * 1024,
+          counters: [
+            { name: "requests", kind: "COUNTER", unit: null },
+            { name: "errors", kind: "COUNTER", unit: null },
+            { name: "tasks_published", kind: "COUNTER", unit: "tasks" },
+            { name: "tasks_publish_failed", kind: "COUNTER", unit: "tasks" },
+          ],
+        },
+        {
+          key: brokerKey,
+          name: "Tasks Broker",
+          cpuLimitPercent: 50,
+          memoryLimitBytes: 384 * 1024 * 1024,
+          counters: [
+            { name: "messages_ready", kind: "GAUGE", unit: "messages" },
+            { name: "messages_unacked", kind: "GAUGE", unit: "messages" },
+            { name: "messages_published", kind: "COUNTER", unit: "messages" },
+            { name: "messages_delivered", kind: "COUNTER", unit: "messages" },
+          ],
+        },
+      ],
+      samples: [
+        {
+          id: 1,
+          componentKey: producerKey,
+          at: "2026-11-29T18:00:00Z",
+          cpuPercent: 4,
+          memoryBytes: 1024,
+          counters: {
+            requests: 2,
+            errors: 0,
+            tasks_published: 2,
+            tasks_publish_failed: 0,
+          },
+        },
+        {
+          id: 2,
+          componentKey: producerKey,
+          at: "2026-11-29T18:00:05Z",
+          cpuPercent: 5,
+          memoryBytes: 1024,
+          counters: {
+            requests: 5,
+            errors: 0,
+            tasks_published: 5,
+            tasks_publish_failed: 0,
+          },
+        },
+        {
+          id: 3,
+          componentKey: brokerKey,
+          at: "2026-11-29T18:00:00Z",
+          cpuPercent: 2,
+          memoryBytes: 145_000_000,
+          counters: {
+            messages_ready: 2,
+            messages_unacked: 0,
+            messages_published: 2,
+            messages_delivered: 0,
+          },
+        },
+        {
+          id: 4,
+          componentKey: brokerKey,
+          at: "2026-11-29T18:00:05Z",
+          cpuPercent: 2,
+          memoryBytes: 145_000_000,
+          counters: {
+            messages_ready: 5,
+            messages_unacked: 0,
+            messages_published: 5,
+            messages_delivered: 0,
+          },
+        },
+      ],
+    });
+    renderScenario();
+
+    const producerNode = await screen.findByText("Orders Producer");
+    fireEvent.click(producerNode);
+    const inspector = screen.getByRole("complementary", { name: "Inspector" });
+    expect(inspector).toHaveTextContent("Publishes to → Tasks Broker");
+    const producerCounters = await within(inspector).findByRole("figure", {
+      name: "Counters",
+    });
+    expect(producerCounters).toHaveTextContent("Tasks published5 tasks · 0.6/s");
+    expect(producerCounters).toHaveTextContent("Publish failures0 tasks · 0/s");
+
+    const brokerNode = screen.getByRole("group", { name: /^Tasks Broker/ });
+    fireEvent.click(within(brokerNode).getByText("Tasks Broker"));
+    expect(inspector).toHaveTextContent(
+      "Tasks published to Tasks Broker accumulate because no Worker consumes them",
+    );
+    expect(inspector).not.toHaveTextContent("No response yet");
+    const brokerCounters = await within(inspector).findByRole("figure", {
+      name: "Counters",
+    });
+    expect(brokerCounters.querySelector("time")?.getAttribute("datetime")).toBe(
+      "2026-11-29T18:00:05Z",
+    );
+    expect(brokerCounters).toHaveTextContent("Messages ready5 messages");
+    expect(brokerCounters).not.toHaveTextContent(/Messages ready5 messages ·/);
+    expect(brokerCounters).toHaveTextContent("Messages unacked0 messages");
+    expect(brokerCounters).toHaveTextContent(
+      "Messages published5 messages · 0.6/s",
+    );
+    expect(brokerCounters).toHaveTextContent(
+      "Messages delivered0 messages · 0/s",
+    );
   });
 });

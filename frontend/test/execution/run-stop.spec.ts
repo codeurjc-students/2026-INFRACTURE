@@ -1056,3 +1056,145 @@ test("runs REPEATED_READ against CACHE_ASIDE with Redis and PostgreSQL, shows ca
     expect(experimentResources()).toEqual([]);
   });
 });
+
+test("runs QUEUE_PRODUCER with temporary RabbitMQ without Worker, warns, accumulates real tasks, shows gauges with timestamp, and cleans up", async ({
+  page,
+}, testInfo) => {
+  const shot = (name: string) =>
+    page.screenshot({
+      path: testInfo.outputPath(`queue-producer-${name}.png`),
+      fullPage: true,
+    });
+  const node = (name: string) =>
+    page.locator(".react-flow__node").filter({ hasText: name });
+  const container = (image: string) =>
+    docker("container", "ls", "-q", "--filter", INSTANCE_LABEL)
+      .split("\n")
+      .filter(Boolean)
+      .filter((id) =>
+        docker("container", "inspect", "-f", "{{.Config.Image}}", id).startsWith(
+          image,
+        ),
+      );
+
+  await test.step("Configure QUEUE_PRODUCER connected to RabbitMQ without Worker and observe NO_CONSUMER warning", async () => {
+    await register(page, "queueprod");
+    const project = await post(page, "/api/v1/projects", "Queue lab");
+    const scenario = await post(
+      page,
+      `/api/v1/projects/${project.id}/scenarios`,
+      "Queue producer",
+    );
+    await page.goto(`/projects/${project.id}/scenarios/${scenario.id}`);
+    await page.getByRole("button", { name: "Add HTTP Service" }).click();
+    await inspector(page).getByLabel("Name").fill("orders-api");
+    await inspector(page).getByLabel("Profile").click();
+    await page.getByRole("option", { name: "QUEUE_PRODUCER" }).click();
+    await page.getByRole("button", { name: "Add RabbitMQ" }).click();
+    await page.getByRole("button", { name: "Fit view" }).click();
+    await page.waitForTimeout(300);
+
+    const handle = await node("orders-api")
+      .locator('.react-flow__handle[data-handleid="queue"]')
+      .boundingBox();
+    const target = await node("RabbitMQ").boundingBox();
+    await page.mouse.move(
+      handle!.x + handle!.width / 2,
+      handle!.y + handle!.height / 2,
+    );
+    await page.mouse.down();
+    await page.mouse.move(
+      target!.x + target!.width / 2,
+      target!.y + target!.height / 2,
+      { steps: 10 },
+    );
+    await page.mouse.up();
+    await expect(
+      page.getByRole("group", { name: "orders-api Publishes to RabbitMQ" }),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Saved", exact: true }),
+    ).toBeVisible();
+
+    await node("RabbitMQ").click();
+    await expect(
+      inspector(page).getByText(
+        "Tasks published to RabbitMQ accumulate because no Worker consumes them",
+      ),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Run" })).toBeEnabled();
+  });
+
+  await test.step("Run, publish real tasks, verify RabbitMQ accumulation and UI gauges with timestamp, then Stop", async () => {
+    await page.getByRole("button", { name: "Run" }).click();
+    await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
+    await expect(node("RabbitMQ").getByText("Healthy")).toBeVisible();
+    await expect(node("orders-api").getByText("Healthy")).toBeVisible();
+
+    await node("orders-api").click();
+    const response = inspector(page).getByRole("figure", { name: "Response" });
+    await expect(response).toContainText('"mode":"QUEUE_PRODUCER"', {
+      timeout: 30_000,
+    });
+    await expect(response).toContainText('"queue":"infracture.tasks"');
+
+    // Publish 3 real tasks through the producer HTTP API and verify real accumulation in RabbitMQ.
+    const [service] = container("infracture/demo-app:0.1.0");
+    const [broker] = container("rabbitmq:4-management-alpine");
+    for (let seq = 1; seq <= 3; seq++) {
+      const reply = docker(
+        "exec",
+        service,
+        "wget",
+        "-qO-",
+        "--header",
+        "Content-Type: application/json",
+        "--post-data",
+        `{"workMs":50,"sequence":${seq}}`,
+        "http://127.0.0.1:8080/tasks",
+      );
+      expect(reply).toContain('"status":"QUEUED"');
+      expect(reply).toContain('"queue":"infracture.tasks"');
+    }
+
+    // D1: data lives in tmpfs, no Docker volumes mounted; broker holds all 3 ready messages.
+    expect(
+      docker("container", "inspect", "-f", "{{len .Mounts}}", broker),
+    ).toBe("0");
+    expect(
+      docker("exec", broker, "rabbitmqctl", "list_queues", "-q", "name", "messages_ready"),
+    ).toMatch(/infracture\.tasks\s+3/);
+
+    // Producer inspector displays published task counters with units.
+    const producerCounters = inspector(page).getByRole("figure", {
+      name: "Counters",
+    });
+    await expect(producerCounters).toContainText(/Tasks published3 tasks/, {
+      timeout: 30_000,
+    });
+    await expect(producerCounters).toContainText(/Publish failures0 tasks/);
+
+    // RabbitMQ inspector shows gauges without /s rate, units, and latest reading timestamp.
+    await node("RabbitMQ").click();
+    await expect(inspector(page)).not.toContainText("No response yet");
+    const brokerCounters = inspector(page).getByRole("figure", {
+      name: "Counters",
+    });
+    await expect(brokerCounters).toBeVisible({ timeout: 30_000 });
+    await expect(brokerCounters.locator("time")).toBeVisible();
+    await expect(brokerCounters).toContainText(/Messages ready3 messages/, {
+      timeout: 30_000,
+    });
+    await expect(brokerCounters).not.toContainText(/Messages ready3 messages ·/);
+    await expect(brokerCounters).toContainText(/Messages unacked0 messages/);
+    await expect(brokerCounters).toContainText(/Messages published3 messages/);
+    await expect(brokerCounters).toContainText(/Messages delivered0 messages/);
+    await shot("1-running-gauges");
+
+    await page.getByRole("button", { name: "Stop" }).click();
+    await expect(status(page)).toHaveText("Completed", { timeout: 120_000 });
+    expect(experimentResources()).toEqual([]);
+  });
+});

@@ -1,5 +1,6 @@
 package es.codeurjc.infracture.execution.domain;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import java.net.URI;
@@ -53,12 +54,44 @@ public record ExecutionPlan(
         }
     }
 
-    // Where a node exposes its Prometheus counters and which series map to each Infracture counter name.
-    public record Counters(URI endpoint, Map<String, String> series) {
+    // How a scraped Prometheus series behaves: counters accumulate over time (total + rate/s), while gauges
+    // report an instantaneous level (latest value only, never a rate).
+    public enum MetricKind {
+        COUNTER,
+        GAUGE
+    }
+
+    // One Prometheus series scraped for a node: the raw Prometheus metric name, its kind (COUNTER or GAUGE),
+    // and its optional display unit.
+    public record MetricSeries(
+            String metric,
+            MetricKind kind,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String unit) {
+
+        public MetricSeries {
+            Objects.requireNonNull(metric, "metric");
+            Objects.requireNonNull(kind, "kind");
+        }
+
+        public static MetricSeries counter(String metric) {
+            return new MetricSeries(metric, MetricKind.COUNTER, null);
+        }
+
+        public static MetricSeries counter(String metric, String unit) {
+            return new MetricSeries(metric, MetricKind.COUNTER, unit);
+        }
+
+        public static MetricSeries gauge(String metric, String unit) {
+            return new MetricSeries(metric, MetricKind.GAUGE, unit);
+        }
+    }
+
+    // Where a node exposes its Prometheus metrics and how each Infracture metric name maps to its series.
+    public record Counters(URI endpoint, Map<String, MetricSeries> series) {
 
         public Counters {
             Objects.requireNonNull(endpoint, "endpoint");
-            series = ordered(series);
+            series = Collections.unmodifiableMap(new LinkedHashMap<>(series));
         }
     }
 

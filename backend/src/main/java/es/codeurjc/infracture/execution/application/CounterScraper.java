@@ -2,6 +2,7 @@ package es.codeurjc.infracture.execution.application;
 
 import es.codeurjc.infracture.execution.domain.ExecutionPlan;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Counters;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.MetricSeries;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Node;
 import jakarta.annotation.PreDestroy;
 import java.net.http.HttpClient;
@@ -11,9 +12,11 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -72,9 +75,9 @@ public class CounterScraper {
 
     // Sums each declared Prometheus series across all its label sets. A series absent from the response stays
     // absent rather than reading as zero.
-    static Map<String, Double> parse(String body, Map<String, String> series) {
+    static Map<String, Double> parse(String body, Map<String, MetricSeries> series) {
         Map<String, Double> totals = new HashMap<>();
-        var wanted = series.values();
+        Set<String> wanted = series.values().stream().map(MetricSeries::metric).collect(Collectors.toSet());
         body.lines().forEach(raw -> {
             String line = raw.stripLeading();
             if (line.isEmpty() || line.charAt(0) == '#') {
@@ -98,8 +101,8 @@ public class CounterScraper {
             }
         });
         Map<String, Double> result = new LinkedHashMap<>();
-        series.forEach((name, metric) -> {
-            Double total = totals.get(metric);
+        series.forEach((name, spec) -> {
+            Double total = totals.get(spec.metric());
             if (total != null) {
                 result.put(name, total);
             }

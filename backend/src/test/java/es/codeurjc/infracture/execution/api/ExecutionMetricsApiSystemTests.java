@@ -3,6 +3,7 @@ package es.codeurjc.infracture.execution.api;
 import static es.codeurjc.infracture.execution.api.ExecutionApiSystemTests.ORDERS;
 import static es.codeurjc.infracture.execution.api.ExecutionApiSystemTests.ORDERS_HEALTHY;
 import static es.codeurjc.infracture.execution.api.ExecutionApiSystemTests.ORDERS_KEY;
+import static es.codeurjc.infracture.execution.api.ExecutionApiSystemTests.createScenario;
 import static es.codeurjc.infracture.execution.api.ExecutionApiSystemTests.run;
 import static es.codeurjc.infracture.execution.api.ExecutionApiSystemTests.statelessScenario;
 import static io.restassured.RestAssured.given;
@@ -17,11 +18,13 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
+import es.codeurjc.infracture.execution.application.ComponentStatus;
 import es.codeurjc.infracture.execution.application.CounterScraper;
 import es.codeurjc.infracture.execution.application.ExecutionReconciler;
 import es.codeurjc.infracture.execution.application.ResourceUsage;
 import es.codeurjc.infracture.execution.application.RuntimeEngine;
 import es.codeurjc.infracture.execution.application.RuntimeEngineException;
+import es.codeurjc.infracture.execution.application.RuntimeStatus;
 import es.codeurjc.infracture.execution.application.ServiceProbe;
 import es.codeurjc.infracture.execution.application.TelemetryCollector;
 import es.codeurjc.infracture.execution.persistence.ExecutionRepository;
@@ -30,6 +33,7 @@ import es.codeurjc.infracture.project.persistence.ProjectRepository;
 import es.codeurjc.infracture.project.persistence.ScenarioRepository;
 import java.time.Instant;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -119,7 +123,7 @@ class ExecutionMetricsApiSystemTests {
                 .body("components[0].name", equalTo("orders-api"))
                 .body("components[0].cpuLimitPercent", equalTo(50.0f))
                 .body("components[0].memoryLimitBytes", equalTo(402_653_184))
-                .body("components[0].counters", containsInAnyOrder("requests", "errors"))
+                .body("components[0].counters.name", containsInAnyOrder("requests", "errors"))
                 .body("samples", hasSize(1))
                 .body("samples[0].id", notNullValue())
                 .body("samples[0].componentKey", equalTo(ORDERS))
@@ -206,6 +210,56 @@ class ExecutionMetricsApiSystemTests {
     @Test
     void doesNotFindAnUnknownExecution() {
         alice.read().get(scenario + "/executions/" + (execution + 1000) + "/metrics").then().statusCode(404);
+    }
+
+    @Test
+    void exposesGaugeAndCounterDescriptorsWithUnitsForQueueProducerAndRabbitmq() {
+        alice.write().post(scenario + "/executions/" + execution + "/stop").then().statusCode(202);
+        reconciler.reconcile();
+
+        String brokerKey = "0b9c8d7e-6f5a-4b3c-8d2e-1f0a9b8c7d6e";
+        UUID brokerUuid = UUID.fromString(brokerKey);
+        String queueScenario = createScenario(alice);
+        alice.write().body("""
+                {"revision":1,"components":[
+                  {"key":"%s","templateKey":"http-service","name":"orders-api","position":{"x":0,"y":0},
+                   "profile":"QUEUE_PRODUCER","parameters":{"responseDelayMs":0}},
+                  {"key":"%s","templateKey":"rabbitmq","name":"tasks-broker","position":{"x":200,"y":0},
+                   "profile":"DEFAULT","parameters":{}}
+                ],"connections":[{"sourceKey":"%s","port":"queue","targetKey":"%s"}]}
+                """.formatted(ORDERS, brokerKey, ORDERS, brokerKey))
+                .put(queueScenario + "/graph").then().statusCode(200);
+
+        when(engine.status(any())).thenReturn(new RuntimeStatus(
+                Map.of(ORDERS_KEY, ComponentStatus.HEALTHY, brokerUuid, ComponentStatus.HEALTHY), null));
+        long queueExec = alice.write().body(run(2)).post(queueScenario + "/executions").then().statusCode(202)
+                .extract().jsonPath().getLong("id");
+        reconciler.reconcile();
+        reconciler.reconcile();
+
+        when(engine.usage(any())).thenReturn(Map.of(
+                ORDERS_KEY, new ResourceUsage(5.0, 64_000_000L),
+                brokerUuid, new ResourceUsage(2.0, 145_000_000L)));
+        when(scraper.scrape(any())).thenReturn(Map.of(
+                ORDERS_KEY, Map.of("requests", 3.0, "errors", 0.0, "tasks_published", 3.0, "tasks_publish_failed", 0.0),
+                brokerUuid, Map.of("messages_ready", 3.0, "messages_unacked", 0.0, "messages_published", 3.0,
+                        "messages_delivered", 0.0)));
+        telemetry.collect();
+
+        alice.read().get(queueScenario + "/executions/" + queueExec + "/metrics").then().statusCode(200)
+                .body("components[0].counters.find { it.name == 'tasks_published' }.kind", equalTo("COUNTER"))
+                .body("components[0].counters.find { it.name == 'tasks_published' }.unit", equalTo("tasks"))
+                .body("components[1].counters.name",
+                        containsInAnyOrder("messages_ready", "messages_unacked", "messages_published",
+                                "messages_delivered"))
+                .body("components[1].counters.find { it.name == 'messages_ready' }.kind", equalTo("GAUGE"))
+                .body("components[1].counters.find { it.name == 'messages_ready' }.unit", equalTo("messages"))
+                .body("components[1].counters.find { it.name == 'messages_unacked' }.kind", equalTo("GAUGE"))
+                .body("components[1].counters.find { it.name == 'messages_published' }.kind",
+                        equalTo("COUNTER"))
+                .body("samples.find { it.componentKey == '" + brokerKey + "' }.counters.messages_ready", equalTo(3.0f))
+                .body("samples.find { it.componentKey == '" + brokerKey + "' }.counters.messages_unacked",
+                        equalTo(0.0f));
     }
 
     private String metrics() {
