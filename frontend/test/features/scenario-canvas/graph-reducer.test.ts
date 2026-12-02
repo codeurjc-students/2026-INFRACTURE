@@ -14,6 +14,7 @@ import {
   httpService,
   redis,
   repeatedRead,
+  taskProducer,
 } from "../../fixtures/component-templates";
 
 const empty = toCanvasState({
@@ -445,6 +446,22 @@ describe("graph reducer", () => {
     expect(back.workload).toEqual({
       targetKey: "a",
       profile: "CONSTANT_HTTP",
+      parameters: {
+        requestsPerSecond: 15,
+        virtualUsers: 2,
+        durationSeconds: 60,
+      },
+      seed: 42,
+    });
+
+    const task = graphReducer(repeated, {
+      type: "workloadProfileChanged",
+      profile: taskProducer,
+    });
+    expect(task.edges).toEqual(repeated.edges);
+    expect(task.workload).toEqual({
+      targetKey: "a",
+      profile: "TASK_PRODUCER",
       parameters: {
         requestsPerSecond: 15,
         virtualUsers: 2,

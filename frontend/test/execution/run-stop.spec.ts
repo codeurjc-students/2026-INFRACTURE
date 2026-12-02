@@ -1198,3 +1198,157 @@ test("runs QUEUE_PRODUCER with temporary RabbitMQ without Worker, warns, accumul
     expect(experimentResources()).toEqual([]);
   });
 });
+
+test("runs TASK_PRODUCER against QUEUE_PRODUCER and RabbitMQ, accumulates real tasks, reports summary, and cleans up", async ({
+  page,
+}, testInfo) => {
+  const shot = (name: string) =>
+    page.screenshot({
+      path: testInfo.outputPath(`task-producer-${name}.png`),
+      fullPage: true,
+    });
+  const node = (name: string) =>
+    page.locator(".react-flow__node").filter({ hasText: name });
+  const container = (image: string) =>
+    docker("container", "ls", "-q", "--filter", INSTANCE_LABEL)
+      .split("\n")
+      .filter(Boolean)
+      .filter((id) =>
+        docker("container", "inspect", "-f", "{{.Config.Image}}", id).startsWith(
+          image,
+        ),
+      );
+
+  await test.step("Configure TASK_PRODUCER aimed at QUEUE_PRODUCER -> RabbitMQ without Worker", async () => {
+    await register(page, "taskload");
+    const project = await post(page, "/api/v1/projects", "Task load lab");
+    const scenario = await post(
+      page,
+      `/api/v1/projects/${project.id}/scenarios`,
+      "Task producer load",
+    );
+    await page.goto(`/projects/${project.id}/scenarios/${scenario.id}`);
+    await page.getByRole("button", { name: "Add HTTP Service" }).click();
+    await inspector(page).getByLabel("Name").fill("tasks-api");
+    await inspector(page).getByLabel("Profile").click();
+    await page.getByRole("option", { name: "QUEUE_PRODUCER" }).click();
+    await page.getByRole("button", { name: "Add RabbitMQ" }).click();
+    await page.getByRole("button", { name: "Fit view" }).click();
+    await page.waitForTimeout(300);
+
+    const handle = await node("tasks-api")
+      .locator('.react-flow__handle[data-handleid="queue"]')
+      .boundingBox();
+    const target = await node("RabbitMQ").boundingBox();
+    await page.mouse.move(
+      handle!.x + handle!.width / 2,
+      handle!.y + handle!.height / 2,
+    );
+    await page.mouse.down();
+    await page.mouse.move(
+      target!.x + target!.width / 2,
+      target!.y + target!.height / 2,
+      { steps: 10 },
+    );
+    await page.mouse.up();
+    await expect(
+      page.getByRole("group", { name: "tasks-api Publishes to RabbitMQ" }),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "Load", exact: true }).click();
+    await inspector(page).getByRole("button", { name: "Add load" }).click();
+    await inspector(page).getByLabel("Profile").click();
+    await page.getByRole("option", { name: "TASK_PRODUCER" }).click();
+    await expect(
+      inspector(page).getByLabel("datasetSize"),
+    ).not.toBeVisible();
+
+    // Only QUEUE_PRODUCER is offered as a compatible target; RabbitMQ is excluded.
+    await inspector(page).getByLabel("Target").click();
+    await expect(
+      page.getByRole("option", { name: "RabbitMQ" }),
+    ).toHaveCount(0);
+    await page.getByRole("option", { name: "tasks-api" }).click();
+
+    await inspector(page).getByLabel("requestsPerSecond").fill("2");
+    await inspector(page).getByLabel("virtualUsers").fill("2");
+    await inspector(page).getByLabel("durationSeconds").fill("30");
+    await inspector(page).getByLabel("seed").fill("42");
+
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Saved", exact: true }),
+    ).toBeVisible();
+    await node("RabbitMQ").click();
+    await expect(
+      inspector(page).getByText(
+        "Tasks published to RabbitMQ accumulate because no Worker consumes them",
+      ),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Run" })).toBeEnabled();
+  });
+
+  await test.step("Run, verify continuous HTTP task creation and broker accumulation, then Stop and inspect summary", async () => {
+    await page.getByRole("button", { name: "Run" }).click();
+    await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
+    await expect(node("RabbitMQ").getByText("Healthy")).toBeVisible();
+    await expect(node("tasks-api").getByText("Healthy")).toBeVisible();
+
+    // k6 receives only the HTTP target URL and numbers, never direct RabbitMQ credentials or URL.
+    const [loadContainer] = container("infracture/load-generator:0.1.0");
+    expect(loadContainer).toBeTruthy();
+    const loadEnv = docker(
+      "container",
+      "inspect",
+      "-f",
+      "{{range .Config.Env}}{{println .}}{{end}}",
+      loadContainer,
+    );
+    expect(loadEnv).toContain("WORKLOAD_PROFILE=TASK_PRODUCER");
+    expect(loadEnv).not.toContain("QUEUE_URL=");
+    expect(loadEnv).not.toContain("QUEUE_PASSWORD=");
+
+    // Wait for k6 to send tasks and for RabbitMQ gauges/producer counters to reflect real accumulation.
+    await node("tasks-api").click();
+    const producerCounters = inspector(page).getByRole("figure", {
+      name: "Counters",
+    });
+    await expect(producerCounters).toContainText(/Tasks published[1-9]\d* tasks/, {
+      timeout: 30_000,
+    });
+    await expect(producerCounters).toContainText(/Publish failures0 tasks/);
+
+    const [broker] = container("rabbitmq:4-management-alpine");
+    expect(
+      docker("exec", broker, "rabbitmqctl", "list_queues", "-q", "name", "messages_ready"),
+    ).toMatch(/infracture\.tasks\s+[1-9]\d*/);
+
+    await node("RabbitMQ").click();
+    const brokerCounters = inspector(page).getByRole("figure", {
+      name: "Counters",
+    });
+    await expect(brokerCounters).toContainText(/Messages ready[1-9]\d* messages/, {
+      timeout: 30_000,
+    });
+    await expect(brokerCounters).toContainText(
+      /Messages published[1-9]\d* messages/,
+    );
+    await expect(brokerCounters).toContainText(/Messages delivered0 messages/);
+    await shot("1-running");
+
+    // Stop halts k6 first, keeps its summary, and removes both load generator and broker.
+    await page.getByRole("button", { name: "Stop" }).click();
+    await expect(status(page)).toHaveText("Completed", { timeout: 120_000 });
+    expect(experimentResources()).toEqual([]);
+
+    await page.getByRole("button", { name: "Load", exact: true }).click();
+    const executed = inspector(page).getByLabel("Executed load");
+    await expect(executed).toContainText("profileTASK_PRODUCER");
+    await expect(executed).toContainText("requestsPerSecond2");
+    await expect(executed).toContainText("seed42");
+    const summary = inspector(page).getByLabel("Load summary");
+    await expect(summary).toContainText(/requests[1-9]\d*/);
+    await expect(summary).toContainText("failed0");
+    await shot("2-summary");
+  });
+});

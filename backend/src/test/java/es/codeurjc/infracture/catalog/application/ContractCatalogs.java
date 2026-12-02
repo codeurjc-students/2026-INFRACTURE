@@ -10,6 +10,7 @@ public final class ContractCatalogs {
     public static ContractCatalog standard() {
         return new ContractCatalog(List.of(new HttpServiceDefinition(), new WorkerDefinition(),
                 new PostgresqlDefinition(), new RedisDefinition(), new RabbitmqDefinition()),
-                List.of(new ConstantHttpDefinition(), new RepeatedReadDefinition(), new WeightedCrudDefinition()));
+                List.of(new ConstantHttpDefinition(), new RepeatedReadDefinition(), new WeightedCrudDefinition(),
+                        new TaskProducerDefinition()));
     }
 }

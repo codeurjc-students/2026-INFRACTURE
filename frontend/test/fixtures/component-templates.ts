@@ -182,3 +182,21 @@ export const weightedCrud: WorkloadProfileDTO = {
     { fields: ["readWeight", "createWeight", "updateWeight"], target: 100 },
   ],
 };
+
+export const taskProducer: WorkloadProfileDTO = {
+  name: "TASK_PRODUCER",
+  version: 1,
+  parameters: [
+    { name: "requestsPerSecond", min: 1, max: 50 },
+    { name: "virtualUsers", min: 1, max: 20 },
+    { name: "durationSeconds", min: 10, max: 600 },
+  ],
+  seed: { name: "seed", min: 0, max: 2147483647 },
+  requires: ["HTTP", "TASK_CREATE"],
+  initialParameters: {
+    requestsPerSecond: 5,
+    virtualUsers: 2,
+    durationSeconds: 60,
+  },
+  parameterSums: [],
+};

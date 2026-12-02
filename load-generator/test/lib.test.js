@@ -17,6 +17,11 @@ import {
   validateWeights,
 } from "../scripts/lib/crud.js";
 import { iterationRandom, pickItemId } from "../scripts/lib/selection.js";
+import {
+  ACCEPTED_STATUS,
+  TASK_PATH,
+  buildTaskPayload,
+} from "../scripts/lib/task.js";
 
 describe("selection", () => {
   it("picks the same item for the same seed and iteration", () => {
@@ -296,5 +301,32 @@ describe("weighted crud helpers", () => {
     }
     assert.ok(reusedReads > 0 && initialReads > 0);
     assert.ok(reusedUpdates > 0 && initialUpdates > 0);
+  });
+});
+
+describe("task producer helpers", () => {
+  it("pins the controlled /tasks route and 202 accepted status", () => {
+    assert.equal(TASK_PATH, "/tasks");
+    assert.equal(ACCEPTED_STATUS, 202);
+  });
+
+  it("builds reproducible sequential payloads starting at zero", () => {
+    const first = [0, 1, 2, 3].map((iteration) => buildTaskPayload(iteration));
+    const second = [0, 1, 2, 3].map((iteration) => buildTaskPayload(iteration));
+
+    assert.deepEqual(first, second);
+    assert.deepEqual(first, [
+      { sequence: 0 },
+      { sequence: 1 },
+      { sequence: 2 },
+      { sequence: 3 },
+    ]);
+  });
+
+  it("rejects negative or non-integer iteration indices", () => {
+    assert.throws(() => buildTaskPayload(-1), /non-negative integer/);
+    assert.throws(() => buildTaskPayload(1.5), /non-negative integer/);
+    assert.throws(() => buildTaskPayload(Number.NaN), /non-negative integer/);
+    assert.throws(() => buildTaskPayload("0"), /non-negative integer/);
   });
 });

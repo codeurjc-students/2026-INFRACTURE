@@ -261,6 +261,97 @@ class ExecutionApiSystemTests {
     }
 
     @Test
+    void runsTaskProducerAgainstQueueProducerWithNoConsumerWarningAndRejectsBrokerWorkerOrOtherHttpTargets() {
+        ApiSession alice = ApiSession.signUp(port);
+
+        // Non-QUEUE_PRODUCER HTTP profile cannot receive TASK_PRODUCER load.
+        String stateless = createScenario(alice);
+        alice.write().body("""
+                {"revision":1,"components":[%s],"connections":[],
+                 "workload":{"targetKey":"%s","profile":"TASK_PRODUCER",
+                  "parameters":{"requestsPerSecond":5,"virtualUsers":2,"durationSeconds":30},"seed":42}}
+                """.formatted(http(ORDERS), ORDERS))
+                .put(stateless + "/graph").then().statusCode(200)
+                .body("issues.code", hasItem("CAPABILITY_MISMATCH"))
+                .body("issues.field", hasItem("targetKey"));
+        alice.write().body(run(2)).post(stateless + "/executions").then().statusCode(422)
+                .body("issues.code", hasItem("CAPABILITY_MISMATCH"));
+
+        // RabbitMQ cannot be a TASK_PRODUCER target directly.
+        String brokerTarget = createScenario(alice);
+        alice.write().body("""
+                {"revision":1,"components":[%s,%s],"connections":[%s],
+                 "workload":{"targetKey":"%s","profile":"TASK_PRODUCER",
+                  "parameters":{"requestsPerSecond":5,"virtualUsers":2,"durationSeconds":30},"seed":42}}
+                """.formatted(http(ORDERS, "QUEUE_PRODUCER"), rabbitmq(CACHE),
+                connection(ORDERS, "queue", CACHE), CACHE))
+                .put(brokerTarget + "/graph").then().statusCode(200)
+                .body("issues.code", hasItem("CAPABILITY_MISMATCH"))
+                .body("issues.field", hasItem("targetKey"));
+        alice.write().body(run(2)).post(brokerTarget + "/executions").then().statusCode(422)
+                .body("issues.code", hasItem("CAPABILITY_MISMATCH"));
+
+        // Worker cannot be a TASK_PRODUCER target.
+        String workerTarget = createScenario(alice);
+        alice.write().body("""
+                {"revision":1,"components":[%s,%s,%s],"connections":[%s,%s],
+                 "workload":{"targetKey":"%s","profile":"TASK_PRODUCER",
+                  "parameters":{"requestsPerSecond":5,"virtualUsers":2,"durationSeconds":30},"seed":42}}
+                """.formatted(http(ORDERS, "QUEUE_PRODUCER"), rabbitmq(CACHE), worker(GATEWAY),
+                connection(ORDERS, "queue", CACHE), connection(GATEWAY, "queue", CACHE), GATEWAY))
+                .put(workerTarget + "/graph").then().statusCode(200)
+                .body("issues.code", hasItem("CAPABILITY_MISMATCH"))
+                .body("issues.field", hasItem("targetKey"));
+        alice.write().body(run(2)).post(workerTarget + "/executions").then().statusCode(422)
+                .body("issues.code", hasItem("CAPABILITY_MISMATCH"));
+
+        // Valid TASK_PRODUCER -> QUEUE_PRODUCER -> RabbitMQ without Worker warns NO_CONSUMER, runs, and keeps summary.
+        String valid = createScenario(alice);
+        alice.write().body("""
+                {"revision":1,"components":[%s,%s],"connections":[%s],
+                 "workload":{"targetKey":"%s","profile":"TASK_PRODUCER",
+                  "parameters":{"requestsPerSecond":5,"virtualUsers":2,"durationSeconds":30},"seed":42}}
+                """.formatted(http(ORDERS, "QUEUE_PRODUCER"), rabbitmq(CACHE),
+                connection(ORDERS, "queue", CACHE), ORDERS))
+                .put(valid + "/graph").then().statusCode(200)
+                .body("issues.code", contains("NO_CONSUMER"))
+                .body("issues[0].severity", equalTo("WARNING"));
+
+        long id = alice.write().body(run(2)).post(valid + "/executions").then().statusCode(202)
+                .body("workload.profile", equalTo("TASK_PRODUCER"))
+                .body("workload.contractVersion", equalTo(1))
+                .body("workload.parameters.requestsPerSecond", equalTo(5))
+                .body("workload.seed", equalTo(42))
+                .body("plan.load.target", equalTo(ORDERS))
+                .body("plan.load.environment.WORKLOAD_PROFILE", equalTo("TASK_PRODUCER"))
+                .body("plan.load.environment.TARGET_URL", equalTo("http://c-" + ORDERS + ":8080/"))
+                .body("plan.load.environment.REQUESTS_PER_SECOND", equalTo("5"))
+                .body("plan.load.environment.VIRTUAL_USERS", equalTo("2"))
+                .body("plan.load.environment.DURATION_SECONDS", equalTo("30"))
+                .body("plan.load.environment.RANDOM_SEED", equalTo("42"))
+                .body("plan.load.environment", not(hasKey("QUEUE_URL")))
+                .body("plan.load.environment", not(hasKey("QUEUE_PASSWORD")))
+                .extract().jsonPath().getLong("id");
+
+        when(engine.status(any())).thenReturn(new RuntimeStatus(
+                Map.of(ORDERS_KEY, ComponentStatus.HEALTHY, UUID.fromString(CACHE), ComponentStatus.HEALTHY), null));
+        when(engine.stopLoad(any())).thenReturn(new LoadReport(105, new LoadSummary(25L, 2L, 0L, 9.4, 21.0, null)));
+        reconciler.reconcile();
+        reconciler.reconcile();
+        alice.write().post(valid + "/executions/" + id + "/stop").then().statusCode(202);
+        reconciler.reconcile();
+
+        alice.read().get(valid + "/executions/current").then()
+                .body("phase", equalTo("RELEASED"))
+                .body("outcome", equalTo("COMPLETED"))
+                .body("workload.profile", equalTo("TASK_PRODUCER"))
+                .body("workload.contractVersion", equalTo(1))
+                .body("workload.completed", equalTo(false))
+                .body("workload.summary.requests", equalTo(25))
+                .body("workload.summary.failedRequests", equalTo(2));
+    }
+
+    @Test
     void stopsTheLoadFirstAndShowsItsSummaryAfterStop() {
         ApiSession alice = ApiSession.signUp(port);
         String scenario = createScenario(alice);
