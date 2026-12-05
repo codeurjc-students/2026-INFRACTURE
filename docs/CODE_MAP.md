@@ -119,10 +119,12 @@ Rutas relativas a `backend/src/main/java/es/codeurjc/infracture/`. Los `*DTO` so
 | --- | --- | --- |
 | `ProjectController` | Crear, listar, leer, editar y cambiar la visibilidad (`PUT /{id}/visibility`) de proyectos propios. | Front: `project-service`. |
 | `PublicProjectController` | Descubrimiento paginado (`GET /api/v1/public/projects`, filtros `q`, `author` y `sort`) y detalle solo lectura (`GET /api/v1/public/projects/{id}`) de proyectos publicados. | Front: `project-service` (Discover, detalle público y perfil público). |
+| `PublicScenarioController` | Listado paginado, detalle y grafo solo lectura (`GET /api/v1/public/projects/{projectId}/scenarios`, `…/{scenarioId}` y `…/{scenarioId}/graph`) de escenarios de proyectos publicados. | Front: `scenario-service`, `graph-service`. |
 | `ScenarioController` | Escenarios de un proyecto, y leer o guardar su grafo (`/graph`). | Front: `scenario-service`, `graph-service`. |
-| `*DTO`, `ChangeProjectVisibilityDTO`, `ProjectMapper`, `ScenarioMapper` | Proyecto (con `visibility`, `publishedAt` y `author` público), cambio de visibilidad, escenario, grafo, nodo, conexión, carga (`WorkloadDTO`), posición e incidencia en JSON. | Controladores de `project`, `ExecutionExceptionHandler`. |
+| `*DTO`, `ChangeProjectVisibilityDTO`, `PublicScenarioGraphDTO`, `ProjectMapper`, `ScenarioMapper` | Proyecto (con `visibility`, `publishedAt` y `author` público), cambio de visibilidad, escenario, grafo privado y proyección pública solo lectura (`PublicScenarioGraphDTO`), nodo, conexión, carga (`WorkloadDTO`), posición e incidencia en JSON. | Controladores de `project`, `ExecutionExceptionHandler`. |
 | `ProjectService`, `PublicProjectSort` | Reglas de proyectos: solo el dueño gestiona los propios y cambia su visibilidad (`publish`/`makePrivate`); consulta pública paginada con búsqueda escapada y orden (`recent`/`name`). | `ProjectController`, `PublicProjectController`, `ScenarioService`. |
-| `ScenarioService` | Escenarios y grafo: bloquea la fila al escribir, impide editar si hay una ejecución y devuelve el grafo con sus incidencias. | `ScenarioController`, `ExecutionService`. |
+| `ScenarioService` | Escenarios y grafo: bloquea la fila al escribir, impide editar si hay una ejecución, devuelve el grafo con sus incidencias y sirve consultas públicas solo lectura filtradas por visibilidad y cuenta activa. | `ScenarioController`, `PublicScenarioController`, `ExecutionService`. |
+| `PublicGraphProjector`, `PublicScenarioGraph` | Proyecta un escenario guardado sobre una vista pública solo lectura exponiendo únicamente perfiles y parámetros reconocidos en `ContractCatalog`, excluyendo claves no reconocidas o datos privados. | `ScenarioService`, `PublicScenarioController`. |
 | `ScenarioValidator` | Revisa el escenario guardado contra los contratos: rangos, conexiones obligatorias, ciclos, escenario vacío, broker al que no lee ningún puerto consumidor y la carga (sin carga, sin objetivo, objetivo sin `HTTP`, límites). Nunca impide guardar. | `ScenarioService`, `ExecutionService`. |
 | `ScenarioGraph` | El escenario más sus incidencias, lo que devuelve el servicio. | `ScenarioService`, controlador. |
 | `ScenarioReservations` | Pregunta "¿hay una ejecución usando este escenario?". La implementa `execution`, así `project` no depende de él. | `ScenarioService`. |
@@ -191,7 +193,7 @@ Rutas relativas a `frontend/app/`. Los ficheros de `features/*/model/` son los t
 | Fichero | Qué hace |
 | --- | --- |
 | `home.tsx`, `component-catalogue.tsx` | Portada con estado actual y accesos coherentes, y catálogo público de plantillas. |
-| `public-layout.tsx`, `discover.tsx`, `public-project.tsx`, `public-profile.tsx` | Layout público con sesión opcional, descubrimiento paginado con búsqueda dinámica y orden (`recent`/`name`), detalle público solo lectura y perfil público de cuentas activas con avatar y proyectos publicados. |
+| `public-layout.tsx`, `discover.tsx`, `public-project.tsx`, `public-scenario.tsx`, `public-profile.tsx` | Layout público con sesión opcional, descubrimiento paginado con búsqueda dinámica y orden (`recent`/`name`), detalle público solo lectura con escenarios paginados, visor de grafos públicos solo lectura (`/discover/:projectId/scenarios/:scenarioId`) y perfil público de cuentas activas con avatar y proyectos publicados. |
 | `register.tsx`, `login.tsx`, `logout.tsx`, `account.tsx`, `admin-accounts.tsx` | Alta, inicio y cierre de sesión, página de cuenta propia y panel administrativo de cuentas (`/admin/accounts`) con guarda de rol `ADMIN`, filtros y paginación. |
 | `private-layout.tsx` | Envuelve las páginas privadas y exige sesión (`requireUser`). |
 | `projects.tsx`, `new-project.tsx`, `project.tsx` | Lista, alta, detalle editable y publicación/retirada de proyectos propios. |
@@ -220,6 +222,8 @@ Rutas relativas a `frontend/app/`. Los ficheros de `features/*/model/` son los t
 | Fichero | Qué hace |
 | --- | --- |
 | `components/scenario-canvas.tsx` | El editor completo: barra superior, paleta, lienzo de React Flow, avisos y panel lateral. Decide qué se puede hacer en cada momento (guardar, Run, solo lectura). |
+| `components/public-scenario-viewer.tsx` | Visor público solo lectura de un grafo de escenario (`/discover/:projectId/scenarios/:scenarioId`): zoom, paneo por ratón/táctil/teclado, directorio de componentes, inspector de nodos, conexiones, carga y detalles sin controles de edición, guardado, ejecución ni historial. |
+| `canvas-view.ts` | Utilidades compartidas entre el editor y el visor público: tema de React Flow, límites del tablero, etiquetas/puertos de nodos, badge de tráfico y el hook `useBoardViewport`. |
 | `graph-reducer.ts` | El estado del grafo y todas sus acciones: añadir, mover, conectar, configurar, la carga, guardar y conflicto. |
 | `connections.ts` | Identidad de las flechas y si un puerto puede conectarse a un nodo. |
 | `draft-storage.ts` | El borrador sin guardar en `localStorage`, por cuenta y escenario, con la carga. |

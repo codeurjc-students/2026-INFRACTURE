@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   getGraph,
+  getPublicGraph,
   saveGraph,
 } from "~/features/scenario-canvas/api/graph-service";
 import { HttpError } from "~/shared/api/api-fetch";
@@ -63,5 +64,22 @@ describe("graph service", () => {
     }).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(HttpError);
     expect(error).toMatchObject({ status: 409, message: "Reload it." });
+  });
+
+  it("reads the public read-only graph projection of a scenario", async () => {
+    const publicGraph = {
+      revision: 2,
+      components: [],
+      connections: [],
+      workload: null,
+    };
+    const fetch = vi.fn().mockResolvedValue(Response.json(publicGraph));
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(getPublicGraph("7", "3")).resolves.toEqual(publicGraph);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      "/api/v1/public/projects/7/scenarios/3/graph",
+      expect.anything(),
+    );
   });
 });

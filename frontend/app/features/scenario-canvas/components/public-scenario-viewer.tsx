@@ -1,0 +1,863 @@
+import "@xyflow/react/dist/style.css";
+import {
+  Background,
+  BackgroundVariant,
+  ControlButton,
+  Controls,
+  MarkerType,
+  MiniMap,
+  ReactFlow,
+  ReactFlowProvider,
+  useReactFlow,
+  type Edge,
+  type NodeChange,
+} from "@xyflow/react";
+import {
+  GaugeIcon,
+  GlobeIcon,
+  InfoIcon,
+  LayersIcon,
+  MaximizeIcon,
+  UserIcon,
+  XIcon,
+} from "lucide-react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+import { Link } from "react-router";
+import Logo from "~/components/logo";
+import { Button } from "~/components/ui/button";
+import type { ComponentTemplateDTO } from "~/features/component-catalogue/model/ComponentTemplateDTO";
+import { formatDate } from "~/features/projects/details-form-data";
+import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
+import type { ScenarioDTO } from "~/features/projects/model/ScenarioDTO";
+import {
+  BOARD_EXTENT,
+  CRUMB_LINK,
+  FLOW_THEME,
+  nodePorts,
+  portLabelOf,
+  toTraffic,
+  useBoardViewport,
+} from "../canvas-view";
+import { connectionId } from "../connections";
+import type { PublicScenarioGraphDTO } from "../model/PublicScenarioGraphDTO";
+import ComponentIcon from "./component-icon";
+import ComponentNode, { type DisplayedNode } from "./component-node";
+
+const nodeTypes = { component: ComponentNode };
+const PAN_STEP = 80;
+
+export interface PublicScenarioViewerProps {
+  project: ProjectDTO;
+  scenario: ScenarioDTO;
+  graph: PublicScenarioGraphDTO;
+  templates: ComponentTemplateDTO[];
+}
+
+interface ReadOnlyConnection {
+  id: string;
+  outgoing: boolean;
+  label: string;
+  otherKey: string;
+  otherName: string;
+}
+
+function PanelHeader({
+  icon,
+  caption,
+  title,
+  headingId,
+  closeLabel,
+  onClose,
+}: Readonly<{
+  icon: ReactNode;
+  caption: string;
+  title: string;
+  headingId: string;
+  closeLabel: string;
+  onClose: () => void;
+}>) {
+  return (
+    <div className="flex min-w-0 items-center gap-3">
+      {icon}
+      <div className="min-w-0 flex-1">
+        <p className="truncate type-caption text-muted-foreground">{caption}</p>
+        <h2
+          id={headingId}
+          className="line-clamp-2 font-display text-[15px] leading-5 font-semibold [overflow-wrap:anywhere]"
+        >
+          {title}
+        </h2>
+      </div>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label={closeLabel}
+        onClick={onClose}
+        className="shrink-0 self-start text-muted-foreground"
+      >
+        <XIcon />
+      </Button>
+    </div>
+  );
+}
+
+function Viewer({
+  project,
+  scenario,
+  graph,
+  templates,
+}: Readonly<PublicScenarioViewerProps>) {
+  const { getViewport, setViewport, zoomIn, zoomOut } = useReactFlow();
+  const { minZoom, clampViewport, fitToBoard } = useBoardViewport();
+  const inspectorRef = useRef<HTMLElement>(null);
+
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [panel, setPanel] = useState<"components" | "load" | "details" | null>(
+    null,
+  );
+
+  const templatesByKey = useMemo(
+    () => new Map(templates.map((template) => [template.key, template])),
+    [templates],
+  );
+  const componentsByKey = useMemo(
+    () =>
+      new Map(graph.components.map((component) => [component.key, component])),
+    [graph.components],
+  );
+
+  const displayedNodes: DisplayedNode[] = useMemo(
+    () =>
+      graph.components.map((component) => {
+        const templateName =
+          templatesByKey.get(component.templateKey)?.name ?? component.type;
+        const outgoingPorts = graph.connections
+          .filter((connection) => connection.sourceKey === component.key)
+          .map((connection) => connection.port);
+        const ports = nodePorts(
+          component.templateKey,
+          component.profile,
+          outgoingPorts,
+          templatesByKey,
+        );
+        const traffic =
+          graph.workload && graph.workload.targetKey === component.key
+            ? toTraffic(graph.workload, false)
+            : null;
+        return {
+          id: component.key,
+          type: "component",
+          position: component.position,
+          selected: component.key === selectedKey,
+          draggable: false,
+          connectable: false,
+          ariaLabel: `${component.name}, ${templateName}${
+            traffic ? `, receives the load at ${traffic.label}` : ""
+          }`,
+          data: {
+            templateKey: component.templateKey,
+            type: component.type,
+            name: component.name,
+            profile: component.profile,
+            parameters: component.parameters,
+            templateName,
+            errorCount: 0,
+            warningCount: 0,
+            issueFields: [],
+            ports,
+            runtime: null,
+            traffic,
+          },
+        };
+      }),
+    [
+      graph.components,
+      graph.connections,
+      graph.workload,
+      selectedKey,
+      templatesByKey,
+    ],
+  );
+
+  const displayedEdges: Edge[] = useMemo(
+    () =>
+      graph.connections.map((connection) => {
+        const source = componentsByKey.get(connection.sourceKey);
+        const target = componentsByKey.get(connection.targetKey);
+        const label = portLabelOf(
+          source?.templateKey,
+          source?.profile,
+          connection.port,
+          templatesByKey,
+        );
+        return {
+          id: connectionId(connection),
+          source: connection.sourceKey,
+          sourceHandle: connection.port,
+          target: connection.targetKey,
+          label,
+          ariaLabel: `${source?.name ?? connection.sourceKey} ${label} ${target?.name ?? connection.targetKey}`,
+          markerEnd: { type: MarkerType.ArrowClosed },
+        };
+      }),
+    [graph.connections, componentsByKey, templatesByKey],
+  );
+
+  const selectedComponent = selectedKey
+    ? (componentsByKey.get(selectedKey) ?? null)
+    : null;
+  const panelOpen = Boolean(selectedComponent) || panel !== null;
+
+  // On stacked mobile viewports, scroll the inspector into view when a node or panel opens.
+  useEffect(() => {
+    if (
+      panelOpen &&
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(max-width: 1023px)").matches
+    ) {
+      inspectorRef.current?.scrollIntoView?.({
+        behavior: "smooth",
+        block: "nearest",
+      });
+    }
+  }, [panelOpen, selectedKey, panel]);
+
+  const selectedConnections: ReadOnlyConnection[] = useMemo(() => {
+    if (!selectedComponent) return [];
+    return graph.connections
+      .filter(
+        (connection) =>
+          connection.sourceKey === selectedComponent.key ||
+          connection.targetKey === selectedComponent.key,
+      )
+      .map((connection) => {
+        const source = componentsByKey.get(connection.sourceKey);
+        const target = componentsByKey.get(connection.targetKey);
+        const outgoing = connection.sourceKey === selectedComponent.key;
+        const otherKey = outgoing ? connection.targetKey : connection.sourceKey;
+        return {
+          id: connectionId(connection),
+          outgoing,
+          label: portLabelOf(
+            source?.templateKey,
+            source?.profile,
+            connection.port,
+            templatesByKey,
+          ),
+          otherKey,
+          otherName: (outgoing ? target : source)?.name ?? otherKey,
+        };
+      });
+  }, [selectedComponent, graph.connections, componentsByKey, templatesByKey]);
+
+  function selectComponent(key: string | null, center = false) {
+    setSelectedKey(key);
+    if (key) {
+      setPanel(null);
+      if (center) {
+        void fitToBoard({ nodes: [{ id: key }], padding: "24px" });
+      }
+    }
+  }
+
+  function togglePanel(next: "components" | "load" | "details") {
+    if (selectedKey) setSelectedKey(null);
+    setPanel(panel === next && !selectedKey ? null : next);
+  }
+
+  function handleNodesChange(changes: NodeChange<DisplayedNode>[]) {
+    for (const change of changes) {
+      if (change.type === "select") {
+        if (change.selected) {
+          setSelectedKey(change.id);
+          setPanel(null);
+        } else if (change.id === selectedKey) {
+          setSelectedKey(null);
+        }
+      }
+    }
+  }
+
+  function handleCanvasKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const target = event.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === "BUTTON" ||
+        target.tagName === "A" ||
+        target.tagName === "INPUT")
+    ) {
+      return;
+    }
+
+    if (event.key === "Escape") {
+      setSelectedKey(null);
+      setPanel(null);
+      return;
+    }
+    if (event.key === "+" || event.key === "=") {
+      event.preventDefault();
+      void zoomIn();
+      return;
+    }
+    if (event.key === "-" || event.key === "_") {
+      event.preventDefault();
+      void zoomOut();
+      return;
+    }
+    if (event.key === "0") {
+      event.preventDefault();
+      void fitToBoard();
+      return;
+    }
+    const delta: Record<string, [number, number]> = {
+      ArrowUp: [0, PAN_STEP],
+      ArrowDown: [0, -PAN_STEP],
+      ArrowLeft: [PAN_STEP, 0],
+      ArrowRight: [-PAN_STEP, 0],
+    };
+    const move = delta[event.key];
+    if (move) {
+      event.preventDefault();
+      const viewport = getViewport();
+      setViewport(
+        clampViewport({
+          x: viewport.x + move[0],
+          y: viewport.y + move[1],
+          zoom: viewport.zoom,
+        }),
+      );
+    }
+  }
+
+  const workloadTarget = graph.workload?.targetKey
+    ? (componentsByKey.get(graph.workload.targetKey) ?? null)
+    : null;
+
+  return (
+    <div className="flex min-h-svh flex-col bg-background lg:h-svh">
+      <header className="flex h-14 shrink-0 items-center gap-2 border-b px-2 sm:gap-3 sm:px-3">
+        <Link
+          to="/"
+          aria-label="Infracture home"
+          className="grid size-9 shrink-0 place-items-center rounded-md text-foreground active:scale-[0.96] pointer-fine:hover:bg-accent motion-safe:transition-[background-color,scale] motion-safe:duration-150"
+        >
+          <Logo markOnly className="h-[18px] w-auto" />
+        </Link>
+        <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
+          <ol className="flex min-w-0 items-center gap-1.5 text-sm max-sm:flex-col max-sm:items-start max-sm:gap-0">
+            <li className="shrink-0 text-muted-foreground max-sm:hidden">
+              <Link to="/discover" className={CRUMB_LINK}>
+                Discover
+              </Link>
+            </li>
+            <li
+              aria-hidden="true"
+              className="text-muted-foreground/60 max-sm:hidden"
+            >
+              /
+            </li>
+            <li className="max-w-full min-w-12 truncate text-muted-foreground max-sm:text-xs">
+              <Link to={`/discover/${project.id}`} className={CRUMB_LINK}>
+                {project.name}
+              </Link>
+            </li>
+            <li
+              aria-hidden="true"
+              className="text-muted-foreground/60 max-sm:hidden"
+            >
+              /
+            </li>
+            <li aria-current="page" className="max-w-full min-w-0 shrink-[0.1]">
+              <h1
+                title={scenario.name}
+                className="truncate font-display text-[15px] leading-5 font-semibold"
+              >
+                {scenario.name}
+              </h1>
+            </li>
+          </ol>
+        </nav>
+
+        <span className="hidden items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 type-caption text-muted-foreground sm:inline-flex">
+          <GlobeIcon aria-hidden="true" className="size-3.5" />
+          Read-only
+        </span>
+
+        <Button
+          type="button"
+          variant="ghost"
+          aria-pressed={panel === "components" && !selectedComponent}
+          onClick={() => togglePanel("components")}
+          aria-label={`Components (${graph.components.length})`}
+          title="List components"
+          className="gap-1.5 px-2.5 text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground dark:aria-pressed:bg-accent"
+        >
+          <LayersIcon className="size-4" />
+          <span className="font-mono text-xs tabular-nums">
+            {graph.components.length}
+          </span>
+        </Button>
+
+        <Button
+          type="button"
+          variant="ghost"
+          aria-pressed={panel === "load" && !selectedComponent}
+          onClick={() => togglePanel("load")}
+          aria-label="Load"
+          title="Scenario load"
+          size="icon"
+          className="text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground dark:aria-pressed:bg-accent"
+        >
+          <GaugeIcon />
+        </Button>
+
+        <Button
+          type="button"
+          variant="ghost"
+          aria-pressed={panel === "details" && !selectedComponent}
+          onClick={() => togglePanel("details")}
+          aria-label="Details"
+          title="Scenario details"
+          size="icon"
+          className="text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground dark:aria-pressed:bg-accent"
+        >
+          <InfoIcon />
+        </Button>
+      </header>
+
+      <main
+        className={`grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] max-lg:content-start ${
+          panelOpen ? "lg:grid-cols-[minmax(0,1fr)_20rem]" : ""
+        }`}
+      >
+        <div
+          tabIndex={0}
+          aria-label="Read-only scenario canvas"
+          onKeyDown={handleCanvasKeyDown}
+          className="relative min-h-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-lg:h-[60svh]"
+        >
+          <ReactFlow
+            nodes={displayedNodes}
+            edges={displayedEdges}
+            nodeTypes={nodeTypes}
+            onNodesChange={handleNodesChange}
+            onPaneClick={() => setSelectedKey(null)}
+            nodesDraggable={false}
+            nodesConnectable={false}
+            elementsSelectable
+            nodesFocusable
+            edgesFocusable
+            deleteKeyCode={null}
+            nodeExtent={BOARD_EXTENT}
+            translateExtent={BOARD_EXTENT}
+            minZoom={minZoom}
+            maxZoom={1.5}
+            attributionPosition="top-right"
+            onInit={() => fitToBoard()}
+            style={FLOW_THEME}
+            aria-label="Read-only scenario graph"
+          >
+            <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} />
+            <Controls
+              showInteractive={false}
+              showFitView={false}
+              position="bottom-left"
+            >
+              <ControlButton
+                onClick={() => fitToBoard()}
+                title="Fit view"
+                aria-label="Fit view"
+              >
+                <MaximizeIcon style={{ fill: "none" }} />
+              </ControlButton>
+            </Controls>
+            <MiniMap
+              pannable
+              zoomable
+              position="bottom-right"
+              ariaLabel="Mini map"
+              style={{ width: 120, height: 80 }}
+              nodeBorderRadius={12}
+              nodeColor={() => "var(--accent)"}
+              className={`rounded-lg border max-sm:hidden ${
+                graph.components.length === 0 ? "hidden" : ""
+              }`}
+            />
+          </ReactFlow>
+
+          {graph.components.length === 0 && (
+            <div className="pointer-events-none absolute inset-0 grid place-items-center p-6">
+              <div className="flex max-w-80 flex-col items-center gap-1.5 rounded-xl border border-dashed border-input bg-background/80 px-6 py-5 text-center">
+                <h2 className="text-sm font-semibold">No components yet</h2>
+                <p className="type-small text-muted-foreground">
+                  This public scenario does not contain any components.
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {panelOpen && (
+          <aside
+            ref={inspectorRef}
+            aria-label="Inspector"
+            className="min-h-0 overflow-y-auto border-t p-4 lg:border-t-0 lg:border-l lg:p-5"
+          >
+            {selectedComponent && (
+              <section
+                aria-labelledby="public-inspector-heading"
+                className="flex flex-col gap-5"
+              >
+                <PanelHeader
+                  icon={<ComponentIcon type={selectedComponent.type} />}
+                  caption={
+                    templatesByKey.get(selectedComponent.templateKey)?.name ??
+                    selectedComponent.type
+                  }
+                  title={selectedComponent.name}
+                  headingId="public-inspector-heading"
+                  closeLabel="Close inspector"
+                  onClose={() => selectComponent(null)}
+                />
+
+                <section
+                  aria-labelledby="public-config-heading"
+                  className="flex flex-col gap-2"
+                >
+                  <h3 id="public-config-heading" className="text-sm font-medium">
+                    Configuration
+                  </h3>
+                  <dl
+                    aria-label="Component configuration"
+                    className="flex flex-col gap-1.5 rounded-lg border bg-card p-3 font-mono text-xs leading-4"
+                  >
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted-foreground">type</dt>
+                      <dd>{selectedComponent.type}</dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted-foreground">profile</dt>
+                      <dd>{selectedComponent.profile ?? "—"}</dd>
+                    </div>
+                    {Object.entries(selectedComponent.parameters).map(
+                      ([name, value]) => (
+                        <div key={name} className="flex justify-between gap-3">
+                          <dt className="truncate text-muted-foreground">
+                            {name}
+                          </dt>
+                          <dd className="shrink-0 tabular-nums">{value}</dd>
+                        </div>
+                      ),
+                    )}
+                  </dl>
+                </section>
+
+                <section
+                  aria-labelledby="public-connections-heading"
+                  className="flex flex-col gap-2"
+                >
+                  <h3
+                    id="public-connections-heading"
+                    className="text-sm font-medium"
+                  >
+                    Connections
+                  </h3>
+                  {selectedConnections.length === 0 ? (
+                    <p className="type-small text-muted-foreground">
+                      No connections on this component.
+                    </p>
+                  ) : (
+                    <ul className="flex flex-col gap-1.5">
+                      {selectedConnections.map((connection) => {
+                        const label = connection.outgoing
+                          ? `${connection.label} → ${connection.otherName}`
+                          : `${connection.otherName} → ${connection.label}`;
+                        return (
+                          <li key={connection.id}>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() =>
+                                selectComponent(connection.otherKey, true)
+                              }
+                              className="h-auto w-full justify-start px-2.5 py-2 text-left text-sm font-normal"
+                            >
+                              <span className="truncate">{label}</span>
+                            </Button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </section>
+
+                {graph.workload &&
+                  graph.workload.targetKey === selectedComponent.key && (
+                    <section
+                      aria-labelledby="public-node-load-heading"
+                      className="flex flex-col gap-2 rounded-lg border bg-card p-3"
+                    >
+                      <h3
+                        id="public-node-load-heading"
+                        className="text-sm font-medium"
+                      >
+                        Scenario load target
+                      </h3>
+                      <p className="type-small text-muted-foreground">
+                        Receives{" "}
+                        <span className="font-mono text-foreground">
+                          {graph.workload.profile ?? "configured"}
+                        </span>{" "}
+                        traffic.
+                      </p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => togglePanel("load")}
+                        className="self-start"
+                      >
+                        Inspect load
+                      </Button>
+                    </section>
+                  )}
+              </section>
+            )}
+
+            {!selectedComponent && panel === "components" && (
+              <section
+                aria-labelledby="public-components-heading"
+                className="flex flex-col gap-4"
+              >
+                <PanelHeader
+                  icon={
+                    <span
+                      aria-hidden
+                      className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent"
+                    >
+                      <LayersIcon className="size-4" strokeWidth={1.6} />
+                    </span>
+                  }
+                  caption="Read-only graph"
+                  title="Components"
+                  headingId="public-components-heading"
+                  closeLabel="Close components"
+                  onClose={() => setPanel(null)}
+                />
+
+                {graph.components.length === 0 ? (
+                  <p className="type-small text-muted-foreground">
+                    This scenario has no components yet.
+                  </p>
+                ) : (
+                  <ul className="flex flex-col gap-2">
+                    {graph.components.map((component) => (
+                      <li key={component.key}>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => selectComponent(component.key, true)}
+                          className="h-auto w-full justify-start gap-2.5 px-3 py-2.5 text-left"
+                        >
+                          <ComponentIcon
+                            type={component.type}
+                            className="size-7"
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium text-foreground">
+                              {component.name}
+                            </span>
+                            <span className="block truncate type-caption text-muted-foreground">
+                              {templatesByKey.get(component.templateKey)
+                                ?.name ?? component.type}
+                              {component.profile
+                                ? ` · ${component.profile}`
+                                : ""}
+                            </span>
+                          </span>
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
+
+            {!selectedComponent && panel === "load" && (
+              <section
+                aria-labelledby="public-load-heading"
+                className="flex flex-col gap-5"
+              >
+                <PanelHeader
+                  icon={
+                    <span
+                      aria-hidden
+                      className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent"
+                    >
+                      <GaugeIcon className="size-4" strokeWidth={1.6} />
+                    </span>
+                  }
+                  caption="Scenario"
+                  title="Load"
+                  headingId="public-load-heading"
+                  closeLabel="Close load"
+                  onClose={() => setPanel(null)}
+                />
+
+                {graph.workload === null ? (
+                  <p className="type-small text-muted-foreground">
+                    This scenario has no load configured.
+                  </p>
+                ) : (
+                  <div className="flex flex-col gap-4">
+                    <div className="flex flex-col gap-1.5">
+                      <h3 className="text-sm font-medium">Target</h3>
+                      {workloadTarget ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            selectComponent(workloadTarget.key, true)
+                          }
+                          className="h-auto w-full justify-start px-2.5 py-2 text-left text-sm font-normal"
+                        >
+                          <span className="truncate">
+                            {workloadTarget.name}
+                          </span>
+                        </Button>
+                      ) : (
+                        <p className="type-small text-muted-foreground">
+                          No target component selected.
+                        </p>
+                      )}
+                    </div>
+
+                    <dl
+                      aria-label="Load configuration"
+                      className="flex flex-col gap-1.5 rounded-lg border bg-card p-3 font-mono text-xs leading-4"
+                    >
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-muted-foreground">profile</dt>
+                        <dd>{graph.workload.profile ?? "—"}</dd>
+                      </div>
+                      {Object.entries(graph.workload.parameters).map(
+                        ([name, value]) => (
+                          <div key={name} className="flex justify-between gap-3">
+                            <dt className="truncate text-muted-foreground">
+                              {name}
+                            </dt>
+                            <dd className="shrink-0 tabular-nums">{value}</dd>
+                          </div>
+                        ),
+                      )}
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-muted-foreground">seed</dt>
+                        <dd className="tabular-nums">{graph.workload.seed}</dd>
+                      </div>
+                    </dl>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {!selectedComponent && panel === "details" && (
+              <section
+                aria-labelledby="public-details-heading"
+                className="flex flex-col gap-5"
+              >
+                <PanelHeader
+                  icon={
+                    <span
+                      aria-hidden
+                      className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent"
+                    >
+                      <InfoIcon className="size-4" strokeWidth={1.6} />
+                    </span>
+                  }
+                  caption={`Scenario, revision ${graph.revision}`}
+                  title="Details"
+                  headingId="public-details-heading"
+                  closeLabel="Close details"
+                  onClose={() => setPanel(null)}
+                />
+
+                <div className="flex flex-col gap-2">
+                  <h3 className="text-sm font-medium">{scenario.name}</h3>
+                  {scenario.description && (
+                    <p className="type-small text-muted-foreground">
+                      {scenario.description}
+                    </p>
+                  )}
+                </div>
+
+                <dl className="flex flex-col gap-2 rounded-lg border bg-card p-3 type-small">
+                  <div className="flex flex-col gap-0.5">
+                    <dt className="type-caption text-muted-foreground">
+                      Project
+                    </dt>
+                    <dd>
+                      <Link
+                        to={`/discover/${project.id}`}
+                        className="text-foreground underline-offset-4 hover:underline"
+                      >
+                        {project.name}
+                      </Link>
+                    </dd>
+                  </div>
+                  <div className="flex flex-col gap-0.5">
+                    <dt className="type-caption text-muted-foreground">
+                      Author
+                    </dt>
+                    <dd>
+                      <Link
+                        to={`/users/${encodeURIComponent(project.author.username)}`}
+                        className="inline-flex items-center gap-1.5 text-foreground underline-offset-4 hover:underline"
+                      >
+                        <UserIcon aria-hidden="true" className="size-3.5" />
+                        {project.author.displayName} (@{project.author.username}
+                        )
+                      </Link>
+                    </dd>
+                  </div>
+                  <div className="flex flex-col gap-0.5">
+                    <dt className="type-caption text-muted-foreground">
+                      Updated
+                    </dt>
+                    <dd className="text-muted-foreground">
+                      {formatDate(scenario.updatedAt)}
+                    </dd>
+                  </div>
+                </dl>
+
+                <p className="rounded-lg border bg-card p-3 type-small text-muted-foreground">
+                  This public scenario is read-only. Private account details,
+                  editing controls and execution history are never exposed.
+                </p>
+              </section>
+            )}
+          </aside>
+        )}
+      </main>
+    </div>
+  );
+}
+
+export default function PublicScenarioViewer(
+  props: Readonly<PublicScenarioViewerProps>,
+) {
+  return (
+    <ReactFlowProvider>
+      <Viewer {...props} />
+    </ReactFlowProvider>
+  );
+}

@@ -51,7 +51,8 @@ class ScenarioServiceTests {
     private final ContractCatalog contracts = ContractCatalogs.standard();
     private final ScenarioReservations reservations = mock(ScenarioReservations.class);
     private final ScenarioService service = new ScenarioService(repository, projectService, templateService,
-            new ScenarioValidator(contracts), reservations, VALIDATORS.getValidator());
+            new ScenarioValidator(contracts), new PublicGraphProjector(contracts), reservations,
+            VALIDATORS.getValidator());
     private final Project project = new Project(new User("alice", "hash", OWNER_EMAIL, "Alice", UserRole.USER),
             "Cache lab", null);
 
@@ -195,5 +196,63 @@ class ScenarioServiceTests {
         assertThat(reserved.getRevision()).isEqualTo(1);
         assertThat(reserved.getName()).isEqualTo("Lab");
         verify(repository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void listsAndLoadsPublicScenariosAndProjectsPublicGraph() {
+        PageRequest pageable = PageRequest.of(0, 10);
+        Scenario scenario = new Scenario(project, "Cold cache", "Shared design");
+        UUID apiKey = UUID.randomUUID();
+        scenario.replaceGraph(
+                1,
+                List.of(new ComponentDraft(
+                        apiKey,
+                        "http-service",
+                        "api",
+                        10,
+                        20,
+                        new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 15, "password", 99)))),
+                List.of(),
+                null,
+                Map.of("http-service", new ComponentTemplate("http-service", "HTTP Service", ComponentType.HTTP_SERVICE,
+                        true, new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0)))));
+        Page<Scenario> page = new PageImpl<>(List.of(scenario), pageable, 1);
+
+        when(projectService.getPublicProject(5L)).thenReturn(project);
+        when(repository.findAllByProjectIdOrderByCreatedAtDescIdDesc(5L, pageable)).thenReturn(page);
+        when(repository.findByIdAndProjectId(3L, 5L)).thenReturn(Optional.of(scenario));
+
+        assertThat(service.getPublicScenarios(5L, pageable)).isSameAs(page);
+        assertThat(service.getPublicScenario(5L, 3L)).isSameAs(scenario);
+
+        PublicScenarioGraph graph = service.getPublicGraph(5L, 3L);
+        assertThat(graph.revision()).isEqualTo(2);
+        assertThat(graph.components()).singleElement().satisfies(component -> {
+            assertThat(component.key()).isEqualTo(apiKey);
+            assertThat(component.parameters()).containsExactly(Map.entry("responseDelayMs", 15));
+        });
+    }
+
+    @Test
+    void rejectsPublicScenarioAccessWhenProjectIsHiddenOrScenarioMissing() {
+        when(projectService.getPublicProject(9L)).thenThrow(new NotFoundException("Project not found"));
+        when(projectService.getPublicProject(5L)).thenReturn(project);
+        when(repository.findByIdAndProjectId(99L, 5L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.getPublicScenarios(9L, PageRequest.of(0, 10)))
+                .isInstanceOf(NotFoundException.class)
+                .hasMessage("Project not found");
+        assertThatThrownBy(() -> service.getPublicScenario(9L, 1L))
+                .isInstanceOf(NotFoundException.class)
+                .hasMessage("Project not found");
+        assertThatThrownBy(() -> service.getPublicGraph(9L, 1L))
+                .isInstanceOf(NotFoundException.class)
+                .hasMessage("Project not found");
+        assertThatThrownBy(() -> service.getPublicScenario(5L, 99L))
+                .isInstanceOf(NotFoundException.class)
+                .hasMessage("Scenario not found");
+        assertThatThrownBy(() -> service.getPublicGraph(5L, 99L))
+                .isInstanceOf(NotFoundException.class)
+                .hasMessage("Scenario not found");
     }
 }

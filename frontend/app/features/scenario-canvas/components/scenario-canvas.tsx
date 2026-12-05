@@ -9,10 +9,8 @@ import {
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
-  useStore,
   type Connection,
   type Edge,
-  type FitViewOptions,
   type NodeChange,
 } from "@xyflow/react";
 import {
@@ -29,13 +27,11 @@ import {
   TriangleAlertIcon,
 } from "lucide-react";
 import {
-  useCallback,
   useEffect,
   useMemo,
   useReducer,
   useRef,
   useState,
-  type CSSProperties,
   type DragEvent,
 } from "react";
 import { Link, useLocation } from "react-router";
@@ -67,10 +63,15 @@ import ExecutionMetrics, {
 import { ExecutionBadge } from "./execution-badge";
 import { RunButton } from "./run-button";
 import {
-  connectionId,
-  connectionIssue,
-  profileOf,
-} from "../connections";
+  BOARD_EXTENT,
+  CRUMB_LINK,
+  FLOW_THEME,
+  nodePorts,
+  portLabelOf,
+  toTraffic,
+  useBoardViewport,
+} from "../canvas-view";
+import { connectionId, connectionIssue } from "../connections";
 import {
   draftKey,
   toDraft,
@@ -78,7 +79,6 @@ import {
   type GraphDraft,
 } from "../draft-storage";
 import {
-  BOARD,
   graphReducer,
   MAX_COMPONENTS,
   toCanvasState,
@@ -94,7 +94,6 @@ import ComponentPalette, { TEMPLATE_MIME } from "./component-palette";
 import IssueList, { type LocatedIssue } from "./issue-list";
 import NodeInspector, { type NodeConnection } from "./node-inspector";
 import ScenarioDetails from "./scenario-details";
-import type { Traffic } from "./traffic-lane";
 import WorkloadInspector from "./workload-inspector";
 
 // Only to show "⌘S" or "Ctrl S" in the save button tooltip.
@@ -117,47 +116,6 @@ const interruptedDoing: Record<
 // Tells React Flow to draw nodes of type "component" with ComponentNode.
 // Defined outside the component so React Flow does not get a new object on every render.
 const nodeTypes = { component: ComponentNode };
-// How the view frames the nodes: never zoomed in past 100%, and leaving the bottom band
-// free for the minimap on screens wider than a phone.
-const FIT_VIEW: FitViewOptions = {
-  maxZoom: 1,
-  padding:
-    typeof window !== "undefined" &&
-    window.matchMedia?.("(min-width: 640px)").matches
-      ? { top: "48px", left: "64px", right: "48px", bottom: "190px" }
-      : "24px",
-};
-// One area for both panning and dragging: whatever is visible is somewhere a node can go.
-const BOARD_EXTENT: [[number, number], [number, number]] = [
-  [0, 0],
-  [BOARD.width, BOARD.height],
-];
-// Style of the links in the breadcrumb.
-const crumbLink =
-  "active:text-foreground pointer-fine:hover:text-foreground motion-safe:transition-colors";
-
-// React Flow draws its own chrome; its variables take the app's tokens so both themes follow DESIGN.md.
-const flowTheme = {
-  "--xy-background-color": "var(--background)",
-  "--xy-background-pattern-color":
-    "color-mix(in oklch, var(--foreground) 18%, transparent)",
-  "--xy-controls-button-background-color": "var(--card)",
-  "--xy-controls-button-background-color-hover": "var(--accent)",
-  "--xy-controls-button-color": "var(--foreground)",
-  "--xy-controls-button-border-color": "var(--border)",
-  "--xy-node-boxshadow-selected": "none",
-  "--xy-attribution-background-color": "transparent",
-  "--xy-minimap-background-color": "var(--card)",
-  "--xy-minimap-mask-background-color":
-    "color-mix(in oklch, var(--background) 70%, transparent)",
-  "--xy-minimap-mask-stroke-color": "var(--foreground)",
-  "--xy-minimap-node-stroke-color": "var(--input)",
-  "--xy-edge-stroke": "var(--muted-foreground)",
-  "--xy-edge-stroke-selected": "var(--foreground)",
-  "--xy-edge-label-background-color": "var(--background)",
-  "--xy-edge-label-color": "var(--muted-foreground)",
-  "--xy-connectionline-stroke": "var(--foreground)",
-} as CSSProperties;
 
 // Everything the route loaded.
 interface ScenarioCanvasProps {
@@ -236,11 +194,11 @@ function portLabel(
   port: string,
   templatesByKey: Map<string, ComponentTemplateDTO>,
 ) {
-  if (!node) return port;
-  return (
-    profileOf(node, templatesByKey)?.ports.find(
-      (candidate) => candidate.name === port,
-    )?.label ?? port
+  return portLabelOf(
+    node?.data.templateKey,
+    node?.data.profile,
+    port,
+    templatesByKey,
   );
 }
 
@@ -327,13 +285,6 @@ type Runtime = Map<
   { view: StatusView | null; response: string | null }
 >;
 
-// What the target node draws of the load: the request rate, when the profile has one, and whether
-// k6 is sending it right now.
-function toTraffic(workload: WorkloadDTO, sending: boolean): Traffic {
-  const rate = workload.parameters.requestsPerSecond ?? null;
-  return { label: rate === null ? "load" : `${rate} req/s`, rate, sending };
-}
-
 function toDisplayed(
   nodes: ComponentNodeModel[],
   edges: Edge[],
@@ -356,19 +307,15 @@ function toDisplayed(
     const templateName =
       templatesByKey.get(node.data.templateKey)?.name ?? node.data.type;
     const nodeIssues = byNode.get(node.id) ?? [];
-    const ports = (profileOf(node, templatesByKey)?.ports ?? []).map(
-      (port) => ({ name: port.name, label: port.label, stale: false }),
+    const outgoingPorts = edges
+      .filter((edge) => edge.source === node.id)
+      .map((edge) => edge.sourceHandle ?? "");
+    const ports = nodePorts(
+      node.data.templateKey,
+      node.data.profile,
+      outgoingPorts,
+      templatesByKey,
     );
-    // A port the profile lost keeps its handle while an arrow still leaves from it.
-    for (const edge of edges) {
-      const port = edge.sourceHandle ?? "";
-      if (
-        edge.source === node.id &&
-        !ports.some((candidate) => candidate.name === port)
-      ) {
-        ports.push({ name: port, label: port, stale: true });
-      }
-    }
     const traffic =
       workload && workload.targetKey === node.id
         ? toTraffic(workload, sending)
@@ -439,36 +386,9 @@ function Editor({
 }: Readonly<ScenarioCanvasProps>) {
   // The graph state lives in the reducer; every change goes through dispatch.
   const [state, dispatch] = useReducer(graphReducer, graph, toCanvasState);
-  // React Flow helpers: screen-to-board coordinates, framing and reading or moving the view.
-  const { screenToFlowPosition, fitView, getViewport, setViewport } =
-    useReactFlow();
-  // Current size of the canvas in pixels.
-  const width = useStore((store) => store.width);
-  const height = useStore((store) => store.height);
-  // Zooming out stops when the board fills the canvas, so nothing outside it is ever shown.
-  const minZoom =
-    width && height
-      ? Math.max(width / BOARD.width, height / BOARD.height)
-      : 0.25;
-
-  // React Flow's fitView and a canvas resize ignore translateExtent; move the view back onto the board.
-  const keepOnBoard = useCallback(() => {
-    if (!width || !height) return;
-    const viewport = getViewport();
-    const zoom = Math.max(viewport.zoom, minZoom);
-    setViewport({
-      zoom,
-      x: Math.min(0, Math.max(width - BOARD.width * zoom, viewport.x)),
-      y: Math.min(0, Math.max(height - BOARD.height * zoom, viewport.y)),
-    });
-  }, [width, height, minZoom, getViewport, setViewport]);
-  useEffect(keepOnBoard, [keepOnBoard]);
-
-  // Frames the nodes and then makes sure the view is still on the board.
-  async function fitToBoard(options?: FitViewOptions) {
-    await fitView({ ...FIT_VIEW, ...options });
-    keepOnBoard();
-  }
+  // React Flow helpers: screen-to-board coordinates and viewport clamping/framing.
+  const { screenToFlowPosition } = useReactFlow();
+  const { minZoom, fitToBoard } = useBoardViewport();
   // Screen state that is not part of the graph.
   const area = useRef<HTMLDivElement>(null);
   const [resolving, setResolving] = useState(false);
@@ -826,7 +746,7 @@ function Editor({
         <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
           <ol className="flex min-w-0 items-center gap-1.5 text-sm max-sm:flex-col max-sm:items-start max-sm:gap-0">
             <li className="max-w-full min-w-12 truncate text-muted-foreground max-sm:text-xs">
-              <Link to={`/projects/${project.id}`} className={crumbLink}>
+              <Link to={`/projects/${project.id}`} className={CRUMB_LINK}>
                 {project.name}
               </Link>
             </li>
@@ -1025,7 +945,7 @@ function Editor({
             maxZoom={1.5}
             attributionPosition="top-right"
             onInit={() => fitToBoard()}
-            style={flowTheme}
+            style={FLOW_THEME}
             aria-label="Scenario graph"
           >
             <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} />

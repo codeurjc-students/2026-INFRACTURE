@@ -3,19 +3,28 @@ package es.codeurjc.infracture.project.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import es.codeurjc.infracture.catalog.application.ContractCatalog;
+import es.codeurjc.infracture.catalog.application.ContractCatalogs;
 import es.codeurjc.infracture.catalog.domain.ComponentConfiguration;
 import es.codeurjc.infracture.catalog.domain.ComponentTemplate;
 import es.codeurjc.infracture.catalog.domain.ComponentType;
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.identity.domain.UserRole;
+import es.codeurjc.infracture.project.application.ProjectService;
+import es.codeurjc.infracture.project.application.PublicGraphProjector;
+import es.codeurjc.infracture.project.application.PublicScenarioGraph;
+import es.codeurjc.infracture.project.application.ScenarioService;
+import es.codeurjc.infracture.project.application.ScenarioValidator;
 import es.codeurjc.infracture.project.domain.Component;
 import es.codeurjc.infracture.project.domain.ComponentDraft;
 import es.codeurjc.infracture.project.domain.Connection;
 import es.codeurjc.infracture.project.domain.Project;
 import es.codeurjc.infracture.project.domain.Scenario;
 import es.codeurjc.infracture.project.domain.Workload;
+import es.codeurjc.infracture.shared.NotFoundException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceException;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -46,6 +55,9 @@ class ScenarioPersistenceIntegrationTests {
 
     @Autowired
     private ScenarioRepository repository;
+
+    @Autowired
+    private ProjectRepository projectRepository;
 
     private Project cacheLab;
     private Project queueLab;
@@ -391,5 +403,63 @@ class ScenarioPersistenceIntegrationTests {
                 """).setParameter("scenario", scenario.getId()).executeUpdate())
                 .isInstanceOf(PersistenceException.class)
                 .hasMessageContaining("ck_components_type");
+    }
+
+    @Test
+    void queriesPublicScenariosAndProjectedGraphsRespectingProjectVisibilityAndActiveAccount() {
+        ContractCatalog contracts = ContractCatalogs.standard();
+        ProjectService projectService = new ProjectService(projectRepository, null, null, Clock.systemUTC());
+        ScenarioService scenarioService = new ScenarioService(repository, projectService, null,
+                new ScenarioValidator(contracts), new PublicGraphProjector(contracts), null, null);
+
+        Scenario privateScenario = repository.saveAndFlush(new Scenario(queueLab, "Private queue", null));
+        Scenario first = repository.saveAndFlush(new Scenario(cacheLab, "Cold cache", "Empty Redis"));
+        UUID apiKey = UUID.randomUUID();
+        UUID cacheKey = UUID.randomUUID();
+        first.replaceGraph(1, List.of(http(apiKey), redis(cacheKey, "cache")),
+                List.of(new Connection(apiKey, "cache", cacheKey)), load(apiKey), catalogue());
+        repository.saveAndFlush(first);
+        Scenario second = repository.saveAndFlush(new Scenario(cacheLab, "Warm cache", null));
+        cacheLab.publish(Instant.parse("2026-10-21T10:00:00Z"));
+        projectRepository.saveAndFlush(cacheLab);
+        entityManager.clear();
+
+        Page<Scenario> publicPage = scenarioService.getPublicScenarios(cacheLab.getId(), PageRequest.of(0, 10));
+        assertThat(publicPage.getContent()).extracting(Scenario::getName).containsExactly("Warm cache", "Cold cache");
+        assertThat(scenarioService.getPublicScenario(cacheLab.getId(), second.getId()).getName())
+                .isEqualTo("Warm cache");
+
+        PublicScenarioGraph graph = scenarioService.getPublicGraph(cacheLab.getId(), first.getId());
+        assertThat(graph.components()).hasSize(2);
+        assertThat(graph.connections()).containsExactly(new Connection(apiKey, "cache", cacheKey));
+        assertThat(graph.workload()).isEqualTo(load(apiKey));
+
+        // Private project and cross-project scenario lookups are rejected.
+        assertThatThrownBy(() -> scenarioService.getPublicScenarios(queueLab.getId(), PageRequest.of(0, 10)))
+                .isInstanceOf(NotFoundException.class).hasMessage("Project not found");
+        assertThatThrownBy(() -> scenarioService.getPublicScenario(queueLab.getId(), privateScenario.getId()))
+                .isInstanceOf(NotFoundException.class).hasMessage("Project not found");
+        assertThatThrownBy(() -> scenarioService.getPublicScenario(cacheLab.getId(), privateScenario.getId()))
+                .isInstanceOf(NotFoundException.class).hasMessage("Scenario not found");
+
+        // Deactivating the owner hides all public scenarios in PostgreSQL immediately.
+        User owner = entityManager.find(Project.class, cacheLab.getId()).getOwner();
+        owner.setActive(false);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThatThrownBy(() -> scenarioService.getPublicScenarios(cacheLab.getId(), PageRequest.of(0, 10)))
+                .isInstanceOf(NotFoundException.class).hasMessage("Project not found");
+        assertThatThrownBy(() -> scenarioService.getPublicGraph(cacheLab.getId(), first.getId()))
+                .isInstanceOf(NotFoundException.class).hasMessage("Project not found");
+
+        // Reactivating restores access, and withdrawing back to PRIVATE hides it again.
+        entityManager.find(Project.class, cacheLab.getId()).getOwner().setActive(true);
+        entityManager.find(Project.class, cacheLab.getId()).makePrivate();
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThatThrownBy(() -> scenarioService.getPublicScenarios(cacheLab.getId(), PageRequest.of(0, 10)))
+                .isInstanceOf(NotFoundException.class).hasMessage("Project not found");
     }
 }

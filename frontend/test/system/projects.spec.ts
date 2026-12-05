@@ -462,3 +462,300 @@ test("visitor opens a public profile without a session, sees avatar and publishe
     await visitor.close();
   });
 });
+
+test("visitor explores complete public scenario graphs read-only without a session and private scenarios are rejected", async ({
+  browser,
+  page,
+}, testInfo) => {
+  const owner = account("graphpub");
+  let publicProjectId = "";
+  let populatedScenarioId = "";
+  let emptyScenarioId = "";
+  let privateProjectId = "";
+  let privateScenarioId = "";
+
+  async function csrfHeader() {
+    return {
+      "X-XSRF-TOKEN": (await page.context().cookies()).find(
+        (c) => c.name === "XSRF-TOKEN",
+      )!.value,
+    };
+  }
+
+  await test.step("Owner creates a published project with two scenarios and a private project with a scenario", async () => {
+    await register(page, owner);
+
+    const pubProjectRes = await page.request.post("/api/v1/projects", {
+      data: {
+        name: "Public topology lab",
+        description: "Multi-scenario cache architecture.",
+      },
+      headers: await csrfHeader(),
+    });
+    expect(pubProjectRes.status()).toBe(201);
+    publicProjectId = String((await pubProjectRes.json()).id);
+
+    const firstScenarioRes = await page.request.post(
+      `/api/v1/projects/${publicProjectId}/scenarios`,
+      {
+        data: {
+          name: "Cache aside",
+          description: "HTTP service backed by Redis and PostgreSQL.",
+        },
+        headers: await csrfHeader(),
+      },
+    );
+    expect(firstScenarioRes.status()).toBe(201);
+    populatedScenarioId = String((await firstScenarioRes.json()).id);
+
+    const secondScenarioRes = await page.request.post(
+      `/api/v1/projects/${publicProjectId}/scenarios`,
+      {
+        data: { name: "Blank draft", description: "No nodes yet." },
+        headers: await csrfHeader(),
+      },
+    );
+    expect(secondScenarioRes.status()).toBe(201);
+    emptyScenarioId = String((await secondScenarioRes.json()).id);
+
+    const apiKey = "11111111-1111-4111-8111-111111111111";
+    const cacheKey = "22222222-2222-4222-8222-222222222222";
+    const dbKey = "33333333-3333-4333-8333-333333333333";
+
+    const saveGraphRes = await page.request.put(
+      `/api/v1/projects/${publicProjectId}/scenarios/${populatedScenarioId}/graph`,
+      {
+        data: {
+          revision: 1,
+          components: [
+            {
+              key: apiKey,
+              templateKey: "http-service",
+              name: "orders-api",
+              position: { x: 100, y: 120 },
+              profile: "CACHE_ASIDE",
+              parameters: { responseDelayMs: 30 },
+            },
+            {
+              key: cacheKey,
+              templateKey: "redis",
+              name: "orders-cache",
+              position: { x: 440, y: 60 },
+              profile: "DEFAULT",
+              parameters: {},
+            },
+            {
+              key: dbKey,
+              templateKey: "postgresql",
+              name: "orders-db",
+              position: { x: 440, y: 220 },
+              profile: "DEFAULT",
+              parameters: {},
+            },
+          ],
+          connections: [
+            { sourceKey: apiKey, port: "cache", targetKey: cacheKey },
+            { sourceKey: apiKey, port: "database", targetKey: dbKey },
+          ],
+          workload: {
+            targetKey: apiKey,
+            profile: "REPEATED_READ",
+            parameters: {
+              requestsPerSecond: 12,
+              virtualUsers: 3,
+              durationSeconds: 90,
+              datasetSize: 20,
+            },
+            seed: 42,
+          },
+        },
+        headers: await csrfHeader(),
+      },
+    );
+    expect(saveGraphRes.status()).toBe(200);
+
+    const publishRes = await page.request.put(
+      `/api/v1/projects/${publicProjectId}/visibility`,
+      {
+        data: { visibility: "PUBLIC" },
+        headers: await csrfHeader(),
+      },
+    );
+    expect(publishRes.status()).toBe(200);
+
+    const privProjectRes = await page.request.post("/api/v1/projects", {
+      data: { name: "Private secret lab", description: "Must stay hidden" },
+      headers: await csrfHeader(),
+    });
+    expect(privProjectRes.status()).toBe(201);
+    privateProjectId = String((await privProjectRes.json()).id);
+
+    const privScenarioRes = await page.request.post(
+      `/api/v1/projects/${privateProjectId}/scenarios`,
+      {
+        data: { name: "Hidden scenario", description: "" },
+        headers: await csrfHeader(),
+      },
+    );
+    expect(privScenarioRes.status()).toBe(201);
+    privateScenarioId = String((await privScenarioRes.json()).id);
+  });
+
+  const visitor = await browser.newPage({
+    baseURL: testInfo.project.use.baseURL,
+  });
+
+  await test.step("Visitor opens public project, explores both scenarios read-only and inspects nodes, connections and load", async () => {
+    await visitor.goto(`/discover/${publicProjectId}`);
+    await expect(
+      visitor.getByRole("heading", { level: 1, name: "Public topology lab" }),
+    ).toBeVisible();
+
+    const scenarioLinks = visitor
+      .getByRole("region", { name: "Scenarios" })
+      .getByRole("list")
+      .getByRole("link");
+    await expect(scenarioLinks).toHaveCount(2);
+
+    await scenarioLinks.filter({ hasText: "Cache aside" }).click();
+    await expect(visitor).toHaveURL(
+      `/discover/${publicProjectId}/scenarios/${populatedScenarioId}`,
+    );
+    await expect(
+      visitor.getByRole("heading", { level: 1, name: "Cache aside" }),
+    ).toBeVisible();
+    await expect(visitor.getByText("orders-api")).toBeVisible();
+    await expect(visitor.getByText("orders-cache")).toBeVisible();
+    await expect(visitor.getByText("orders-db")).toBeVisible();
+
+    // Verify no edit, save, Run, Stop or history controls are exposed.
+    await expect(
+      visitor.getByRole("button", { name: /^Save$|^Saved$|^Run$|^Stop$/ }),
+    ).toHaveCount(0);
+    await expect(visitor.getByText(owner.email)).toHaveCount(0);
+
+    // Inspect node configuration and navigate across connections via the inspector.
+    await visitor.getByRole("button", { name: "Components (3)" }).click();
+    const inspector = visitor.getByRole("complementary", { name: "Inspector" });
+    await inspector.getByRole("button", { name: /orders-api/ }).click();
+    await expect(
+      inspector.getByRole("heading", { level: 2, name: "orders-api" }),
+    ).toBeVisible();
+    await expect(inspector.getByLabel("Component configuration")).toContainText(
+      "CACHE_ASIDE",
+    );
+    await expect(inspector.getByLabel("Component configuration")).toContainText(
+      "responseDelayMs",
+    );
+    await expect(inspector.getByLabel("Component configuration")).toContainText(
+      "30",
+    );
+    await inspector.getByRole("button", { name: /Cache → orders-cache/ }).click();
+    await expect(
+      inspector.getByRole("heading", { level: 2, name: "orders-cache" }),
+    ).toBeVisible();
+
+    // Inspect Load configuration read-only.
+    await visitor.getByRole("button", { name: "Load" }).click();
+    await expect(inspector.getByLabel("Load configuration")).toContainText(
+      "REPEATED_READ",
+    );
+    await expect(inspector.getByLabel("Load configuration")).toContainText("42");
+
+    // Keyboard navigation: pan canvas with arrow keys, select node with keyboard and close with Escape.
+    const canvas = visitor.getByLabel("Read-only scenario canvas");
+    await canvas.focus();
+    await visitor.keyboard.press("Escape");
+    await expect(inspector).toHaveCount(0);
+    const viewport = visitor.locator(".react-flow__viewport");
+    const beforePan = await viewport.getAttribute("style");
+    await visitor.keyboard.press("ArrowRight");
+    await expect(viewport).not.toHaveAttribute("style", beforePan ?? "");
+
+    const apiNode = visitor.locator(".react-flow__node", {
+      hasText: "orders-api",
+    });
+    await apiNode.focus();
+    await visitor.keyboard.press("Enter");
+    await expect(
+      visitor
+        .getByRole("complementary", { name: "Inspector" })
+        .getByRole("heading", { level: 2, name: "orders-api" }),
+    ).toBeVisible();
+
+    // Mobile viewport: tap a node and verify the read-only inspector opens cleanly.
+    await visitor.setViewportSize({ width: 390, height: 844 });
+    await visitor.keyboard.press("Escape");
+    await visitor
+      .locator(".react-flow__node", { hasText: "orders-cache" })
+      .click();
+    await expect(
+      visitor
+        .getByRole("complementary", { name: "Inspector" })
+        .getByRole("heading", { level: 2, name: "orders-cache" }),
+    ).toBeVisible();
+    await visitor.setViewportSize({ width: 1280, height: 720 });
+
+    await testInfo.attach("public-scenario.png", {
+      body: await visitor.screenshot({ fullPage: true }),
+      contentType: "image/png",
+    });
+
+    // Direct private/write/Run API operations without a session are denied.
+    const saveAttempt = await visitor.request.put(
+      `/api/v1/projects/${publicProjectId}/scenarios/${populatedScenarioId}/graph`,
+      {
+        data: { revision: 2, components: [], connections: [], workload: null },
+      },
+    );
+    expect([401, 403]).toContain(saveAttempt.status());
+
+    const runAttempt = await visitor.request.post(
+      `/api/v1/projects/${publicProjectId}/scenarios/${populatedScenarioId}/executions`,
+      { data: { revision: 2 } },
+    );
+    expect([401, 403]).toContain(runAttempt.status());
+
+    const publicWriteAttempt = await visitor.request.put(
+      `/api/v1/public/projects/${publicProjectId}/scenarios/${populatedScenarioId}/graph`,
+      {
+        data: { revision: 2, components: [], connections: [], workload: null },
+      },
+    );
+    expect([401, 403]).toContain(publicWriteAttempt.status());
+
+    // Open the second (empty) scenario in the same public project.
+    await visitor.goto(
+      `/discover/${publicProjectId}/scenarios/${emptyScenarioId}`,
+    );
+    await expect(
+      visitor.getByRole("heading", { name: "No components yet" }),
+    ).toBeVisible();
+  });
+
+  await test.step("Private project scenarios and withdrawn public scenarios are rejected", async () => {
+    await visitor.goto(
+      `/discover/${privateProjectId}/scenarios/${privateScenarioId}`,
+    );
+    await expect(
+      visitor.getByRole("heading", { name: "Scenario not found" }),
+    ).toBeVisible();
+
+    const withdrawRes = await page.request.put(
+      `/api/v1/projects/${publicProjectId}/visibility`,
+      {
+        data: { visibility: "PRIVATE" },
+        headers: await csrfHeader(),
+      },
+    );
+    expect(withdrawRes.status()).toBe(200);
+
+    await visitor.goto(
+      `/discover/${publicProjectId}/scenarios/${populatedScenarioId}`,
+    );
+    await expect(
+      visitor.getByRole("heading", { name: "Scenario not found" }),
+    ).toBeVisible();
+    await visitor.close();
+  });
+});

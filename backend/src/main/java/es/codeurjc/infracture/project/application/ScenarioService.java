@@ -31,16 +31,18 @@ public class ScenarioService {
     private final ProjectService projectService;
     private final ComponentTemplateService templateService;
     private final ScenarioValidator scenarioValidator;
+    private final PublicGraphProjector publicGraphProjector;
     private final ScenarioReservations reservations;
     private final Validator validator;
 
     public ScenarioService(ScenarioRepository scenarioRepository, ProjectService projectService,
             ComponentTemplateService templateService, ScenarioValidator scenarioValidator,
-            ScenarioReservations reservations, Validator validator) {
+            PublicGraphProjector publicGraphProjector, ScenarioReservations reservations, Validator validator) {
         this.scenarioRepository = scenarioRepository;
         this.projectService = projectService;
         this.templateService = templateService;
         this.scenarioValidator = scenarioValidator;
+        this.publicGraphProjector = publicGraphProjector;
         this.reservations = reservations;
         this.validator = validator;
     }
@@ -76,6 +78,24 @@ public class ScenarioService {
     public ScenarioGraph getGraph(String ownerEmail, Long projectId, Long id) {
         Scenario scenario = getScenario(ownerEmail, projectId, id);
         return new ScenarioGraph(scenario, scenarioValidator.validate(scenario));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Scenario> getPublicScenarios(Long projectId, Pageable pageable) {
+        Project project = projectService.getPublicProject(projectId);
+        return scenarioRepository.findAllByProjectIdOrderByCreatedAtDescIdDesc(project.getId(), pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Scenario getPublicScenario(Long projectId, Long id) {
+        Project project = projectService.getPublicProject(projectId);
+        return scenarioRepository.findByIdAndProjectId(id, project.getId())
+                .orElseThrow(() -> new NotFoundException("Scenario not found"));
+    }
+
+    @Transactional(readOnly = true)
+    public PublicScenarioGraph getPublicGraph(Long projectId, Long id) {
+        return publicGraphProjector.project(getPublicScenario(projectId, id));
     }
 
     @Transactional
