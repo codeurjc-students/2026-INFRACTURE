@@ -1,5 +1,11 @@
 import "../react-flow-mocks";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import {
   createMemoryRouter,
   Outlet,
@@ -158,8 +164,8 @@ describe("public scenario route", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Cold cache" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("orders-api")).toBeInTheDocument();
-    expect(screen.getByText("orders-cache")).toBeInTheDocument();
+    expect(await screen.findByText("orders-api")).toBeInTheDocument();
+    expect(await screen.findByText("orders-cache")).toBeInTheDocument();
     expect(screen.getByText("Read-only")).toBeInTheDocument();
 
     // No editing, save, Run, Stop or history controls exist anywhere in the DOM.
@@ -267,11 +273,15 @@ describe("public scenario route", () => {
 
     // Zoom in and pan with keyboard, verifying real viewport transform updates.
     fireEvent.keyDown(canvas, { key: "+" });
+    await waitFor(() =>
+      expect(viewport.style.transform).not.toBe(initialTransform),
+    );
     const zoomedTransform = viewport.style.transform;
-    expect(zoomedTransform).not.toBe(initialTransform);
 
     fireEvent.keyDown(canvas, { key: "ArrowRight" });
-    expect(viewport.style.transform).not.toBe(zoomedTransform);
+    await waitFor(() =>
+      expect(viewport.style.transform).not.toBe(zoomedTransform),
+    );
 
     fireEvent.keyDown(canvas, { key: "-" });
     fireEvent.keyDown(canvas, { key: "0" });
