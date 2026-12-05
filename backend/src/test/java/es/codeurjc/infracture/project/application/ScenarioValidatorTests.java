@@ -338,10 +338,10 @@ class ScenarioValidatorTests {
                 new ValidationIssue(Severity.ERROR, "MISSING_PROFILE", "The load needs a profile", LOAD, "profile"));
 
         scenario.replaceGraph(2, List.of(stateless(ORDERS)), List.of(),
-                load(ORDERS, "TASK_PRODUCER", Map.of(), 42), templates);
+                load(ORDERS, "UNKNOWN_LOAD", Map.of(), 42), templates);
 
         assertThat(validator.validate(scenario)).containsExactly(
-                new ValidationIssue(Severity.ERROR, "UNKNOWN_PROFILE", "There is no load profile TASK_PRODUCER",
+                new ValidationIssue(Severity.ERROR, "UNKNOWN_PROFILE", "There is no load profile UNKNOWN_LOAD",
                         LOAD, "profile"));
     }
 
@@ -429,6 +429,72 @@ class ScenarioValidatorTests {
                 new ValidationIssue(Severity.ERROR, "CAPABILITY_MISMATCH",
                         "The load WEIGHTED_CRUD needs HTTP and RESOURCE_READ and RESOURCE_WRITE, which orders-api does not offer",
                         LOAD, "targetKey"));
+    }
+
+    @Test
+    void acceptsTaskProducerOnlyOnQueueProducerAndRejectsBrokerWorkerOrOtherHttpTargets() {
+        ComponentDraft producer = node(PRODUCER, "http-service", "tasks-api", "QUEUE_PRODUCER",
+                Map.of("responseDelayMs", 0));
+        ComponentDraft broker = node(BROKER, "rabbitmq", "tasks-broker", "DEFAULT", Map.of());
+        ComponentDraft worker = node(WORKER, "worker", "tasks-worker", "CONSUMER", Map.of());
+        Map<String, Integer> valid = constantHttp(5, 2, 60);
+
+        // QUEUE_PRODUCER -> RabbitMQ without Worker allows TASK_PRODUCER and only emits NO_CONSUMER warning.
+        scenario.replaceGraph(1, List.of(producer, broker), List.of(new Connection(PRODUCER, "queue", BROKER)),
+                load(PRODUCER, "TASK_PRODUCER", valid, 42), templates);
+        assertThat(validator.validate(scenario)).containsExactly(
+                new ValidationIssue(Severity.WARNING, "NO_CONSUMER",
+                        "Tasks published to tasks-broker accumulate because no Worker consumes them",
+                        new Target(Kind.COMPONENT, BROKER.toString()), null));
+
+        // Adding a consuming Worker clears the NO_CONSUMER warning.
+        scenario.replaceGraph(2, List.of(producer, broker, worker),
+                List.of(new Connection(PRODUCER, "queue", BROKER), new Connection(WORKER, "queue", BROKER)),
+                load(PRODUCER, "TASK_PRODUCER", valid, 42), templates);
+        assertThat(validator.validate(scenario)).isEmpty();
+
+        // RabbitMQ cannot be a TASK_PRODUCER target.
+        scenario.replaceGraph(3, List.of(producer, broker, worker),
+                List.of(new Connection(PRODUCER, "queue", BROKER), new Connection(WORKER, "queue", BROKER)),
+                load(BROKER, "TASK_PRODUCER", valid, 42), templates);
+        assertThat(validator.validate(scenario)).containsExactly(
+                new ValidationIssue(Severity.ERROR, "CAPABILITY_MISMATCH",
+                        "The load TASK_PRODUCER needs HTTP and TASK_CREATE, which tasks-broker does not offer",
+                        LOAD, "targetKey"));
+
+        // Worker cannot be a TASK_PRODUCER target.
+        scenario.replaceGraph(4, List.of(producer, broker, worker),
+                List.of(new Connection(PRODUCER, "queue", BROKER), new Connection(WORKER, "queue", BROKER)),
+                load(WORKER, "TASK_PRODUCER", valid, 42), templates);
+        assertThat(validator.validate(scenario)).containsExactly(
+                new ValidationIssue(Severity.ERROR, "CAPABILITY_MISMATCH",
+                        "The load TASK_PRODUCER needs HTTP and TASK_CREATE, which tasks-worker does not offer",
+                        LOAD, "targetKey"));
+
+        // Non-QUEUE_PRODUCER HTTP profiles cannot be a TASK_PRODUCER target.
+        scenario.replaceGraph(5, List.of(stateless(ORDERS)), List.of(),
+                load(ORDERS, "TASK_PRODUCER", valid, 42), templates);
+        assertThat(validator.validate(scenario)).containsExactly(
+                new ValidationIssue(Severity.ERROR, "CAPABILITY_MISMATCH",
+                        "The load TASK_PRODUCER needs HTTP and TASK_CREATE, which orders-api does not offer",
+                        LOAD, "targetKey"));
+
+        // Parameter bounds and unexpected fields are enforced by the TASK_PRODUCER contract.
+        scenario.replaceGraph(6, List.of(producer, broker, worker),
+                List.of(new Connection(PRODUCER, "queue", BROKER), new Connection(WORKER, "queue", BROKER)),
+                load(PRODUCER, "TASK_PRODUCER",
+                        Map.of("requestsPerSecond", 51, "virtualUsers", 0, "durationSeconds", 9, "datasetSize", 10),
+                        42),
+                templates);
+        assertThat(validator.validate(scenario)).containsExactly(
+                new ValidationIssue(Severity.ERROR, "PARAMETER_OUT_OF_RANGE",
+                        "requestsPerSecond must be between 1 and 50", LOAD, "requestsPerSecond"),
+                new ValidationIssue(Severity.ERROR, "PARAMETER_OUT_OF_RANGE",
+                        "virtualUsers must be between 1 and 20", LOAD, "virtualUsers"),
+                new ValidationIssue(Severity.ERROR, "PARAMETER_OUT_OF_RANGE",
+                        "durationSeconds must be between 10 and 600", LOAD, "durationSeconds"),
+                new ValidationIssue(Severity.ERROR, "UNEXPECTED_PARAMETER",
+                        "TASK_PRODUCER does not accept datasetSize", LOAD, "datasetSize"));
     }
 
     // The graph tests leave the load out; the load tests check its issues.

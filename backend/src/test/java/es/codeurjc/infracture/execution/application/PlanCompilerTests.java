@@ -240,6 +240,24 @@ class PlanCompilerTests {
                 .containsEntry("RANDOM_SEED", "77");
     }
 
+    @Test
+    void compilesTaskProducerLoadAimedOnlyAtQueueProducerHttpEndpoint() {
+        Workload taskProducer = new Workload(ORDERS, "TASK_PRODUCER",
+                Map.of("requestsPerSecond", 5, "virtualUsers", 2, "durationSeconds", 30), 42);
+        ExecutionPlan plan = compiler.compile(queueProducerExecution(12L, taskProducer));
+
+        assertThat(plan.load()).isNotNull();
+        assertThat(plan.load().target()).isEqualTo(ORDERS);
+        assertThat(plan.load().environment())
+                .containsEntry("WORKLOAD_PROFILE", "TASK_PRODUCER")
+                .containsEntry("TARGET_URL", "http://c-" + ORDERS + ":8080/")
+                .containsEntry("REQUESTS_PER_SECOND", "5")
+                .containsEntry("VIRTUAL_USERS", "2")
+                .containsEntry("DURATION_SECONDS", "30")
+                .containsEntry("RANDOM_SEED", "42")
+                .doesNotContainKeys("QUEUE_URL", "QUEUE_USER", "QUEUE_PASSWORD");
+    }
+
     static Execution execution(Long id, Workload workload) {
         ComponentTemplate http = new ComponentTemplate("http-service", "HTTP Service", ComponentType.HTTP_SERVICE,
                 true, new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0)));
@@ -332,6 +350,10 @@ class PlanCompilerTests {
 
     // orders-api in QUEUE_PRODUCER mode connected to one temporary RabbitMQ broker.
     static Execution queueProducerExecution(Long id) {
+        return queueProducerExecution(id, null);
+    }
+
+    static Execution queueProducerExecution(Long id, Workload workload) {
         Map<String, ComponentTemplate> templates = Map.of(
                 "http-service", new ComponentTemplate("http-service", "HTTP Service", ComponentType.HTTP_SERVICE,
                         true, new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0))),
@@ -345,9 +367,9 @@ class PlanCompilerTests {
                 new ComponentDraft(BROKER, "rabbitmq", "tasks-broker", 0, 0,
                         new ComponentConfiguration("DEFAULT", Map.of()))),
                 List.of(new Connection(ORDERS, "queue", BROKER)),
-                null, templates);
+                workload, templates);
         Execution execution = new Execution(scenario, Map.of(
-                ComponentType.HTTP_SERVICE, 1, ComponentType.RABBITMQ, 1), null);
+                ComponentType.HTTP_SERVICE, 1, ComponentType.RABBITMQ, 1), workload == null ? null : 1);
         ReflectionTestUtils.setField(execution, "id", id);
         return execution;
     }

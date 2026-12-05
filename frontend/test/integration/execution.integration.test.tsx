@@ -285,6 +285,7 @@ describe("execution client against the real API", () => {
       "CONSTANT_HTTP",
       "REPEATED_READ",
       "WEIGHTED_CRUD",
+      "TASK_PRODUCER",
     ]);
     const ordersKey = crypto.randomUUID();
     const databaseKey = crypto.randomUUID();
@@ -629,6 +630,117 @@ describe("execution client against the real API", () => {
           ]),
         }),
       ]),
+    });
+
+    current = await stopExecution(projectId, scenarioId, current.id);
+    await expect(released(scenarioId)).resolves.toMatchObject({
+      phase: "RELEASED",
+      outcome: "COMPLETED",
+    });
+  }, 240_000);
+
+  it("configures TASK_PRODUCER against QUEUE_PRODUCER, rejects RabbitMQ target, and runs with NO_CONSUMER warning", async () => {
+    await signUp("taskprod");
+    projectId = await create("Task load lab");
+    scenarioId = await createScenario(projectId, "Task producer load");
+    const ordersKey = crypto.randomUUID();
+    const brokerKey = crypto.randomUUID();
+    const components = [
+      {
+        key: ordersKey,
+        templateKey: "http-service",
+        name: "tasks-api",
+        position: { x: 0, y: 0 },
+        profile: "QUEUE_PRODUCER",
+        parameters: { responseDelayMs: 0 } as Record<string, number>,
+      },
+      {
+        key: brokerKey,
+        templateKey: "rabbitmq",
+        name: "tasks-broker",
+        position: { x: 250, y: 0 },
+        profile: "DEFAULT",
+        parameters: {} as Record<string, number>,
+      },
+    ];
+    const connections = [
+      { sourceKey: ordersKey, port: "queue", targetKey: brokerKey },
+    ];
+
+    const invalid = await saveGraph(projectId, scenarioId, {
+      revision: 1,
+      components,
+      connections,
+      workload: {
+        targetKey: brokerKey,
+        profile: "TASK_PRODUCER",
+        parameters: {
+          requestsPerSecond: 5,
+          virtualUsers: 2,
+          durationSeconds: 30,
+        },
+        seed: 42,
+      },
+    });
+    expect(invalid.issues).toContainEqual(
+      expect.objectContaining({
+        code: "CAPABILITY_MISMATCH",
+        field: "targetKey",
+      }),
+    );
+
+    const rejectedRun = await runScenario(
+      projectId,
+      scenarioId,
+      invalid.revision,
+    ).catch((caught: unknown) => caught);
+    expect(rejectedRun).toBeInstanceOf(HttpError);
+    expect(rejectedRun).toMatchObject({ status: 422 });
+
+    const valid = await saveGraph(projectId, scenarioId, {
+      revision: invalid.revision,
+      components,
+      connections,
+      workload: {
+        targetKey: ordersKey,
+        profile: "TASK_PRODUCER",
+        parameters: {
+          requestsPerSecond: 5,
+          virtualUsers: 2,
+          durationSeconds: 30,
+        },
+        seed: 42,
+      },
+    });
+    expect(valid.issues).toEqual([
+      expect.objectContaining({
+        severity: "WARNING",
+        code: "NO_CONSUMER",
+        target: { kind: "COMPONENT", key: brokerKey },
+      }),
+    ]);
+
+    current = await runScenario(projectId, scenarioId, valid.revision);
+    expect(current.workload).toMatchObject({
+      targetKey: ordersKey,
+      profile: "TASK_PRODUCER",
+      contractVersion: 1,
+      parameters: {
+        requestsPerSecond: 5,
+        virtualUsers: 2,
+        durationSeconds: 30,
+      },
+      seed: 42,
+    });
+    await expect(
+      getCurrentExecution(projectId, scenarioId),
+    ).resolves.toMatchObject({
+      id: current.id,
+      workload: {
+        profile: "TASK_PRODUCER",
+        contractVersion: 1,
+        seed: 42,
+      },
     });
 
     current = await stopExecution(projectId, scenarioId, current.id);

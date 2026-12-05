@@ -55,6 +55,7 @@ import {
   rabbitmq,
   redis,
   repeatedRead,
+  taskProducer,
   weightedCrud,
 } from "../fixtures/component-templates";
 
@@ -271,6 +272,7 @@ beforeEach(() => {
     constantHttp,
     repeatedRead,
     weightedCrud,
+    taskProducer,
   ]);
 });
 
@@ -767,6 +769,129 @@ describe("scenario route", () => {
     expect(rows[0]).toHaveTextContent("create30111.4 ms21 ms");
     expect(rows[1]).toHaveTextContent("read7006.2 ms12.1 ms");
     expect(rows[2]).toHaveTextContent("update00——");
+  });
+
+  it("shows TASK_PRODUCER permitted fields, flags incompatible targets without deleting them, and displays publication failures", async () => {
+    vi.mocked(getProject).mockResolvedValue(project);
+    vi.mocked(getScenario).mockResolvedValue({ ...scenario, revision: 2 });
+    vi.mocked(getComponentTemplates).mockResolvedValue({
+      content: [httpService, rabbitmq],
+      page: { size: 100, number: 0, totalElements: 2, totalPages: 1 },
+    });
+    vi.mocked(getGraph).mockResolvedValue({
+      revision: 2,
+      components: [
+        {
+          key: "11111111-1111-4111-8111-111111111111",
+          templateKey: "http-service",
+          type: "HTTP_SERVICE",
+          name: "Tasks API",
+          position: { x: 100, y: 100 },
+          profile: "QUEUE_PRODUCER",
+          parameters: { responseDelayMs: 0 },
+        },
+        {
+          key: "22222222-2222-4222-8222-222222222222",
+          templateKey: "rabbitmq",
+          type: "RABBITMQ",
+          name: "Tasks Broker",
+          position: { x: 320, y: 100 },
+          profile: "DEFAULT",
+          parameters: {},
+        },
+      ],
+      connections: [
+        {
+          sourceKey: "11111111-1111-4111-8111-111111111111",
+          port: "queue",
+          targetKey: "22222222-2222-4222-8222-222222222222",
+        },
+      ],
+      workload: {
+        targetKey: "22222222-2222-4222-8222-222222222222",
+        profile: "TASK_PRODUCER",
+        parameters: {
+          requestsPerSecond: 5,
+          virtualUsers: 2,
+          durationSeconds: 30,
+        },
+        seed: 42,
+      },
+      issues: [
+        {
+          severity: "ERROR",
+          code: "CAPABILITY_MISMATCH",
+          message:
+            "The load TASK_PRODUCER needs HTTP and TASK_CREATE, which Tasks Broker does not offer",
+          target: { kind: "WORKLOAD", key: null },
+          field: "targetKey",
+        },
+      ],
+    });
+    vi.mocked(getCurrentExecution).mockResolvedValue(
+      execution({
+        phase: "RELEASED",
+        stopCause: "STOP_REQUESTED",
+        outcome: "COMPLETED",
+        releasedAt: "2026-11-09T10:01:00Z",
+        workload: {
+          targetKey: "11111111-1111-4111-8111-111111111111",
+          profile: "TASK_PRODUCER",
+          contractVersion: 1,
+          parameters: {
+            requestsPerSecond: 5,
+            virtualUsers: 2,
+            durationSeconds: 30,
+          },
+          seed: 42,
+          summaryCollectedAt: "2026-11-09T10:00:50Z",
+          completed: false,
+          summary: {
+            requests: 40,
+            failedRequests: 3,
+            droppedIterations: 0,
+            averageLatencyMs: 11.5,
+            p95LatencyMs: 24.0,
+            operations: null,
+          },
+        },
+      }),
+    );
+    renderScenario();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Load" }));
+    const inspector = screen.getByRole("complementary", { name: "Inspector" });
+    expect(within(inspector).getByLabelText("requestsPerSecond")).toHaveValue(5);
+    expect(within(inspector).getByLabelText("virtualUsers")).toHaveValue(2);
+    expect(within(inspector).getByLabelText("durationSeconds")).toHaveValue(30);
+    expect(
+      within(inspector).queryByLabelText("datasetSize"),
+    ).not.toBeInTheDocument();
+    expect(within(inspector).queryByText(/Total:/)).not.toBeInTheDocument();
+    expect(
+      within(inspector).getByText(
+        "The load TASK_PRODUCER needs HTTP and TASK_CREATE, which Tasks Broker does not offer",
+      ),
+    ).toBeInTheDocument();
+
+    const executed = within(inspector).getByLabelText("Executed load");
+    expect(executed).toHaveTextContent("profileTASK_PRODUCER");
+    expect(executed).toHaveTextContent("seed42");
+    const summary = within(inspector).getByLabelText("Load summary");
+    expect(summary).toHaveTextContent("requests40");
+    expect(summary).toHaveTextContent("failed3");
+    expect(
+      within(inspector).queryByRole("table", { name: "Operations summary" }),
+    ).not.toBeInTheDocument();
+
+    // Incompatible saved target stays listed as disabled while QUEUE_PRODUCER is selectable.
+    fireEvent.click(within(inspector).getByLabelText("Target"));
+    expect(
+      await screen.findByRole("option", { name: "Tasks Broker" }),
+    ).toHaveAttribute("aria-disabled", "true");
+    expect(
+      await screen.findByRole("option", { name: "Tasks API" }),
+    ).not.toHaveAttribute("aria-disabled", "true");
   });
 
   it("shows the load but changes nothing while the experiment holds the scenario", async () => {

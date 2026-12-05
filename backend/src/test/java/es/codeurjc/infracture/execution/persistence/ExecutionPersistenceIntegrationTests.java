@@ -284,6 +284,35 @@ class ExecutionPersistenceIntegrationTests {
     }
 
     @Test
+    void reopensTheFrozenTaskProducerLoadWithContractVersionAndPublicationFailures() {
+        cache.replaceGraph(2, List.of(
+                new ComponentDraft(orders, "http-service", "tasks-api", 0, 0,
+                        new ComponentConfiguration("QUEUE_PRODUCER", Map.of("responseDelayMs", 0)))),
+                List.of(),
+                new Workload(orders, "TASK_PRODUCER",
+                        Map.of("requestsPerSecond", 5, "virtualUsers", 2, "durationSeconds", 30), 42),
+                catalogue());
+        entityManager.flush();
+        LoadSummary expected = new LoadSummary(150L, 4L, 1L, 11.2, 27.8, null);
+        Execution execution = repository.saveAndFlush(new Execution(cache, CONTRACTS, 1));
+        execution.recordLoadSummary(expected, true);
+        repository.saveAndFlush(execution);
+        entityManager.clear();
+
+        ExecutedWorkload load = repository.findById(execution.getId()).orElseThrow().getWorkload();
+        assertThat(load.getProfile()).isEqualTo("TASK_PRODUCER");
+        assertThat(load.getContractVersion()).isEqualTo(1);
+        assertThat(load.getParameters())
+                .containsEntry("requestsPerSecond", 5)
+                .containsEntry("virtualUsers", 2)
+                .containsEntry("durationSeconds", 30)
+                .hasSize(3);
+        assertThat(load.getSeed()).isEqualTo(42);
+        assertThat(load.getCompleted()).isTrue();
+        assertThat(load.getSummary()).isEqualTo(expected);
+    }
+
+    @Test
     void rejectsAFrozenLoadOnANodeOutsideItsExecution() {
         Execution execution = repository.saveAndFlush(new Execution(cache, CONTRACTS, null));
 

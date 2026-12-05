@@ -82,7 +82,7 @@ class ContractCatalogTests {
     @Test
     void findsTheLoadProfilesRegisteredAsDefinitions() {
         assertThat(catalog.workloads()).extracting(WorkloadContract::profile)
-                .containsExactly("CONSTANT_HTTP", "REPEATED_READ", "WEIGHTED_CRUD");
+                .containsExactly("CONSTANT_HTTP", "REPEATED_READ", "WEIGHTED_CRUD", "TASK_PRODUCER");
         assertThat(catalog.workload("CONSTANT_HTTP")).hasValueSatisfying(contract -> {
             assertThat(contract.version()).isEqualTo(1);
             assertThat(contract.requires()).containsExactly(Capability.HTTP);
@@ -113,7 +113,19 @@ class ContractCatalogTests {
                     new WorkloadContract.ParameterSumContract(
                             List.of("readWeight", "createWeight", "updateWeight"), 100, "WEIGHTS_MUST_SUM_100"));
         });
-        assertThat(catalog.workload("TASK_PRODUCER")).isEmpty();
+        assertThat(catalog.workload("TASK_PRODUCER")).hasValueSatisfying(contract -> {
+            assertThat(contract.version()).isEqualTo(1);
+            assertThat(contract.requires()).containsExactly(Capability.HTTP, Capability.TASK_CREATE);
+            assertThat(contract.parameters()).extracting(p -> p.name() + ":" + p.min() + ".." + p.max())
+                    .containsExactly("requestsPerSecond:1..50", "virtualUsers:1..20", "durationSeconds:10..600");
+            assertThat(contract.initialParameters())
+                    .containsEntry("requestsPerSecond", 5)
+                    .containsEntry("virtualUsers", 2)
+                    .containsEntry("durationSeconds", 60)
+                    .hasSize(3);
+            assertThat(contract.parameterSums()).isEmpty();
+        });
+        assertThat(catalog.workload("UNKNOWN_LOAD")).isEmpty();
     }
 
     @Test

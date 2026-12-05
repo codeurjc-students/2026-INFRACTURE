@@ -32,7 +32,7 @@ class WorkloadProfileApiSystemTests {
     void listsTheLoadProfilesWithTheLimitsTheValidatorApplies() {
         ApiSession.signUp(port).read().get("/api/v1/workload-profiles").then()
                 .statusCode(200)
-                .body("name", contains("CONSTANT_HTTP", "REPEATED_READ", "WEIGHTED_CRUD"))
+                .body("name", contains("CONSTANT_HTTP", "REPEATED_READ", "WEIGHTED_CRUD", "TASK_PRODUCER"))
                 .body("[0].version", equalTo(1))
                 .body("[0].parameters.name", contains("requestsPerSecond", "virtualUsers", "durationSeconds"))
                 .body("[0].parameters.min", contains(1, 1, 10))
@@ -71,7 +71,19 @@ class WorkloadProfileApiSystemTests {
                 .body("[2].initialParameters.createWeight", equalTo(20))
                 .body("[2].initialParameters.updateWeight", equalTo(20))
                 .body("[2].parameterSums[0].fields", contains("readWeight", "createWeight", "updateWeight"))
-                .body("[2].parameterSums[0].target", equalTo(100));
+                .body("[2].parameterSums[0].target", equalTo(100))
+                .body("[3].version", equalTo(1))
+                .body("[3].parameters.name", contains("requestsPerSecond", "virtualUsers", "durationSeconds"))
+                .body("[3].parameters.min", contains(1, 1, 10))
+                .body("[3].parameters.max", contains(50, 20, 600))
+                .body("[3].seed.name", equalTo("seed"))
+                .body("[3].seed.min", equalTo(0))
+                .body("[3].seed.max", equalTo(Integer.MAX_VALUE))
+                .body("[3].requires", equalTo(List.of("HTTP", "TASK_CREATE")))
+                .body("[3].initialParameters.requestsPerSecond", equalTo(5))
+                .body("[3].initialParameters.virtualUsers", equalTo(2))
+                .body("[3].initialParameters.durationSeconds", equalTo(60))
+                .body("[3].parameterSums", equalTo(List.of()));
     }
 
     @Test
