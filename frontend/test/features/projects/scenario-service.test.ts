@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   createScenario,
+  getPublicScenario,
+  getPublicScenarios,
   getScenario,
   getScenarios,
   updateScenario,
@@ -79,6 +81,26 @@ describe("scenario service", () => {
         method: "PUT",
         body: JSON.stringify(details),
       },
+    ]);
+  });
+
+  it("reads public scenarios under their published project", async () => {
+    const page = {
+      content: [scenario],
+      page: { size: 10, totalElements: 11, totalPages: 2, number: 1 },
+    };
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(page))
+      .mockResolvedValueOnce(Response.json(scenario));
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(getPublicScenarios("7", 1)).resolves.toEqual(page);
+    await expect(getPublicScenario("7", "3")).resolves.toEqual(scenario);
+
+    expect(requests(fetch).map(({ path }) => path)).toEqual([
+      "/api/v1/public/projects/7/scenarios?page=1",
+      "/api/v1/public/projects/7/scenarios/3",
     ]);
   });
 });

@@ -40,7 +40,11 @@ function count(value: number, noun: string) {
 }
 
 // The node reads like an instrument: what it is, then its configuration in mono, as DESIGN.md asks for technical data.
-function ComponentNodeView({ data, selected }: NodeProps<DisplayedNode>) {
+function ComponentNodeView({
+  data,
+  selected,
+  isConnectable,
+}: NodeProps<DisplayedNode>) {
   const parameters = Object.entries(data.parameters);
   // While an arrow is being drawn, the whole node is the drop target, not only its small handle.
   const connecting = useConnection((connection) => connection.inProgress);
@@ -63,6 +67,7 @@ function ComponentNodeView({ data, selected }: NodeProps<DisplayedNode>) {
       <Handle
         type="target"
         position={Position.Left}
+        isConnectable={isConnectable}
         isConnectableStart={false}
         className={cn(
           "size-3! border-input! bg-card!",
@@ -125,7 +130,8 @@ function ComponentNodeView({ data, selected }: NodeProps<DisplayedNode>) {
                 type="source"
                 id={port.name}
                 position={Position.Right}
-                isConnectable={!port.stale}
+                isConnectable={isConnectable && !port.stale}
+                isConnectableStart={isConnectable && !port.stale}
                 className="size-3! border-foreground! bg-card!"
               />
             </li>

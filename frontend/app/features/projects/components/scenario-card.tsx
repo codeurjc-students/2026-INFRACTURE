@@ -5,13 +5,15 @@ import type { ScenarioDTO } from "../model/ScenarioDTO";
 export default function ScenarioCard({
   projectId,
   scenario,
+  to = `/projects/${projectId}/scenarios/${scenario.id}`,
 }: {
   projectId: number;
   scenario: ScenarioDTO;
+  to?: string;
 }) {
   return (
     <Link
-      to={`/projects/${projectId}/scenarios/${scenario.id}`}
+      to={to}
       className="flex h-full flex-col gap-2 rounded-xl border bg-card p-4 text-foreground no-underline active:bg-accent pointer-fine:hover:bg-accent motion-safe:transition-[background-color,scale] motion-safe:duration-150 motion-safe:active:scale-[0.98]"
     >
       <h3 className="type-page-title [overflow-wrap:anywhere]">

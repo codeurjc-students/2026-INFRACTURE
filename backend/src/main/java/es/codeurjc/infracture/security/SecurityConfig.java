@@ -67,7 +67,12 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/component-templates").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/public/projects", "/api/v1/public/projects/*")
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/v1/public/projects",
+                                "/api/v1/public/projects/*",
+                                "/api/v1/public/projects/*/scenarios",
+                                "/api/v1/public/projects/*/scenarios/*",
+                                "/api/v1/public/projects/*/scenarios/*/graph")
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/public/users/*", "/api/v1/public/users/*/avatar")
                         .permitAll()

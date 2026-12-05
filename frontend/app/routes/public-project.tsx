@@ -6,12 +6,16 @@ import {
   useRevalidator,
   useRouteError,
 } from "react-router";
+import PagedList from "~/components/paged-list";
 import DetailsPage, {
   loadOrNotFound,
 } from "~/features/projects/components/details-page";
+import ScenarioCard from "~/features/projects/components/scenario-card";
 import { Button, buttonVariants } from "~/components/ui/button";
 import { getPublicProject } from "~/features/projects/api/project-service";
+import { getPublicScenarios } from "~/features/projects/api/scenario-service";
 import { formatDate } from "~/features/projects/details-form-data";
+import { HttpError } from "~/shared/api/api-fetch";
 
 export function meta({ loaderData }: Route.MetaArgs) {
   return [
@@ -20,8 +24,13 @@ export function meta({ loaderData }: Route.MetaArgs) {
 }
 
 export async function clientLoader({ params }: Route.ClientLoaderArgs) {
-  const project = await loadOrNotFound(getPublicProject(params.projectId));
-  return { project };
+  const [project, scenarios] = await loadOrNotFound(
+    Promise.all([
+      getPublicProject(params.projectId),
+      getPublicScenarios(params.projectId),
+    ]),
+  );
+  return { project, scenarios };
 }
 
 export function ErrorBoundary() {
@@ -72,7 +81,8 @@ export function ErrorBoundary() {
 export default function PublicProjectRoute({
   loaderData,
 }: Pick<Route.ComponentProps, "loaderData">) {
-  const { project } = loaderData;
+  const { project, scenarios } = loaderData;
+  const revalidator = useRevalidator();
 
   return (
     <DetailsPage
@@ -128,9 +138,46 @@ export default function PublicProjectRoute({
           Read-only public view
         </h2>
         <p className="mt-1 type-small text-muted-foreground">
-          Only public project details are shown here. Private account data,
-          execution history and editing controls are never exposed.
+          Visitors can explore every scenario and its graph configuration
+          read-only. Private account data, execution history and editing
+          controls are never exposed.
         </p>
+      </section>
+
+      <section aria-labelledby="public-scenarios-heading" className="pt-6">
+        <div className="flex flex-wrap items-end justify-between gap-4 pb-4">
+          <h2 id="public-scenarios-heading" className="type-page-title">
+            Scenarios
+          </h2>
+        </div>
+        {scenarios.page.totalElements === 0 ? (
+          <div className="flex flex-col items-start gap-2 rounded-xl border bg-card p-5 sm:p-8">
+            <h3 className="type-title">No scenarios yet</h3>
+            <p className="max-w-[52ch] type-body text-muted-foreground">
+              This public project does not have any scenarios yet.
+            </p>
+          </div>
+        ) : (
+          <PagedList
+            key={project.id}
+            initialPage={scenarios}
+            loadPage={(page) => getPublicScenarios(String(project.id), page)}
+            onLoadError={(error) => {
+              if (error instanceof HttpError && error.status === 404) {
+                revalidator.revalidate();
+                return true;
+              }
+            }}
+            noun="scenarios"
+            renderItem={(scenario) => (
+              <ScenarioCard
+                projectId={project.id}
+                scenario={scenario}
+                to={`/discover/${project.id}/scenarios/${scenario.id}`}
+              />
+            )}
+          />
+        )}
       </section>
     </DetailsPage>
   );

@@ -1,5 +1,7 @@
 package es.codeurjc.infracture.project.api;
 
+import es.codeurjc.infracture.project.application.PublicScenarioGraph;
+import es.codeurjc.infracture.project.application.PublicScenarioGraph.PublicComponent;
 import es.codeurjc.infracture.project.application.ScenarioGraph;
 import es.codeurjc.infracture.project.domain.Component;
 import es.codeurjc.infracture.project.domain.ComponentDraft;
@@ -23,6 +25,12 @@ public interface ScenarioMapper {
     @Mapping(target = "connections", source = "scenario.connections")
     @Mapping(target = "workload", expression = "java(toDTO(graph.scenario().getWorkload().orElse(null)))")
     ScenarioGraphDTO toDTO(ScenarioGraph graph);
+
+    PublicScenarioGraphDTO toDTO(PublicScenarioGraph graph);
+
+    @Mapping(target = "position.x", source = "positionX")
+    @Mapping(target = "position.y", source = "positionY")
+    ComponentDTO toDTO(PublicComponent component);
 
     WorkloadDTO toDTO(Workload workload);
 

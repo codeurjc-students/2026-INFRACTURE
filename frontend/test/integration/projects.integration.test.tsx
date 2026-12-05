@@ -12,9 +12,14 @@ import {
   getPublicProject,
   getPublicProjects,
 } from "~/features/projects/api/project-service";
-import { getScenarios } from "~/features/projects/api/scenario-service";
+import {
+  getPublicScenario,
+  getPublicScenarios,
+  getScenarios,
+} from "~/features/projects/api/scenario-service";
 import {
   getGraph,
+  getPublicGraph,
   saveGraph,
 } from "~/features/scenario-canvas/api/graph-service";
 import {
@@ -33,6 +38,8 @@ import {
   clientAction as updateAction,
   clientLoader as projectLoader,
 } from "~/routes/project";
+import { clientLoader as publicProjectLoader } from "~/routes/public-project";
+import { clientLoader as publicScenarioLoader } from "~/routes/public-scenario";
 import { clientAction as registerAction } from "~/routes/register";
 import {
   clientAction as updateScenarioAction,
@@ -471,6 +478,27 @@ describe("projects client against the real API", () => {
       displayName: owner.displayName,
     });
 
+    const publicProjectData = await publicProjectLoader({
+      params: { projectId },
+    } as never);
+    expect(publicProjectData.scenarios.content.map((s) => s.name)).toEqual([
+      "Warm cache",
+      "Cold start",
+    ]);
+
+    const publicScenarioData = await publicScenarioLoader({
+      params: { projectId, scenarioId },
+    } as never);
+    expect(publicScenarioData.scenario.name).toBe("Cold start");
+    expect(publicScenarioData.graph.components).toHaveLength(3);
+    expect(publicScenarioData.graph.connections).toHaveLength(1);
+    expect(publicScenarioData.graph.workload).toMatchObject({
+      profile: "CONSTANT_HTTP",
+      seed: 7,
+    });
+    expect(publicScenarioData.graph).not.toHaveProperty("issues");
+    expect(publicScenarioData.graph).not.toHaveProperty("executions");
+
     await login(owner.email, owner.password);
     const withdrawn = await changeProjectVisibility(projectId, "PRIVATE");
     expect(withdrawn.visibility).toBe("PRIVATE");
@@ -481,6 +509,23 @@ describe("projects client against the real API", () => {
       status: 404,
       message: "Project not found",
     });
+    await expect(getPublicScenarios(projectId)).rejects.toMatchObject({
+      status: 404,
+      message: "Project not found",
+    });
+    await expect(
+      getPublicScenario(projectId, scenarioId),
+    ).rejects.toMatchObject({
+      status: 404,
+      message: "Project not found",
+    });
+    await expect(getPublicGraph(projectId, scenarioId)).rejects.toMatchObject({
+      status: 404,
+      message: "Project not found",
+    });
+    await expect(
+      publicScenarioLoader({ params: { projectId, scenarioId } } as never),
+    ).rejects.toMatchObject({ init: { status: 404 } });
   });
 
   it("loads a public profile, real avatar and paginated published projects without a session", async () => {

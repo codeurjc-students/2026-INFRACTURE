@@ -7,6 +7,10 @@ function scenariosPath(projectId: string) {
   return `/api/v1/projects/${encodeURIComponent(projectId)}/scenarios`;
 }
 
+function publicScenariosPath(projectId: string) {
+  return `/api/v1/public/projects/${encodeURIComponent(projectId)}/scenarios`;
+}
+
 export function getScenarios(
   projectId: string,
   page = 0,
@@ -43,5 +47,23 @@ export function updateScenario(
   return apiFetch<ScenarioDTO>(
     `${scenariosPath(projectId)}/${encodeURIComponent(id)}`,
     { method: "PUT", body: JSON.stringify(scenario) },
+  );
+}
+
+export function getPublicScenarios(
+  projectId: string,
+  page = 0,
+): Promise<PageDTO<ScenarioDTO>> {
+  return apiFetch<PageDTO<ScenarioDTO>>(
+    `${publicScenariosPath(projectId)}?page=${page}`,
+  );
+}
+
+export function getPublicScenario(
+  projectId: string,
+  id: string,
+): Promise<ScenarioDTO> {
+  return apiFetch<ScenarioDTO>(
+    `${publicScenariosPath(projectId)}/${encodeURIComponent(id)}`,
   );
 }

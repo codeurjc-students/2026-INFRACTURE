@@ -2,7 +2,10 @@ package es.codeurjc.infracture.project.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -17,6 +20,9 @@ public record Workload(
         @Column(nullable = false) int seed) {
 
     public Workload {
-        parameters = Map.copyOf(parameters);
+        Objects.requireNonNull(parameters);
+        Map<String, Integer> copy = new LinkedHashMap<>();
+        parameters.forEach((key, value) -> copy.put(Objects.requireNonNull(key), Objects.requireNonNull(value)));
+        parameters = Collections.unmodifiableMap(copy);
     }
 }

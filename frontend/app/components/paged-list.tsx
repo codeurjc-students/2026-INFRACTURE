@@ -11,6 +11,7 @@ type PagedListProps<T extends { id: number }> = {
   noun: string;
   renderItem: (item: T) => ReactNode;
   listClassName?: string;
+  onLoadError?: (error: unknown) => boolean | void;
 };
 
 export default function PagedList<T extends { id: number }>({
@@ -19,6 +20,7 @@ export default function PagedList<T extends { id: number }>({
   noun,
   renderItem,
   listClassName = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,340px),1fr))] gap-2",
+  onLoadError,
 }: PagedListProps<T>) {
   const [items, setItems] = useState(initialPage);
   const [loading, setLoading] = useState(false);
@@ -41,7 +43,10 @@ export default function PagedList<T extends { id: number }>({
           ],
         };
       });
-    } catch {
+    } catch (loadError) {
+      if (onLoadError?.(loadError) === true) {
+        return;
+      }
       setError(true);
     } finally {
       setLoading(false);
