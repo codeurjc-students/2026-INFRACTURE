@@ -115,6 +115,7 @@ class ProjectServiceTests {
     @Test
     void treatsProjectsOfOtherAccountsAsNotFound() {
         when(repository.findByIdAndOwnerId(99L, 7L)).thenReturn(Optional.empty());
+        when(repository.findWithLockByIdAndOwnerId(99L, 7L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.getOwnProject(OWNER_EMAIL, 99L))
                 .isInstanceOf(NotFoundException.class);
@@ -128,7 +129,7 @@ class ProjectServiceTests {
     @Test
     void updatesNameAndDescriptionOfOwnProject() {
         Project existing = new Project(owner, "Old name", "Old description");
-        when(repository.findByIdAndOwnerId(3L, 7L)).thenReturn(Optional.of(existing));
+        when(repository.findWithLockByIdAndOwnerId(3L, 7L)).thenReturn(Optional.of(existing));
 
         Project updated = service.updateProject(OWNER_EMAIL, 3L, " New name ", " New description ");
 
@@ -140,7 +141,7 @@ class ProjectServiceTests {
 
     @Test
     void rejectsInvalidUpdateWithoutSaving() {
-        when(repository.findByIdAndOwnerId(3L, 7L)).thenReturn(Optional.of(new Project(owner, "Lab", null)));
+        when(repository.findWithLockByIdAndOwnerId(3L, 7L)).thenReturn(Optional.of(new Project(owner, "Lab", null)));
 
         assertThatThrownBy(() -> service.updateProject(OWNER_EMAIL, 3L, " ", null))
                 .isInstanceOf(ConstraintViolationException.class);
@@ -150,7 +151,7 @@ class ProjectServiceTests {
     @Test
     void publishesAndWithdrawsOwnProjectReversibly() {
         Project existing = new Project(owner, "Cache lab", null);
-        when(repository.findByIdAndOwnerId(3L, 7L)).thenReturn(Optional.of(existing));
+        when(repository.findWithLockByIdAndOwnerId(3L, 7L)).thenReturn(Optional.of(existing));
 
         Project published = service.changeVisibility(OWNER_EMAIL, 3L, ProjectVisibility.PUBLIC);
         assertThat(published.getVisibility()).isEqualTo(ProjectVisibility.PUBLIC);

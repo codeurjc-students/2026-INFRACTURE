@@ -45,6 +45,12 @@ public class Project {
     @Column(name = "published_at")
     private Instant publishedAt;
 
+    @Column(name = "cover_scenario_id")
+    private Long coverScenarioId;
+
+    @Column(name = "cover_image_key", length = 255)
+    private String coverImageKey;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -90,6 +96,28 @@ public class Project {
         this.publishedAt = null;
     }
 
+    // Switching to another scenario retires the old thumbnail immediately so it can never represent the new one.
+    // Re-selecting the current scenario keeps its existing cover image until a fresh render succeeds.
+    public String selectCoverScenario(Long scenarioId) {
+        Objects.requireNonNull(scenarioId, "Cover scenario id is required");
+        if (Objects.equals(this.coverScenarioId, scenarioId)) {
+            return null;
+        }
+        String previousKey = this.coverImageKey;
+        this.coverScenarioId = scenarioId;
+        this.coverImageKey = null;
+        return previousKey;
+    }
+
+    public String replaceCoverImageKey(String nextKey) {
+        if (nextKey != null && this.coverScenarioId == null) {
+            throw new IllegalStateException("Cover image requires a selected scenario");
+        }
+        String previousKey = this.coverImageKey;
+        this.coverImageKey = nextKey;
+        return previousKey;
+    }
+
     public Long getId() {
         return id;
     }
@@ -112,6 +140,14 @@ public class Project {
 
     public Instant getPublishedAt() {
         return publishedAt;
+    }
+
+    public Long getCoverScenarioId() {
+        return coverScenarioId;
+    }
+
+    public String getCoverImageKey() {
+        return coverImageKey;
     }
 
     public Instant getCreatedAt() {

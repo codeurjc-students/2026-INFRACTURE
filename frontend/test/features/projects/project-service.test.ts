@@ -7,6 +7,7 @@ import {
   getProjects,
   getPublicProject,
   getPublicProjects,
+  selectProjectCoverScenario,
   updateProject,
 } from "~/features/projects/api/project-service";
 import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
@@ -18,6 +19,8 @@ const project: ProjectDTO = {
   description: "Redis in front of PostgreSQL.",
   visibility: "PRIVATE",
   publishedAt: null,
+  coverScenarioId: null,
+  coverUrl: null,
   author: {
     username: "alice",
     displayName: "Alice",
@@ -124,6 +127,26 @@ describe("project service", () => {
       path: "/api/v1/projects/7/visibility",
       method: "PUT",
       body: JSON.stringify({ visibility: "PUBLIC" }),
+    });
+  });
+
+  it("selects a representative cover scenario", async () => {
+    const withCover: ProjectDTO = {
+      ...project,
+      coverScenarioId: 42,
+      coverUrl: "/api/v1/projects/7/cover?v=1234",
+    };
+    const fetch = vi.fn().mockResolvedValue(Response.json(withCover));
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(selectProjectCoverScenario("7", 42)).resolves.toEqual(
+      withCover,
+    );
+
+    expect(requestOf(fetch)).toEqual({
+      path: "/api/v1/projects/7/cover-scenario",
+      method: "PUT",
+      body: JSON.stringify({ scenarioId: 42 }),
     });
   });
 

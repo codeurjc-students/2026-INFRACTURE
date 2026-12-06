@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   changeProjectVisibility,
   getProject,
+  selectProjectCoverScenario,
   updateProject,
 } from "~/features/projects/api/project-service";
 import { getScenarios } from "~/features/projects/api/scenario-service";
@@ -31,6 +32,8 @@ const project: ProjectDTO = {
   description: "Redis in front of PostgreSQL.",
   visibility: "PRIVATE",
   publishedAt: null,
+  coverScenarioId: null,
+  coverUrl: null,
   author: { username: "alice", displayName: "Alice" },
   createdAt: "2026-10-18T10:00:00Z",
   updatedAt: "2026-10-20T10:00:00Z",
@@ -343,6 +346,87 @@ describe("project route", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText("Something went wrong. Try again in a moment."),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the current cover scenario and switches to another with Use as cover", async () => {
+    const initial: ProjectDTO = {
+      ...project,
+      coverScenarioId: 1,
+      coverUrl: "/api/v1/projects/7/cover?v=1111",
+    };
+    const updated: ProjectDTO = {
+      ...project,
+      coverScenarioId: 2,
+      coverUrl: "/api/v1/projects/7/cover?v=2222",
+    };
+    vi.mocked(getProject)
+      .mockResolvedValueOnce(initial)
+      .mockResolvedValueOnce(updated);
+    vi.mocked(getScenarios).mockResolvedValue(scenarioPage([2, 1], 0, 2));
+    vi.mocked(selectProjectCoverScenario).mockResolvedValueOnce(updated);
+    renderProject();
+
+    const coverSection = await screen.findByRole("region", {
+      name: "Project cover",
+    });
+    expect(coverSection.querySelector("img")).toHaveAttribute(
+      "src",
+      "/api/v1/projects/7/cover?v=1111",
+    );
+
+    const scenarios = screen.getByRole("region", { name: "Scenarios" });
+    expect(within(scenarios).getByText("Cover")).toBeInTheDocument();
+    const useAsCover = within(scenarios).getByRole("button", {
+      name: "Use as cover",
+    });
+    fireEvent.click(useAsCover);
+
+    expect(await screen.findByText("Project cover updated")).toBeInTheDocument();
+    expect(selectProjectCoverScenario).toHaveBeenCalledWith("7", 2);
+    expect(coverSection.querySelector("img")).toHaveAttribute(
+      "src",
+      "/api/v1/projects/7/cover?v=2222",
+    );
+  });
+
+  it("explains logo fallback when switching cover to an empty scenario or when cover selection fails", async () => {
+    const initial: ProjectDTO = {
+      ...project,
+      coverScenarioId: 1,
+      coverUrl: "/api/v1/projects/7/cover?v=1111",
+    };
+    const emptySelected: ProjectDTO = {
+      ...project,
+      coverScenarioId: 2,
+      coverUrl: null,
+    };
+    vi.mocked(getProject)
+      .mockResolvedValueOnce(initial)
+      .mockResolvedValueOnce(emptySelected)
+      .mockResolvedValueOnce(emptySelected);
+    vi.mocked(getScenarios).mockResolvedValue(scenarioPage([2, 1], 0, 2));
+    vi.mocked(selectProjectCoverScenario)
+      .mockResolvedValueOnce(emptySelected)
+      .mockRejectedValueOnce(new HttpError(400, "Cover scenario id is required"));
+    renderProject();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Use as cover" }),
+    );
+
+    expect(await screen.findByText("Project cover updated")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Showing the Infracture logo until the selected scenario/i),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Use as cover" }));
+
+    expect(
+      await screen.findByText("Could not update project cover"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Cover scenario id is required"),
     ).toBeInTheDocument();
   });
 });

@@ -15,6 +15,7 @@ import { Spinner } from "~/components/ui/spinner";
 import {
   changeProjectVisibility,
   getProject,
+  selectProjectCoverScenario,
   updateProject,
 } from "~/features/projects/api/project-service";
 import { getScenarios } from "~/features/projects/api/scenario-service";
@@ -23,6 +24,7 @@ import DetailsPage, {
   loadOrNotFound,
 } from "~/features/projects/components/details-page";
 import EditableDetails from "~/features/projects/components/editable-details";
+import ProjectCover from "~/features/projects/components/project-cover";
 import ProjectsBreadcrumb from "~/features/projects/components/projects-breadcrumb";
 import ScenarioCard from "~/features/projects/components/scenario-card";
 import {
@@ -31,7 +33,10 @@ import {
   formatDateTime,
   readDetailsForm,
 } from "~/features/projects/details-form-data";
-import type { ProjectVisibility } from "~/features/projects/model/ProjectDTO";
+import type {
+  ProjectDTO,
+  ProjectVisibility,
+} from "~/features/projects/model/ProjectDTO";
 
 export function meta({ loaderData }: Route.MetaArgs) {
   return [{ title: `${loaderData?.project.name ?? "Project"} | Infracture` }];
@@ -48,6 +53,10 @@ type VisibilityActionResult =
   | { visibilityChanged: ProjectVisibility }
   | { visibilityError: string };
 
+type CoverActionResult =
+  | { coverUpdated: ProjectDTO }
+  | { coverError: string };
+
 export async function clientAction({
   request,
   params,
@@ -63,6 +72,18 @@ export async function clientAction({
       return { visibilityChanged: rawVisibility };
     } catch (error) {
       return { visibilityError: detailsErrorMessage(error) };
+    }
+  }
+
+  if (formData.get("intent") === "cover") {
+    try {
+      const updated = await selectProjectCoverScenario(
+        params.projectId,
+        Number(formData.get("scenarioId")),
+      );
+      return { coverUpdated: updated };
+    } catch (error) {
+      return { coverError: detailsErrorMessage(error) };
     }
   }
 
@@ -92,11 +113,27 @@ export default function ProjectRoute({
 }: Pick<Route.ComponentProps, "loaderData">) {
   const { project, scenarios } = loaderData;
   const visibilityFetcher = useFetcher<VisibilityActionResult>();
+  const coverFetcher = useFetcher<CoverActionResult>();
   const newScenarioPath = `/projects/${project.id}/scenarios/new`;
   const isPublic = project.visibility === "PUBLIC";
   const nextVisibility: ProjectVisibility = isPublic ? "PRIVATE" : "PUBLIC";
   const changingVisibility = visibilityFetcher.state !== "idle";
   const visibilityData = visibilityFetcher.data;
+  const changingCover = coverFetcher.state !== "idle";
+  const pendingCoverScenarioId = changingCover
+    ? Number(coverFetcher.formData?.get("scenarioId"))
+    : null;
+  const coverData = coverFetcher.data;
+
+  function coverDescription() {
+    if (project.coverScenarioId === null) {
+      return "No scenarios yet. Showing the Infracture logo until you add and save a scenario.";
+    }
+    if (project.coverUrl !== null) {
+      return "Updates automatically whenever the selected scenario is saved.";
+    }
+    return "Showing the Infracture logo until the selected scenario has saved components and storage is available.";
+  }
 
   return (
     <DetailsPage breadcrumb={<ProjectsBreadcrumb current={project.name} />}>
@@ -127,6 +164,39 @@ export default function ProjectRoute({
           </>
         }
       />
+
+      <section
+        aria-label="Project cover"
+        className="flex flex-col gap-4 rounded-xl border bg-card p-4 sm:flex-row sm:items-center sm:p-5"
+      >
+        <ProjectCover
+          coverUrl={project.coverUrl}
+          className="h-36 w-full shrink-0 sm:w-72"
+        />
+        <div className="flex flex-col gap-1.5">
+          <h2 className="type-body font-medium text-foreground">
+            Automatic project cover
+          </h2>
+          <p className="max-w-[54ch] type-small text-muted-foreground">
+            {coverDescription()}
+          </p>
+        </div>
+      </section>
+
+      {coverData && "coverUpdated" in coverData && (
+        <Alert role="status" className="enter-soft max-w-3xl">
+          <CircleCheckIcon className="text-healthy-text" />
+          <AlertTitle>Project cover updated</AlertTitle>
+        </Alert>
+      )}
+
+      {coverData && "coverError" in coverData && (
+        <Alert variant="destructive" className="enter-soft max-w-3xl">
+          <CircleAlertIcon />
+          <AlertTitle>Could not update project cover</AlertTitle>
+          <AlertDescription>{coverData.coverError}</AlertDescription>
+        </Alert>
+      )}
 
       <section
         aria-label="Project visibility"
@@ -229,7 +299,21 @@ export default function ProjectRoute({
             loadPage={(page) => getScenarios(String(project.id), page)}
             noun="scenarios"
             renderItem={(scenario) => (
-              <ScenarioCard projectId={project.id} scenario={scenario} />
+              <ScenarioCard
+                projectId={project.id}
+                scenario={scenario}
+                coverControl={{
+                  isCover: project.coverScenarioId === scenario.id,
+                  selecting: pendingCoverScenarioId === scenario.id,
+                  disabled: changingCover,
+                  onSelect: () => {
+                    void coverFetcher.submit(
+                      { intent: "cover", scenarioId: String(scenario.id) },
+                      { method: "post" },
+                    );
+                  },
+                }}
+              />
             )}
           />
         )}

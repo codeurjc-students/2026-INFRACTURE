@@ -10,6 +10,7 @@ import PagedList from "~/components/paged-list";
 import DetailsPage, {
   loadOrNotFound,
 } from "~/features/projects/components/details-page";
+import ProjectCover from "~/features/projects/components/project-cover";
 import ScenarioCard from "~/features/projects/components/scenario-card";
 import { Button, buttonVariants } from "~/components/ui/button";
 import { getPublicProject } from "~/features/projects/api/project-service";
@@ -105,6 +106,10 @@ export default function PublicProjectRoute({
       }
     >
       <div className="flex max-w-3xl flex-col gap-4">
+        <ProjectCover
+          coverUrl={project.coverUrl}
+          className="h-44 w-full max-w-sm"
+        />
         <h1 className="type-headline">{project.name}</h1>
         {project.description && (
           <p className="max-w-[58ch] type-title text-muted-foreground">

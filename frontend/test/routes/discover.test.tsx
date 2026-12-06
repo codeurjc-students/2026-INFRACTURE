@@ -27,6 +27,8 @@ function publicProject(id: number): ProjectDTO {
     description: id === 1 ? "Redis in front of PostgreSQL." : null,
     visibility: "PUBLIC",
     publishedAt: "2026-10-20T10:00:00Z",
+    coverScenarioId: null,
+    coverUrl: null,
     author: {
       username: `author_${id}`,
       displayName: `Author ${id}`,
