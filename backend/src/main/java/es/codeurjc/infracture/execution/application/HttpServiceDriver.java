@@ -44,6 +44,11 @@ class HttpServiceDriver implements ComponentDriver {
     }
 
     @Override
+    public Set<String> ports() {
+        return Set.of(DATABASE_PORT, CACHE_PORT, QUEUE_PORT, DOWNSTREAM_PORT);
+    }
+
+    @Override
     public Service service(ExecutedComponent component, Map<String, Dependency> dependencies) {
         Map<String, String> environment = new LinkedHashMap<>();
         environment.put("APP_ROLE", "http");

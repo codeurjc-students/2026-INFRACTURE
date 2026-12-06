@@ -67,6 +67,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -105,6 +106,9 @@ class ExecutionApiSystemTests {
 
     @Autowired
     private ExecutionReconciler reconciler;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     // Docker is exercised by ComposeRuntimeEngineIntegrationTests; here the test drives each tick by hand.
     @MockitoBean
@@ -633,8 +637,9 @@ class ExecutionApiSystemTests {
         String stateless = statelessScenario(alice);
         String empty = createScenario(alice);
         String unsupported = createScenario(alice);
-        alice.write().body(graph(1, worker(ORDERS) + "," + rabbitmq(CACHE),
-                connection(ORDERS, "queue", CACHE))).put(unsupported + "/graph").then().statusCode(200);
+        alice.write().body(graph(1, worker(ORDERS) + "," + rabbitmq(CACHE) + "," + postgresql(DATABASE),
+                connection(ORDERS, "queue", CACHE) + "," + connection(ORDERS, "result", DATABASE)))
+                .put(unsupported + "/graph").then().statusCode(200);
 
         alice.write().body(run(1)).post(stateless + "/executions").then()
                 .spec(problem(409, "The scenario was saved after revision 1. Reload it to run revision 2."));
@@ -643,10 +648,70 @@ class ExecutionApiSystemTests {
                 .body("issues[0].code", equalTo("EMPTY_SCENARIO"));
         alice.write().body(run(2)).post(unsupported + "/executions").then().statusCode(422)
                 .body("issues[0].code", equalTo("UNSUPPORTED_IN_THIS_VERSION"))
-                .body("issues[0].target.key", equalTo(ORDERS));
+                .body("issues[0].target.kind", equalTo("CONNECTION"))
+                .body("issues[0].target.key", equalTo(ORDERS + ":result:" + DATABASE))
+                .body("issues[0].field", equalTo("result"));
         alice.write().body("{}").post(stateless + "/executions").then().statusCode(400);
 
         assertThat(executions.count()).isZero();
+    }
+
+    @Test
+    void runsAWorkerWithRabbitmqWithoutOptionalStorageAndProtectsPrivateMetrics() {
+        ApiSession alice = ApiSession.signUp(port);
+        ApiSession bob = ApiSession.signUp(port);
+
+        String missingBroker = createScenario(alice);
+        alice.write().body(graph(1, worker(ORDERS), "")).put(missingBroker + "/graph").then().statusCode(200);
+        alice.write().body(run(2)).post(missingBroker + "/executions").then().statusCode(422)
+                .body("issues[0].code", equalTo("MISSING_CONNECTION"))
+                .body("issues[0].field", equalTo("queue"));
+
+        String workerScenario = createScenario(alice);
+        alice.write().body(graph(1,
+                http(GATEWAY, "tasks-api", "QUEUE_PRODUCER") + "," + rabbitmq(CACHE) + "," + worker(ORDERS),
+                connection(GATEWAY, "queue", CACHE) + "," + connection(ORDERS, "queue", CACHE)))
+                .put(workerScenario + "/graph").then()
+                .statusCode(200)
+                .body("issues.findAll { it.code == 'NO_CONSUMER' }", empty());
+
+        long executionId = alice.write().body(run(2)).post(workerScenario + "/executions").then()
+                .statusCode(202)
+                .body("components.find { it.key == '" + ORDERS + "' }.type", equalTo("WORKER"))
+                .body("components.find { it.key == '" + ORDERS + "' }.name", equalTo("orders-worker"))
+                .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment.APP_ROLE", equalTo("worker"))
+                .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment.APP_MODE", equalTo("CONSUMER"))
+                .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment.PROCESSING_MS", equalTo("100"))
+                .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment.FAILURE_PERCENT", equalTo("0"))
+                .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment.MAX_ATTEMPTS", equalTo("3"))
+                .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment.QUEUE_URL",
+                        equalTo("amqp://c-" + CACHE + ":5672"))
+                .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.secrets.QUEUE_PASSWORD", equalTo(CACHE))
+                .body("plan.nodes.find { it.key == '" + ORDERS + "' }.evidence", nullValue())
+                .extract().jsonPath().getLong("id");
+
+        transactions.executeWithoutResult(_ -> assertThat(executions.findById(executionId))
+                .hasValueSatisfying(saved -> assertThat(saved.getComponents()).anySatisfy(component -> {
+                    assertThat(component.getKey().toString()).isEqualTo(ORDERS);
+                    assertThat(component.getContractVersion()).isEqualTo(2);
+                    assertThat(component.getProfile()).isEqualTo("CONSUMER");
+                    assertThat(component.getParameters())
+                            .containsExactlyInAnyOrderEntriesOf(
+                                    Map.of("processingMs", 100, "failurePercent", 0, "maxAttempts", 3));
+                })));
+
+        alice.read().get(workerScenario + "/executions/" + executionId + "/metrics").then()
+                .statusCode(200)
+                .body("components.find { it.key == '" + ORDERS + "' }.counters.name",
+                        containsInAnyOrder("tasks_completed", "tasks_retried", "tasks_failed",
+                                "processing_time_avg_ms"))
+                .body("components.find { it.key == '" + ORDERS
+                        + "' }.counters.find { it.name == 'processing_time_avg_ms' }.kind", equalTo("GAUGE"))
+                .body("components.find { it.key == '" + ORDERS
+                        + "' }.counters.find { it.name == 'processing_time_avg_ms' }.unit", equalTo("ms"));
+
+        bob.read().get(workerScenario + "/executions/" + executionId).then().statusCode(404);
+        bob.read().get(workerScenario + "/executions/" + executionId + "/metrics").then().statusCode(404);
     }
 
     @Test
@@ -1036,7 +1101,7 @@ class ExecutionApiSystemTests {
     private static String worker(String key) {
         return """
                 {"key":"%s","templateKey":"worker","name":"orders-worker","position":{"x":0,"y":0},
-                 "profile":"CONSUMER","parameters":{}}
+                 "profile":"CONSUMER","parameters":{"processingMs":100,"failurePercent":0,"maxAttempts":3}}
                 """.formatted(key);
     }
 

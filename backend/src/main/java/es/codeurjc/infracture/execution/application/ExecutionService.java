@@ -7,6 +7,7 @@ import es.codeurjc.infracture.execution.persistence.ExecutionRepository;
 import es.codeurjc.infracture.project.application.ScenarioService;
 import es.codeurjc.infracture.project.application.ScenarioValidator;
 import es.codeurjc.infracture.project.domain.Component;
+import es.codeurjc.infracture.project.domain.Connection;
 import es.codeurjc.infracture.project.domain.Scenario;
 import es.codeurjc.infracture.project.domain.ValidationIssue;
 import es.codeurjc.infracture.project.domain.ValidationIssue.Kind;
@@ -17,9 +18,11 @@ import es.codeurjc.infracture.shared.NotFoundException;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -163,14 +166,36 @@ public class ExecutionService {
                 errors.add(issue);
             }
         }
-        // A valid node still needs a driver for its profile; the drivers say which ones they run.
+        // A valid node still needs a driver for its profile and wired ports; the drivers say what they run.
+        Map<UUID, Component> byKey = new HashMap<>();
         for (Component component : scenario.getComponents()) {
+            byKey.put(component.getKey(), component);
             String profile = component.getConfiguration().profile();
             if (!planCompiler.runs(component.getType(), profile)) {
                 errors.add(new ValidationIssue(Severity.ERROR, "UNSUPPORTED_IN_THIS_VERSION",
                         "%s cannot run yet: this version has no driver for %s %s"
                                 .formatted(component.getName(), component.getType(), profile),
                         new Target(Kind.COMPONENT, component.getKey().toString()), "profile"));
+            }
+        }
+        for (Connection connection : scenario.getConnections()) {
+            Component source = byKey.get(connection.sourceKey());
+            if (source == null) {
+                continue;
+            }
+            String profile = source.getConfiguration().profile();
+            boolean declaredPort = contracts.find(source.getType())
+                    .flatMap(contract -> contract.profile(profile))
+                    .map(p -> p.ports().stream().anyMatch(port -> port.name().equals(connection.port())))
+                    .orElse(false);
+            if (declaredPort && planCompiler.runs(source.getType(), profile)
+                    && !planCompiler.runsPort(source.getType(), connection.port())) {
+                errors.add(new ValidationIssue(Severity.ERROR, "UNSUPPORTED_IN_THIS_VERSION",
+                        "%s cannot run yet: this version does not support port %s on %s"
+                                .formatted(source.getName(), connection.port(), source.getType()),
+                        new Target(Kind.CONNECTION,
+                                connection.sourceKey() + ":" + connection.port() + ":" + connection.targetKey()),
+                        connection.port()));
             }
         }
         return errors;

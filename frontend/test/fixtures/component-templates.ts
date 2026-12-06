@@ -116,6 +116,50 @@ export const rabbitmq = template(
   ["MESSAGE_BROKER"],
 );
 
+export const worker: ComponentTemplateDTO = {
+  key: "worker",
+  name: "Worker",
+  type: "WORKER",
+  contract: {
+    version: 2,
+    profiles: [
+      {
+        name: "CONSUMER",
+        parameters: [
+          { name: "processingMs", min: 0, max: 5000 },
+          { name: "failurePercent", min: 0, max: 100 },
+          { name: "maxAttempts", min: 1, max: 5 },
+        ],
+        ports: [
+          {
+            name: "queue",
+            label: "Consumes from",
+            accepts: ["MESSAGE_BROKER"],
+            min: 1,
+            max: 1,
+          },
+          {
+            name: "result",
+            label: "Writes results to",
+            accepts: ["SQL_DATABASE", "KEY_VALUE"],
+            min: 0,
+            max: 1,
+          },
+        ],
+        capabilities: [],
+      },
+    ],
+  },
+  initialConfiguration: {
+    profile: "CONSUMER",
+    parameters: {
+      processingMs: 100,
+      failurePercent: 0,
+      maxAttempts: 3,
+    },
+  },
+};
+
 // Load profiles, as GET /workload-profiles returns them.
 export const constantHttp: WorkloadProfileDTO = {
   name: "CONSTANT_HTTP",

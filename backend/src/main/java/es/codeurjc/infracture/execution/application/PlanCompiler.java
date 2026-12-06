@@ -79,6 +79,12 @@ public class PlanCompiler {
         return driver != null && driver.profiles().contains(profile);
     }
 
+    // Whether the driver for this type wires connections on the given outgoing port.
+    public boolean runsPort(ComponentType type, String port) {
+        ComponentDriver driver = drivers.get(type);
+        return driver != null && driver.ports().contains(port);
+    }
+
     public ExecutionPlan compile(Execution execution) {
         List<Node> nodes = new ArrayList<>();
         for (ExecutedComponent component : execution.getComponents()) {
@@ -91,7 +97,7 @@ public class PlanCompiler {
 
     private Node node(Execution execution, ExecutedComponent component) {
         ComponentDriver driver = driver(component);
-        Map<String, Dependency> dependencies = dependencies(execution, component);
+        Map<String, Dependency> dependencies = dependencies(execution, component, driver);
         ComponentDriver.Service service = driver.service(component, dependencies);
         String host = host(component);
         List<UUID> targets = dependencies.values().stream().map(Dependency::key).distinct().toList();
@@ -101,10 +107,15 @@ public class PlanCompiler {
     }
 
     // The validator already checked that every connection reaches a node that offers what the port needs.
-    private Map<String, Dependency> dependencies(Execution execution, ExecutedComponent component) {
+    private Map<String, Dependency> dependencies(Execution execution, ExecutedComponent component,
+            ComponentDriver sourceDriver) {
         Map<String, Dependency> dependencies = new TreeMap<>();
         for (Connection connection : execution.getConnections()) {
             if (connection.sourceKey().equals(component.getKey())) {
+                if (!sourceDriver.ports().contains(connection.port())) {
+                    throw new IllegalStateException("Driver for %s does not support port %s"
+                            .formatted(component.getType(), connection.port()));
+                }
                 ExecutedComponent target = component(execution, connection.targetKey());
                 Address address = driver(target).address(host(target));
                 if (address == null) {

@@ -1352,3 +1352,195 @@ test("runs TASK_PRODUCER against QUEUE_PRODUCER and RabbitMQ, accumulates real t
     await shot("2-summary");
   });
 });
+
+test("runs TASK_PRODUCER -> QUEUE_PRODUCER -> RabbitMQ <- Worker with bounded retries, clears NO_CONSUMER, observes real outcomes, and cleans up", async ({
+  page,
+}, testInfo) => {
+  const shot = (name: string) =>
+    page.screenshot({
+      path: testInfo.outputPath(`worker-${name}.png`),
+      fullPage: true,
+    });
+  const node = (name: string) =>
+    page.locator(".react-flow__node").filter({ hasText: name });
+  const container = (image: string) =>
+    docker("container", "ls", "-q", "--filter", INSTANCE_LABEL)
+      .split("\n")
+      .filter(Boolean)
+      .filter((id) =>
+        docker("container", "inspect", "-f", "{{.Config.Image}}", id).startsWith(
+          image,
+        ),
+      );
+
+  await test.step("Build TASK_PRODUCER -> QUEUE_PRODUCER -> RabbitMQ <- Worker and verify NO_CONSUMER clears", async () => {
+    await register(page, "worker");
+    const project = await post(page, "/api/v1/projects", "Worker lab");
+    const scenario = await post(
+      page,
+      `/api/v1/projects/${project.id}/scenarios`,
+      "Worker bounded retries",
+    );
+    await page.goto(`/projects/${project.id}/scenarios/${scenario.id}`);
+
+    // Producer -> RabbitMQ first: NO_CONSUMER warning appears.
+    await page.getByRole("button", { name: "Add HTTP Service" }).click();
+    await inspector(page).getByLabel("Name").fill("tasks-api");
+    await inspector(page).getByLabel("Profile").click();
+    await page.getByRole("option", { name: "QUEUE_PRODUCER" }).click();
+    await page.getByRole("button", { name: "Add RabbitMQ" }).click();
+    await page.getByRole("button", { name: "Fit view" }).click();
+    await page.waitForTimeout(300);
+
+    const producerHandle = await node("tasks-api")
+      .locator('.react-flow__handle[data-handleid="queue"]')
+      .boundingBox();
+    const brokerBox = await node("RabbitMQ").boundingBox();
+    await page.mouse.move(
+      producerHandle!.x + producerHandle!.width / 2,
+      producerHandle!.y + producerHandle!.height / 2,
+    );
+    await page.mouse.down();
+    await page.mouse.move(
+      brokerBox!.x + brokerBox!.width / 2,
+      brokerBox!.y + brokerBox!.height / 2,
+      { steps: 10 },
+    );
+    await page.mouse.up();
+    await expect(
+      page.getByRole("group", { name: "tasks-api Publishes to RabbitMQ" }),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Saved", exact: true }),
+    ).toBeVisible();
+    await node("RabbitMQ").click();
+    await expect(
+      inspector(page).getByText(
+        "Tasks published to RabbitMQ accumulate because no Worker consumes them",
+      ),
+    ).toBeVisible();
+
+    // Add Worker with controlled processingMs=50, failurePercent=50, maxAttempts=3 and connect to RabbitMQ.
+    await page.getByRole("button", { name: "Add Worker" }).click();
+    await inspector(page).getByLabel("Name").fill("tasks-worker");
+    await inspector(page).getByLabel("processingMs").fill("50");
+    await inspector(page).getByLabel("failurePercent").fill("50");
+    await inspector(page).getByLabel("maxAttempts").fill("3");
+    await page.getByRole("button", { name: "Fit view" }).click();
+    await page.waitForTimeout(300);
+
+    const workerHandle = await node("tasks-worker")
+      .locator('.react-flow__handle[data-handleid="queue"]')
+      .boundingBox();
+    const brokerTarget = await node("RabbitMQ").boundingBox();
+    await page.mouse.move(
+      workerHandle!.x + workerHandle!.width / 2,
+      workerHandle!.y + workerHandle!.height / 2,
+    );
+    await page.mouse.down();
+    await page.mouse.move(
+      brokerTarget!.x + brokerTarget!.width / 2,
+      brokerTarget!.y + brokerTarget!.height / 2,
+      { steps: 10 },
+    );
+    await page.mouse.up();
+    await expect(
+      page.getByRole("group", { name: "tasks-worker Consumes from RabbitMQ" }),
+    ).toBeVisible();
+
+    // Configure TASK_PRODUCER aimed at tasks-api; Worker is never offered as a target.
+    await page.getByRole("button", { name: "Load", exact: true }).click();
+    await inspector(page).getByRole("button", { name: "Add load" }).click();
+    await inspector(page).getByLabel("Profile").click();
+    await page.getByRole("option", { name: "TASK_PRODUCER" }).click();
+    await inspector(page).getByLabel("Target").click();
+    await expect(
+      page.getByRole("option", { name: "tasks-worker" }),
+    ).toHaveCount(0);
+    await page.getByRole("option", { name: "tasks-api" }).click();
+    await inspector(page).getByLabel("requestsPerSecond").fill("6");
+    await inspector(page).getByLabel("virtualUsers").fill("2");
+    await inspector(page).getByLabel("durationSeconds").fill("30");
+    await inspector(page).getByLabel("seed").fill("42");
+
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Saved", exact: true }),
+    ).toBeVisible();
+
+    // Connecting Worker removed the NO_CONSUMER warning from RabbitMQ.
+    await node("RabbitMQ").click();
+    await expect(
+      inspector(page).getByText(
+        "Tasks published to RabbitMQ accumulate because no Worker consumes them",
+      ),
+    ).toHaveCount(0);
+    await shot("1-saved");
+  });
+
+  await test.step("Run, observe real consumption, retries/exhaustion and broker metrics, then Stop cleanly", async () => {
+    await page.getByRole("button", { name: "Run" }).click();
+    await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
+    await expect(node("RabbitMQ").getByText("Healthy")).toBeVisible();
+    await expect(node("tasks-api").getByText("Healthy")).toBeVisible();
+    await expect(node("tasks-worker").getByText("Healthy")).toBeVisible();
+
+    // Inspect Worker: real completed/retried/failed counters, avg processing time gauge, no HTTP response or per-worker stop control.
+    await node("tasks-worker").click();
+    await expect(inspector(page)).not.toContainText("No response yet");
+    await expect(
+      inspector(page).getByRole("button", { name: /stop|restart|pause/i }),
+    ).toHaveCount(0);
+
+    const workerCounters = inspector(page).getByRole("figure", {
+      name: "Counters",
+    });
+    await expect(workerCounters).toContainText(
+      /Tasks completed[1-9]\d* tasks/,
+      { timeout: 30_000 },
+    );
+    await expect(workerCounters).toContainText(/Tasks retried[1-9]\d* tasks/, {
+      timeout: 30_000,
+    });
+    await expect(workerCounters).toContainText(/Tasks failed[1-9]\d* tasks/, {
+      timeout: 30_000,
+    });
+    await expect(workerCounters).toContainText(
+      /Avg processing time[1-9]\d*(?:\.\d+)? ms/,
+    );
+    await expect(workerCounters).not.toContainText(
+      /Avg processing time[1-9]\d*(?:\.\d+)? ms ·/,
+    );
+    await shot("2-worker-counters");
+
+    // Verify in RabbitMQ that exhausted tasks reached infracture.tasks.failed and real deliveries occurred.
+    const [broker] = container("rabbitmq:4-management-alpine");
+    expect(
+      docker(
+        "exec",
+        broker,
+        "rabbitmqctl",
+        "list_queues",
+        "-q",
+        "name",
+        "messages_ready",
+      ),
+    ).toMatch(/infracture\.tasks\.failed\s+[1-9]\d*/);
+
+    await node("RabbitMQ").click();
+    const brokerCounters = inspector(page).getByRole("figure", {
+      name: "Counters",
+    });
+    await expect(brokerCounters).toContainText(
+      /Messages delivered[1-9]\d* messages/,
+      { timeout: 30_000 },
+    );
+
+    await page.getByRole("button", { name: "Stop" }).click();
+    await expect(status(page)).toHaveText("Completed", { timeout: 120_000 });
+    expect(experimentResources()).toEqual([]);
+    await shot("3-completed");
+  });
+});

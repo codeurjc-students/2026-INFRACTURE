@@ -26,6 +26,7 @@ import es.codeurjc.infracture.identity.domain.UserRole;
 import es.codeurjc.infracture.project.application.ScenarioService;
 import es.codeurjc.infracture.project.application.ScenarioValidator;
 import es.codeurjc.infracture.project.domain.ComponentDraft;
+import es.codeurjc.infracture.project.domain.Connection;
 import es.codeurjc.infracture.project.domain.Project;
 import es.codeurjc.infracture.project.domain.Scenario;
 import es.codeurjc.infracture.project.domain.ValidationIssue;
@@ -51,10 +52,17 @@ class ExecutionServiceTests {
     private static final String OWNER = "alice@example.com";
     private static final UUID ORDERS = UUID.fromString("3f0c8a1e-5b7d-4c2a-9f1e-2d6b8a4c7e10");
     private static final UUID BROKER = UUID.fromString("0b9c8d7e-6f5a-4b3c-8d2e-1f0a9b8c7d6e");
+    private static final UUID WORKER = UUID.fromString("4c5d6e7f-8a9b-4c0d-9e1f-2a3b4c5d6e7f");
+    private static final UUID DATABASE = UUID.fromString("7c2e4a6b-8d0f-4b1c-9e3a-5f7b9d1c3e5a");
     private static final Map<String, ComponentTemplate> TEMPLATES = Map.of(
             "http-service", new ComponentTemplate("http-service", "HTTP Service", ComponentType.HTTP_SERVICE, true,
                     new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0))),
             "rabbitmq", new ComponentTemplate("rabbitmq", "RabbitMQ", ComponentType.RABBITMQ, true,
+                    new ComponentConfiguration("DEFAULT", Map.of())),
+            "worker", new ComponentTemplate("worker", "Worker", ComponentType.WORKER, true,
+                    new ComponentConfiguration("CONSUMER",
+                            Map.of("processingMs", 100, "failurePercent", 0, "maxAttempts", 3))),
+            "postgresql", new ComponentTemplate("postgresql", "PostgreSQL", ComponentType.POSTGRESQL, true,
                     new ComponentConfiguration("DEFAULT", Map.of())));
 
     private final ExecutionRepository repository = mock(ExecutionRepository.class);
@@ -176,6 +184,38 @@ class ExecutionServiceTests {
 
         assertThat(execution.getPlan().nodes()).extracting(node -> node.container().image())
                 .containsExactlyInAnyOrder("infracture/demo-app:0.1.0", "rabbitmq:test");
+    }
+
+    @Test
+    void rejectsConnectionsOnPortsThatADriverDoesNotSupportYet() {
+        ExecutionService withWorker = new ExecutionService(repository, scenarioService,
+                new ScenarioValidator(contracts), contracts,
+                new PlanCompiler(List.of(new WorkerDriver("infracture/demo-app:0.1.0"),
+                        new RabbitmqDriver("rabbitmq:test"), new PostgresqlDriver("postgres:test")),
+                        "local", "infracture/load-generator:0.1.0"),
+                new ExecutionJournal(events.repository, new LogRedactor(new ExecutionCredentials(), "", "")),
+                Clock.fixed(NOW, ZoneOffset.UTC));
+        Scenario scenario = new Scenario(project, "Run", null);
+        ReflectionTestUtils.setField(scenario, "id", 3L);
+        scenario.replaceGraph(1, List.of(
+                new ComponentDraft(WORKER, "worker", "tasks-worker", 0, 0,
+                        new ComponentConfiguration("CONSUMER",
+                                Map.of("processingMs", 100, "failurePercent", 0, "maxAttempts", 3))),
+                rabbitmq(),
+                new ComponentDraft(DATABASE, "postgresql", "results-db", 0, 0,
+                        new ComponentConfiguration("DEFAULT", Map.of()))),
+                List.of(new Connection(WORKER, "queue", BROKER), new Connection(WORKER, "result", DATABASE)),
+                null, TEMPLATES);
+        when(scenarioService.lockOwnScenario(OWNER, 5L, 3L)).thenReturn(scenario);
+        when(repository.findByReleasedAtIsNull()).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> withWorker.run(OWNER, 5L, 3L, 2))
+                .isInstanceOfSatisfying(ScenarioNotRunnableException.class,
+                        exception -> assertThat(exception.getIssues()).containsExactly(new ValidationIssue(
+                                Severity.ERROR, "UNSUPPORTED_IN_THIS_VERSION",
+                                "tasks-worker cannot run yet: this version does not support port result on WORKER",
+                                new Target(Kind.CONNECTION, WORKER + ":result:" + DATABASE), "result")));
+        verify(repository, never()).saveAndFlush(any());
     }
 
     @Test

@@ -749,4 +749,126 @@ describe("execution client against the real API", () => {
       outcome: "COMPLETED",
     });
   }, 240_000);
+
+  it("configures a Worker consumer with bounded retries, clears NO_CONSUMER, rejects unsupported result port, and exposes Worker metric descriptors", async () => {
+    const ordersKey = crypto.randomUUID();
+    const brokerKey = crypto.randomUUID();
+    const workerKey = crypto.randomUUID();
+    const dbKey = crypto.randomUUID();
+    const loaded = await scenarioLoader({
+      params: { projectId, scenarioId },
+    } as never);
+    const revision = loaded.graph.revision;
+
+    const workerComponent = {
+      key: workerKey,
+      templateKey: "worker",
+      name: "tasks-worker",
+      position: { x: 460, y: 0 },
+      profile: "CONSUMER",
+      parameters: {
+        processingMs: 120,
+        failurePercent: 25,
+        maxAttempts: 3,
+      },
+    };
+    const baseComponents = [
+      {
+        key: ordersKey,
+        templateKey: "http-service",
+        name: "tasks-api",
+        position: { x: 0, y: 0 },
+        profile: "QUEUE_PRODUCER",
+        parameters: { responseDelayMs: 0 } as Record<string, number>,
+      },
+      {
+        key: brokerKey,
+        templateKey: "rabbitmq",
+        name: "tasks-broker",
+        position: { x: 240, y: 0 },
+        profile: "DEFAULT",
+        parameters: {} as Record<string, number>,
+      },
+      workerComponent,
+    ];
+
+    // Connecting Worker.result to PostgreSQL validates statically, but Run rejects it until optional stores land.
+    const withResult = await saveGraph(projectId, scenarioId, {
+      revision,
+      components: [
+        ...baseComponents,
+        {
+          key: dbKey,
+          templateKey: "postgresql",
+          name: "results-db",
+          position: { x: 700, y: 0 },
+          profile: "DEFAULT",
+          parameters: {},
+        },
+      ],
+      connections: [
+        { sourceKey: ordersKey, port: "queue", targetKey: brokerKey },
+        { sourceKey: workerKey, port: "queue", targetKey: brokerKey },
+        { sourceKey: workerKey, port: "result", targetKey: dbKey },
+      ],
+      workload: null,
+    });
+    const unsupportedRun = await runScenario(
+      projectId,
+      scenarioId,
+      withResult.revision,
+    ).catch((caught: unknown) => caught);
+    expect(unsupportedRun).toBeInstanceOf(HttpError);
+    expect(unsupportedRun).toMatchObject({ status: 422 });
+
+    // Without optional store, Worker clears NO_CONSUMER and runs with frozen parameters and counter descriptors.
+    const runnable = await saveGraph(projectId, scenarioId, {
+      revision: withResult.revision,
+      components: baseComponents,
+      connections: [
+        { sourceKey: ordersKey, port: "queue", targetKey: brokerKey },
+        { sourceKey: workerKey, port: "queue", targetKey: brokerKey },
+      ],
+      workload: {
+        targetKey: ordersKey,
+        profile: "TASK_PRODUCER",
+        parameters: {
+          requestsPerSecond: 5,
+          virtualUsers: 2,
+          durationSeconds: 30,
+        },
+        seed: 42,
+      },
+    });
+    expect(runnable.issues).toEqual([]);
+
+    current = await runScenario(projectId, scenarioId, runnable.revision);
+    expect(current.components).toContainEqual(
+      expect.objectContaining({
+        key: workerKey,
+        name: "tasks-worker",
+        type: "WORKER",
+      }),
+    );
+
+    const metrics = await getExecutionMetrics(projectId, scenarioId, current.id);
+    const workerMetrics = metrics.components.find(
+      (entry) => entry.key === workerKey,
+    );
+    expect(workerMetrics?.counters).toHaveLength(4);
+    expect(workerMetrics?.counters).toEqual(
+      expect.arrayContaining([
+        { name: "tasks_completed", kind: "COUNTER", unit: "tasks" },
+        { name: "tasks_retried", kind: "COUNTER", unit: "tasks" },
+        { name: "tasks_failed", kind: "COUNTER", unit: "tasks" },
+        { name: "processing_time_avg_ms", kind: "GAUGE", unit: "ms" },
+      ]),
+    );
+
+    current = await stopExecution(projectId, scenarioId, current.id);
+    await expect(released(scenarioId)).resolves.toMatchObject({
+      phase: "RELEASED",
+      outcome: "COMPLETED",
+    });
+  }, 240_000);
 });

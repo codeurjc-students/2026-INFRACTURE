@@ -21,7 +21,7 @@ import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -32,7 +32,7 @@ import tools.jackson.databind.json.JsonMapper;
 // `infracture.tasks.publish.failed` counts unconfirmed publications: a confirmation timeout returns 503 even if
 // the broker later accepts the in-flight message, and a client retry creates a new task id.
 @Component
-@ConditionalOnProperty(name = "QUEUE_URL")
+@ConditionalOnExpression("!'${QUEUE_URL:}'.isEmpty() && '${APP_ROLE:}' == 'http'")
 public class TaskPublisher {
 
     private static final Logger log = LoggerFactory.getLogger(TaskPublisher.class);
@@ -63,8 +63,7 @@ public class TaskPublisher {
     }
 
     public void declareTopology() {
-        admin.declareQueue(TaskTopology.tasksQueue());
-        admin.declareQueue(TaskTopology.failedQueue());
+        TaskTopology.declareQueues(admin);
     }
 
     public PublishedTask publish(Integer workMs, Long sequence) {

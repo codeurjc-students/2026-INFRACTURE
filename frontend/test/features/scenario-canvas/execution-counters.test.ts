@@ -387,6 +387,71 @@ describe("execution counters", () => {
     ]);
   });
 
+  it("orders and formats Worker task counters and average processing time gauge", () => {
+    const WORKER = "4c5d6e7f-8a9b-4c0d-9e1f-2a3b4c5d6e7f";
+    const readings = counterReadings(
+      component(
+        [
+          { name: "processing_time_avg_ms", kind: "GAUGE", unit: "ms" },
+          { name: "tasks_failed", kind: "COUNTER", unit: "tasks" },
+          { name: "tasks_completed", kind: "COUNTER", unit: "tasks" },
+          { name: "tasks_retried", kind: "COUNTER", unit: "tasks" },
+        ],
+        WORKER,
+      ),
+      [
+        sample(
+          1,
+          0,
+          {
+            tasks_completed: 2,
+            tasks_retried: 2,
+            tasks_failed: 1,
+            processing_time_avg_ms: 102.5,
+          },
+          WORKER,
+        ),
+        sample(
+          2,
+          5,
+          {
+            tasks_completed: 7,
+            tasks_retried: 6,
+            tasks_failed: 3,
+            processing_time_avg_ms: 105.25,
+          },
+          WORKER,
+        ),
+      ],
+    );
+
+    expect(readings.map((reading) => reading.label)).toEqual([
+      "Tasks completed",
+      "Tasks retried",
+      "Tasks failed",
+      "Avg processing time",
+    ]);
+    expect(readings.map(formatCounter)).toEqual([
+      "7 tasks · 1/s",
+      "6 tasks · 0.8/s",
+      "3 tasks · 0.4/s",
+      "105.25 ms",
+    ]);
+
+    // Before any task runs, avg processing time is omitted by scraper and renders as No reading.
+    const emptyAvg = counterReadings(
+      component(
+        [
+          { name: "tasks_completed", kind: "COUNTER", unit: "tasks" },
+          { name: "processing_time_avg_ms", kind: "GAUGE", unit: "ms" },
+        ],
+        WORKER,
+      ),
+      [sample(1, 0, { tasks_completed: 0 }, WORKER)],
+    );
+    expect(emptyAvg.map(formatCounter)).toEqual(["0 tasks", "No reading"]);
+  });
+
   it("humanizes future counter names", () => {
     expect(counterLabel("queue_depth")).toBe("Queue depth");
   });
