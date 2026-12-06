@@ -34,6 +34,7 @@ class PlanCompilerTests {
     static final UUID DATABASE = UUID.fromString("7c2e4a6b-8d0f-4b1c-9e3a-5f7b9d1c3e5a");
     static final UUID CACHE = UUID.fromString("9d8c7b6a-5e4f-4a3b-9c2d-1e0f9a8b7c6d");
     static final UUID BROKER = UUID.fromString("0b9c8d7e-6f5a-4b3c-8d2e-1f0a9b8c7d6e");
+    static final UUID WORKER = UUID.fromString("4c5d6e7f-8a9b-4c0d-9e1f-2a3b4c5d6e7f");
     static final UUID GATEWAY = UUID.fromString("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d");
     static final UUID EDGE = UUID.fromString("2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e");
     static final String POSTGRESQL_IMAGE = "postgres:18.7-alpine";
@@ -44,6 +45,7 @@ class PlanCompilerTests {
             Map.of("requestsPerSecond", 10, "virtualUsers", 5, "durationSeconds", 60), 42);
 
     private final PlanCompiler compiler = new PlanCompiler(List.of(new HttpServiceDriver("infracture/demo-app:0.1.0"),
+            new WorkerDriver("infracture/demo-app:0.1.0"),
             new PostgresqlDriver(POSTGRESQL_IMAGE), new RedisDriver(REDIS_IMAGE),
             new RabbitmqDriver(RABBITMQ_IMAGE)), "local", LOAD_IMAGE);
 
@@ -191,7 +193,54 @@ class PlanCompilerTests {
         assertThat(compiler.runs(ComponentType.POSTGRESQL, "DEFAULT")).isTrue();
         assertThat(compiler.runs(ComponentType.REDIS, "DEFAULT")).isTrue();
         assertThat(compiler.runs(ComponentType.RABBITMQ, "DEFAULT")).isTrue();
-        assertThat(compiler.runs(ComponentType.WORKER, "CONSUMER")).isFalse();
+        assertThat(compiler.runs(ComponentType.WORKER, "CONSUMER")).isTrue();
+        assertThat(compiler.runs(ComponentType.WORKER, "UNKNOWN")).isFalse();
+        assertThat(compiler.runsPort(ComponentType.WORKER, "queue")).isTrue();
+        assertThat(compiler.runsPort(ComponentType.WORKER, "result")).isFalse();
+    }
+
+    @Test
+    void compilesWorkerConsumerWithRabbitmqDependencySecretsAndCounters() {
+        ExecutionPlan plan = compiler.compile(workerExecution(12L, false, null));
+
+        assertThat(plan.nodes()).extracting(ExecutionPlan.Node::key).containsExactly(ORDERS, BROKER, WORKER);
+        ExecutionPlan.Node worker = plan.node(WORKER);
+        assertThat(worker.container().image()).isEqualTo("infracture/demo-app:0.1.0");
+        assertThat(worker.wiring().dependencies()).containsExactly(BROKER);
+        assertThat(worker.wiring().environment())
+                .containsEntry("APP_ROLE", "worker")
+                .containsEntry("APP_MODE", "CONSUMER")
+                .containsEntry("COMPONENT_NAME", "tasks-worker")
+                .containsEntry("PROCESSING_MS", "250")
+                .containsEntry("FAILURE_PERCENT", "25")
+                .containsEntry("MAX_ATTEMPTS", "4")
+                .containsEntry("QUEUE_URL", "amqp://c-" + BROKER + ":5672")
+                .containsEntry("QUEUE_USER", "app");
+        assertThat(worker.wiring().secrets()).containsExactlyEntriesOf(Map.of("QUEUE_PASSWORD", BROKER));
+        assertThat(worker.health()).isEqualTo(new ExecutionPlan.HttpProbe(8080, "/health", 2, 2, 15, 60));
+        assertThat(worker.evidence()).isNull();
+        assertThat(worker.counters().endpoint())
+                .isEqualTo(java.net.URI.create("http://c-" + WORKER + ":8080/metrics"));
+        assertThat(worker.counters().series())
+                .containsEntry("tasks_completed",
+                        ExecutionPlan.MetricSeries.counter("infracture_worker_tasks_completed_total", "tasks"))
+                .containsEntry("tasks_retried",
+                        ExecutionPlan.MetricSeries.counter("infracture_worker_tasks_retried_total", "tasks"))
+                .containsEntry("tasks_failed",
+                        ExecutionPlan.MetricSeries.counter("infracture_worker_tasks_failed_total", "tasks"))
+                .containsEntry("processing_time_avg_ms",
+                        ExecutionPlan.MetricSeries.gauge("infracture_worker_processing_time_avg_ms", "ms"));
+    }
+
+    @Test
+    void refusesWorkerLoadTargetAndUnsupportedResultPortInCompiler() {
+        Workload loadAtWorker = new Workload(WORKER, "CONSTANT_HTTP",
+                Map.of("requestsPerSecond", 5, "virtualUsers", 2, "durationSeconds", 30), 42);
+        assertThatIllegalStateException().isThrownBy(() -> compiler.compile(workerExecution(12L, false, loadAtWorker)))
+                .withMessage("WORKER does not accept HTTP load");
+
+        assertThatIllegalStateException().isThrownBy(() -> compiler.compile(workerExecution(12L, true, null)))
+                .withMessage("Driver for WORKER does not support port result");
     }
 
     @Test
@@ -370,6 +419,46 @@ class PlanCompilerTests {
                 workload, templates);
         Execution execution = new Execution(scenario, Map.of(
                 ComponentType.HTTP_SERVICE, 1, ComponentType.RABBITMQ, 1), workload == null ? null : 1);
+        ReflectionTestUtils.setField(execution, "id", id);
+        return execution;
+    }
+
+    static Execution workerExecution(Long id, boolean withResultPort, Workload workload) {
+        Map<String, ComponentTemplate> templates = Map.of(
+                "http-service", new ComponentTemplate("http-service", "HTTP Service", ComponentType.HTTP_SERVICE,
+                        true, new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0))),
+                "rabbitmq", new ComponentTemplate("rabbitmq", "RabbitMQ", ComponentType.RABBITMQ, true,
+                        new ComponentConfiguration("DEFAULT", Map.of())),
+                "worker", new ComponentTemplate("worker", "Worker", ComponentType.WORKER, true,
+                        new ComponentConfiguration("CONSUMER",
+                                Map.of("processingMs", 100, "failurePercent", 0, "maxAttempts", 3))),
+                "postgresql", new ComponentTemplate("postgresql", "PostgreSQL", ComponentType.POSTGRESQL, true,
+                        new ComponentConfiguration("DEFAULT", Map.of())));
+        Scenario scenario = new Scenario(new Project(
+                new User("alice", "hash", "alice@example.com", "Alice", UserRole.USER), "Lab", null), "Run", null);
+        List<ComponentDraft> nodes = new java.util.ArrayList<>(List.of(
+                new ComponentDraft(ORDERS, "http-service", "orders-api", 0, 0,
+                        new ComponentConfiguration("QUEUE_PRODUCER", Map.of("responseDelayMs", 0))),
+                new ComponentDraft(BROKER, "rabbitmq", "tasks-broker", 0, 0,
+                        new ComponentConfiguration("DEFAULT", Map.of())),
+                new ComponentDraft(WORKER, "worker", "tasks-worker", 0, 0,
+                        new ComponentConfiguration("CONSUMER",
+                                Map.of("processingMs", 250, "failurePercent", 25, "maxAttempts", 4)))));
+        List<Connection> connections = new java.util.ArrayList<>(List.of(
+                new Connection(ORDERS, "queue", BROKER),
+                new Connection(WORKER, "queue", BROKER)));
+        Map<ComponentType, Integer> versions = new java.util.EnumMap<>(ComponentType.class);
+        versions.put(ComponentType.HTTP_SERVICE, 1);
+        versions.put(ComponentType.RABBITMQ, 1);
+        versions.put(ComponentType.WORKER, 2);
+        if (withResultPort) {
+            nodes.add(new ComponentDraft(DATABASE, "postgresql", "results-db", 0, 0,
+                    new ComponentConfiguration("DEFAULT", Map.of())));
+            connections.add(new Connection(WORKER, "result", DATABASE));
+            versions.put(ComponentType.POSTGRESQL, 1);
+        }
+        scenario.replaceGraph(1, nodes, connections, workload, templates);
+        Execution execution = new Execution(scenario, versions, workload == null ? null : 1);
         ReflectionTestUtils.setField(execution, "id", id);
         return execution;
     }

@@ -67,6 +67,8 @@ public class QueueConfiguration {
     @Bean
     public RabbitTemplate rabbitTemplate(CachingConnectionFactory connectionFactory) {
         RabbitTemplate template = new RabbitTemplate(connectionFactory);
+        // Separate publisher connection prevents broker flow-control alarms from deadlocking consumer ACKs.
+        template.setUsePublisherConnection(true);
         // Mandatory ensures unroutable messages trigger a return before the broker ack, preventing false 202s.
         template.setMandatory(true);
         // CorrelationData records the returned message; an explicit callback avoids RabbitTemplate's fallback warning.

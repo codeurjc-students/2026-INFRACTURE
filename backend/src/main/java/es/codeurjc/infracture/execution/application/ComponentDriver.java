@@ -19,6 +19,11 @@ public interface ComponentDriver {
     // The profiles of the type this driver can run. Run refuses a node whose profile is not here.
     Set<String> profiles();
 
+    // The outgoing ports this driver wires. Fail-closed so a port added to a contract cannot be silently ignored.
+    default Set<String> ports() {
+        return Set.of();
+    }
+
     // dependencies is keyed by port name.
     Service service(ExecutedComponent component, Map<String, Dependency> dependencies);
 

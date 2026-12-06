@@ -57,6 +57,7 @@ import {
   repeatedRead,
   taskProducer,
   weightedCrud,
+  worker,
 } from "../fixtures/component-templates";
 
 vi.mock("~/features/projects/api/project-service");
@@ -2475,5 +2476,142 @@ describe("running the scenario", () => {
     expect(brokerCounters).toHaveTextContent(
       "Messages delivered0 messages · 0/s",
     );
+  });
+
+  it("renders Worker consumer parameters, Consumes from dependency, and task outcome counters without HTTP response or individual worker controls", async () => {
+    const brokerKey = "22222222-2222-4222-8222-222222222222";
+    const workerKey = "33333333-3333-4333-8333-333333333333";
+    vi.mocked(getProject).mockResolvedValue(project);
+    vi.mocked(getScenario).mockResolvedValue({ ...scenario, revision: 2 });
+    vi.mocked(getComponentTemplates).mockResolvedValue({
+      content: [httpService, rabbitmq, worker],
+      page: { size: 100, number: 0, totalElements: 3, totalPages: 1 },
+    });
+    vi.mocked(getGraph).mockResolvedValue({
+      revision: 2,
+      components: [
+        {
+          key: brokerKey,
+          templateKey: "rabbitmq",
+          type: "RABBITMQ",
+          name: "Tasks Broker",
+          position: { x: 320, y: 100 },
+          profile: "DEFAULT",
+          parameters: {},
+        },
+        {
+          key: workerKey,
+          templateKey: "worker",
+          type: "WORKER",
+          name: "Orders Worker",
+          position: { x: 560, y: 100 },
+          profile: "CONSUMER",
+          parameters: {
+            processingMs: 150,
+            failurePercent: 25,
+            maxAttempts: 3,
+          },
+        },
+      ],
+      connections: [
+        { sourceKey: workerKey, port: "queue", targetKey: brokerKey },
+      ],
+      workload: null,
+      issues: [],
+    });
+    vi.mocked(getCurrentExecution).mockResolvedValue(
+      execution({
+        phase: "RUNNING",
+        components: [
+          {
+            key: brokerKey,
+            type: "RABBITMQ",
+            name: "Tasks Broker",
+            status: "HEALTHY",
+            response: null,
+          },
+          {
+            key: workerKey,
+            type: "WORKER",
+            name: "Orders Worker",
+            status: "HEALTHY",
+            response: null,
+          },
+        ],
+      }),
+    );
+    vi.mocked(getExecutionMetrics).mockResolvedValue({
+      source: "DOCKER_STATS",
+      cpuUnit: "PERCENT_OF_ONE_CORE",
+      memoryUnit: "BYTES",
+      intervalSeconds: 5,
+      capturing: true,
+      hasMore: false,
+      nextAfter: 2,
+      components: [
+        {
+          key: workerKey,
+          name: "Orders Worker",
+          cpuLimitPercent: 50,
+          memoryLimitBytes: 384 * 1024 * 1024,
+          counters: [
+            { name: "tasks_completed", kind: "COUNTER", unit: "tasks" },
+            { name: "tasks_retried", kind: "COUNTER", unit: "tasks" },
+            { name: "tasks_failed", kind: "COUNTER", unit: "tasks" },
+            { name: "processing_time_avg_ms", kind: "GAUGE", unit: "ms" },
+          ],
+        },
+      ],
+      samples: [
+        {
+          id: 1,
+          componentKey: workerKey,
+          at: "2026-12-06T10:00:00Z",
+          cpuPercent: 3,
+          memoryBytes: 120_000_000,
+          counters: {
+            tasks_completed: 4,
+            tasks_retried: 2,
+            tasks_failed: 1,
+            processing_time_avg_ms: 152.4,
+          },
+        },
+        {
+          id: 2,
+          componentKey: workerKey,
+          at: "2026-12-06T10:00:05Z",
+          cpuPercent: 4,
+          memoryBytes: 121_000_000,
+          counters: {
+            tasks_completed: 9,
+            tasks_retried: 4,
+            tasks_failed: 2,
+            processing_time_avg_ms: 151.8,
+          },
+        },
+      ],
+    });
+    renderScenario();
+
+    const workerNode = await screen.findByText("Orders Worker");
+    fireEvent.click(workerNode);
+    const inspector = screen.getByRole("complementary", { name: "Inspector" });
+    expect(inspector).toHaveTextContent("Consumes from → Tasks Broker");
+    expect(inspector).not.toHaveTextContent("No response yet");
+    expect(within(inspector).getByLabelText("processingMs")).toHaveValue(150);
+    expect(within(inspector).getByLabelText("failurePercent")).toHaveValue(25);
+    expect(within(inspector).getByLabelText("maxAttempts")).toHaveValue(3);
+    expect(
+      within(inspector).queryByRole("button", { name: /stop|restart|pause/i }),
+    ).toBeNull();
+
+    const workerCounters = await within(inspector).findByRole("figure", {
+      name: "Counters",
+    });
+    expect(workerCounters).toHaveTextContent("Tasks completed9 tasks · 1/s");
+    expect(workerCounters).toHaveTextContent("Tasks retried4 tasks · 0.4/s");
+    expect(workerCounters).toHaveTextContent("Tasks failed2 tasks · 0.2/s");
+    expect(workerCounters).toHaveTextContent("Avg processing time151.8 ms");
+    expect(workerCounters).not.toHaveTextContent(/Avg processing time151\.8 ms ·/);
   });
 });

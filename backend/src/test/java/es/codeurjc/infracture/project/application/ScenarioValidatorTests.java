@@ -90,7 +90,7 @@ class ScenarioValidatorTests {
                 node(CACHE, "redis", "cache", "DEFAULT", Map.of()),
                 node(DATABASE, "postgresql", "orders-db", "DEFAULT", Map.of()),
                 node(BROKER, "rabbitmq", "tasks", "DEFAULT", Map.of()),
-                node(WORKER, "worker", "worker", "CONSUMER", Map.of())),
+                node(WORKER, "worker", "worker", "CONSUMER", workerParams())),
                 List.of(
                         new Connection(ORDERS, "cache", CACHE),
                         new Connection(ORDERS, "database", DATABASE),
@@ -105,7 +105,7 @@ class ScenarioValidatorTests {
     void reportsConnectionsThatTheirProfileNoLongerAllowsAsErrors() {
         scenario.replaceGraph(1, List.of(
                 node(ORDERS, "http-service", "orders-api", "STATELESS", Map.of("responseDelayMs", 0)),
-                node(WORKER, "worker", "worker", "CONSUMER", Map.of()),
+                node(WORKER, "worker", "worker", "CONSUMER", workerParams()),
                 node(CACHE, "redis", "cache", "DEFAULT", Map.of())),
                 List.of(
                         new Connection(ORDERS, "cache", CACHE),
@@ -125,7 +125,7 @@ class ScenarioValidatorTests {
         scenario.replaceGraph(1, List.of(
                 node(ORDERS, "http-service", "orders-api", "LEGACY", Map.of()),
                 node(CACHE, "redis", "cache", "LEGACY", Map.of()),
-                node(WORKER, "worker", "worker", "CONSUMER", Map.of())),
+                node(WORKER, "worker", "worker", "CONSUMER", workerParams())),
                 List.of(
                         new Connection(ORDERS, "cache", CACHE),
                         new Connection(WORKER, "result", CACHE)),
@@ -139,7 +139,7 @@ class ScenarioValidatorTests {
     void reportsPortsWithFewerConnectionsThanTheirMinimumOnTheNode() {
         scenario.replaceGraph(1, List.of(
                 node(ORDERS, "http-service", "orders-api", "DATABASE_CRUD", Map.of("responseDelayMs", 0)),
-                node(WORKER, "worker", "worker", "CONSUMER", Map.of())), List.of(), null, templates);
+                node(WORKER, "worker", "worker", "CONSUMER", workerParams())), List.of(), null, templates);
 
         assertThat(withoutLoad(validator.validate(scenario))).containsExactly(
                 new ValidationIssue(Severity.ERROR, "MISSING_CONNECTION",
@@ -153,7 +153,7 @@ class ScenarioValidatorTests {
     @Test
     void reportsPortsWithMoreConnectionsThanTheirMaximumOnTheNode() {
         scenario.replaceGraph(1, List.of(
-                node(WORKER, "worker", "worker", "CONSUMER", Map.of()),
+                node(WORKER, "worker", "worker", "CONSUMER", workerParams()),
                 node(BROKER, "rabbitmq", "tasks", "DEFAULT", Map.of()),
                 node(DATABASE, "postgresql", "orders-db", "DEFAULT", Map.of()),
                 node(CACHE, "redis", "cache", "DEFAULT", Map.of())),
@@ -198,7 +198,7 @@ class ScenarioValidatorTests {
                 node(DATABASE, "postgresql", "orders-db", "DEFAULT", Map.of()),
                 node(PRODUCER, "http-service", "tasks-api", "QUEUE_PRODUCER", Map.of("responseDelayMs", 0)),
                 node(BROKER, "rabbitmq", "tasks", "DEFAULT", Map.of()),
-                node(WORKER, "worker", "worker", "CONSUMER", Map.of())),
+                node(WORKER, "worker", "worker", "CONSUMER", workerParams())),
                 List.of(
                         new Connection(GATEWAY, "downstream", ORDERS),
                         new Connection(ORDERS, "cache", CACHE),
@@ -436,7 +436,7 @@ class ScenarioValidatorTests {
         ComponentDraft producer = node(PRODUCER, "http-service", "tasks-api", "QUEUE_PRODUCER",
                 Map.of("responseDelayMs", 0));
         ComponentDraft broker = node(BROKER, "rabbitmq", "tasks-broker", "DEFAULT", Map.of());
-        ComponentDraft worker = node(WORKER, "worker", "tasks-worker", "CONSUMER", Map.of());
+        ComponentDraft worker = node(WORKER, "worker", "tasks-worker", "CONSUMER", workerParams());
         Map<String, Integer> valid = constantHttp(5, 2, 60);
 
         // QUEUE_PRODUCER -> RabbitMQ without Worker allows TASK_PRODUCER and only emits NO_CONSUMER warning.
@@ -497,9 +497,33 @@ class ScenarioValidatorTests {
                         "TASK_PRODUCER does not accept datasetSize", LOAD, "datasetSize"));
     }
 
+    @Test
+    void validatesWorkerConsumerParametersAndBounds() {
+        scenario.replaceGraph(1, List.of(
+                node(WORKER, "worker", "tasks-worker", "CONSUMER",
+                        Map.of("processingMs", -1, "failurePercent", 101, "maxAttempts", 6)),
+                node(BROKER, "rabbitmq", "tasks-broker", "DEFAULT", Map.of())),
+                List.of(new Connection(WORKER, "queue", BROKER)), null, templates);
+
+        assertThat(withoutLoad(validator.validate(scenario))).containsExactly(
+                new ValidationIssue(Severity.ERROR, "PARAMETER_OUT_OF_RANGE",
+                        "processingMs must be between 0 and 5000",
+                        new Target(Kind.COMPONENT, WORKER.toString()), "processingMs"),
+                new ValidationIssue(Severity.ERROR, "PARAMETER_OUT_OF_RANGE",
+                        "failurePercent must be between 0 and 100",
+                        new Target(Kind.COMPONENT, WORKER.toString()), "failurePercent"),
+                new ValidationIssue(Severity.ERROR, "PARAMETER_OUT_OF_RANGE",
+                        "maxAttempts must be between 1 and 5",
+                        new Target(Kind.COMPONENT, WORKER.toString()), "maxAttempts"));
+    }
+
     // The graph tests leave the load out; the load tests check its issues.
     private static List<ValidationIssue> withoutLoad(List<ValidationIssue> issues) {
         return issues.stream().filter(issue -> issue.target().kind() != Kind.WORKLOAD).toList();
+    }
+
+    private static Map<String, Integer> workerParams() {
+        return Map.of("processingMs", 100, "failurePercent", 0, "maxAttempts", 3);
     }
 
     private static ComponentTypeDefinition definition(TemplateContract contract) {

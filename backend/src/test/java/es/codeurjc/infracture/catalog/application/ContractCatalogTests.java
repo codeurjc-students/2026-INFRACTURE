@@ -22,12 +22,12 @@ class ContractCatalogTests {
     private final ContractCatalog catalog = ContractCatalogs.standard();
 
     @ParameterizedTest
-    @CsvSource({ "HTTP_SERVICE, STATELESS", "WORKER, CONSUMER", "POSTGRESQL, DEFAULT", "REDIS, DEFAULT",
-            "RABBITMQ, DEFAULT" })
-    void givesEveryNodeTypeAtLeastOneProfile(ComponentType type, String profile) {
+    @CsvSource({ "HTTP_SERVICE, STATELESS, 1", "WORKER, CONSUMER, 2", "POSTGRESQL, DEFAULT, 1", "REDIS, DEFAULT, 1",
+            "RABBITMQ, DEFAULT, 1" })
+    void givesEveryNodeTypeAtLeastOneProfile(ComponentType type, String profile, int version) {
         TemplateContract contract = catalog.find(type).orElseThrow();
 
-        assertThat(contract.version()).isEqualTo(1);
+        assertThat(contract.version()).isEqualTo(version);
         assertThat(contract.profiles()).extracting(ProfileContract::name).contains(profile);
     }
 
@@ -141,7 +141,33 @@ class ContractCatalogTests {
     void acceptsConfigurationsInsideTheLimits() {
         assertThat(check(ComponentType.HTTP_SERVICE, "STATELESS", Map.of("responseDelayMs", 0))).isEmpty();
         assertThat(check(ComponentType.HTTP_SERVICE, "STATELESS", Map.of("responseDelayMs", 5000))).isEmpty();
+        assertThat(check(ComponentType.WORKER, "CONSUMER",
+                Map.of("processingMs", 0, "failurePercent", 0, "maxAttempts", 1))).isEmpty();
+        assertThat(check(ComponentType.WORKER, "CONSUMER",
+                Map.of("processingMs", 5000, "failurePercent", 100, "maxAttempts", 5))).isEmpty();
         assertThat(check(ComponentType.REDIS, "DEFAULT", Map.of())).isEmpty();
+    }
+
+    @Test
+    void enforcesWorkerConsumerParameterPresenceAndBounds() {
+        ProfileContract consumer = catalog.find(ComponentType.WORKER).orElseThrow().profile("CONSUMER").orElseThrow();
+        assertThat(consumer.parameters()).extracting(p -> p.name() + ":" + p.min() + ".." + p.max())
+                .containsExactly("processingMs:0..5000", "failurePercent:0..100", "maxAttempts:1..5");
+
+        assertThat(check(ComponentType.WORKER, "CONSUMER", Map.of()))
+                .extracting(ContractViolation::code, ContractViolation::field)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("MISSING_PARAMETER", "processingMs"),
+                        org.assertj.core.groups.Tuple.tuple("MISSING_PARAMETER", "failurePercent"),
+                        org.assertj.core.groups.Tuple.tuple("MISSING_PARAMETER", "maxAttempts"));
+
+        assertThat(check(ComponentType.WORKER, "CONSUMER",
+                Map.of("processingMs", 5001, "failurePercent", 101, "maxAttempts", 0)))
+                .extracting(ContractViolation::code, ContractViolation::field)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("PARAMETER_OUT_OF_RANGE", "processingMs"),
+                        org.assertj.core.groups.Tuple.tuple("PARAMETER_OUT_OF_RANGE", "failurePercent"),
+                        org.assertj.core.groups.Tuple.tuple("PARAMETER_OUT_OF_RANGE", "maxAttempts"));
     }
 
     @Test

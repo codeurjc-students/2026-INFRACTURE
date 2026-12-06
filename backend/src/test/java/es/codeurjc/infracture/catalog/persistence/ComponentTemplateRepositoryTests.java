@@ -52,7 +52,8 @@ class ComponentTemplateRepositoryTests {
 
         assertThat(initial.get("http-service"))
                 .isEqualTo(new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0)));
-        assertThat(initial.get("worker")).isEqualTo(new ComponentConfiguration("CONSUMER", Map.of()));
+        assertThat(initial.get("worker")).isEqualTo(new ComponentConfiguration("CONSUMER",
+                Map.of("processingMs", 100, "failurePercent", 0, "maxAttempts", 3)));
         assertThat(initial.get("redis")).isEqualTo(new ComponentConfiguration("DEFAULT", Map.of()));
         assertThat(initial).doesNotContainKey("load-generator");
     }
@@ -80,7 +81,8 @@ class ComponentTemplateRepositoryTests {
                         "disabled-worker",
                         "Disabled Worker",
                         ComponentType.WORKER,
-                        false, new ComponentConfiguration("CONSUMER", Map.of()))));
+                        false, new ComponentConfiguration("CONSUMER",
+                                Map.of("processingMs", 100, "failurePercent", 0, "maxAttempts", 3)))));
 
         Page<ComponentTemplate> enabledTemplates = service.getEnabledTemplates(PageRequest.of(0, 10), "", null);
 
@@ -101,7 +103,8 @@ class ComponentTemplateRepositoryTests {
                 new ComponentTemplate("http-a", "HTTP Service", ComponentType.HTTP_SERVICE, true,
                         new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0))),
                 new ComponentTemplate("worker", "HTTP Service", ComponentType.WORKER, true,
-                        new ComponentConfiguration("CONSUMER", Map.of())),
+                        new ComponentConfiguration("CONSUMER",
+                                Map.of("processingMs", 100, "failurePercent", 0, "maxAttempts", 3))),
                 new ComponentTemplate("other-http", "Other Service", ComponentType.HTTP_SERVICE, true,
                         new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0))),
                 new ComponentTemplate("http-disabled", "HTTP Service", ComponentType.HTTP_SERVICE, false,

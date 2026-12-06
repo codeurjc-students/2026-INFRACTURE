@@ -75,7 +75,8 @@ public class TestInfractureBackendApplication {
                             "worker-variant-" + variant,
                             "Worker variant " + variant,
                             ComponentType.WORKER,
-                            true, new ComponentConfiguration("CONSUMER", Map.of())));
+                            true, new ComponentConfiguration("CONSUMER",
+                                    Map.of("processingMs", 100, "failurePercent", 0, "maxAttempts", 3))));
                 }
             };
         }

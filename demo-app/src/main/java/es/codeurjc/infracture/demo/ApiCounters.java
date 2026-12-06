@@ -7,12 +7,14 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 // Counts every request to the demonstration API and any that ends in 4xx, 5xx or an exception. A filter runs
 // before handler selection, so rejections like 405 or 415 are counted too, while /health and /metrics are not.
 @Component
+@ConditionalOnProperty(name = "APP_ROLE", havingValue = "http")
 public class ApiCounters extends OncePerRequestFilter {
 
     private final Counter requests;
