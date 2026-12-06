@@ -37,6 +37,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -86,6 +87,9 @@ class ExecutionMetricsApiSystemTests {
     @MockitoBean
     private CounterScraper scraper;
 
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
     private ApiSession alice;
     private String scenario;
     private long execution;
@@ -93,6 +97,7 @@ class ExecutionMetricsApiSystemTests {
     @BeforeEach
     void runAnExperiment() {
         executions.deleteAllInBatch();
+        jdbcTemplate.update("UPDATE projects SET cover_scenario_id = NULL, cover_image_key = NULL");
         scenarios.deleteAllInBatch();
         projects.deleteAllInBatch();
         when(engine.status(any())).thenReturn(ORDERS_HEALTHY);

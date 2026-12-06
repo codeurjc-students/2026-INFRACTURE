@@ -9,6 +9,8 @@ public record ProjectDTO(
         String description,
         ProjectVisibility visibility,
         Instant publishedAt,
+        Long coverScenarioId,
+        String coverUrl,
         AuthorDTO author,
         Instant createdAt,
         Instant updatedAt) {

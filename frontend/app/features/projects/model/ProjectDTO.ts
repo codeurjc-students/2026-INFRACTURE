@@ -12,6 +12,8 @@ export interface ProjectDTO {
   description: string | null;
   visibility: ProjectVisibility;
   publishedAt: string | null;
+  coverScenarioId: number | null;
+  coverUrl: string | null;
   author: ProjectAuthorDTO;
   createdAt: string;
   updatedAt: string;

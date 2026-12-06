@@ -1,0 +1,39 @@
+import { cn } from "cn";
+import { useState } from "react";
+import Logo from "~/components/logo";
+
+type ProjectCoverProps = {
+  coverUrl: string | null;
+  className?: string;
+};
+
+// Shows the automatic scenario thumbnail when available, falling back to the Infracture mark
+// when empty or on load error. Decorative: project titles are always adjacent.
+export default function ProjectCover({
+  coverUrl,
+  className,
+}: ProjectCoverProps) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const url = coverUrl !== failedUrl ? coverUrl : null;
+
+  return (
+    <div
+      aria-hidden="true"
+      className={cn(
+        "grid place-items-center overflow-hidden rounded-[8px] border border-border/60 bg-background",
+        className,
+      )}
+    >
+      {url ? (
+        <img
+          src={url}
+          alt=""
+          className="size-full object-contain"
+          onError={() => setFailedUrl(url)}
+        />
+      ) : (
+        <Logo markOnly className="h-12 w-auto text-connection" />
+      )}
+    </div>
+  );
+}

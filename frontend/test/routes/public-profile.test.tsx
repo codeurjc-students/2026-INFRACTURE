@@ -39,6 +39,8 @@ function project(id: number, name: string): ProjectDTO {
     description: "Published topology",
     visibility: "PUBLIC",
     publishedAt: "2026-10-20T10:00:00Z",
+    coverScenarioId: null,
+    coverUrl: null,
     author: { username: "alice", displayName: "Alice Author" },
     createdAt: "2026-10-19T10:00:00Z",
     updatedAt: "2026-10-20T10:00:00Z",

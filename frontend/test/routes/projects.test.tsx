@@ -23,6 +23,8 @@ function project(id: number): ProjectDTO {
     description: id === 1 ? "Redis in front of PostgreSQL." : null,
     visibility: id === 11 ? "PUBLIC" : "PRIVATE",
     publishedAt: id === 11 ? "2026-10-20T10:00:00Z" : null,
+    coverScenarioId: id === 12 ? 100 : null,
+    coverUrl: id === 12 ? "/api/v1/projects/12/cover?v=abc" : null,
     author: { username: "alice", displayName: "Alice Smith" },
     createdAt: "2026-10-20T10:00:00Z",
     updatedAt: "2026-10-20T10:00:00Z",

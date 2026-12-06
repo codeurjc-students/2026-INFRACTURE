@@ -409,8 +409,8 @@ class ScenarioPersistenceIntegrationTests {
     void queriesPublicScenariosAndProjectedGraphsRespectingProjectVisibilityAndActiveAccount() {
         ContractCatalog contracts = ContractCatalogs.standard();
         ProjectService projectService = new ProjectService(projectRepository, null, null, Clock.systemUTC());
-        ScenarioService scenarioService = new ScenarioService(repository, projectService, null,
-                new ScenarioValidator(contracts), new PublicGraphProjector(contracts), null, null);
+        ScenarioService scenarioService = new ScenarioService(repository, projectRepository, projectService, null, null,
+                new ScenarioValidator(contracts), new PublicGraphProjector(contracts), null, null, null);
 
         Scenario privateScenario = repository.saveAndFlush(new Scenario(queueLab, "Private queue", null));
         Scenario first = repository.saveAndFlush(new Scenario(cacheLab, "Cold cache", "Empty Redis"));

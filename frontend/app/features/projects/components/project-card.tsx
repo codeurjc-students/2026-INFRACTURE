@@ -1,7 +1,8 @@
-import { GlobeIcon, LockIcon, NetworkIcon, PauseIcon } from "lucide-react";
+import { GlobeIcon, LockIcon, PauseIcon } from "lucide-react";
 import { Link } from "react-router";
 import type { ProjectDTO } from "../model/ProjectDTO";
 import { formatUpdated } from "../details-form-data";
+import ProjectCover from "./project-cover";
 
 // Sample run histories until executions exist (#86): h healthy, d degraded, f failed, r recovering.
 // An empty one means the project has not run yet.
@@ -27,13 +28,7 @@ export default function ProjectCard({ project }: { project: ProjectDTO }) {
       to={`/projects/${project.id}`}
       className="flex h-full flex-col overflow-clip rounded-xl border bg-card text-foreground no-underline active:bg-accent pointer-fine:hover:bg-accent motion-safe:transition-[background-color,scale] motion-safe:duration-150 motion-safe:active:scale-[0.98]"
     >
-      <div className="mx-2 mt-2 grid h-40 place-items-center rounded-[8px] bg-background">
-        <NetworkIcon
-          aria-hidden="true"
-          strokeWidth={1.4}
-          className="size-14 rotate-180 text-connection"
-        />
-      </div>
+      <ProjectCover coverUrl={project.coverUrl} className="mx-2 mt-2 h-40" />
       <div className="flex flex-1 flex-col gap-2 px-4 pt-4 pb-2">
         <h2 className="font-display text-[26px] leading-[1.1] font-[660] tracking-[-0.025em] [overflow-wrap:anywhere]">
           {project.name}

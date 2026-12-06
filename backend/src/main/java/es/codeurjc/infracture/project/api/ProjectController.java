@@ -2,14 +2,20 @@ package es.codeurjc.infracture.project.api;
 
 import static org.springframework.web.servlet.support.ServletUriComponentsBuilder.fromCurrentRequest;
 
+import es.codeurjc.infracture.project.application.ProjectCoverService;
+import es.codeurjc.infracture.project.application.ProjectCoverService.CoverImage;
 import es.codeurjc.infracture.project.application.ProjectService;
 import es.codeurjc.infracture.project.domain.Project;
+import es.codeurjc.infracture.shared.NotFoundException;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.net.URI;
 import java.security.Principal;
+import java.time.Duration;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -25,10 +31,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class ProjectController {
 
     private final ProjectService service;
+    private final ProjectCoverService coverService;
     private final ProjectMapper mapper;
 
-    public ProjectController(ProjectService service, ProjectMapper mapper) {
+    public ProjectController(ProjectService service, ProjectCoverService coverService, ProjectMapper mapper) {
         this.service = service;
+        this.coverService = coverService;
         this.mapper = mapper;
     }
 
@@ -71,6 +79,36 @@ public class ProjectController {
             Principal principal) {
         Project project = service.changeVisibility(principal.getName(), id, visibilityDTO.visibility());
         return mapper.toDTO(project);
+    }
+
+    @PutMapping("/{id}/cover-scenario")
+    public ProjectDTO selectCoverScenario(
+            @PathVariable Long id,
+            @RequestBody SelectCoverScenarioDTO selectionDTO,
+            Principal principal) {
+        Project project = coverService.selectCoverScenario(principal.getName(), id, selectionDTO.scenarioId());
+        return mapper.toDTO(project);
+    }
+
+    // The coverUrl of ProjectDTO carries the image version: a request for the current version never changes,
+    // so the browser may keep it privately; any other request is revalidated.
+    @GetMapping("/{id}/cover")
+    public ResponseEntity<byte[]> getOwnCover(
+            @PathVariable Long id,
+            @RequestParam(name = "v", required = false) String version,
+            Principal principal) {
+        Project project = service.getOwnProject(principal.getName(), id);
+        CoverImage cover = coverService.read(project)
+                .orElseThrow(() -> new NotFoundException("Project has no cover"));
+        CacheControl cache = cover.version().equals(version)
+                ? CacheControl.maxAge(Duration.ofDays(365)).cachePrivate().immutable()
+                : CacheControl.noCache().cachePrivate();
+        return ResponseEntity.ok()
+                .cacheControl(cache)
+                .header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+                .header("X-Content-Type-Options", "nosniff")
+                .contentType(MediaType.parseMediaType(cover.image().contentType()))
+                .body(cover.image().content());
     }
 
 }
