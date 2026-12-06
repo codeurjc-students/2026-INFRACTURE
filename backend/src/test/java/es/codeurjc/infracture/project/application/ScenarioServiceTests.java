@@ -21,6 +21,7 @@ import es.codeurjc.infracture.project.domain.ComponentDraft;
 import es.codeurjc.infracture.project.domain.Project;
 import es.codeurjc.infracture.project.domain.Scenario;
 import es.codeurjc.infracture.project.domain.ValidationIssue;
+import es.codeurjc.infracture.project.persistence.ProjectRepository;
 import es.codeurjc.infracture.project.persistence.ScenarioRepository;
 import es.codeurjc.infracture.shared.ConflictException;
 import es.codeurjc.infracture.shared.NotFoundException;
@@ -39,6 +40,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
 
 class ScenarioServiceTests {
 
@@ -46,13 +48,15 @@ class ScenarioServiceTests {
     private static final String OWNER_EMAIL = "alice@example.com";
 
     private final ScenarioRepository repository = mock(ScenarioRepository.class);
+    private final ProjectRepository projectRepository = mock(ProjectRepository.class);
     private final ProjectService projectService = mock(ProjectService.class);
+    private final ProjectCoverService coverService = mock(ProjectCoverService.class);
     private final ComponentTemplateService templateService = mock(ComponentTemplateService.class);
     private final ContractCatalog contracts = ContractCatalogs.standard();
     private final ScenarioReservations reservations = mock(ScenarioReservations.class);
-    private final ScenarioService service = new ScenarioService(repository, projectService, templateService,
-            new ScenarioValidator(contracts), new PublicGraphProjector(contracts), reservations,
-            VALIDATORS.getValidator());
+    private final ScenarioService service = new ScenarioService(repository, projectRepository, projectService,
+            coverService, templateService, new ScenarioValidator(contracts), new PublicGraphProjector(contracts),
+            reservations, VALIDATORS.getValidator(), mock(PlatformTransactionManager.class));
     private final Project project = new Project(new User("alice", "hash", OWNER_EMAIL, "Alice", UserRole.USER),
             "Cache lab", null);
 
@@ -66,7 +70,13 @@ class ScenarioServiceTests {
         ReflectionTestUtils.setField(project, "id", 5L);
         when(projectService.getOwnProject(OWNER_EMAIL, 5L)).thenReturn(project);
         when(repository.save(any(Scenario.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        when(repository.saveAndFlush(any(Scenario.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(repository.saveAndFlush(any(Scenario.class))).thenAnswer(invocation -> {
+            Scenario scenario = invocation.getArgument(0);
+            if (scenario.getId() == null) {
+                ReflectionTestUtils.setField(scenario, "id", 10L);
+            }
+            return scenario;
+        });
     }
 
     @Test
@@ -77,7 +87,8 @@ class ScenarioServiceTests {
         assertThat(created.getName()).isEqualTo("Cold cache");
         assertThat(created.getDescription()).isNull();
         assertThat(created.getRevision()).isEqualTo(1);
-        verify(repository).save(created);
+        verify(repository).saveAndFlush(created);
+        verify(projectRepository).selectCoverScenarioIfMissing(5L, created.getId());
     }
 
     @Test
@@ -170,6 +181,7 @@ class ScenarioServiceTests {
         assertThat(saved.issues()).extracting(ValidationIssue::code).containsExactly("UNKNOWN_PROFILE", "NO_WORKLOAD");
         verify(repository).saveAndFlush(existing);
         verify(repository, never()).findByIdAndProjectId(any(), any());
+        verify(coverService).refreshCover(5L, 3L);
     }
 
     @Test
@@ -178,6 +190,7 @@ class ScenarioServiceTests {
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Scenario not found");
         verifyNoInteractions(templateService);
+        verifyNoInteractions(coverService);
         verify(repository, never()).saveAndFlush(any());
     }
 

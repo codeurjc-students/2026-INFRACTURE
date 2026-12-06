@@ -117,23 +117,25 @@ Rutas relativas a `backend/src/main/java/es/codeurjc/infracture/`. Los `*DTO` so
 
 | Clase | Qué hace | Quién la usa |
 | --- | --- | --- |
-| `ProjectController` | Crear, listar, leer, editar y cambiar la visibilidad (`PUT /{id}/visibility`) de proyectos propios. | Front: `project-service`. |
-| `PublicProjectController` | Descubrimiento paginado (`GET /api/v1/public/projects`, filtros `q`, `author` y `sort`) y detalle solo lectura (`GET /api/v1/public/projects/{id}`) de proyectos publicados. | Front: `project-service` (Discover, detalle público y perfil público). |
+| `ProjectController` | Crear, listar, leer, editar, cambiar la visibilidad (`PUT /{id}/visibility`), elegir escenario representativo (`PUT /{id}/cover-scenario`) y servir la portada privada (`GET /{id}/cover`) de proyectos propios. | Front: `project-service`, `<img>` de `ProjectCover`. |
+| `PublicProjectController` | Descubrimiento paginado (`GET /api/v1/public/projects`, filtros `q`, `author` y `sort`), detalle solo lectura (`GET /api/v1/public/projects/{id}`) y portada pública (`GET /api/v1/public/projects/{id}/cover`) de proyectos publicados. | Front: `project-service`, `<img>` de `ProjectCover`. |
 | `PublicScenarioController` | Listado paginado, detalle y grafo solo lectura (`GET /api/v1/public/projects/{projectId}/scenarios`, `…/{scenarioId}` y `…/{scenarioId}/graph`) de escenarios de proyectos publicados. | Front: `scenario-service`, `graph-service`. |
 | `ScenarioController` | Escenarios de un proyecto, y leer o guardar su grafo (`/graph`). | Front: `scenario-service`, `graph-service`. |
-| `*DTO`, `ChangeProjectVisibilityDTO`, `PublicScenarioGraphDTO`, `ProjectMapper`, `ScenarioMapper` | Proyecto (con `visibility`, `publishedAt` y `author` público), cambio de visibilidad, escenario, grafo privado y proyección pública solo lectura (`PublicScenarioGraphDTO`), nodo, conexión, carga (`WorkloadDTO`), posición e incidencia en JSON. | Controladores de `project`, `ExecutionExceptionHandler`. |
-| `ProjectService`, `PublicProjectSort` | Reglas de proyectos: solo el dueño gestiona los propios y cambia su visibilidad (`publish`/`makePrivate`); consulta pública paginada con búsqueda escapada y orden (`recent`/`name`). | `ProjectController`, `PublicProjectController`, `ScenarioService`. |
-| `ScenarioService` | Escenarios y grafo: bloquea la fila al escribir, impide editar si hay una ejecución, devuelve el grafo con sus incidencias y sirve consultas públicas solo lectura filtradas por visibilidad y cuenta activa. | `ScenarioController`, `PublicScenarioController`, `ExecutionService`. |
+| `*DTO`, `ChangeProjectVisibilityDTO`, `SelectCoverScenarioDTO`, `PublicScenarioGraphDTO`, `ProjectMapper`, `ScenarioMapper` | Proyecto (con `visibility`, `publishedAt`, `author` público, `coverScenarioId` y `coverUrl` privada/pública), cambio de visibilidad, selección de portada, escenario, grafo privado y proyección pública solo lectura (`PublicScenarioGraphDTO`), nodo, conexión, carga (`WorkloadDTO`), posición e incidencia en JSON. | Controladores de `project`, `ExecutionExceptionHandler`. |
+| `ProjectService`, `PublicProjectSort` | Reglas de proyectos: solo el dueño gestiona los propios, cambia su visibilidad (`publish`/`makePrivate`) y bloquea la fila al editar (`lockOwnProject`); consulta pública paginada con búsqueda escapada y orden (`recent`/`name`). | `ProjectController`, `PublicProjectController`, `ProjectCoverService`, `ScenarioService`. |
+| `ProjectCoverService` | Selecciona el escenario representativo, regenera o limpia la portada fuera de transacción comprobando escenario y revisión, lee la imagen desde `ObjectStorage` y elimina objetos huérfanos en `covers/` al arrancar. | `ProjectController`, `PublicProjectController`, `ScenarioService`, Spring al iniciar. |
+| `ProjectCoverRenderer` | Renderiza el grafo persistido de un escenario en un SVG vectorial `800×400` con tema claro/oscuro (`prefers-color-scheme`), encuadre completo (*fit view*) y escape XML de todas las etiquetas. | `ProjectCoverService`. |
+| `ScenarioService` | Escenarios y grafo: marca el primer escenario como representativo, bloquea la fila al escribir, impide editar si hay una ejecución, dispara `refreshCover` tras guardar el grafo, devuelve el grafo con sus incidencias y sirve consultas públicas solo lectura filtradas por visibilidad y cuenta activa. | `ScenarioController`, `PublicScenarioController`, `ExecutionService`. |
 | `PublicGraphProjector`, `PublicScenarioGraph` | Proyecta un escenario guardado sobre una vista pública solo lectura exponiendo únicamente perfiles y parámetros reconocidos en `ContractCatalog`, excluyendo claves no reconocidas o datos privados. | `ScenarioService`, `PublicScenarioController`. |
 | `ScenarioValidator` | Revisa el escenario guardado contra los contratos: rangos, conexiones obligatorias, ciclos, escenario vacío, broker al que no lee ningún puerto consumidor y la carga (sin carga, sin objetivo, objetivo sin `HTTP`, límites). Nunca impide guardar. | `ScenarioService`, `ExecutionService`. |
 | `ScenarioGraph` | El escenario más sus incidencias, lo que devuelve el servicio. | `ScenarioService`, controlador. |
 | `ScenarioReservations` | Pregunta "¿hay una ejecución usando este escenario?". La implementa `execution`, así `project` no depende de él. | `ScenarioService`. |
 | `DetailNormalizer` | Recorta y normaliza nombres y descripciones. | `ProjectService`, `ScenarioService`. |
-| `Project`, `ProjectVisibility`, `Scenario` | Las entidades y visibilidad (`PRIVATE`/`PUBLIC` con `publishedAt` coherente). `Scenario.replaceGraph` comprueba la revisión y las reglas estructurales del grafo y de su carga. | Servicios. |
+| `Project`, `ProjectVisibility`, `Scenario` | Las entidades, visibilidad (`PRIVATE`/`PUBLIC` con `publishedAt` coherente) y portada (`coverScenarioId`, `coverImageKey`). `Scenario.replaceGraph` comprueba la revisión y las reglas estructurales del grafo y de su carga. | Servicios. |
 | `Workload` | La carga del escenario: objetivo (puede quedar vacío), perfil, parámetros y semilla. No es un nodo; se guarda con el grafo en `scenario_workload`. | `Scenario`, validador, `Execution`. |
 | `Component`, `ComponentDraft`, `Connection` | Un nodo guardado, un nodo recibido para guardar y una flecha (origen, puerto, destino). | `Scenario`, validador, `Execution`. |
 | `ValidationIssue` | Una incidencia: gravedad, código, mensaje, elemento y campo. | Validador, front. |
-| `ProjectRepository`, `ScenarioRepository` | Búsquedas por dueño, proyecto y proyectos públicos de cuentas activas (`@EntityGraph` de `owner`); `findForUpdate…` bloquea la fila. | Servicios. |
+| `ProjectRepository`, `ScenarioRepository` | Búsquedas por dueño, proyecto y proyectos públicos de cuentas activas (`@EntityGraph` de `owner`); bloqueo pesimista (`findWithLock…`, `findForUpdate…`), asignación atómica de primera portada (`selectCoverScenarioIfMissing`) y claves de portada en uso. | Servicios. |
 
 ### `execution`
 
@@ -179,9 +181,9 @@ Rutas relativas a `backend/src/main/java/es/codeurjc/infracture/`. Los `*DTO` so
 | --- | --- | --- |
 | `ConflictException`, `InvalidDataException`, `NotFoundException` | Errores de negocio comunes: 409, 400 y 404. | Todos los servicios. |
 | `ApiExceptionHandler` | Traduce cualquier error a `application/problem+json` con un mensaje claro ([ADR 0024](adr/0024-errores-de-la-api-como-problemdetail.md)); el almacenamiento caído es un 503. | Spring. |
-| `storage/ObjectStorage`, `StoredObject` | Guarda, lee, borra y lista ficheros por clave; el resto del código no sabe qué servidor hay detrás ([ADR 0033](adr/0033-rustfs-como-almacenamiento-s3.md)). | `AvatarService`. |
-| `storage/S3ObjectStorage`, `StorageConfiguration` | Implementación con el SDK de AWS sobre un bucket que crea en la primera escritura, y el único `S3Client`, configurado con `infracture.storage.*`. | Spring. |
-| `storage/StorageUnavailableException` | El servidor de almacenamiento no pudo completar la operación. | `ApiExceptionHandler`, `AvatarService`. |
+| `storage/ObjectStorage`, `StoredObject` | Guarda, lee, borra y lista ficheros por clave; el resto del código no sabe qué servidor hay detrás ([ADR 0033](adr/0033-rustfs-como-almacenamiento-s3.md)). | `AvatarService`, `ProjectCoverService`. |
+| `storage/S3ObjectStorage`, `StorageConfiguration` | Implementación con el SDK de AWS sobre un bucket que crea en la primera escritura, y el único `S3Client` con *timeouts* acotados, configurado con `infracture.storage.*`. | Spring. |
+| `storage/StorageUnavailableException` | El servidor de almacenamiento no pudo completar la operación. | `ApiExceptionHandler`, `AvatarService`, `ProjectCoverService`. |
 | `InfractureBackendApplication` | Punto de entrada de Spring Boot. | `./mvnw spring-boot:run`, imagen. |
 
 ## Frontend
@@ -196,7 +198,7 @@ Rutas relativas a `frontend/app/`. Los ficheros de `features/*/model/` son los t
 | `public-layout.tsx`, `discover.tsx`, `public-project.tsx`, `public-scenario.tsx`, `public-profile.tsx` | Layout público con sesión opcional, descubrimiento paginado con búsqueda dinámica y orden (`recent`/`name`), detalle público solo lectura con escenarios paginados, visor de grafos públicos solo lectura (`/discover/:projectId/scenarios/:scenarioId`) y perfil público de cuentas activas con avatar y proyectos publicados. |
 | `register.tsx`, `login.tsx`, `logout.tsx`, `account.tsx`, `admin-accounts.tsx` | Alta, inicio y cierre de sesión, página de cuenta propia y panel administrativo de cuentas (`/admin/accounts`) con guarda de rol `ADMIN`, filtros y paginación. |
 | `private-layout.tsx` | Envuelve las páginas privadas y exige sesión (`requireUser`). |
-| `projects.tsx`, `new-project.tsx`, `project.tsx` | Lista, alta, detalle editable y publicación/retirada de proyectos propios. |
+| `projects.tsx`, `new-project.tsx`, `project.tsx` | Lista, alta, detalle editable, portada automática con selección de escenario representativo y publicación/retirada de proyectos propios. |
 | `new-scenario.tsx`, `scenario.tsx` | Alta de escenario y el editor; `scenario.tsx` carga todo lo que necesita el lienzo, también la ejecución actual. |
 
 ### `shared/` y `components/`
@@ -215,7 +217,7 @@ Rutas relativas a `frontend/app/`. Los ficheros de `features/*/model/` son los t
 | `auth/crop-image.ts` | Dibuja el recorte elegido en un PNG de 512 px antes de subirlo. |
 | `admin/api/admin-user-service.ts`, `admin/components/admin-account-row.tsx` | Llamadas de administración de cuentas (`/api/v1/admin/users`) y fila interactiva con edición inline del nombre visible y retirada de avatar con confirmación y reintento. |
 | `projects/api/*` | Llamadas de proyectos y escenarios. |
-| `projects/components/*`, `details-form-data.ts` | Tarjetas de proyectos propios y públicos (`public-project-card.tsx`), navegador reutilizable de proyectos públicos (`public-project-browser.tsx`), migas, formulario de nombre y descripción, edición en la propia página y página de error o 404. |
+| `projects/components/*`, `details-form-data.ts` | Portada automática con respaldo al isotipo (`project-cover.tsx`), tarjetas de proyectos propios y públicos (`project-card.tsx`, `public-project-card.tsx`), tarjetas de escenarios con insignia/selección de portada (`scenario-card.tsx`), navegador reutilizable de proyectos públicos (`public-project-browser.tsx`), migas, formulario de nombre y descripción, edición en la propia página y página de error o 404. |
 
 ### `features/scenario-canvas`
 

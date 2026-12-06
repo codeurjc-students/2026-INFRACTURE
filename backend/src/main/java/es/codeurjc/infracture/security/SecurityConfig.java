@@ -70,6 +70,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/public/projects",
                                 "/api/v1/public/projects/*",
+                                "/api/v1/public/projects/*/cover",
                                 "/api/v1/public/projects/*/scenarios",
                                 "/api/v1/public/projects/*/scenarios/*",
                                 "/api/v1/public/projects/*/scenarios/*/graph")

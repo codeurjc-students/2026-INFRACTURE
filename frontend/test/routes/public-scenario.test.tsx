@@ -51,6 +51,8 @@ const publicProject: ProjectDTO = {
   description: "Redis in front of PostgreSQL.",
   visibility: "PUBLIC",
   publishedAt: "2026-10-21T10:00:00Z",
+  coverScenarioId: 11,
+  coverUrl: null,
   author: {
     username: "alice",
     displayName: "Alice",

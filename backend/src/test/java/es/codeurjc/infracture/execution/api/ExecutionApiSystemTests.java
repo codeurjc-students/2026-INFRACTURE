@@ -65,6 +65,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -117,10 +118,14 @@ class ExecutionApiSystemTests {
     @MockitoBean
     private ServiceProbe probe;
 
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
     @BeforeEach
     void clearData() {
         when(engine.status(any())).thenReturn(ORDERS_HEALTHY);
         executions.deleteAllInBatch();
+        jdbcTemplate.update("UPDATE projects SET cover_scenario_id = NULL, cover_image_key = NULL");
         scenarios.deleteAllInBatch();
         projects.deleteAllInBatch();
     }

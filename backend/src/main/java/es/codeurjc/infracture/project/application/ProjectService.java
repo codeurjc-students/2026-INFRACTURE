@@ -58,9 +58,10 @@ public class ProjectService {
 
     @Transactional
     public Project updateProject(String ownerEmail, Long id, String name, String description) {
-        Project project = getOwnProject(ownerEmail, id);
+        Project project = lockOwnProject(ownerEmail, id);
         project.changeDetails(normalizeText(name), normalizeDescription(description));
         validate(project);
+        project.getOwner().getUsername();
         return projectRepository.saveAndFlush(project);
     }
 
@@ -69,12 +70,19 @@ public class ProjectService {
         if (visibility == null) {
             throw new InvalidDataException("Project visibility is required");
         }
-        Project project = getOwnProject(ownerEmail, id);
+        Project project = lockOwnProject(ownerEmail, id);
         switch (visibility) {
             case PUBLIC -> project.publish(clock.instant());
             case PRIVATE -> project.makePrivate();
         }
+        project.getOwner().getUsername();
         return projectRepository.saveAndFlush(project);
+    }
+
+    Project lockOwnProject(String ownerEmail, Long id) {
+        User owner = userService.getUserByEmail(ownerEmail);
+        return projectRepository.findWithLockByIdAndOwnerId(id, owner.getId())
+                .orElseThrow(() -> new NotFoundException("Project not found"));
     }
 
     @Transactional(readOnly = true)

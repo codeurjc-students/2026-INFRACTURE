@@ -48,6 +48,19 @@ export function changeProjectVisibility(
   );
 }
 
+export function selectProjectCoverScenario(
+  id: string,
+  scenarioId: number,
+): Promise<ProjectDTO> {
+  return apiFetch<ProjectDTO>(
+    `${API_PATH}/${encodeURIComponent(id)}/cover-scenario`,
+    {
+      method: "PUT",
+      body: JSON.stringify({ scenarioId }),
+    },
+  );
+}
+
 export function getPublicProjects(
   options: {
     page?: number;

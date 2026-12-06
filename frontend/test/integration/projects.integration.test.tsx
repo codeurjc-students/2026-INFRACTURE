@@ -11,6 +11,7 @@ import {
   getProjects,
   getPublicProject,
   getPublicProjects,
+  selectProjectCoverScenario,
 } from "~/features/projects/api/project-service";
 import {
   getPublicScenario,
@@ -600,6 +601,60 @@ describe("projects client against the real API", () => {
     });
 
     await login(owner.email, owner.password);
+    await changeProjectVisibility(projectId, "PRIVATE");
+    await logoutAction();
+  });
+
+  it("generates and updates automatic project covers across selected and switched scenarios", async () => {
+    const owner = account("owner");
+    await login(owner.email, owner.password);
+
+    const beforeSwitch = await getProject(projectId);
+    expect(beforeSwitch.coverScenarioId).toBe(Number(scenarioId));
+    expect(beforeSwitch.coverUrl).toMatch(
+      new RegExp(`^/api/v1/projects/${projectId}/cover\\?v=[0-9a-f-]{36}$`),
+    );
+
+    const privateCover = await fetch(beforeSwitch.coverUrl!);
+    expect(privateCover.status).toBe(200);
+    expect(privateCover.headers.get("content-type")).toContain("image/svg+xml");
+
+    // Publish and verify visitors can read the public cover URL.
+    await changeProjectVisibility(projectId, "PUBLIC");
+    await logoutAction();
+    const publicDetail = await getPublicProject(projectId);
+    expect(publicDetail.coverUrl).toMatch(
+      new RegExp(
+        `^/api/v1/public/projects/${projectId}/cover\\?v=[0-9a-f-]{36}$`,
+      ),
+    );
+    const publicCover = await fetch(publicDetail.coverUrl!);
+    expect(publicCover.status).toBe(200);
+    expect(publicCover.headers.get("content-type")).toContain("image/svg+xml");
+
+    // Switch cover to the second (empty) scenario -> coverUrl becomes null (logo fallback).
+    await login(owner.email, owner.password);
+    const scenarios = await getScenarios(projectId);
+    const warmScenario = scenarios.content.find(
+      (scenario) => scenario.name === "Warm cache",
+    )!;
+    const switchedToEmpty = await selectProjectCoverScenario(
+      projectId,
+      warmScenario.id,
+    );
+    expect(switchedToEmpty.coverScenarioId).toBe(warmScenario.id);
+    expect(switchedToEmpty.coverUrl).toBeNull();
+
+    // Switch back to the populated scenario -> fresh cover URL generated from persisted graph.
+    const switchedBack = await selectProjectCoverScenario(
+      projectId,
+      Number(scenarioId),
+    );
+    expect(switchedBack.coverScenarioId).toBe(Number(scenarioId));
+    expect(switchedBack.coverUrl).toMatch(
+      new RegExp(`^/api/v1/projects/${projectId}/cover\\?v=[0-9a-f-]{36}$`),
+    );
+
     await changeProjectVisibility(projectId, "PRIVATE");
     await logoutAction();
   });
