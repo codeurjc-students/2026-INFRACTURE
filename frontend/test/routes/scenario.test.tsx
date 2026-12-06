@@ -1819,6 +1819,7 @@ describe("running the scenario", () => {
     renderScenario();
 
     expect(await screen.findByText("Starting")).toBeInTheDocument();
+    await waitFor(() => expect(FakeEventSource.latest()).toBeDefined());
     const stream = FakeEventSource.latest();
     expect(stream.url).toBe(
       "/api/v1/projects/7/scenarios/3/executions/12/events",
@@ -1987,6 +1988,7 @@ describe("running the scenario", () => {
 
     const timer = await screen.findByRole("timer", { name: "Time left" });
     expect(timer).toHaveTextContent("10:00 left");
+    await waitFor(() => expect(FakeEventSource.latest()).toBeDefined());
     FakeEventSource.latest().emit("event", phase(1, "RUNNING"));
     await waitFor(() =>
       expect(
