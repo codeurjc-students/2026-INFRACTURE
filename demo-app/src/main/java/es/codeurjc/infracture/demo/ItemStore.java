@@ -4,7 +4,7 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.Optional;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 // The items in the experiment's PostgreSQL. Several services may share one database, so creating the table
 // and the 100 fixed items is idempotent and serialized by a lock of the database itself.
 @Repository
-@ConditionalOnProperty(name = "DATABASE_URL")
+@ConditionalOnExpression("!'${DATABASE_URL:}'.isEmpty() && '${APP_ROLE:}' == 'http'")
 public class ItemStore {
 
     public static final int INITIAL_ITEMS = 100;

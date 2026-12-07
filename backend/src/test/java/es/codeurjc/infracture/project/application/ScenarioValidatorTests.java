@@ -517,6 +517,77 @@ class ScenarioValidatorTests {
                         new Target(Kind.COMPONENT, WORKER.toString()), "maxAttempts"));
     }
 
+    @Test
+    void enforcesSingleOptionalResultDestinationForWorkerAcrossPostgresqlAndRedis() {
+        UUID secondDb = UUID.randomUUID();
+        UUID secondCache = UUID.randomUUID();
+        ComponentDraft worker = node(WORKER, "worker", "tasks-worker", "CONSUMER", workerParams());
+        ComponentDraft broker = node(BROKER, "rabbitmq", "tasks-broker", "DEFAULT", Map.of());
+        ComponentDraft db1 = node(DATABASE, "postgresql", "results-db-1", "DEFAULT", Map.of());
+        ComponentDraft db2 = node(secondDb, "postgresql", "results-db-2", "DEFAULT", Map.of());
+        ComponentDraft cache1 = node(CACHE, "redis", "results-cache-1", "DEFAULT", Map.of());
+        ComponentDraft cache2 = node(secondCache, "redis", "results-cache-2", "DEFAULT", Map.of());
+
+        // Optional result omitted is valid.
+        scenario.replaceGraph(1, List.of(worker, broker),
+                List.of(new Connection(WORKER, "queue", BROKER)), null, templates);
+        assertThat(withoutLoad(validator.validate(scenario))).isEmpty();
+
+        // Single PostgreSQL destination is valid.
+        scenario.replaceGraph(2, List.of(worker, broker, db1),
+                List.of(new Connection(WORKER, "queue", BROKER), new Connection(WORKER, "result", DATABASE)),
+                null, templates);
+        assertThat(withoutLoad(validator.validate(scenario))).isEmpty();
+
+        // Single Redis destination is valid.
+        scenario.replaceGraph(3, List.of(worker, broker, cache1),
+                List.of(new Connection(WORKER, "queue", BROKER), new Connection(WORKER, "result", CACHE)),
+                null, templates);
+        assertThat(withoutLoad(validator.validate(scenario))).isEmpty();
+
+        // Two PostgreSQL destinations fail cardinality.
+        scenario.replaceGraph(4, List.of(worker, broker, db1, db2),
+                List.of(new Connection(WORKER, "queue", BROKER),
+                        new Connection(WORKER, "result", DATABASE),
+                        new Connection(WORKER, "result", secondDb)),
+                null, templates);
+        assertThat(withoutLoad(validator.validate(scenario))).containsExactly(
+                new ValidationIssue(Severity.ERROR, "TOO_MANY_CONNECTIONS",
+                        "tasks-worker accepts at most 1 connection on port result",
+                        new Target(Kind.COMPONENT, WORKER.toString()), "result"));
+
+        // Two Redis destinations fail cardinality.
+        scenario.replaceGraph(5, List.of(worker, broker, cache1, cache2),
+                List.of(new Connection(WORKER, "queue", BROKER),
+                        new Connection(WORKER, "result", CACHE),
+                        new Connection(WORKER, "result", secondCache)),
+                null, templates);
+        assertThat(withoutLoad(validator.validate(scenario))).containsExactly(
+                new ValidationIssue(Severity.ERROR, "TOO_MANY_CONNECTIONS",
+                        "tasks-worker accepts at most 1 connection on port result",
+                        new Target(Kind.COMPONENT, WORKER.toString()), "result"));
+
+        // PostgreSQL + Redis together fail cardinality.
+        scenario.replaceGraph(6, List.of(worker, broker, db1, cache1),
+                List.of(new Connection(WORKER, "queue", BROKER),
+                        new Connection(WORKER, "result", DATABASE),
+                        new Connection(WORKER, "result", CACHE)),
+                null, templates);
+        assertThat(withoutLoad(validator.validate(scenario))).containsExactly(
+                new ValidationIssue(Severity.ERROR, "TOO_MANY_CONNECTIONS",
+                        "tasks-worker accepts at most 1 connection on port result",
+                        new Target(Kind.COMPONENT, WORKER.toString()), "result"));
+
+        // Incompatible destination (RabbitMQ lacks SQL_DATABASE and KEY_VALUE) fails capability check.
+        scenario.replaceGraph(7, List.of(worker, broker),
+                List.of(new Connection(WORKER, "queue", BROKER), new Connection(WORKER, "result", BROKER)),
+                null, templates);
+        assertThat(withoutLoad(validator.validate(scenario))).containsExactly(
+                new ValidationIssue(Severity.ERROR, "CAPABILITY_MISMATCH",
+                        "Port result of tasks-worker needs SQL_DATABASE or KEY_VALUE, which tasks-broker does not offer",
+                        new Target(Kind.CONNECTION, WORKER + ":result:" + BROKER), "result"));
+    }
+
     // The graph tests leave the load out; the load tests check its issues.
     private static List<ValidationIssue> withoutLoad(List<ValidationIssue> issues) {
         return issues.stream().filter(issue -> issue.target().kind() != Kind.WORKLOAD).toList();

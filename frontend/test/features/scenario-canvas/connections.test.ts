@@ -10,11 +10,16 @@ import type { ComponentNode } from "~/features/scenario-canvas/graph-reducer";
 import {
   httpService,
   postgresql,
+  rabbitmq,
   redis,
+  worker,
 } from "../../fixtures/component-templates";
 
 const templates = new Map(
-  [httpService, redis, postgresql].map((template) => [template.key, template]),
+  [httpService, redis, postgresql, rabbitmq, worker].map((template) => [
+    template.key,
+    template,
+  ]),
 );
 
 function node(
@@ -58,6 +63,23 @@ describe("connections", () => {
     const unknown = node("d", "legacy", "retired", "OLD");
     expect(connectionIssue(unknown, "cache", cache, templates)).toBeNull();
     expect(connectionIssue(orders, "cache", unknown, templates)).toBeNull();
+  });
+
+  it("allows Worker result port to connect to PostgreSQL or Redis and rejects RabbitMQ or HTTP", () => {
+    const workerNode = node("w", "tasks-worker", "worker", "CONSUMER");
+    const broker = node("m", "tasks-broker", "rabbitmq", "DEFAULT");
+
+    expect(connectionIssue(workerNode, "queue", broker, templates)).toBeNull();
+    expect(
+      connectionIssue(workerNode, "result", database, templates),
+    ).toBeNull();
+    expect(connectionIssue(workerNode, "result", cache, templates)).toBeNull();
+    expect(connectionIssue(workerNode, "result", broker, templates)).toBe(
+      "Port result of tasks-worker needs SQL_DATABASE or KEY_VALUE, which tasks-broker does not offer",
+    );
+    expect(connectionIssue(workerNode, "result", orders, templates)).toBe(
+      "Port result of tasks-worker needs SQL_DATABASE or KEY_VALUE, which orders-api does not offer",
+    );
   });
 
   it("uses the backend issue key as the arrow id and keeps the port as its handle", () => {

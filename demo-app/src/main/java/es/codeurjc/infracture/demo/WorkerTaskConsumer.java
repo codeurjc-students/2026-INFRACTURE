@@ -2,10 +2,13 @@ package es.codeurjc.infracture.demo;
 
 import com.rabbitmq.client.Channel;
 import es.codeurjc.infracture.demo.TaskTopology.TaskMessage;
+import es.codeurjc.infracture.demo.WorkerResultStore.TaskResult;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -27,9 +30,10 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 // Consumes tasks from infracture.tasks with manual ACK and bounded retries tracked by the x-attempt header.
-// Delivery is at-least-once: counters record processing outcomes only after the broker receives the outcome
-// publication confirm (for retries/exhaustion) and the manual ACK call returns without error, so interrupted
-// or unacknowledged work is never reported as completed.
+// Delivery is at-least-once: optional result persistence completes before manual ACK, results_written records
+// newly persisted outcomes as soon as the store confirms them, and task outcome counters update only after the
+// broker confirms any retry/failure publication and manual ACK returns without error. processing_time_avg_ms
+// measures the simulated processing duration excluding result-store I/O.
 @Component
 @ConditionalOnExpression("!'${QUEUE_URL:}'.isEmpty() && '${APP_ROLE:}' == 'worker'")
 public class WorkerTaskConsumer implements ChannelAwareMessageListener {
@@ -38,6 +42,8 @@ public class WorkerTaskConsumer implements ChannelAwareMessageListener {
 
     private final RabbitTemplate template;
     private final JsonMapper jsonMapper;
+    private final Optional<WorkerResultStore> resultStore;
+    private final String workerName;
     private final int processingMs;
     private final int failurePercent;
     private final int maxAttempts;
@@ -46,15 +52,32 @@ public class WorkerTaskConsumer implements ChannelAwareMessageListener {
     private final Counter tasksCompleted;
     private final Counter tasksRetried;
     private final Counter tasksFailed;
+    private final Counter resultsWritten;
+    private final Counter resultsWriteFailed;
     private volatile BooleanSupplier running = () -> true;
     private long totalProcessingNanos;
     private long recordedTasks;
+
+    WorkerTaskConsumer(
+            RabbitTemplate template,
+            JsonMapper jsonMapper,
+            MeterRegistry registry,
+            int processingMs,
+            int failurePercent,
+            int maxAttempts,
+            long confirmTimeoutMs,
+            long requeueBackoffMs) {
+        this(template, jsonMapper, registry, Optional.empty(), "worker", processingMs, failurePercent, maxAttempts,
+                confirmTimeoutMs, requeueBackoffMs);
+    }
 
     @Autowired
     public WorkerTaskConsumer(
             RabbitTemplate template,
             JsonMapper jsonMapper,
             MeterRegistry registry,
+            Optional<WorkerResultStore> resultStore,
+            @Value("${COMPONENT_NAME:worker}") String workerName,
             @Value("${PROCESSING_MS:100}") int processingMs,
             @Value("${FAILURE_PERCENT:0}") int failurePercent,
             @Value("${MAX_ATTEMPTS:3}") int maxAttempts,
@@ -62,6 +85,8 @@ public class WorkerTaskConsumer implements ChannelAwareMessageListener {
             @Value("${WORKER_REQUEUE_BACKOFF_MS:1000}") long requeueBackoffMs) {
         this.template = template;
         this.jsonMapper = jsonMapper;
+        this.resultStore = resultStore;
+        this.workerName = workerName;
         this.processingMs = processingMs;
         this.failurePercent = failurePercent;
         this.maxAttempts = maxAttempts;
@@ -70,6 +95,13 @@ public class WorkerTaskConsumer implements ChannelAwareMessageListener {
         this.tasksCompleted = Counter.builder("infracture.worker.tasks.completed").register(registry);
         this.tasksRetried = Counter.builder("infracture.worker.tasks.retried").register(registry);
         this.tasksFailed = Counter.builder("infracture.worker.tasks.failed").register(registry);
+        if (resultStore.isPresent()) {
+            this.resultsWritten = Counter.builder("infracture.worker.results.written").register(registry);
+            this.resultsWriteFailed = Counter.builder("infracture.worker.results.write.failed").register(registry);
+        } else {
+            this.resultsWritten = null;
+            this.resultsWriteFailed = null;
+        }
         Gauge.builder("infracture.worker.processing.time.avg.ms", this, WorkerTaskConsumer::averageProcessingMs)
                 .register(registry);
     }
@@ -107,8 +139,29 @@ public class WorkerTaskConsumer implements ChannelAwareMessageListener {
                 return;
             }
 
-            if (!shouldFail(task.id(), failurePercent)) {
-                // Optional result persistence plugs in here before manual ACK.
+            boolean failed = shouldFail(task.id(), failurePercent);
+            if (!failed && resultStore.isPresent()) {
+                try {
+                    boolean written = resultStore.get()
+                            .save(new TaskResult(task.id(), task.sequence(), workerName, attempt, Instant.now()));
+                    if (written) {
+                        resultsWritten.increment();
+                    }
+                } catch (RuntimeException ex) {
+                    if (isShutdownOrInterruption(ex)) {
+                        if (hasInterruptedCause(ex)) {
+                            Thread.currentThread().interrupt();
+                        }
+                        return;
+                    }
+                    resultsWriteFailed.increment();
+                    log.warn("Task {} result write failed on attempt {}/{} ({})", task.id(), attempt, maxAttempts,
+                            ex.getClass().getSimpleName());
+                    failed = true;
+                }
+            }
+
+            if (!failed) {
                 if (!running.getAsBoolean() || !channel.isOpen()) {
                     return;
                 }
@@ -165,6 +218,21 @@ public class WorkerTaskConsumer implements ChannelAwareMessageListener {
                 }
             }
         }
+    }
+
+    private boolean isShutdownOrInterruption(Throwable ex) {
+        return !running.getAsBoolean() || Thread.currentThread().isInterrupted() || hasInterruptedCause(ex);
+    }
+
+    private static boolean hasInterruptedCause(Throwable ex) {
+        Throwable current = ex;
+        for (int depth = 0; current != null && depth < 16; depth++) {
+            if (current instanceof InterruptedException) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 
     private TaskMessage parseTask(byte[] body, long deliveryTag) {

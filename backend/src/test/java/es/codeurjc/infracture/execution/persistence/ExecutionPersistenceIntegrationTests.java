@@ -621,6 +621,84 @@ class ExecutionPersistenceIntegrationTests {
         assertThat(migrated.getPlan().node(redis).counters()).isNull();
     }
 
+    @Test
+    void persistsWorkerResultStoreDestinationsAndResultMetricsTiedToExecutedIdentity() {
+        UUID workerKey = UUID.randomUUID();
+        UUID brokerKey = UUID.randomUUID();
+        UUID dbKey = UUID.randomUUID();
+        Map<String, ComponentTemplate> templates = Map.of(
+                "worker", new ComponentTemplate("worker", "Worker", ComponentType.WORKER, true,
+                        new ComponentConfiguration("CONSUMER",
+                                Map.of("processingMs", 100, "failurePercent", 0, "maxAttempts", 3))),
+                "rabbitmq", new ComponentTemplate("rabbitmq", "RabbitMQ", ComponentType.RABBITMQ, true,
+                        new ComponentConfiguration("DEFAULT", Map.of())),
+                "postgresql", new ComponentTemplate("postgresql", "PostgreSQL", ComponentType.POSTGRESQL, true,
+                        new ComponentConfiguration("DEFAULT", Map.of())));
+        cache.replaceGraph(2, List.of(
+                new ComponentDraft(workerKey, "worker", "results-worker", 0, 0,
+                        new ComponentConfiguration("CONSUMER",
+                                Map.of("processingMs", 50, "failurePercent", 0, "maxAttempts", 3))),
+                new ComponentDraft(brokerKey, "rabbitmq", "tasks-broker", 0, 0,
+                        new ComponentConfiguration("DEFAULT", Map.of())),
+                new ComponentDraft(dbKey, "postgresql", "results-db", 0, 0,
+                        new ComponentConfiguration("DEFAULT", Map.of()))),
+                List.of(new Connection(workerKey, "queue", brokerKey), new Connection(workerKey, "result", dbKey)),
+                null, templates);
+        entityManager.flush();
+
+        Execution execution = repository.saveAndFlush(new Execution(cache,
+                Map.of(ComponentType.WORKER, 2, ComponentType.RABBITMQ, 1, ComponentType.POSTGRESQL, 1), null));
+        Counters workerCounters = new Counters(URI.create("http://c-" + workerKey + ":8080/metrics"),
+                Map.of("tasks_completed", MetricSeries.counter("infracture_worker_tasks_completed_total", "tasks"),
+                        "results_written", MetricSeries.counter("infracture_worker_results_written_total", "results"),
+                        "results_write_failed",
+                        MetricSeries.counter("infracture_worker_results_write_failed_total", "results")));
+        ExecutionPlan plan = new ExecutionPlan("infracture-local-exec-" + execution.getId(),
+                Map.of("io.infracture.instance", "local"),
+                List.of(new Node(workerKey, "c-" + workerKey,
+                        new ExecutionPlan.Container("infracture/demo-app:0.1.0", null, null, List.of()),
+                        new Wiring(
+                                Map.of("APP_ROLE", "worker", "RESULT_URL", "postgresql://c-" + dbKey + ":5432/app",
+                                        "RESULT_USER", "app"),
+                                Map.of("QUEUE_PASSWORD", brokerKey, "RESULT_PASSWORD", dbKey),
+                                List.of(brokerKey, dbKey)),
+                        new HttpProbe(8080, "/health", 2, 2, 15, 60),
+                        null, workerCounters, new Limits(0.5, 384L << 20, 200))),
+                null);
+        execution.attachPlan(plan);
+        repository.saveAndFlush(execution);
+
+        Long workerComponentId = execution.getComponents().stream()
+                .filter(component -> component.getKey().equals(workerKey)).findFirst().orElseThrow().getId();
+        samples.saveAndFlush(new MetricSample(workerComponentId, Instant.parse("2026-12-06T12:00:00Z"), 4.2,
+                160_000_000L, Map.of("tasks_completed", 8.0, "results_written", 8.0, "results_write_failed", 0.0)));
+        entityManager.clear();
+
+        Execution reopened = repository.findById(execution.getId()).orElseThrow();
+        assertThat(reopened.getConnections()).containsExactlyInAnyOrder(
+                new Connection(workerKey, "queue", brokerKey), new Connection(workerKey, "result", dbKey));
+        Node savedWorker = reopened.getPlan().node(workerKey);
+        assertThat(savedWorker.wiring().dependencies()).containsExactly(brokerKey, dbKey);
+        assertThat(savedWorker.wiring().environment())
+                .containsEntry("RESULT_URL", "postgresql://c-" + dbKey + ":5432/app")
+                .doesNotContainKey("RESULT_PASSWORD");
+        assertThat(savedWorker.wiring().secrets()).containsEntry("RESULT_PASSWORD", dbKey);
+        assertThat(savedWorker.counters().series())
+                .containsEntry("results_written",
+                        MetricSeries.counter("infracture_worker_results_written_total", "results"))
+                .containsEntry("results_write_failed",
+                        MetricSeries.counter("infracture_worker_results_write_failed_total", "results"));
+
+        List<MetricSample> stored = samples
+                .findByExecutedComponentIdInAndIdGreaterThanAndSampledAtBetweenOrderById(
+                        List.of(workerComponentId), 0L, Instant.EPOCH, Instant.parse("9999-12-31T23:59:59Z"),
+                        Limit.of(10));
+        assertThat(stored).singleElement().satisfies(sample -> assertThat(sample.getCounters())
+                .containsEntry("tasks_completed", 8.0)
+                .containsEntry("results_written", 8.0)
+                .containsEntry("results_write_failed", 0.0));
+    }
+
     private static Map<String, ComponentTemplate> catalogue() {
         return Map.of(
                 "http-service", new ComponentTemplate("http-service", "HTTP Service", ComponentType.HTTP_SERVICE,

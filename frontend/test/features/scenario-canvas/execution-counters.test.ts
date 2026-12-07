@@ -452,6 +452,68 @@ describe("execution counters", () => {
     expect(emptyAvg.map(formatCounter)).toEqual(["0 tasks", "No reading"]);
   });
 
+  it("orders and formats Worker result storage counters between task failures and avg processing time", () => {
+    const WORKER = "4c5d6e7f-8a9b-4c0d-9e1f-2a3b4c5d6e7f";
+    const readings = counterReadings(
+      component(
+        [
+          { name: "processing_time_avg_ms", kind: "GAUGE", unit: "ms" },
+          { name: "results_write_failed", kind: "COUNTER", unit: "results" },
+          { name: "tasks_failed", kind: "COUNTER", unit: "tasks" },
+          { name: "results_written", kind: "COUNTER", unit: "results" },
+          { name: "tasks_completed", kind: "COUNTER", unit: "tasks" },
+          { name: "tasks_retried", kind: "COUNTER", unit: "tasks" },
+        ],
+        WORKER,
+      ),
+      [
+        sample(
+          1,
+          0,
+          {
+            tasks_completed: 3,
+            tasks_retried: 1,
+            tasks_failed: 0,
+            results_written: 3,
+            results_write_failed: 1,
+            processing_time_avg_ms: 42.5,
+          },
+          WORKER,
+        ),
+        sample(
+          2,
+          5,
+          {
+            tasks_completed: 13,
+            tasks_retried: 2,
+            tasks_failed: 1,
+            results_written: 13,
+            results_write_failed: 2,
+            processing_time_avg_ms: 48,
+          },
+          WORKER,
+        ),
+      ],
+    );
+
+    expect(readings.map((reading) => reading.label)).toEqual([
+      "Tasks completed",
+      "Tasks retried",
+      "Tasks failed",
+      "Results written",
+      "Result write failures",
+      "Avg processing time",
+    ]);
+    expect(readings.map(formatCounter)).toEqual([
+      "13 tasks · 2/s",
+      "2 tasks · 0.2/s",
+      "1 tasks · 0.2/s",
+      "13 results · 2/s",
+      "2 results · 0.2/s",
+      "48 ms",
+    ]);
+  });
+
   it("humanizes future counter names", () => {
     expect(counterLabel("queue_depth")).toBe("Queue depth");
   });

@@ -61,7 +61,7 @@ class RabbitmqDriver implements ComponentDriver {
     }
 
     @Override
-    public Counters counters(String host, ExecutedComponent component) {
+    public Counters counters(String host, ExecutedComponent component, Map<String, Dependency> dependencies) {
         Map<String, MetricSeries> series = new LinkedHashMap<>();
         series.put("messages_ready", MetricSeries.gauge("rabbitmq_queue_messages_ready", MESSAGES_UNIT));
         series.put("messages_unacked", MetricSeries.gauge("rabbitmq_queue_messages_unacked", MESSAGES_UNIT));

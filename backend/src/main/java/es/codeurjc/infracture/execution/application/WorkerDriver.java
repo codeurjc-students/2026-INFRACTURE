@@ -22,7 +22,10 @@ class WorkerDriver implements ComponentDriver {
 
     private static final int PORT = 8080;
     private static final String QUEUE_PORT = "queue";
+    private static final String RESULT_PORT = "result";
+    private static final int RESULT_TTL_SECONDS = 1800;
     private static final String TASKS_UNIT = "tasks";
+    private static final String RESULTS_UNIT = "results";
     private static final String MILLISECONDS_UNIT = "ms";
 
     private final String image;
@@ -43,7 +46,7 @@ class WorkerDriver implements ComponentDriver {
 
     @Override
     public Set<String> ports() {
-        return Set.of(QUEUE_PORT);
+        return Set.of(QUEUE_PORT, RESULT_PORT);
     }
 
     @Override
@@ -61,17 +64,36 @@ class WorkerDriver implements ComponentDriver {
         environment.put("MAX_ATTEMPTS", String.valueOf(component.getParameters().get("maxAttempts")));
         environment.put("QUEUE_URL", queue.address().url().toString());
         environment.put("QUEUE_USER", queue.address().user());
-        Map<String, UUID> secrets = Map.of("QUEUE_PASSWORD", queue.key());
+        Map<String, UUID> secrets = new LinkedHashMap<>();
+        secrets.put("QUEUE_PASSWORD", queue.key());
+        Dependency result = dependencies.get(RESULT_PORT);
+        if (result != null) {
+            URI resultUrl = result.address().url();
+            environment.put("RESULT_URL", resultUrl.toString());
+            if (result.address().user() != null) {
+                environment.put("RESULT_USER", result.address().user());
+            }
+            if ("redis".equals(resultUrl.getScheme())) {
+                environment.put("RESULT_TTL_SECONDS", String.valueOf(RESULT_TTL_SECONDS));
+            }
+            secrets.put("RESULT_PASSWORD", result.key());
+        }
         return new Service(new Container(image, null, null, List.of()), environment, secrets,
                 new HttpProbe(PORT, "/health", 2, 2, 15, 60));
     }
 
     @Override
-    public Counters counters(String host, ExecutedComponent component) {
+    public Counters counters(String host, ExecutedComponent component, Map<String, Dependency> dependencies) {
         Map<String, MetricSeries> series = new LinkedHashMap<>();
         series.put("tasks_completed", MetricSeries.counter("infracture_worker_tasks_completed_total", TASKS_UNIT));
         series.put("tasks_retried", MetricSeries.counter("infracture_worker_tasks_retried_total", TASKS_UNIT));
         series.put("tasks_failed", MetricSeries.counter("infracture_worker_tasks_failed_total", TASKS_UNIT));
+        if (dependencies.containsKey(RESULT_PORT)) {
+            series.put("results_written",
+                    MetricSeries.counter("infracture_worker_results_written_total", RESULTS_UNIT));
+            series.put("results_write_failed",
+                    MetricSeries.counter("infracture_worker_results_write_failed_total", RESULTS_UNIT));
+        }
         series.put("processing_time_avg_ms",
                 MetricSeries.gauge("infracture_worker_processing_time_avg_ms", MILLISECONDS_UNIT));
         return new Counters(URI.create("http://" + host + ":" + PORT + "/metrics"), series);
