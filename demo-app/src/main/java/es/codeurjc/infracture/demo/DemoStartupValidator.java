@@ -1,5 +1,6 @@
 package es.codeurjc.infracture.demo;
 
+import java.net.URI;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
@@ -8,6 +9,10 @@ import org.springframework.stereotype.Component;
 @Component
 public class DemoStartupValidator {
 
+    static final int DEFAULT_RESULT_TTL_SECONDS = 1800;
+    private static final int MIN_RESULT_TTL_SECONDS = 1;
+    private static final int MAX_RESULT_TTL_SECONDS = 86_400;
+
     public DemoStartupValidator(Environment environment) {
         validate(
                 environment.getProperty("APP_ROLE"),
@@ -15,7 +20,10 @@ public class DemoStartupValidator {
                 environment.getProperty("QUEUE_URL"),
                 environment.getProperty("PROCESSING_MS"),
                 environment.getProperty("FAILURE_PERCENT"),
-                environment.getProperty("MAX_ATTEMPTS"));
+                environment.getProperty("MAX_ATTEMPTS"),
+                environment.getProperty("RESULT_URL"),
+                environment.getProperty("RESULT_USER"),
+                environment.getProperty("RESULT_TTL_SECONDS"));
     }
 
     static void validate(
@@ -25,6 +33,19 @@ public class DemoStartupValidator {
             String processingMs,
             String failurePercent,
             String maxAttempts) {
+        validate(role, mode, queueUrl, processingMs, failurePercent, maxAttempts, null, null, null);
+    }
+
+    static void validate(
+            String role,
+            String mode,
+            String queueUrl,
+            String processingMs,
+            String failurePercent,
+            String maxAttempts,
+            String resultUrl,
+            String resultUser,
+            String resultTtlSeconds) {
         if ("http".equals(role)) {
             return;
         }
@@ -44,6 +65,38 @@ public class DemoStartupValidator {
         parseBounded("FAILURE_PERCENT", failurePercent, 0, TaskTopology.MIN_FAILURE_PERCENT,
                 TaskTopology.MAX_FAILURE_PERCENT);
         parseBounded("MAX_ATTEMPTS", maxAttempts, 3, TaskTopology.MIN_MAX_ATTEMPTS, TaskTopology.MAX_MAX_ATTEMPTS);
+        validateResultDestination(resultUrl, resultUser, resultTtlSeconds);
+    }
+
+    private static void validateResultDestination(String resultUrl, String resultUser, String resultTtlSeconds) {
+        if (resultUrl == null || resultUrl.isBlank()) {
+            return;
+        }
+        URI uri;
+        try {
+            uri = URI.create(resultUrl.trim());
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalStateException("RESULT_URL must be a valid postgresql:// or redis:// URI");
+        }
+        String scheme = uri.getScheme();
+        if (uri.getHost() == null || uri.getHost().isBlank()) {
+            throw new IllegalStateException("RESULT_URL must include a host");
+        }
+        if ("postgresql".equals(scheme)) {
+            if (uri.getPath() == null || uri.getPath().length() <= 1) {
+                throw new IllegalStateException("RESULT_URL for PostgreSQL must include a database name");
+            }
+            if (resultUser == null || resultUser.isBlank()) {
+                throw new IllegalStateException("Worker PostgreSQL result store requires RESULT_USER");
+            }
+            return;
+        }
+        if ("redis".equals(scheme)) {
+            parseBounded("RESULT_TTL_SECONDS", resultTtlSeconds, DEFAULT_RESULT_TTL_SECONDS, MIN_RESULT_TTL_SECONDS,
+                    MAX_RESULT_TTL_SECONDS);
+            return;
+        }
+        throw new IllegalStateException("Unsupported RESULT_URL scheme; worker supports postgresql:// or redis://");
     }
 
     private static void parseBounded(String name, String raw, int defaultValue, int min, int max) {

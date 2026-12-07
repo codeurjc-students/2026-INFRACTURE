@@ -136,7 +136,7 @@ class RabbitmqDriverIntegrationTests {
                 .filter(c -> c.getType() == ComponentType.RABBITMQ)
                 .findFirst()
                 .orElseThrow();
-        Counters declared = driver.counters("c-broker", component);
+        Counters declared = driver.counters("c-broker", component, Map.of());
         URI mappedEndpoint = URI.create(
                 "http://" + RABBITMQ.getHost() + ":" + RABBITMQ.getMappedPort(15692) + "/metrics");
         Node node = new Node(component.getKey(), "c-" + component.getKey(),
