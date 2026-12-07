@@ -410,3 +410,70 @@ test("finds errors in an invalid graph, corrects them and keeps only allowed war
     });
   });
 });
+
+test("shows Worker optional result connection, preserves incompatible dual-destination draft, and clears error after unplugging one", async ({
+  page,
+}) => {
+  await register(page, "workerres");
+  const project = await post(page, "/api/v1/projects", "Worker results lab");
+  const scenario = await post(
+    page,
+    `/api/v1/projects/${project.id}/scenarios`,
+    "Worker result cardinality",
+  );
+  await page.goto(`/projects/${project.id}/scenarios/${scenario.id}`);
+
+  await page.getByRole("button", { name: "Add Worker", exact: true }).click();
+  await inspector(page).getByLabel("Name").fill("tasks-worker");
+  await page.getByRole("button", { name: "Add RabbitMQ" }).click();
+  await page.getByRole("button", { name: "Add PostgreSQL" }).click();
+  await page.getByRole("button", { name: "Add Redis" }).click();
+  await page.getByRole("button", { name: "Fit view" }).click();
+  await page.waitForTimeout(300);
+
+  await connect(page, "tasks-worker", "queue", "RabbitMQ");
+  await connect(page, "tasks-worker", "result", "PostgreSQL");
+  await connect(page, "tasks-worker", "result", "Redis");
+
+  // Saving preserves both result edges and surfaces TOO_MANY_CONNECTIONS in the Worker inspector.
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Saved", exact: true }),
+  ).toBeDisabled();
+
+  await page.reload();
+  await expect(page.locator(".react-flow__edge")).toHaveCount(3);
+  await node(page, "tasks-worker").click();
+  await expect(
+    inspector(page).getByText("Writes results to → PostgreSQL"),
+  ).toBeVisible();
+  await expect(
+    inspector(page).getByText("Writes results to → Redis"),
+  ).toBeVisible();
+  await expect(
+    inspector(page).getByText(
+      "tasks-worker accepts at most 1 connection on port result",
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run" })).toBeDisabled();
+
+  // Removing one destination clears the error and unlocks Run.
+  await inspector(page)
+    .getByRole("button", {
+      name: "Remove connection Writes results to → Redis",
+    })
+    .click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Saved", exact: true }),
+  ).toBeDisabled();
+  await expect(
+    inspector(page).getByText(
+      "tasks-worker accepts at most 1 connection on port result",
+    ),
+  ).toHaveCount(0);
+  await expect(
+    inspector(page).getByText("Writes results to → PostgreSQL"),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run" })).toBeEnabled();
+});

@@ -750,11 +750,12 @@ describe("execution client against the real API", () => {
     });
   }, 240_000);
 
-  it("configures a Worker consumer with bounded retries, clears NO_CONSUMER, rejects unsupported result port, and exposes Worker metric descriptors", async () => {
+  it("configures a Worker consumer with optional PostgreSQL or Redis result stores, rejects multiple stores, and exposes conditional result metrics", async () => {
     const ordersKey = crypto.randomUUID();
     const brokerKey = crypto.randomUUID();
     const workerKey = crypto.randomUUID();
     const dbKey = crypto.randomUUID();
+    const cacheKey = crypto.randomUUID();
     const loaded = await scenarioLoader({
       params: { projectId, scenarioId },
     } as never);
@@ -791,77 +792,167 @@ describe("execution client against the real API", () => {
       },
       workerComponent,
     ];
+    const dbComponent = {
+      key: dbKey,
+      templateKey: "postgresql",
+      name: "results-db",
+      position: { x: 700, y: -80 },
+      profile: "DEFAULT",
+      parameters: {} as Record<string, number>,
+    };
+    const cacheComponent = {
+      key: cacheKey,
+      templateKey: "redis",
+      name: "results-cache",
+      position: { x: 700, y: 80 },
+      profile: "DEFAULT",
+      parameters: {} as Record<string, number>,
+    };
+    const workload = {
+      targetKey: ordersKey,
+      profile: "TASK_PRODUCER",
+      parameters: {
+        requestsPerSecond: 5,
+        virtualUsers: 2,
+        durationSeconds: 30,
+      },
+      seed: 42,
+    };
 
-    // Connecting Worker.result to PostgreSQL validates statically, but Run rejects it until optional stores land.
-    const withResult = await saveGraph(projectId, scenarioId, {
+    // Connecting Worker.result to both PostgreSQL and Redis preserves the draft, flags TOO_MANY_CONNECTIONS, and blocks Run.
+    const withBothStores = await saveGraph(projectId, scenarioId, {
       revision,
-      components: [
-        ...baseComponents,
-        {
-          key: dbKey,
-          templateKey: "postgresql",
-          name: "results-db",
-          position: { x: 700, y: 0 },
-          profile: "DEFAULT",
-          parameters: {},
-        },
-      ],
+      components: [...baseComponents, dbComponent, cacheComponent],
       connections: [
         { sourceKey: ordersKey, port: "queue", targetKey: brokerKey },
         { sourceKey: workerKey, port: "queue", targetKey: brokerKey },
         { sourceKey: workerKey, port: "result", targetKey: dbKey },
+        { sourceKey: workerKey, port: "result", targetKey: cacheKey },
       ],
-      workload: null,
+      workload,
     });
-    const unsupportedRun = await runScenario(
+    expect(withBothStores.connections).toHaveLength(4);
+    expect(withBothStores.issues).toContainEqual(
+      expect.objectContaining({
+        code: "TOO_MANY_CONNECTIONS",
+        field: "result",
+        target: { kind: "COMPONENT", key: workerKey },
+      }),
+    );
+    const rejectedBoth = await runScenario(
       projectId,
       scenarioId,
-      withResult.revision,
+      withBothStores.revision,
     ).catch((caught: unknown) => caught);
-    expect(unsupportedRun).toBeInstanceOf(HttpError);
-    expect(unsupportedRun).toMatchObject({ status: 422 });
+    expect(rejectedBoth).toBeInstanceOf(HttpError);
+    expect(rejectedBoth).toMatchObject({ status: 422 });
 
-    // Without optional store, Worker clears NO_CONSUMER and runs with frozen parameters and counter descriptors.
-    const runnable = await saveGraph(projectId, scenarioId, {
-      revision: withResult.revision,
+    // Without optional store, Worker clears NO_CONSUMER and exposes only the 4 base Worker metric descriptors.
+    const withoutStore = await saveGraph(projectId, scenarioId, {
+      revision: withBothStores.revision,
       components: baseComponents,
       connections: [
         { sourceKey: ordersKey, port: "queue", targetKey: brokerKey },
         { sourceKey: workerKey, port: "queue", targetKey: brokerKey },
       ],
-      workload: {
-        targetKey: ordersKey,
-        profile: "TASK_PRODUCER",
-        parameters: {
-          requestsPerSecond: 5,
-          virtualUsers: 2,
-          durationSeconds: 30,
-        },
-        seed: 42,
-      },
+      workload,
     });
-    expect(runnable.issues).toEqual([]);
+    expect(withoutStore.issues).toEqual([]);
 
-    current = await runScenario(projectId, scenarioId, runnable.revision);
-    expect(current.components).toContainEqual(
-      expect.objectContaining({
-        key: workerKey,
-        name: "tasks-worker",
-        type: "WORKER",
-      }),
+    current = await runScenario(projectId, scenarioId, withoutStore.revision);
+    const baseMetrics = await getExecutionMetrics(
+      projectId,
+      scenarioId,
+      current.id,
     );
-
-    const metrics = await getExecutionMetrics(projectId, scenarioId, current.id);
-    const workerMetrics = metrics.components.find(
+    const baseWorkerMetrics = baseMetrics.components.find(
       (entry) => entry.key === workerKey,
     );
-    expect(workerMetrics?.counters).toHaveLength(4);
-    expect(workerMetrics?.counters).toEqual(
+    expect(baseWorkerMetrics?.counters).toHaveLength(4);
+    expect(baseWorkerMetrics?.counters).toEqual(
       expect.arrayContaining([
         { name: "tasks_completed", kind: "COUNTER", unit: "tasks" },
         { name: "tasks_retried", kind: "COUNTER", unit: "tasks" },
         { name: "tasks_failed", kind: "COUNTER", unit: "tasks" },
         { name: "processing_time_avg_ms", kind: "GAUGE", unit: "ms" },
+      ]),
+    );
+    current = await stopExecution(projectId, scenarioId, current.id);
+    await expect(released(scenarioId)).resolves.toMatchObject({
+      phase: "RELEASED",
+      outcome: "COMPLETED",
+    });
+
+    // With PostgreSQL result store, Worker runs and declares results_written and results_write_failed.
+    const withPostgres = await saveGraph(projectId, scenarioId, {
+      revision: withoutStore.revision,
+      components: [...baseComponents, dbComponent],
+      connections: [
+        { sourceKey: ordersKey, port: "queue", targetKey: brokerKey },
+        { sourceKey: workerKey, port: "queue", targetKey: brokerKey },
+        { sourceKey: workerKey, port: "result", targetKey: dbKey },
+      ],
+      workload,
+    });
+    expect(withPostgres.issues).toEqual([]);
+
+    current = await runScenario(projectId, scenarioId, withPostgres.revision);
+    const pgMetrics = await getExecutionMetrics(
+      projectId,
+      scenarioId,
+      current.id,
+    );
+    expect(pgMetrics.components).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          key: workerKey,
+          counters: expect.arrayContaining([
+            { name: "tasks_completed", kind: "COUNTER", unit: "tasks" },
+            { name: "tasks_retried", kind: "COUNTER", unit: "tasks" },
+            { name: "tasks_failed", kind: "COUNTER", unit: "tasks" },
+            { name: "results_written", kind: "COUNTER", unit: "results" },
+            { name: "results_write_failed", kind: "COUNTER", unit: "results" },
+            { name: "processing_time_avg_ms", kind: "GAUGE", unit: "ms" },
+          ]),
+        }),
+        expect.objectContaining({ key: dbKey, counters: [] }),
+      ]),
+    );
+    current = await stopExecution(projectId, scenarioId, current.id);
+    await expect(released(scenarioId)).resolves.toMatchObject({
+      phase: "RELEASED",
+      outcome: "COMPLETED",
+    });
+
+    // With Redis result store, Worker also runs and declares result metrics while Redis keeps counters empty.
+    const withRedis = await saveGraph(projectId, scenarioId, {
+      revision: withPostgres.revision,
+      components: [...baseComponents, cacheComponent],
+      connections: [
+        { sourceKey: ordersKey, port: "queue", targetKey: brokerKey },
+        { sourceKey: workerKey, port: "queue", targetKey: brokerKey },
+        { sourceKey: workerKey, port: "result", targetKey: cacheKey },
+      ],
+      workload,
+    });
+    expect(withRedis.issues).toEqual([]);
+
+    current = await runScenario(projectId, scenarioId, withRedis.revision);
+    const redisMetrics = await getExecutionMetrics(
+      projectId,
+      scenarioId,
+      current.id,
+    );
+    expect(redisMetrics.components).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          key: workerKey,
+          counters: expect.arrayContaining([
+            { name: "results_written", kind: "COUNTER", unit: "results" },
+            { name: "results_write_failed", kind: "COUNTER", unit: "results" },
+          ]),
+        }),
+        expect.objectContaining({ key: cacheKey, counters: [] }),
       ]),
     );
 
