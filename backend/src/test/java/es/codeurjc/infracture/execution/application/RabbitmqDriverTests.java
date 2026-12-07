@@ -27,7 +27,7 @@ class RabbitmqDriverTests {
         assertThat(driver.address("c-broker"))
                 .isEqualTo(new ComponentDriver.Address(URI.create("amqp://c-broker:5672"), "app"));
 
-        Counters counters = driver.counters("c-broker", component);
+        Counters counters = driver.counters("c-broker", component, Map.of());
         assertThat(counters).isNotNull();
         assertThat(counters.endpoint()).isEqualTo(URI.create("http://c-broker:15692/metrics"));
         assertThat(counters.series())

@@ -188,9 +188,31 @@ class ExecutionServiceTests {
 
     @Test
     void rejectsConnectionsOnPortsThatADriverDoesNotSupportYet() {
+        ComponentDriver queueOnlyWorkerDriver = new ComponentDriver() {
+            @Override
+            public ComponentType type() {
+                return ComponentType.WORKER;
+            }
+
+            @Override
+            public Set<String> profiles() {
+                return Set.of("CONSUMER");
+            }
+
+            @Override
+            public Set<String> ports() {
+                return Set.of("queue");
+            }
+
+            @Override
+            public Service service(ExecutedComponent component, Map<String, Dependency> dependencies) {
+                return new Service(new Container("infracture/demo-app:0.1.0", null, null, List.of()), Map.of(),
+                        Map.of(), new HttpProbe(8080, "/health", 2, 2, 15, 60));
+            }
+        };
         ExecutionService withWorker = new ExecutionService(repository, scenarioService,
                 new ScenarioValidator(contracts), contracts,
-                new PlanCompiler(List.of(new WorkerDriver("infracture/demo-app:0.1.0"),
+                new PlanCompiler(List.of(queueOnlyWorkerDriver,
                         new RabbitmqDriver("rabbitmq:test"), new PostgresqlDriver("postgres:test")),
                         "local", "infracture/load-generator:0.1.0"),
                 new ExecutionJournal(events.repository, new LogRedactor(new ExecutionCredentials(), "", "")),

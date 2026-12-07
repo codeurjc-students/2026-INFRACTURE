@@ -22,7 +22,7 @@ class RedisDriverTests {
         assertThat(driver.profiles()).containsExactly("DEFAULT");
         assertThat(driver.httpUrl("c-cache")).isNull();
         assertThat(driver.evidence("c-cache")).isNull();
-        assertThat(driver.counters("c-cache", component)).isNull();
+        assertThat(driver.counters("c-cache", component, Map.of())).isNull();
         assertThat(driver.address("c-cache"))
                 .isEqualTo(new ComponentDriver.Address(URI.create("redis://c-cache:6379"), null));
     }

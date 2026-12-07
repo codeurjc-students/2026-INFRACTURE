@@ -31,7 +31,7 @@ public interface ComponentDriver {
         return null;
     }
 
-    default Counters counters(String host, ExecutedComponent component) {
+    default Counters counters(String host, ExecutedComponent component, Map<String, Dependency> dependencies) {
         return null;
     }
 

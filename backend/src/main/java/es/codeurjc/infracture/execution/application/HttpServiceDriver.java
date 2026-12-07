@@ -90,7 +90,7 @@ class HttpServiceDriver implements ComponentDriver {
     }
 
     @Override
-    public Counters counters(String host, ExecutedComponent component) {
+    public Counters counters(String host, ExecutedComponent component, Map<String, Dependency> dependencies) {
         Map<String, MetricSeries> series = new LinkedHashMap<>();
         series.put("requests", MetricSeries.counter("infracture_requests_total"));
         series.put("errors", MetricSeries.counter("infracture_request_errors_total"));

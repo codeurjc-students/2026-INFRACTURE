@@ -641,21 +641,12 @@ class ExecutionApiSystemTests {
         ApiSession alice = ApiSession.signUp(port);
         String stateless = statelessScenario(alice);
         String empty = createScenario(alice);
-        String unsupported = createScenario(alice);
-        alice.write().body(graph(1, worker(ORDERS) + "," + rabbitmq(CACHE) + "," + postgresql(DATABASE),
-                connection(ORDERS, "queue", CACHE) + "," + connection(ORDERS, "result", DATABASE)))
-                .put(unsupported + "/graph").then().statusCode(200);
 
         alice.write().body(run(1)).post(stateless + "/executions").then()
                 .spec(problem(409, "The scenario was saved after revision 1. Reload it to run revision 2."));
         alice.write().body(run(1)).post(empty + "/executions").then()
                 .spec(problem(422, "The scenario has errors that block Run"))
                 .body("issues[0].code", equalTo("EMPTY_SCENARIO"));
-        alice.write().body(run(2)).post(unsupported + "/executions").then().statusCode(422)
-                .body("issues[0].code", equalTo("UNSUPPORTED_IN_THIS_VERSION"))
-                .body("issues[0].target.kind", equalTo("CONNECTION"))
-                .body("issues[0].target.key", equalTo(ORDERS + ":result:" + DATABASE))
-                .body("issues[0].field", equalTo("result"));
         alice.write().body("{}").post(stateless + "/executions").then().statusCode(400);
 
         assertThat(executions.count()).isZero();
@@ -717,6 +708,117 @@ class ExecutionApiSystemTests {
 
         bob.read().get(workerScenario + "/executions/" + executionId).then().statusCode(404);
         bob.read().get(workerScenario + "/executions/" + executionId + "/metrics").then().statusCode(404);
+    }
+
+    @Test
+    void runsWorkerWithOptionalPostgresqlOrRedisResultStoreAndRejectsMultipleDestinations() {
+        ApiSession alice = ApiSession.signUp(port);
+        String broker = "5f6e7d8c-9b0a-4c1d-8e2f-3a4b5c6d7e8f";
+        String secondDb = "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d";
+        String secondCache = "7b8c9d0e-1f2a-4b3c-8d4e-5f6a7b8c9d0e";
+
+        // PostgreSQL + Redis on Worker result port saves as draft preserving connections and blocks Run.
+        String bothStores = createScenario(alice);
+        alice.write().body(graph(1,
+                worker(ORDERS) + "," + rabbitmq(broker) + "," + postgresql(DATABASE) + "," + redis(CACHE),
+                connection(ORDERS, "queue", broker) + "," + connection(ORDERS, "result", DATABASE) + ","
+                        + connection(ORDERS, "result", CACHE)))
+                .put(bothStores + "/graph").then().statusCode(200)
+                .body("connections.size()", equalTo(3))
+                .body("issues.findAll { it.severity == 'ERROR' }.code", contains("TOO_MANY_CONNECTIONS"))
+                .body("issues.find { it.code == 'TOO_MANY_CONNECTIONS' }.field", equalTo("result"));
+        alice.write().body(run(2)).post(bothStores + "/executions").then().statusCode(422)
+                .body("issues[0].code", equalTo("TOO_MANY_CONNECTIONS"))
+                .body("issues[0].field", equalTo("result"));
+
+        // Two PostgreSQL destinations also block Run.
+        String twoDbs = createScenario(alice);
+        alice.write().body(graph(1,
+                worker(ORDERS) + "," + rabbitmq(broker) + "," + postgresql(DATABASE) + "," + postgresql(secondDb),
+                connection(ORDERS, "queue", broker) + "," + connection(ORDERS, "result", DATABASE) + ","
+                        + connection(ORDERS, "result", secondDb)))
+                .put(twoDbs + "/graph").then().statusCode(200)
+                .body("issues.findAll { it.severity == 'ERROR' }.code", contains("TOO_MANY_CONNECTIONS"));
+        alice.write().body(run(2)).post(twoDbs + "/executions").then().statusCode(422)
+                .body("issues[0].code", equalTo("TOO_MANY_CONNECTIONS"));
+
+        // Two Redis destinations also block Run.
+        String twoCaches = createScenario(alice);
+        alice.write().body(graph(1,
+                worker(ORDERS) + "," + rabbitmq(broker) + "," + redis(CACHE) + "," + redis(secondCache),
+                connection(ORDERS, "queue", broker) + "," + connection(ORDERS, "result", CACHE) + ","
+                        + connection(ORDERS, "result", secondCache)))
+                .put(twoCaches + "/graph").then().statusCode(200)
+                .body("issues.findAll { it.severity == 'ERROR' }.code", contains("TOO_MANY_CONNECTIONS"));
+        alice.write().body(run(2)).post(twoCaches + "/executions").then().statusCode(422)
+                .body("issues[0].code", equalTo("TOO_MANY_CONNECTIONS"));
+        assertThat(executions.count()).isZero();
+
+        // Worker + RabbitMQ + shared PostgreSQL with DATABASE_CRUD runs without duplicating PostgreSQL.
+        String pgScenario = createScenario(alice);
+        alice.write().body(graph(1,
+                http(GATEWAY, "crud-api", "DATABASE_CRUD") + "," + rabbitmq(broker) + "," + worker(ORDERS) + ","
+                        + postgresql(DATABASE),
+                connection(GATEWAY, "database", DATABASE) + "," + connection(ORDERS, "queue", broker) + ","
+                        + connection(ORDERS, "result", DATABASE)))
+                .put(pgScenario + "/graph").then().statusCode(200)
+                .body("issues.findAll { it.severity == 'ERROR' }", empty());
+
+        long pgExecId = alice.write().body(run(2)).post(pgScenario + "/executions").then().statusCode(202)
+                .body("plan.nodes.key", containsInAnyOrder(GATEWAY, broker, ORDERS, DATABASE))
+                .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.dependencies",
+                        containsInAnyOrder(broker, DATABASE))
+                .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment.RESULT_URL",
+                        equalTo("postgresql://c-" + DATABASE + ":5432/app"))
+                .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment.RESULT_USER", equalTo("app"))
+                .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment",
+                        not(hasKey("RESULT_PASSWORD")))
+                .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment",
+                        not(hasKey("RESULT_TTL_SECONDS")))
+                .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.secrets.RESULT_PASSWORD",
+                        equalTo(DATABASE))
+                .extract().jsonPath().getLong("id");
+
+        alice.read().get(pgScenario + "/executions/" + pgExecId + "/metrics").then().statusCode(200)
+                .body("components.find { it.key == '" + ORDERS + "' }.counters.name",
+                        containsInAnyOrder("tasks_completed", "tasks_retried", "tasks_failed",
+                                "results_written", "results_write_failed", "processing_time_avg_ms"))
+                .body("components.find { it.key == '" + ORDERS
+                        + "' }.counters.find { it.name == 'results_written' }.unit", equalTo("results"))
+                .body("components.find { it.key == '" + DATABASE + "' }.counters", empty());
+
+        alice.write().post(pgScenario + "/executions/" + pgExecId + "/stop").then().statusCode(202);
+        reconciler.reconcile();
+
+        // Worker + RabbitMQ + Redis runs with RESULT_TTL_SECONDS=1800, no RESULT_USER, and result counters.
+        String redisScenario = createScenario(alice);
+        alice.write().body(graph(1,
+                rabbitmq(broker) + "," + worker(ORDERS) + "," + redis(CACHE),
+                connection(ORDERS, "queue", broker) + "," + connection(ORDERS, "result", CACHE)))
+                .put(redisScenario + "/graph").then().statusCode(200)
+                .body("issues.findAll { it.severity == 'ERROR' }", empty());
+
+        long redisExecId = alice.write().body(run(2)).post(redisScenario + "/executions").then().statusCode(202)
+                .body("plan.nodes.key", containsInAnyOrder(broker, ORDERS, CACHE))
+                .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.dependencies",
+                        containsInAnyOrder(broker, CACHE))
+                .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment.RESULT_URL",
+                        equalTo("redis://c-" + CACHE + ":6379"))
+                .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment.RESULT_TTL_SECONDS",
+                        equalTo("1800"))
+                .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment",
+                        not(hasKey("RESULT_USER")))
+                .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment",
+                        not(hasKey("RESULT_PASSWORD")))
+                .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.secrets.RESULT_PASSWORD",
+                        equalTo(CACHE))
+                .extract().jsonPath().getLong("id");
+
+        alice.read().get(redisScenario + "/executions/" + redisExecId + "/metrics").then().statusCode(200)
+                .body("components.find { it.key == '" + ORDERS + "' }.counters.name",
+                        containsInAnyOrder("tasks_completed", "tasks_retried", "tasks_failed",
+                                "results_written", "results_write_failed", "processing_time_avg_ms"))
+                .body("components.find { it.key == '" + CACHE + "' }.counters", empty());
     }
 
     @Test
