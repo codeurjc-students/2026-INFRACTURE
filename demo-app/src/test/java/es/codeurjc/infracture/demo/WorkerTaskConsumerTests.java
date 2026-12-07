@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -20,12 +21,15 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.rabbitmq.client.Channel;
 import es.codeurjc.infracture.demo.TaskTopology.TaskMessage;
+import es.codeurjc.infracture.demo.WorkerResultStore.TaskResult;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.AmqpConnectException;
 import org.springframework.amqp.core.Message;
@@ -78,6 +82,38 @@ class WorkerTaskConsumerTests {
                 .isThrownBy(() -> DemoStartupValidator.validate("worker", "CONSUMER", "amqp://broker:5672",
                         "abc", "0", "3"))
                 .withMessageContaining("PROCESSING_MS");
+
+        // Valid optional PostgreSQL and Redis result destinations.
+        assertThatCode(() -> DemoStartupValidator.validate("worker", "CONSUMER", "amqp://broker:5672",
+                "100", "0", "3", "postgresql://c-db:5432/app", "app", null)).doesNotThrowAnyException();
+        assertThatCode(() -> DemoStartupValidator.validate("worker", "CONSUMER", "amqp://broker:5672",
+                "100", "0", "3", "redis://c-cache:6379", null, "1800")).doesNotThrowAnyException();
+        assertThatCode(() -> DemoStartupValidator.validate("worker", "CONSUMER", "amqp://broker:5672",
+                "100", "0", "3", "redis://c-cache:6379", null, null)).doesNotThrowAnyException();
+
+        // Invalid RESULT_URL / user / TTL fail fast without echoing credentials.
+        assertThatIllegalStateException()
+                .isThrownBy(() -> DemoStartupValidator.validate("worker", "CONSUMER", "amqp://broker:5672",
+                        "100", "0", "3", "http://secret-host:8080/db", "app", null))
+                .withMessageContaining("Unsupported RESULT_URL scheme")
+                .withMessageNotContaining("secret-host");
+        assertThatIllegalStateException()
+                .isThrownBy(() -> DemoStartupValidator.validate("worker", "CONSUMER", "amqp://broker:5672",
+                        "100", "0", "3", "not a uri://secret", "app", null))
+                .withMessageContaining("RESULT_URL")
+                .withMessageNotContaining("secret");
+        assertThatIllegalStateException()
+                .isThrownBy(() -> DemoStartupValidator.validate("worker", "CONSUMER", "amqp://broker:5672",
+                        "100", "0", "3", "postgresql://c-db:5432/", "app", null))
+                .withMessageContaining("database name");
+        assertThatIllegalStateException()
+                .isThrownBy(() -> DemoStartupValidator.validate("worker", "CONSUMER", "amqp://broker:5672",
+                        "100", "0", "3", "postgresql://c-db:5432/app", "", null))
+                .withMessageContaining("RESULT_USER");
+        assertThatIllegalStateException()
+                .isThrownBy(() -> DemoStartupValidator.validate("worker", "CONSUMER", "amqp://broker:5672",
+                        "100", "0", "3", "redis://c-cache:6379", null, "0"))
+                .withMessageContaining("RESULT_TTL_SECONDS");
     }
 
     @Test
@@ -99,7 +135,130 @@ class WorkerTaskConsumerTests {
         assertThat(registry.counter("infracture.worker.tasks.completed").count()).isEqualTo(1.0);
         assertThat(registry.counter("infracture.worker.tasks.retried").count()).isZero();
         assertThat(registry.counter("infracture.worker.tasks.failed").count()).isZero();
+        assertThat(registry.find("infracture.worker.results.written").counter()).isNull();
+        assertThat(registry.find("infracture.worker.results.write.failed").counter()).isNull();
         assertThat(consumer.averageProcessingMs()).isGreaterThanOrEqualTo(10.0).isLessThan(1000.0);
+    }
+
+    @Test
+    void persistsResultBeforeManualAckAndSkipsDoubleCountOnIdempotentRedelivery() throws Exception {
+        RabbitTemplate template = mock(RabbitTemplate.class);
+        WorkerResultStore store = mock(WorkerResultStore.class);
+        when(store.save(any(TaskResult.class))).thenReturn(true, false);
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        WorkerTaskConsumer consumer = new WorkerTaskConsumer(template, json, registry, Optional.of(store),
+                "tasks-worker", 0, 0, 3, 200, 0);
+        Channel channel = openChannel();
+
+        consumer.onMessage(taskMessage("task-persist-1", 1, 61L, null), channel);
+        consumer.onMessage(taskMessage("task-persist-1", 1, 62L, null), channel);
+
+        InOrder order = inOrder(store, channel);
+        ArgumentCaptor<TaskResult> saved = ArgumentCaptor.forClass(TaskResult.class);
+        order.verify(store).save(saved.capture());
+        order.verify(channel).basicAck(61L, false);
+        order.verify(store).save(any(TaskResult.class));
+        order.verify(channel).basicAck(62L, false);
+
+        assertThat(saved.getValue().taskId()).isEqualTo("task-persist-1");
+        assertThat(saved.getValue().sequence()).isEqualTo(1L);
+        assertThat(saved.getValue().worker()).isEqualTo("tasks-worker");
+        assertThat(saved.getValue().attempts()).isEqualTo(1);
+        assertThat(saved.getValue().processedAt()).isNotNull();
+        assertThat(registry.counter("infracture.worker.tasks.completed").count()).isEqualTo(2.0);
+        assertThat(registry.counter("infracture.worker.results.written").count()).isEqualTo(1.0);
+        assertThat(registry.counter("infracture.worker.results.write.failed").count()).isZero();
+    }
+
+    @Test
+    void doesNotPersistResultWhenSimulatedTaskProcessingFails() throws Exception {
+        RabbitTemplate template = mock(RabbitTemplate.class);
+        confirmPublishes(template, TaskTopology.TASKS_QUEUE);
+        WorkerResultStore store = mock(WorkerResultStore.class);
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        WorkerTaskConsumer consumer = new WorkerTaskConsumer(template, json, registry, Optional.of(store),
+                "tasks-worker", 0, 100, 3, 200, 0);
+        Channel channel = openChannel();
+
+        consumer.onMessage(taskMessage("task-sim-fail", 1, 63L, null), channel);
+
+        verify(store, never()).save(any());
+        verify(channel).basicAck(63L, false);
+        assertThat(registry.counter("infracture.worker.tasks.retried").count()).isEqualTo(1.0);
+        assertThat(registry.counter("infracture.worker.results.written").count()).isZero();
+        assertThat(registry.counter("infracture.worker.results.write.failed").count()).isZero();
+    }
+
+    @Test
+    void routesResultWriteFailuresIntoBoundedRetriesAndExhaustionWithoutLeakingCredentials() throws Exception {
+        RabbitTemplate template = mock(RabbitTemplate.class);
+        confirmPublishes(template, TaskTopology.TASKS_QUEUE);
+        confirmPublishes(template, TaskTopology.FAILED_QUEUE);
+        WorkerResultStore store = mock(WorkerResultStore.class);
+        doThrow(new RuntimeException("connection failed password=top-secret-pw")).when(store).save(any());
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        WorkerTaskConsumer consumer = new WorkerTaskConsumer(template, json, registry, Optional.of(store),
+                "tasks-worker", 0, 0, 2, 200, 0);
+        Channel channel = openChannel();
+
+        Logger logger = (Logger) LoggerFactory.getLogger(WorkerTaskConsumer.class);
+        ListAppender<ILoggingEvent> logs = new ListAppender<>();
+        logs.start();
+        logger.addAppender(logs);
+        try {
+            // Attempt 1/2 -> republished to infracture.tasks with x-attempt=2.
+            consumer.onMessage(taskMessage("task-store-down", 1, 71L, null), channel);
+            // Attempt 2/2 -> exhausted, routed to infracture.tasks.failed.
+            consumer.onMessage(taskMessage("task-store-down", 2, 72L, null), channel);
+
+            ArgumentCaptor<Message> sent = ArgumentCaptor.forClass(Message.class);
+            verify(template).send(eq(""), eq(TaskTopology.TASKS_QUEUE), sent.capture(), any(CorrelationData.class));
+            assertThat((Integer) sent.getValue().getMessageProperties().getHeader(TaskTopology.ATTEMPT_HEADER))
+                    .isEqualTo(2);
+            verify(template).send(eq(""), eq(TaskTopology.FAILED_QUEUE), sent.capture(), any(CorrelationData.class));
+            assertThat((String) sent.getValue().getMessageProperties().getHeader(TaskTopology.FAILED_REASON_HEADER))
+                    .isEqualTo(TaskTopology.MAX_ATTEMPTS_EXCEEDED);
+            verify(channel).basicAck(71L, false);
+            verify(channel).basicAck(72L, false);
+            verify(channel, never()).basicReject(anyLong(), anyBoolean());
+            assertThat(registry.counter("infracture.worker.tasks.completed").count()).isZero();
+            assertThat(registry.counter("infracture.worker.tasks.retried").count()).isEqualTo(1.0);
+            assertThat(registry.counter("infracture.worker.tasks.failed").count()).isEqualTo(1.0);
+            assertThat(registry.counter("infracture.worker.results.written").count()).isZero();
+            assertThat(registry.counter("infracture.worker.results.write.failed").count()).isEqualTo(2.0);
+            assertThat(logs.list).isNotEmpty().allSatisfy(
+                    event -> assertThat(event.getFormattedMessage()).doesNotContain("top-secret-pw"));
+        } finally {
+            logger.detachAppender(logs);
+            logs.stop();
+        }
+    }
+
+    @Test
+    void doesNotCountOrRepublishResultWriteErrorInterruptedByShutdown() throws Exception {
+        RabbitTemplate template = mock(RabbitTemplate.class);
+        WorkerResultStore store = mock(WorkerResultStore.class);
+        doThrow(new RuntimeException("aborted", new InterruptedException("shutdown"))).when(store).save(any());
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        WorkerTaskConsumer consumer = new WorkerTaskConsumer(template, json, registry, Optional.of(store),
+                "tasks-worker", 0, 0, 3, 200, 0);
+        Channel channel = openChannel();
+
+        AtomicBoolean interruptedAfter = new AtomicBoolean(false);
+        Thread workerThread = new Thread(() -> {
+            consumer.onMessage(taskMessage("task-shutdown-save", 1, 81L, null), channel);
+            interruptedAfter.set(Thread.currentThread().isInterrupted());
+        });
+        workerThread.start();
+        workerThread.join(2000);
+
+        assertThat(interruptedAfter).isTrue();
+        verify(channel, never()).basicAck(anyLong(), anyBoolean());
+        verify(channel, never()).basicNack(anyLong(), anyBoolean(), anyBoolean());
+        verify(channel, never()).basicReject(anyLong(), anyBoolean());
+        verify(template, never()).send(any(), any(), any(Message.class), any(CorrelationData.class));
+        assertThat(registry.counter("infracture.worker.results.write.failed").count()).isZero();
+        assertThat(registry.counter("infracture.worker.tasks.completed").count()).isZero();
     }
 
     @Test

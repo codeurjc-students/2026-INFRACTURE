@@ -8,7 +8,7 @@ import java.time.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -19,7 +19,7 @@ import tools.jackson.databind.json.JsonMapper;
 // Cache-aside access to Redis for items. Keys are namespaced by the PostgreSQL host so two CACHE_ASIDE
 // services sharing a Redis against different databases never serve each other's items.
 @Component
-@ConditionalOnProperty(name = "CACHE_URL")
+@ConditionalOnExpression("!'${CACHE_URL:}'.isEmpty() && '${APP_ROLE:}' == 'http'")
 public class ItemCache {
 
     private static final Logger log = LoggerFactory.getLogger(ItemCache.class);
