@@ -225,7 +225,7 @@ test("runs an HTTP DATABASE_CRUD service on its own temporary PostgreSQL and rem
     await expect(
       page.getByLabel("orders-api Database PostgreSQL"),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Load" }).click();
+    await page.getByRole("button", { name: "Load", exact: true }).click();
     await inspector(page).getByRole("button", { name: "Add load" }).click();
     await inspector(page).getByLabel("Profile").click();
     await page.getByRole("option", { name: "REPEATED_READ" }).click();
@@ -324,7 +324,7 @@ test("runs an HTTP DATABASE_CRUD service on its own temporary PostgreSQL and rem
   await test.step("Stop it: the REPEATED_READ summary is kept and everything is gone", async () => {
     await page.getByRole("button", { name: "Stop" }).click();
     await expect(status(page)).toHaveText("Completed", { timeout: 120_000 });
-    await page.getByRole("button", { name: "Load" }).click();
+    await page.getByRole("button", { name: "Load", exact: true }).click();
     const executed = inspector(page).getByLabel("Executed load");
     await expect(
       executed.locator("div", { hasText: /^profile/ }).locator("dd"),
@@ -372,7 +372,7 @@ test("sends real traffic with a constant load, stops it first and keeps its summ
     await page.goto(`/projects/${project.id}/scenarios/${scenario.id}`);
     await page.getByRole("button", { name: "Add HTTP Service" }).click();
     await inspector(page).getByLabel("Name").fill("orders-api");
-    await page.getByRole("button", { name: "Load" }).click();
+    await page.getByRole("button", { name: "Load", exact: true }).click();
     await inspector(page).getByRole("button", { name: "Add load" }).click();
     await inspector(page).getByLabel("Target").click();
     await page.getByRole("option", { name: "orders-api" }).click();

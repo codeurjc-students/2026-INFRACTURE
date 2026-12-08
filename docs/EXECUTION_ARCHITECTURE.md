@@ -310,7 +310,7 @@ Para la mayoría de los tipos, las capacidades que ofrece un nodo son estáticas
 
 $$\text{offered}(v) = \{\text{HTTP}\} \cup \bigcap_{b \in \text{backends}(v)} \text{offered}(b)$$
 
-`ScenarioValidator.offeredCapabilities` resuelve esta función mediante una búsqueda en profundidad (DFS) recursiva con **memoización por pasada de validación** (`Map<UUID, Optional<List<Capability>>>`) y un conjunto de pila activa (`visiting`) para cortar ciclos:
+`ScenarioValidator.offeredCapabilities` resuelve esta función mediante una búsqueda en profundidad (DFS) recursiva con **memoización por pasada de validación** (`Map<UUID, List<Capability>>` comprobado con `containsKey` para admitir `null`) y un conjunto de pila activa (`visiting`) para cortar ciclos:
 
 ![Resolución dinámica de capacidades](images/execution-architecture/19-resolucion-capacidades.png)
 
@@ -318,7 +318,7 @@ Cinco propiedades sostienen el algoritmo:
 
 | Propiedad | Cómo se garantiza | Por qué importa |
 | --- | --- | --- |
-| **Complejidad lineal $O(V + E)$** | `cache` vive durante una llamada completa a `validate()` y memoriza tanto listas válidas (`Optional.of(...)`) como nodos rotos (`Optional.empty()`). | Evita explosión exponencial en grafos en diamante o balanceadores encadenados (`LB1 → LB2 + LB3 → …`). |
+| **Complejidad lineal $O(V + E)$** | `cache` vive durante una llamada completa a `validate()` y memoriza tanto listas válidas como nodos rotos (`null`, distinguidos con `containsKey`). | Evita explosión exponencial en grafos en diamante o balanceadores encadenados (`LB1 → LB2 + LB3 → …`). |
 | **Terminación ante ciclos** | `visiting` registra la rama DFS activa; al reencontrar un ancestro marca `cycleHit = true` y vacía `shared` sin volver a recursar. | Garantiza que el validador nunca entra en bucle infinito; `findCycles` reporta igualmente `DEPENDENCY_CYCLE`. |
 | **Sin contaminación de caché por ciclos** | Cuando `cycleHit == true`, el balanceador que tocó el ciclo no escribe en `cache`. | Su resultado parcial depende del punto de entrada al ciclo, así que no debe reutilizarse desde otro camino. |
 | **Sin errores en cascada (`null` vs. no-HTTP)** | Un backend inexistente o con perfil desconocido propaga `null`; un backend válido pero sin `HTTP` (p. ej. PostgreSQL) vacía `shared` y devuelve `[HTTP]`. | Si un backend ya tiene un error de perfil o referencia, la carga no añade un `CAPABILITY_MISMATCH` falso; si es PostgreSQL, el balanceador no hereda `SQL_DATABASE`. |

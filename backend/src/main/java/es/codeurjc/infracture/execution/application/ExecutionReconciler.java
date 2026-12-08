@@ -22,6 +22,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import org.hibernate.Hibernate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -101,7 +102,7 @@ public class ExecutionReconciler {
         if (needsDocker && execution.getPhase() == Phase.RUNNING
                 && execution.getComponents().stream()
                         .anyMatch(component -> component.getType() == ComponentType.LOAD_BALANCER)) {
-            execution.getConnections().size();
+            Hibernate.initialize(execution.getConnections());
         }
         return needsDocker ? execution : null;
     }
