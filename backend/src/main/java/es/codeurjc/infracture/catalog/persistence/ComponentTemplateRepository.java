@@ -2,10 +2,11 @@ package es.codeurjc.infracture.catalog.persistence;
 
 import es.codeurjc.infracture.catalog.domain.ComponentTemplate;
 import es.codeurjc.infracture.catalog.domain.ComponentType;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface ComponentTemplateRepository
@@ -20,4 +21,6 @@ public interface ComponentTemplateRepository
             Pageable pageable);
 
     List<ComponentTemplate> findAllByKeyIn(Collection<String> keys);
+
+    Optional<ComponentTemplate> findByKey(String key);
 }

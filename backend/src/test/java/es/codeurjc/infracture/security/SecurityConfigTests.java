@@ -2,6 +2,7 @@ package es.codeurjc.infracture.security;
 
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
@@ -29,6 +30,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 @WebMvcTest({ AuthController.class, SecurityConfigTests.TestController.class })
@@ -65,10 +68,34 @@ class SecurityConfigTests {
     }
 
     @Test
-    void keepsCataloguePublic() throws Exception {
+    void keepsCatalogueAndContractsPublic() throws Exception {
         mvc.perform(get("/api/v1/component-templates"))
                 .andExpect(status().isOk())
                 .andExpect(content().string("catalogue"));
+        mvc.perform(get("/api/v1/component-contracts"))
+                .andExpect(status().isOk())
+                .andExpect(content().string("contracts"));
+    }
+
+    @Test
+    void restrictsAdminCatalogueWritesToAdministrators() throws Exception {
+        Cookie csrfCookie = csrfCookie();
+
+        mvc.perform(patch("/api/v1/admin/component-templates/redis")
+                .cookie(csrfCookie)
+                .header("X-XSRF-TOKEN", csrfCookie.getValue())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"enabled\":false}"))
+                .andExpect(status().isUnauthorized());
+
+        var user = AuthenticatedUser.from(storedAccount("stored-hash"));
+        String accessToken = jwtTokenProvider.generateAccessToken(user);
+        mvc.perform(patch("/api/v1/admin/component-templates/redis")
+                .cookie(csrfCookie, new Cookie("AuthToken", accessToken))
+                .header("X-XSRF-TOKEN", csrfCookie.getValue())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"enabled\":false}"))
+                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -270,6 +297,16 @@ class SecurityConfigTests {
         @GetMapping("/api/v1/component-templates")
         String catalogue() {
             return "catalogue";
+        }
+
+        @GetMapping("/api/v1/component-contracts")
+        String contracts() {
+            return "contracts";
+        }
+
+        @PatchMapping("/api/v1/admin/component-templates/{key}")
+        String adminTemplate(@PathVariable String key) {
+            return key;
         }
 
         @GetMapping("/api/v1/security-test/private")

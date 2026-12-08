@@ -20,14 +20,17 @@ public class ComponentTemplate {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "template_key")
+    @Column(name = "template_key", nullable = false, updatable = false)
     private String key;
 
+    @Column(nullable = false)
     private String name;
 
     @Enumerated(EnumType.STRING)
+    @Column(nullable = false, updatable = false)
     private ComponentType type;
 
+    @Column(nullable = false)
     private boolean enabled;
 
     @JdbcTypeCode(SqlTypes.JSON)
@@ -68,6 +71,14 @@ public class ComponentTemplate {
 
     public ComponentConfiguration getInitialConfiguration() {
         return initialConfiguration;
+    }
+
+    public void rename(String name) {
+        this.name = Objects.requireNonNull(name, "name");
+    }
+
+    public void setEnabled(boolean enabled) {
+        this.enabled = enabled;
     }
 
 }

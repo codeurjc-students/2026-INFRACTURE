@@ -269,6 +269,28 @@ class ScenarioValidatorTests {
     }
 
     @Test
+    void reportsDisabledTemplateAsErrorBlockingRunUntilReEnabled() {
+        scenario.replaceGraph(1, List.of(stateless(ORDERS)), List.of(), null, templates);
+        ComponentTemplate disabledHttp = new ComponentTemplate("http-service", "HTTP Service",
+                ComponentType.HTTP_SERVICE, false,
+                new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0)));
+        ScenarioValidator withDisabled = new ScenarioValidator(ContractCatalogs.standard(),
+                keys -> Map.of("http-service", disabledHttp));
+
+        assertThat(withoutLoad(withDisabled.validate(scenario))).containsExactly(
+                new ValidationIssue(Severity.ERROR, "TEMPLATE_DISABLED",
+                        "orders-api uses disabled template HTTP Service and cannot run until it is re-enabled",
+                        new Target(Kind.COMPONENT, ORDERS.toString()), null));
+
+        ComponentTemplate enabledHttp = new ComponentTemplate("http-service", "HTTP Service",
+                ComponentType.HTTP_SERVICE, true,
+                new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0)));
+        ScenarioValidator withEnabled = new ScenarioValidator(ContractCatalogs.standard(),
+                keys -> Map.of("http-service", enabledHttp));
+        assertThat(withoutLoad(withEnabled.validate(scenario))).isEmpty();
+    }
+
+    @Test
     void warnsThatAScenarioWithoutLoadReceivesNoTraffic() {
         scenario.replaceGraph(1, List.of(stateless(ORDERS)), List.of(), null, templates);
 

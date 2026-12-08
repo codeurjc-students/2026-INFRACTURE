@@ -1,15 +1,14 @@
 package es.codeurjc.infracture.catalog.api;
 
-import org.mapstruct.Mapper;
-import org.mapstruct.Mapping;
-import org.mapstruct.MappingConstants;
-
 import es.codeurjc.infracture.catalog.application.ContractCatalog;
 import es.codeurjc.infracture.catalog.domain.ComponentConfiguration;
 import es.codeurjc.infracture.catalog.domain.ComponentTemplate;
 import es.codeurjc.infracture.catalog.domain.ParameterContract;
 import es.codeurjc.infracture.catalog.domain.TemplateContract;
 import es.codeurjc.infracture.catalog.domain.WorkloadContract;
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
+import org.mapstruct.MappingConstants;
 
 @Mapper(componentModel = MappingConstants.ComponentModel.SPRING)
 public interface ComponentTemplateMapper {
@@ -20,7 +19,11 @@ public interface ComponentTemplateMapper {
                 toDTO(template.getInitialConfiguration()));
     }
 
+    AdminComponentTemplateDTO toAdminDTO(ComponentTemplate template);
+
     TemplateContractDTO toDTO(TemplateContract contract);
+
+    ComponentTypeContractDTO toTypeContractDTO(TemplateContract contract);
 
     ComponentConfigurationDTO toDTO(ComponentConfiguration configuration);
 

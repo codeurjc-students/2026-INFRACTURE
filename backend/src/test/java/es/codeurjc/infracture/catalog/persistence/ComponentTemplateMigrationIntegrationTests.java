@@ -107,6 +107,16 @@ class ComponentTemplateMigrationIntegrationTests {
                         (?, '11111111-1111-1111-1111-111111111111', 'worker', 'WORKER', 'w-existing', 0, 0, 'CONSUMER', '{"maxAttempts": 5}'::jsonb),
                         (?, '22222222-2222-2222-2222-222222222222', 'worker', 'WORKER', 'w-null-profile', 0, 0, NULL, '{}'::jsonb)
                     """, scenarioId, scenarioId);
+            jdbc.update("""
+                    INSERT INTO executions (scenario_id, scenario_revision, phase, plan, created_at, updated_at, deadline_at)
+                    VALUES (?, 2, 'RUNNING', '{"network":"infracture-run"}'::jsonb, NOW(), NOW(), NOW() + INTERVAL '30 minutes')
+                    """, scenarioId);
+            Long executionId = jdbc.queryForObject("SELECT id FROM executions WHERE scenario_id = ?", Long.class,
+                    scenarioId);
+            jdbc.update("""
+                    INSERT INTO executed_components (execution_id, component_key, name, type, contract_version, profile, parameters)
+                    VALUES (?, '11111111-1111-1111-1111-111111111111', 'w-existing', 'WORKER', 1, 'CONSUMER', '{"maxAttempts": 5}'::jsonb)
+                    """, executionId);
 
             Flyway.configure().dataSource(dataSource).load().migrate();
 
@@ -122,6 +132,12 @@ class ComponentTemplateMigrationIntegrationTests {
             assertThat(jdbc.queryForObject(
                     "SELECT parameters FROM components WHERE name = 'w-null-profile'",
                     String.class)).isEqualTo("{}");
+            assertThat(jdbc.queryForObject(
+                    "SELECT phase FROM executions WHERE id = ?",
+                    String.class, executionId)).isEqualTo("RUNNING");
+            assertThat(jdbc.queryForObject(
+                    "SELECT parameters FROM executed_components WHERE execution_id = ?",
+                    String.class, executionId)).isEqualTo("{\"maxAttempts\": 5}");
         }
     }
 }

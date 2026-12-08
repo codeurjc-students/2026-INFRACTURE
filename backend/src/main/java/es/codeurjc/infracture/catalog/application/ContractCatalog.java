@@ -42,6 +42,10 @@ public class ContractCatalog {
         return Optional.ofNullable(contracts.get(type));
     }
 
+    public List<TemplateContract> contracts() {
+        return List.copyOf(contracts.values());
+    }
+
     public List<WorkloadContract> workloads() {
         return List.copyOf(workloads.values());
     }
