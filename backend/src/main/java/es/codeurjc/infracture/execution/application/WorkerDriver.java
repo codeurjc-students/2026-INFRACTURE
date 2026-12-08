@@ -50,8 +50,8 @@ class WorkerDriver implements ComponentDriver {
     }
 
     @Override
-    public Service service(ExecutedComponent component, Map<String, Dependency> dependencies) {
-        Dependency queue = dependencies.get(QUEUE_PORT);
+    public Service service(ExecutedComponent component, Map<String, List<Dependency>> dependencies) {
+        Dependency queue = ComponentDriver.single(dependencies, QUEUE_PORT);
         if (queue == null) {
             throw new IllegalStateException("Worker CONSUMER requires a queue dependency");
         }
@@ -66,7 +66,7 @@ class WorkerDriver implements ComponentDriver {
         environment.put("QUEUE_USER", queue.address().user());
         Map<String, UUID> secrets = new LinkedHashMap<>();
         secrets.put("QUEUE_PASSWORD", queue.key());
-        Dependency result = dependencies.get(RESULT_PORT);
+        Dependency result = ComponentDriver.single(dependencies, RESULT_PORT);
         if (result != null) {
             URI resultUrl = result.address().url();
             environment.put("RESULT_URL", resultUrl.toString());
@@ -83,12 +83,12 @@ class WorkerDriver implements ComponentDriver {
     }
 
     @Override
-    public Counters counters(String host, ExecutedComponent component, Map<String, Dependency> dependencies) {
+    public Counters counters(String host, ExecutedComponent component, Map<String, List<Dependency>> dependencies) {
         Map<String, MetricSeries> series = new LinkedHashMap<>();
         series.put("tasks_completed", MetricSeries.counter("infracture_worker_tasks_completed_total", TASKS_UNIT));
         series.put("tasks_retried", MetricSeries.counter("infracture_worker_tasks_retried_total", TASKS_UNIT));
         series.put("tasks_failed", MetricSeries.counter("infracture_worker_tasks_failed_total", TASKS_UNIT));
-        if (dependencies.containsKey(RESULT_PORT)) {
+        if (ComponentDriver.single(dependencies, RESULT_PORT) != null) {
             series.put("results_written",
                     MetricSeries.counter("infracture_worker_results_written_total", RESULTS_UNIT));
             series.put("results_write_failed",

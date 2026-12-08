@@ -68,7 +68,7 @@ class AdminComponentTemplateApiSystemTests {
         // Anonymous visitor -> 200 on public contracts, 401 on admin endpoints
         given().port(port).get("/api/v1/component-contracts")
                 .then().statusCode(200)
-                .body("type", contains("HTTP_SERVICE", "WORKER", "POSTGRESQL", "REDIS", "RABBITMQ"));
+                .body("type", contains("HTTP_SERVICE", "WORKER", "POSTGRESQL", "REDIS", "RABBITMQ", "LOAD_BALANCER"));
         given().port(port).get("/api/v1/admin/component-templates").then().statusCode(401);
         write(new CookieFilter()).body("{\"enabled\":false}")
                 .patch("/api/v1/admin/component-templates/redis").then().statusCode(401);
@@ -95,8 +95,8 @@ class AdminComponentTemplateApiSystemTests {
 
         given().port(port).filter(admin).get("/api/v1/admin/component-templates")
                 .then().statusCode(200)
-                .body("key", contains("http-service", "postgresql", "rabbitmq", "redis", "worker"))
-                .body("enabled", contains(true, true, true, true, true));
+                .body("key", contains("http-service", "load-balancer", "postgresql", "rabbitmq", "redis", "worker"))
+                .body("enabled", contains(true, true, true, true, true, true));
 
         try {
             write(admin).body("{\"name\":\"  Cafe\\u0301 Cache  \"}")

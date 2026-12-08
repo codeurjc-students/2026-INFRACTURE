@@ -14,6 +14,7 @@ import es.codeurjc.infracture.execution.domain.ExecutionPlan.Wiring;
 import es.codeurjc.infracture.project.domain.Connection;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -97,19 +98,23 @@ public class PlanCompiler {
 
     private Node node(Execution execution, ExecutedComponent component) {
         ComponentDriver driver = driver(component);
-        Map<String, Dependency> dependencies = dependencies(execution, component, driver);
+        Map<String, List<Dependency>> dependencies = dependencies(execution, component, driver);
         ComponentDriver.Service service = driver.service(component, dependencies);
         String host = host(component);
-        List<UUID> targets = dependencies.values().stream().map(Dependency::key).distinct().toList();
+        List<UUID> targets = dependencies.values().stream()
+                .flatMap(List::stream)
+                .map(Dependency::key)
+                .distinct()
+                .toList();
         return new Node(component.getKey(), host, service.container(),
                 new Wiring(service.environment(), service.secrets(), targets), service.health(), driver.evidence(host),
                 driver.counters(host, component, dependencies), LIMITS);
     }
 
     // The validator already checked that every connection reaches a node that offers what the port needs.
-    private Map<String, Dependency> dependencies(Execution execution, ExecutedComponent component,
+    private Map<String, List<Dependency>> dependencies(Execution execution, ExecutedComponent component,
             ComponentDriver sourceDriver) {
-        Map<String, Dependency> dependencies = new TreeMap<>();
+        Map<String, List<Dependency>> grouped = new TreeMap<>();
         for (Connection connection : execution.getConnections()) {
             if (connection.sourceKey().equals(component.getKey())) {
                 if (!sourceDriver.ports().contains(connection.port())) {
@@ -121,9 +126,15 @@ public class PlanCompiler {
                 if (address == null) {
                     throw new IllegalStateException(target.getType() + " cannot be connected to");
                 }
-                dependencies.put(connection.port(), new Dependency(target.getKey(), target.getName(), address));
+                grouped.computeIfAbsent(connection.port(), _ -> new ArrayList<>())
+                        .add(new Dependency(target.getKey(), target.getName(), address));
             }
         }
+        Map<String, List<Dependency>> dependencies = new TreeMap<>();
+        grouped.forEach((port, list) -> {
+            list.sort(Comparator.comparing(dependency -> dependency.key().toString()));
+            dependencies.put(port, List.copyOf(list));
+        });
         return dependencies;
     }
 

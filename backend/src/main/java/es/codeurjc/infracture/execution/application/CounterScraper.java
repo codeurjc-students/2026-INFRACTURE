@@ -9,14 +9,15 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -73,11 +74,13 @@ public class CounterScraper {
         return readings;
     }
 
-    // Sums each declared Prometheus series across all its label sets. A series absent from the response stays
-    // absent rather than reading as zero.
+    // Sums each declared Prometheus series across all matching label sets (an empty label matcher matches every
+    // label set). A series absent from the response stays absent rather than reading as zero.
     static Map<String, Double> parse(String body, Map<String, MetricSeries> series) {
+        Map<String, List<Map.Entry<String, MetricSeries>>> byMetric = new HashMap<>();
+        series.forEach((name, spec) -> byMetric.computeIfAbsent(spec.metric(), _ -> new ArrayList<>())
+                .add(Map.entry(name, spec)));
         Map<String, Double> totals = new HashMap<>();
-        Set<String> wanted = series.values().stream().map(MetricSeries::metric).collect(Collectors.toSet());
         body.lines().forEach(raw -> {
             String line = raw.stripLeading();
             if (line.isEmpty() || line.charAt(0) == '#') {
@@ -87,22 +90,45 @@ public class CounterScraper {
             if (nameEnd <= 0) {
                 return;
             }
-            String metric = line.substring(0, nameEnd);
-            if (!wanted.contains(metric)) {
+            List<Map.Entry<String, MetricSeries>> targets = byMetric.get(line.substring(0, nameEnd));
+            if (targets == null) {
                 return;
             }
-            int valueStart = skipLabelsAndSpace(line, nameEnd);
+            int closeBrace = -1;
+            int afterLabels = nameEnd;
+            if (line.charAt(nameEnd) == '{') {
+                int afterBrace = findClosingBrace(line, nameEnd + 1);
+                if (afterBrace < 0) {
+                    return;
+                }
+                closeBrace = afterBrace - 1;
+                afterLabels = afterBrace;
+            }
+            int valueStart = skipSpace(line, afterLabels);
             if (valueStart < 0) {
                 return;
             }
             Double value = parseValue(line, valueStart);
-            if (value != null) {
-                totals.merge(metric, value, Double::sum);
+            if (value == null) {
+                return;
+            }
+            Map<String, String> sampleLabels = null;
+            boolean needsLabels = targets.stream().anyMatch(entry -> !entry.getValue().labels().isEmpty());
+            if (needsLabels) {
+                sampleLabels = closeBrace < 0 ? Map.of() : parseLabels(line, nameEnd + 1, closeBrace);
+                if (sampleLabels == null) {
+                    return;
+                }
+            }
+            for (Map.Entry<String, MetricSeries> target : targets) {
+                if (matches(sampleLabels, target.getValue().labels())) {
+                    totals.merge(target.getKey(), value, Double::sum);
+                }
             }
         });
         Map<String, Double> result = new LinkedHashMap<>();
-        series.forEach((name, spec) -> {
-            Double total = totals.get(spec.metric());
+        series.keySet().forEach(name -> {
+            Double total = totals.get(name);
             if (total != null) {
                 result.put(name, total);
             }
@@ -110,29 +136,110 @@ public class CounterScraper {
         return result;
     }
 
+    private static boolean matches(Map<String, String> sampleLabels, Map<String, String> required) {
+        if (required.isEmpty()) {
+            return true;
+        }
+        if (sampleLabels == null || sampleLabels.size() < required.size()) {
+            return false;
+        }
+        for (Map.Entry<String, String> entry : required.entrySet()) {
+            if (!Objects.equals(sampleLabels.get(entry.getKey()), entry.getValue())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Parses Prometheus label pairs inside `{...}`, handling escaped quotes, backslashes and newlines.
+    // Returns null if the label block is malformed.
+    private static Map<String, String> parseLabels(String line, int start, int end) {
+        Map<String, String> labels = new HashMap<>();
+        int i = start;
+        while (i < end) {
+            i = skipWhitespace(line, i, end);
+            if (i >= end) {
+                break;
+            }
+            int keyStart = i;
+            while (i < end && line.charAt(i) != '=' && !isSpace(line.charAt(i))) {
+                i++;
+            }
+            String key = line.substring(keyStart, i);
+            i = skipWhitespace(line, i, end);
+            if (key.isEmpty() || i >= end || line.charAt(i) != '=') {
+                return null;
+            }
+            i = skipWhitespace(line, i + 1, end);
+            if (i >= end || line.charAt(i) != '"') {
+                return null;
+            }
+            i++;
+            StringBuilder value = new StringBuilder();
+            boolean closed = false;
+            while (i < end) {
+                char c = line.charAt(i++);
+                if (c == '\\') {
+                    if (i >= end) {
+                        return null;
+                    }
+                    char escaped = line.charAt(i++);
+                    value.append(switch (escaped) {
+                        case 'n' -> '\n';
+                        case '"' -> '"';
+                        case '\\' -> '\\';
+                        default -> escaped;
+                    });
+                } else if (c == '"') {
+                    closed = true;
+                    break;
+                } else {
+                    value.append(c);
+                }
+            }
+            if (!closed) {
+                return null;
+            }
+            labels.put(key, value.toString());
+            i = skipWhitespace(line, i, end);
+            if (i < end) {
+                if (line.charAt(i) != ',') {
+                    return null;
+                }
+                i++;
+            }
+        }
+        return labels;
+    }
+
     private static int findMetricNameEnd(String line) {
         for (int i = 0; i < line.length(); i++) {
             char c = line.charAt(i);
-            if (c == '{' || c == ' ' || c == '\t') {
+            if (c == '{' || isSpace(c)) {
                 return i;
             }
         }
         return -1;
     }
 
-    private static int skipLabelsAndSpace(String line, int index) {
+    private static int skipSpace(String line, int index) {
         int i = index;
-        if (i < line.length() && line.charAt(i) == '{') {
-            i = findClosingBrace(line, i + 1);
-            if (i < 0) {
-                return -1;
-            }
-        }
-        int spaceStart = i;
-        while (i < line.length() && (line.charAt(i) == ' ' || line.charAt(i) == '\t')) {
+        while (i < line.length() && isSpace(line.charAt(i))) {
             i++;
         }
-        return i > spaceStart && i < line.length() ? i : -1;
+        return i > index && i < line.length() ? i : -1;
+    }
+
+    private static int skipWhitespace(String line, int index, int end) {
+        int i = index;
+        while (i < end && isSpace(line.charAt(i))) {
+            i++;
+        }
+        return i;
+    }
+
+    private static boolean isSpace(char c) {
+        return c == ' ' || c == '\t';
     }
 
     private static int findClosingBrace(String line, int start) {
@@ -159,7 +266,7 @@ public class CounterScraper {
 
     private static Double parseValue(String line, int start) {
         int end = start;
-        while (end < line.length() && line.charAt(end) != ' ' && line.charAt(end) != '\t') {
+        while (end < line.length() && !isSpace(line.charAt(end))) {
             end++;
         }
         try {

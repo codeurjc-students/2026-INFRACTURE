@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import es.codeurjc.infracture.catalog.application.ContractCatalog;
 import es.codeurjc.infracture.catalog.application.ContractCatalogs;
+import es.codeurjc.infracture.catalog.application.LoadBalancerDefinition;
 import es.codeurjc.infracture.catalog.application.PostgresqlDefinition;
 import es.codeurjc.infracture.catalog.application.RabbitmqDefinition;
 import es.codeurjc.infracture.catalog.application.RedisDefinition;
@@ -41,6 +42,8 @@ class ScenarioValidatorTests {
     private static final UUID BROKER = UUID.randomUUID();
     private static final UUID GATEWAY = UUID.randomUUID();
     private static final UUID PRODUCER = UUID.randomUUID();
+    private static final UUID BALANCER = UUID.randomUUID();
+    private static final UUID BACKEND_TWO = UUID.randomUUID();
     private static final Target LOAD = new Target(Kind.WORKLOAD, null);
 
     private final ScenarioValidator validator = new ScenarioValidator(ContractCatalogs.standard());
@@ -58,7 +61,10 @@ class ScenarioValidatorTests {
             "rabbitmq", new ComponentTemplate("rabbitmq", "RabbitMQ", ComponentType.RABBITMQ, true,
                     new ComponentConfiguration("DEFAULT", Map.of())),
             "worker", new ComponentTemplate("worker", "Worker", ComponentType.WORKER, true,
-                    new ComponentConfiguration("CONSUMER", Map.of())));
+                    new ComponentConfiguration("CONSUMER", Map.of())),
+            "load-balancer", new ComponentTemplate("load-balancer", "Load Balancer", ComponentType.LOAD_BALANCER, true,
+                    new ComponentConfiguration("ROUND_ROBIN",
+                            Map.of("healthCheckIntervalMs", 2000, "unhealthyThreshold", 2, "healthyThreshold", 2))));
 
     @Test
     void findsNoIssuesInAGraphThatFollowsItsContracts() {
@@ -243,7 +249,8 @@ class ScenarioValidatorTests {
                 new ProfileContract("QUEUE_PRODUCER", List.of(), List.of(publishes), List.of(Capability.HTTP)),
                 new ProfileContract("POLLER", List.of(), List.of(consumes), List.of(Capability.HTTP))));
         ContractCatalog catalog = new ContractCatalog(List.of(definition(polling), new WorkerDefinition(),
-                new PostgresqlDefinition(), new RedisDefinition(), new RabbitmqDefinition()), List.of());
+                new PostgresqlDefinition(), new RedisDefinition(), new RabbitmqDefinition(),
+                new LoadBalancerDefinition()), List.of());
         scenario.replaceGraph(1, List.of(
                 node(PRODUCER, "http-service", "tasks-api", "QUEUE_PRODUCER", Map.of()),
                 node(GATEWAY, "http-service", "poller", "POLLER", Map.of()),
@@ -608,6 +615,163 @@ class ScenarioValidatorTests {
                 new ValidationIssue(Severity.ERROR, "CAPABILITY_MISMATCH",
                         "Port result of tasks-worker needs SQL_DATABASE or KEY_VALUE, which tasks-broker does not offer",
                         new Target(Kind.CONNECTION, WORKER + ":result:" + BROKER), "result"));
+    }
+
+    @Test
+    void computesLoadBalancerCapabilitiesAsHttpPlusIntersectionOfBackends() {
+        ComponentDraft lb = loadBalancer(BALANCER, "edge-lb", "ROUND_ROBIN");
+        ComponentDraft cacheApi1 = node(ORDERS, "http-service", "api-1", "CACHE_ASIDE", Map.of("responseDelayMs", 0));
+        ComponentDraft cacheApi2 = node(BACKEND_TWO, "http-service", "api-2", "CACHE_ASIDE",
+                Map.of("responseDelayMs", 0));
+        ComponentDraft db = node(DATABASE, "postgresql", "orders-db", "DEFAULT", Map.of());
+        ComponentDraft cache = node(CACHE, "redis", "orders-cache", "DEFAULT", Map.of());
+        Workload repeatedRead = load(BALANCER, "REPEATED_READ",
+                Map.of("requestsPerSecond", 5, "virtualUsers", 2, "durationSeconds", 30, "datasetSize", 10), 7);
+        Workload weightedCrud = load(BALANCER, "WEIGHTED_CRUD", Map.of("requestsPerSecond", 5, "virtualUsers", 2,
+                "durationSeconds", 30, "datasetSize", 10, "readWeight", 60, "createWeight", 20, "updateWeight", 20), 7);
+
+        // Two CACHE_ASIDE backends -> LB offers HTTP + RESOURCE_READ + RESOURCE_WRITE.
+        scenario.replaceGraph(1, List.of(lb, cacheApi1, cacheApi2, db, cache), List.of(
+                new Connection(BALANCER, "backends", ORDERS),
+                new Connection(BALANCER, "backends", BACKEND_TWO),
+                new Connection(ORDERS, "database", DATABASE),
+                new Connection(ORDERS, "cache", CACHE),
+                new Connection(BACKEND_TWO, "database", DATABASE),
+                new Connection(BACKEND_TWO, "cache", CACHE)), repeatedRead, templates);
+        assertThat(validator.validate(scenario)).isEmpty();
+
+        scenario.replaceGraph(2, List.of(lb, cacheApi1, cacheApi2, db, cache), List.of(
+                new Connection(BALANCER, "backends", ORDERS),
+                new Connection(BALANCER, "backends", BACKEND_TWO),
+                new Connection(ORDERS, "database", DATABASE),
+                new Connection(ORDERS, "cache", CACHE),
+                new Connection(BACKEND_TWO, "database", DATABASE),
+                new Connection(BACKEND_TWO, "cache", CACHE)), weightedCrud, templates);
+        assertThat(validator.validate(scenario)).isEmpty();
+
+        // Mixed CACHE_ASIDE + STATELESS -> intersection is only HTTP; REPEATED_READ fails.
+        ComponentDraft stateless2 = node(BACKEND_TWO, "http-service", "api-2", "STATELESS",
+                Map.of("responseDelayMs", 0));
+        scenario.replaceGraph(3, List.of(lb, cacheApi1, stateless2, db, cache), List.of(
+                new Connection(BALANCER, "backends", ORDERS),
+                new Connection(BALANCER, "backends", BACKEND_TWO),
+                new Connection(ORDERS, "database", DATABASE),
+                new Connection(ORDERS, "cache", CACHE)), repeatedRead, templates);
+        assertThat(validator.validate(scenario)).containsExactly(new ValidationIssue(Severity.ERROR,
+                "CAPABILITY_MISMATCH",
+                "The load REPEATED_READ needs HTTP and RESOURCE_READ, which edge-lb does not offer",
+                LOAD, "targetKey"));
+
+        // Two QUEUE_PRODUCER backends -> LB offers HTTP + TASK_CREATE; TASK_PRODUCER succeeds.
+        ComponentDraft prod1 = node(ORDERS, "http-service", "prod-1", "QUEUE_PRODUCER", Map.of("responseDelayMs", 0));
+        ComponentDraft prod2 = node(BACKEND_TWO, "http-service", "prod-2", "QUEUE_PRODUCER",
+                Map.of("responseDelayMs", 0));
+        ComponentDraft broker = node(BROKER, "rabbitmq", "tasks-broker", "DEFAULT", Map.of());
+        ComponentDraft worker = node(WORKER, "worker", "tasks-worker", "CONSUMER", workerParams());
+        Workload taskLoad = load(BALANCER, "TASK_PRODUCER", constantHttp(5, 2, 30), 7);
+        scenario.replaceGraph(4, List.of(lb, prod1, prod2, broker, worker), List.of(
+                new Connection(BALANCER, "backends", ORDERS),
+                new Connection(BALANCER, "backends", BACKEND_TWO),
+                new Connection(ORDERS, "queue", BROKER),
+                new Connection(BACKEND_TWO, "queue", BROKER),
+                new Connection(WORKER, "queue", BROKER)), taskLoad, templates);
+        assertThat(validator.validate(scenario)).isEmpty();
+    }
+
+    @Test
+    void enforcesLoadBalancerCardinalityCyclesNonHttpAndUnknownBackends() {
+        ComponentDraft lb = loadBalancer(BALANCER, "edge-lb", "ROUND_ROBIN");
+        Workload constantLoad = load(BALANCER, "CONSTANT_HTTP", constantHttp(5, 2, 30), 7);
+        Workload repeatedRead = load(BALANCER, "REPEATED_READ",
+                Map.of("requestsPerSecond", 5, "virtualUsers", 2, "durationSeconds", 30, "datasetSize", 10), 7);
+
+        // Zero backends: MISSING_CONNECTION, still offers HTTP so CONSTANT_HTTP does not add a misleading error.
+        scenario.replaceGraph(1, List.of(lb), List.of(), constantLoad, templates);
+        assertThat(validator.validate(scenario)).containsExactly(new ValidationIssue(Severity.ERROR,
+                "MISSING_CONNECTION", "edge-lb needs at least 1 connection on port backends",
+                new Target(Kind.COMPONENT, BALANCER.toString()), "backends"));
+
+        // 11 backends exceed max cardinality 10.
+        java.util.List<ComponentDraft> tooManyNodes = new java.util.ArrayList<>();
+        java.util.List<Connection> tooManyConnections = new java.util.ArrayList<>();
+        tooManyNodes.add(lb);
+        for (int i = 0; i < 11; i++) {
+            UUID id = UUID.randomUUID();
+            tooManyNodes.add(node(id, "http-service", "api-" + i, "STATELESS", Map.of("responseDelayMs", 0)));
+            tooManyConnections.add(new Connection(BALANCER, "backends", id));
+        }
+        scenario.replaceGraph(2, tooManyNodes, tooManyConnections, constantLoad, templates);
+        assertThat(validator.validate(scenario)).containsExactly(new ValidationIssue(Severity.ERROR,
+                "TOO_MANY_CONNECTIONS", "edge-lb accepts at most 10 connection on port backends",
+                new Target(Kind.COMPONENT, BALANCER.toString()), "backends"));
+
+        // Non-HTTP backend (PostgreSQL) reports CAPABILITY_MISMATCH and never leaks SQL_DATABASE through LB.
+        ComponentDraft db = node(DATABASE, "postgresql", "orders-db", "DEFAULT", Map.of());
+        ComponentDraft crud = node(ORDERS, "http-service", "crud-api", "DATABASE_CRUD", Map.of("responseDelayMs", 0));
+        scenario.replaceGraph(3, List.of(lb, db, crud), List.of(
+                new Connection(BALANCER, "backends", DATABASE),
+                new Connection(ORDERS, "database", BALANCER)), null, templates);
+        assertThat(withoutLoad(validator.validate(scenario)))
+                .extracting(ValidationIssue::code)
+                .containsExactly("CAPABILITY_MISMATCH", "CAPABILITY_MISMATCH");
+
+        // Unknown backend profile returns null from offeredCapabilities so workload gets no misleading mismatch.
+        ComponentDraft unknownBackend = node(ORDERS, "http-service", "broken-api", "NON_EXISTENT", Map.of());
+        scenario.replaceGraph(4, List.of(lb, unknownBackend), List.of(new Connection(BALANCER, "backends", ORDERS)),
+                repeatedRead, templates);
+        assertThat(validator.validate(scenario))
+                .extracting(ValidationIssue::code)
+                .containsExactly("UNKNOWN_PROFILE");
+
+        // Cycle through Load Balancer (LB -> DOWNSTREAM_HTTP -> LB) is rejected cleanly without infinite recursion.
+        ComponentDraft downstream = node(GATEWAY, "http-service", "gateway-api", "DOWNSTREAM_HTTP",
+                Map.of("responseDelayMs", 0));
+        scenario.replaceGraph(5, List.of(lb, downstream), List.of(
+                new Connection(BALANCER, "backends", GATEWAY),
+                new Connection(GATEWAY, "downstream", BALANCER)), constantLoad, templates);
+        assertThat(validator.validate(scenario))
+                .extracting(ValidationIssue::code)
+                .containsExactly("DEPENDENCY_CYCLE");
+    }
+
+    @Test
+    void memoizesLayeredLoadBalancerDagWithoutExponentialBlowup() {
+        // 15 layers of 2 LBs each (30 LBs + 2 leaf DATABASE_CRUD + 1 DB = 33 nodes, ~60 edges).
+        // Without memoization this triggers > 2^15 recursive lookups per check; with memoization it is linear.
+        java.util.List<ComponentDraft> nodes = new java.util.ArrayList<>();
+        java.util.List<Connection> connections = new java.util.ArrayList<>();
+        UUID dbId = UUID.randomUUID();
+        UUID leaf1 = UUID.randomUUID();
+        UUID leaf2 = UUID.randomUUID();
+        nodes.add(node(dbId, "postgresql", "shared-db", "DEFAULT", Map.of()));
+        nodes.add(node(leaf1, "http-service", "leaf-1", "DATABASE_CRUD", Map.of("responseDelayMs", 0)));
+        nodes.add(node(leaf2, "http-service", "leaf-2", "DATABASE_CRUD", Map.of("responseDelayMs", 0)));
+        connections.add(new Connection(leaf1, "database", dbId));
+        connections.add(new Connection(leaf2, "database", dbId));
+        UUID prevLeft = leaf1;
+        UUID prevRight = leaf2;
+        for (int layer = 0; layer < 15; layer++) {
+            UUID left = UUID.randomUUID();
+            UUID right = UUID.randomUUID();
+            nodes.add(loadBalancer(left, "lb-" + layer + "-a", "ROUND_ROBIN"));
+            nodes.add(loadBalancer(right, "lb-" + layer + "-b", "LEAST_CONNECTIONS"));
+            connections.add(new Connection(left, "backends", prevLeft));
+            connections.add(new Connection(left, "backends", prevRight));
+            connections.add(new Connection(right, "backends", prevLeft));
+            connections.add(new Connection(right, "backends", prevRight));
+            prevLeft = left;
+            prevRight = right;
+        }
+        Workload repeatedRead = load(prevLeft, "REPEATED_READ",
+                Map.of("requestsPerSecond", 5, "virtualUsers", 2, "durationSeconds", 30, "datasetSize", 10), 7);
+        scenario.replaceGraph(1, nodes, connections, repeatedRead, templates);
+
+        assertThat(validator.validate(scenario)).isEmpty();
+    }
+
+    private static ComponentDraft loadBalancer(UUID key, String name, String profile) {
+        return node(key, "load-balancer", name, profile,
+                Map.of("healthCheckIntervalMs", 2000, "unhealthyThreshold", 2, "healthyThreshold", 2));
     }
 
     // The graph tests leave the load out; the load tests check its issues.

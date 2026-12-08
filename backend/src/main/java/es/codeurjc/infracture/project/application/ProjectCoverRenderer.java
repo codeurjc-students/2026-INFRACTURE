@@ -296,6 +296,7 @@ public class ProjectCoverRenderer {
             case POSTGRESQL -> "PostgreSQL";
             case REDIS -> "Redis";
             case RABBITMQ -> "RabbitMQ";
+            case LOAD_BALANCER -> "Load Balancer";
         };
     }
 
@@ -315,6 +316,8 @@ public class ProjectCoverRenderer {
                 "<path d=\"m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z\"/><path d=\"m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65\"/><path d=\"m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65\"/>";
             case RABBITMQ ->
                 "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M21 9H3\"/><path d=\"M21 15H3\"/>";
+            case LOAD_BALANCER ->
+                "<path d=\"M16 3h5v5\"/><path d=\"M8 3H3v5\"/><path d=\"M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3\"/><path d=\"m15 9 6-6\"/>";
         };
     }
 

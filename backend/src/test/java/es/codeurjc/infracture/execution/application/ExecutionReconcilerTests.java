@@ -20,6 +20,7 @@ import es.codeurjc.infracture.execution.persistence.ExecutionRepository;
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.identity.domain.UserRole;
 import es.codeurjc.infracture.project.domain.ComponentDraft;
+import es.codeurjc.infracture.project.domain.Connection;
 import es.codeurjc.infracture.project.domain.Project;
 import es.codeurjc.infracture.project.domain.Scenario;
 import es.codeurjc.infracture.project.domain.Workload;
@@ -59,7 +60,8 @@ class ExecutionReconcilerTests {
     private final ExecutionRepository repository = mock(ExecutionRepository.class);
     private final FakeEngine engine = new FakeEngine();
     private final PlanCompiler planCompiler =
-            new PlanCompiler(List.of(new HttpServiceDriver("infracture/demo-app:0.1.0")), "local",
+            new PlanCompiler(List.of(new HttpServiceDriver("infracture/demo-app:0.1.0"),
+                    new LoadBalancerDriver("infracture/load-balancer:0.1.0")), "local",
                     "infracture/load-generator:0.1.0");
     private final InMemoryExecutionEvents events = new InMemoryExecutionEvents();
     private final ExecutionJournal journal =
@@ -573,6 +575,152 @@ class ExecutionReconcilerTests {
                 new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0)))), List.of(), load,
                 Map.of("http-service", http));
         return scenario;
+    }
+
+    private static final UUID BALANCER = UUID.fromString("11111111-1111-4111-8111-111111111111");
+    private static final UUID BACKEND_TWO = UUID.fromString("22222222-2222-4222-8222-222222222222");
+    private static final UUID GATEWAY = UUID.fromString("44444444-4444-4444-8444-444444444444");
+
+    @Test
+    void toleratesStoppedOrUnhealthyBackendBehindLoadBalancerWhileAnotherBackendStaysHealthy() {
+        reserveBalanced(BALANCER, false);
+        engine.status = new RuntimeStatus(Map.of(
+                BALANCER, ComponentStatus.HEALTHY,
+                ORDERS, ComponentStatus.HEALTHY,
+                BACKEND_TWO, ComponentStatus.HEALTHY), null);
+        reconciler.reconcile();
+        assertThat(execution.getPhase()).isEqualTo(Phase.RUNNING);
+
+        // One backend stops: execution stays RUNNING while a peer is healthy, and EXITED is still journaled.
+        engine.status = new RuntimeStatus(Map.of(
+                BALANCER, ComponentStatus.HEALTHY,
+                ORDERS, ComponentStatus.EXITED,
+                BACKEND_TWO, ComponentStatus.HEALTHY), null);
+        reconciler.reconcile();
+
+        assertThat(execution.getPhase()).isEqualTo(Phase.RUNNING);
+        assertThat(execution.getStopCause()).isNull();
+        assertThat(journal.nodes(12L).get(ORDERS).status()).isEqualTo(ComponentStatus.EXITED);
+        assertThat(journal.nodes(12L).get(BACKEND_TWO).status()).isEqualTo(ComponentStatus.HEALTHY);
+
+        // One backend unhealthy is also tolerated while the peer is healthy.
+        engine.status = new RuntimeStatus(Map.of(
+                BALANCER, ComponentStatus.HEALTHY,
+                ORDERS, ComponentStatus.UNHEALTHY,
+                BACKEND_TWO, ComponentStatus.HEALTHY), null);
+        reconciler.reconcile();
+        assertThat(execution.getPhase()).isEqualTo(Phase.RUNNING);
+        assertThat(execution.getStopCause()).isNull();
+
+        // Backend recovers to HEALTHY.
+        engine.status = new RuntimeStatus(Map.of(
+                BALANCER, ComponentStatus.HEALTHY,
+                ORDERS, ComponentStatus.HEALTHY,
+                BACKEND_TWO, ComponentStatus.HEALTHY), null);
+        reconciler.reconcile();
+        assertThat(execution.getPhase()).isEqualTo(Phase.RUNNING);
+        assertThat(journal.nodes(12L).get(ORDERS).status()).isEqualTo(ComponentStatus.HEALTHY);
+    }
+
+    @Test
+    void failsBalancedExecutionWhenAllBackendsAreDownOrPeerIsOnlyStartingOrBalancerIsDown() {
+        // Both backends stopped -> fails deterministically.
+        reserveBalanced(BALANCER, false);
+        engine.status = new RuntimeStatus(Map.of(
+                BALANCER, ComponentStatus.HEALTHY,
+                ORDERS, ComponentStatus.EXITED,
+                BACKEND_TWO, ComponentStatus.EXITED), null);
+        reconciler.reconcile();
+        reconciler.reconcile();
+        assertThat(execution.getStopCause()).isEqualTo(StopCause.FAILURE);
+        assertThat(execution.getFailureReason()).isEqualTo("api-1 stopped");
+
+        // One backend stopped and the only peer is STARTING (not HEALTHY) -> fails.
+        reserveBalanced(BALANCER, false);
+        engine.status = new RuntimeStatus(Map.of(
+                BALANCER, ComponentStatus.HEALTHY,
+                ORDERS, ComponentStatus.EXITED,
+                BACKEND_TWO, ComponentStatus.STARTING), null);
+        reconciler.reconcile();
+        reconciler.reconcile();
+        assertThat(execution.getStopCause()).isEqualTo(StopCause.FAILURE);
+        assertThat(execution.getFailureReason()).isEqualTo("api-1 stopped");
+
+        // Load Balancer itself stopped -> fails even when backends are healthy.
+        reserveBalanced(BALANCER, false);
+        engine.status = new RuntimeStatus(Map.of(
+                BALANCER, ComponentStatus.EXITED,
+                ORDERS, ComponentStatus.HEALTHY,
+                BACKEND_TWO, ComponentStatus.HEALTHY), null);
+        reconciler.reconcile();
+        reconciler.reconcile();
+        assertThat(execution.getStopCause()).isEqualTo(StopCause.FAILURE);
+        assertThat(execution.getFailureReason()).isEqualTo("edge-lb stopped");
+    }
+
+    @Test
+    void doesNotTolerateBackendFailureWhenDirectlyTargetedByWorkloadOrNonBalancerService() {
+        // Workload targets api-1 directly -> stopping api-1 must fail.
+        reserveBalanced(ORDERS, false);
+        engine.status = new RuntimeStatus(Map.of(
+                BALANCER, ComponentStatus.HEALTHY,
+                ORDERS, ComponentStatus.EXITED,
+                BACKEND_TWO, ComponentStatus.HEALTHY), null);
+        reconciler.reconcile();
+        reconciler.reconcile();
+        assertThat(execution.getStopCause()).isEqualTo(StopCause.FAILURE);
+        assertThat(execution.getFailureReason()).isEqualTo("api-1 stopped");
+
+        // Another HTTP_SERVICE (DOWNSTREAM_HTTP) directly calls api-1 -> stopping api-1 must fail.
+        reserveBalanced(BALANCER, true);
+        engine.status = new RuntimeStatus(Map.of(
+                BALANCER, ComponentStatus.HEALTHY,
+                ORDERS, ComponentStatus.EXITED,
+                BACKEND_TWO, ComponentStatus.HEALTHY,
+                GATEWAY, ComponentStatus.HEALTHY), null);
+        reconciler.reconcile();
+        reconciler.reconcile();
+        assertThat(execution.getStopCause()).isEqualTo(StopCause.FAILURE);
+        assertThat(execution.getFailureReason()).isEqualTo("api-1 stopped");
+    }
+
+    private void reserveBalanced(UUID workloadTarget, boolean withDirectDownstream) {
+        User owner = new User("alice", "hash", "alice@example.com", "Alice", UserRole.USER);
+        Scenario scenario = new Scenario(new Project(owner, "LB", null), "Balanced", null);
+        Map<String, ComponentTemplate> templates = Map.of(
+                "load-balancer", new ComponentTemplate("load-balancer", "Load Balancer", ComponentType.LOAD_BALANCER,
+                        true, new ComponentConfiguration("ROUND_ROBIN",
+                                Map.of("healthCheckIntervalMs", 2000, "unhealthyThreshold", 2, "healthyThreshold", 2))),
+                "http-service", new ComponentTemplate("http-service", "HTTP Service", ComponentType.HTTP_SERVICE,
+                        true, new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0))));
+        List<ComponentDraft> drafts = new ArrayList<>(List.of(
+                new ComponentDraft(BALANCER, "load-balancer", "edge-lb", 0, 0,
+                        new ComponentConfiguration("ROUND_ROBIN",
+                                Map.of("healthCheckIntervalMs", 2000, "unhealthyThreshold", 2, "healthyThreshold", 2))),
+                new ComponentDraft(ORDERS, "http-service", "api-1", 0, 0,
+                        new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0))),
+                new ComponentDraft(BACKEND_TWO, "http-service", "api-2", 0, 0,
+                        new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0)))));
+        List<Connection> connections = new ArrayList<>(List.of(
+                new Connection(BALANCER, "backends", ORDERS),
+                new Connection(BALANCER, "backends", BACKEND_TWO)));
+        if (withDirectDownstream) {
+            drafts.add(new ComponentDraft(GATEWAY, "http-service", "gateway", 0, 0,
+                    new ComponentConfiguration("DOWNSTREAM_HTTP", Map.of("responseDelayMs", 0))));
+            connections.add(new Connection(GATEWAY, "downstream", ORDERS));
+        }
+        Workload load = new Workload(workloadTarget, "CONSTANT_HTTP",
+                Map.of("requestsPerSecond", 5, "virtualUsers", 2, "durationSeconds", 30), 42);
+        scenario.replaceGraph(1, drafts, connections, load, templates);
+        execution = new Execution(scenario, Map.of(ComponentType.LOAD_BALANCER, 1, ComponentType.HTTP_SERVICE, 1), 1);
+        ReflectionTestUtils.setField(execution, "id", 12L);
+        ReflectionTestUtils.setField(execution, "createdAt", STARTED);
+        execution.attachPlan(planCompiler.compile(execution));
+        when(repository.findForUpdateByReleasedAtIsNull())
+                .thenAnswer(invocation -> execution.isActive() ? Optional.of(execution) : Optional.empty());
+        when(repository.findForUpdateById(12L)).thenReturn(Optional.of(execution));
+        when(repository.existsByIdAndStopCauseIsNotNull(12L))
+                .thenAnswer(invocation -> execution.getStopCause() != null);
     }
 
     private static final class FakeEngine implements RuntimeEngine {

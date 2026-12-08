@@ -40,21 +40,24 @@ class ComponentTemplateApiSystemTests {
                 .log().ifValidationFails()
                 .statusCode(200)
                 .contentType(ContentType.JSON)
-                .body("content.size()", equalTo(5))
+                .body("content.size()", equalTo(6))
                 .body("page.number", equalTo(0))
                 .body("page.size", equalTo(10))
-                .body("page.totalElements", equalTo(5))
+                .body("page.totalElements", equalTo(6))
                 .body("page.totalPages", equalTo(1))
                 .body("content.key", contains(
                         "http-service",
+                        "load-balancer",
                         "postgresql",
                         "rabbitmq",
                         "redis",
                         "worker"))
                 .body("content[0].name", equalTo("HTTP Service"))
                 .body("content[0].type", equalTo("HTTP_SERVICE"))
-                .body("content[4].name", equalTo("Worker"))
-                .body("content[4].type", equalTo("WORKER"));
+                .body("content[1].name", equalTo("Load Balancer"))
+                .body("content[1].type", equalTo("LOAD_BALANCER"))
+                .body("content[5].name", equalTo("Worker"))
+                .body("content[5].type", equalTo("WORKER"));
     }
 
     @Test
@@ -80,6 +83,24 @@ class ComponentTemplateApiSystemTests {
                 .body("content[0].contract.profiles[2].ports[0].max", equalTo(1))
                 .body("content[0].initialConfiguration.profile", equalTo("STATELESS"))
                 .body("content[0].initialConfiguration.parameters.responseDelayMs", equalTo(0));
+
+        given()
+                .port(port)
+                .queryParam("type", "LOAD_BALANCER")
+                .when()
+                .get("/api/v1/component-templates")
+                .then()
+                .statusCode(200)
+                .body("content[0].key", equalTo("load-balancer"))
+                .body("content[0].contract.version", equalTo(1))
+                .body("content[0].contract.profiles.name", contains("ROUND_ROBIN", "LEAST_CONNECTIONS"))
+                .body("content[0].contract.profiles[0].ports[0].name", equalTo("backends"))
+                .body("content[0].contract.profiles[0].ports[0].min", equalTo(1))
+                .body("content[0].contract.profiles[0].ports[0].max", equalTo(10))
+                .body("content[0].initialConfiguration.profile", equalTo("ROUND_ROBIN"))
+                .body("content[0].initialConfiguration.parameters.healthCheckIntervalMs", equalTo(2000))
+                .body("content[0].initialConfiguration.parameters.unhealthyThreshold", equalTo(2))
+                .body("content[0].initialConfiguration.parameters.healthyThreshold", equalTo(2));
 
         given()
                 .port(port)

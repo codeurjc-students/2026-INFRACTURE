@@ -205,7 +205,7 @@ class ExecutionServiceTests {
             }
 
             @Override
-            public Service service(ExecutedComponent component, Map<String, Dependency> dependencies) {
+            public Service service(ExecutedComponent component, Map<String, List<Dependency>> dependencies) {
                 return new Service(new Container("infracture/demo-app:0.1.0", null, null, List.of()), Map.of(),
                         Map.of(), new HttpProbe(8080, "/health", 2, 2, 15, 60));
             }
@@ -342,7 +342,7 @@ class ExecutionServiceTests {
         }
 
         @Override
-        public Service service(ExecutedComponent component, Map<String, Dependency> dependencies) {
+        public Service service(ExecutedComponent component, Map<String, List<Dependency>> dependencies) {
             return new Service(new Container("rabbitmq:test", null, null, List.of()), Map.of(), Map.of(),
                     new HttpProbe(5672, "/", 2, 2, 15, 60));
         }

@@ -1,11 +1,14 @@
 package es.codeurjc.infracture.execution.application;
 
+import es.codeurjc.infracture.catalog.application.LoadBalancerDefinition;
+import es.codeurjc.infracture.catalog.domain.ComponentType;
 import es.codeurjc.infracture.execution.domain.ExecutedComponent;
 import es.codeurjc.infracture.execution.domain.ExecutedWorkload;
 import es.codeurjc.infracture.execution.domain.Execution;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan;
 import es.codeurjc.infracture.execution.domain.Phase;
 import es.codeurjc.infracture.execution.persistence.ExecutionRepository;
+import es.codeurjc.infracture.project.domain.Connection;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -92,8 +95,14 @@ public class ExecutionReconciler {
         ExecutionJournal.Mark before = ExecutionJournal.mark(execution);
         boolean needsDocker = advance(execution, now);
         journal.recordChanges(before, execution, now);
-        // The steps below run after this transaction ends, so the frozen load is read now.
+        // The steps below run after this transaction ends, so the frozen load (and connections while watching
+        // executions with a Load Balancer, so redundant backend checks work without a session) are loaded now.
         execution.getWorkload();
+        if (needsDocker && execution.getPhase() == Phase.RUNNING
+                && execution.getComponents().stream()
+                        .anyMatch(component -> component.getType() == ComponentType.LOAD_BALANCER)) {
+            execution.getConnections().size();
+        }
         return needsDocker ? execution : null;
     }
 
@@ -169,21 +178,81 @@ public class ExecutionReconciler {
         readLogs(execution);
     }
 
-    // Returns why the execution fails when a node is down, or null when all are up.
+    // Returns why the execution fails when a node is down, or null when all are up (or only a redundant
+    // Load Balancer backend is down while another backend remains healthy).
     private String recordStatuses(Execution execution, RuntimeStatus statuses) {
         String broken = null;
         Map<UUID, ComponentStatus> byNode = new LinkedHashMap<>();
         for (ExecutedComponent component : execution.getComponents()) {
             ComponentStatus status = statuses.nodes().getOrDefault(component.getKey(), ComponentStatus.EXITED);
             byNode.put(component.getKey(), status);
-            if (broken == null && status == ComponentStatus.UNHEALTHY) {
-                broken = component.getName() + " is unhealthy";
-            } else if (broken == null && status == ComponentStatus.EXITED) {
-                broken = component.getName() + " stopped";
+        }
+        for (ExecutedComponent component : execution.getComponents()) {
+            ComponentStatus status = byNode.get(component.getKey());
+            if (status != ComponentStatus.UNHEALTHY && status != ComponentStatus.EXITED) {
+                continue;
             }
+            if (isToleratedBackendFailure(component.getKey(), execution, byNode)) {
+                continue;
+            }
+            broken = status == ComponentStatus.UNHEALTHY
+                    ? component.getName() + " is unhealthy"
+                    : component.getName() + " stopped";
+            break;
         }
         transactions.executeWithoutResult(status -> journal.recordStates(execution.getId(), byNode, clock.instant()));
         return broken;
+    }
+
+    // A stopped or unhealthy backend behind a Load Balancer does not fail the execution as long as nothing
+    // else directly depends on it (neither the workload nor any non-balancer node) and every Load Balancer
+    // targeting it is itself up with at least one other healthy backend.
+    private static boolean isToleratedBackendFailure(UUID key, Execution execution,
+            Map<UUID, ComponentStatus> statuses) {
+        ExecutedWorkload workload = execution.getWorkload();
+        if (workload != null && key.equals(workload.getTargetKey())) {
+            return false;
+        }
+        Map<UUID, ComponentType> types = new HashMap<>();
+        boolean hasLoadBalancer = false;
+        for (ExecutedComponent component : execution.getComponents()) {
+            types.put(component.getKey(), component.getType());
+            if (component.getType() == ComponentType.LOAD_BALANCER) {
+                hasLoadBalancer = true;
+            }
+        }
+        if (!hasLoadBalancer) {
+            return false;
+        }
+        Set<UUID> balancers = new HashSet<>();
+        for (Connection connection : execution.getConnections()) {
+            if (!key.equals(connection.targetKey())) {
+                continue;
+            }
+            if (types.get(connection.sourceKey()) != ComponentType.LOAD_BALANCER
+                    || !LoadBalancerDefinition.BACKENDS_PORT.equals(connection.port())) {
+                return false;
+            }
+            balancers.add(connection.sourceKey());
+        }
+        if (balancers.isEmpty()) {
+            return false;
+        }
+        for (UUID balancer : balancers) {
+            ComponentStatus balancerStatus = statuses.get(balancer);
+            if (balancerStatus == ComponentStatus.UNHEALTHY || balancerStatus == ComponentStatus.EXITED) {
+                return false;
+            }
+            boolean hasHealthyPeer = execution.getConnections().stream()
+                    .filter(connection -> balancer.equals(connection.sourceKey())
+                            && LoadBalancerDefinition.BACKENDS_PORT.equals(connection.port()))
+                    .map(Connection::targetKey)
+                    .anyMatch(peer -> !peer.equals(key) && statuses.get(peer) == ComponentStatus.HEALTHY);
+            if (!hasHealthyPeer) {
+                return false;
+            }
+        }
+        return true;
     }
 
     // Logs are evidence, not health: when Docker cannot give them, the experiment goes on without them.

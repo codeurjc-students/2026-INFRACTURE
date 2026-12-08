@@ -12,6 +12,9 @@ import es.codeurjc.infracture.shared.InvalidDataException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
@@ -37,7 +40,7 @@ public class ExecutionMetricsService {
         this.interval = interval;
     }
 
-    public record CounterDescriptor(String name, MetricKind kind, String unit) {
+    public record CounterDescriptor(String name, MetricKind kind, String unit, UUID subject, String subjectLabel) {
     }
 
     // A node as it was frozen for the execution, with the limits it ran with and the counters it publishes.
@@ -57,13 +60,19 @@ public class ExecutionMetricsService {
         return new ResourceUsage(limits.cpus() * 100, limits.memoryBytes());
     }
 
-    private static List<CounterDescriptor> counters(ExecutionPlan plan, ExecutedComponent component) {
+    private static List<CounterDescriptor> counters(ExecutionPlan plan, ExecutedComponent component,
+            Map<UUID, String> namesByKey) {
         Counters counters = plan.node(component.getKey()).counters();
         if (counters == null) {
             return List.of();
         }
         return counters.series().entrySet().stream()
-                .map(entry -> new CounterDescriptor(entry.getKey(), entry.getValue().kind(), entry.getValue().unit()))
+                .map(entry -> {
+                    UUID subject = entry.getValue().subject();
+                    String subjectLabel = subject == null ? null : namesByKey.getOrDefault(subject, subject.toString());
+                    return new CounterDescriptor(entry.getKey(), entry.getValue().kind(), entry.getValue().unit(),
+                            subject, subjectLabel);
+                })
                 .toList();
     }
 
@@ -80,9 +89,11 @@ public class ExecutionMetricsService {
             throw new InvalidDataException("limit must be between 1 and %d".formatted(MAX_SAMPLES));
         }
         Execution execution = executions.ownExecution(ownerEmail, projectId, scenarioId, executionId, false);
+        Map<UUID, String> namesByKey = execution.getComponents().stream()
+                .collect(Collectors.toMap(ExecutedComponent::getKey, ExecutedComponent::getName));
         List<NodeLimits> nodes = execution.getComponents().stream()
                 .map(component -> new NodeLimits(component, limits(execution.getPlan(), component),
-                        counters(execution.getPlan(), component)))
+                        counters(execution.getPlan(), component, namesByKey)))
                 .toList();
         List<Long> ids = execution.getComponents().stream().map(ExecutedComponent::getId).toList();
 

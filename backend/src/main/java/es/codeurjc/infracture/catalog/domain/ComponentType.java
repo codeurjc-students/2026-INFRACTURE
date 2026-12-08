@@ -5,5 +5,6 @@ public enum ComponentType {
     WORKER,
     POSTGRESQL,
     REDIS,
-    RABBITMQ
+    RABBITMQ,
+    LOAD_BALANCER
 }
