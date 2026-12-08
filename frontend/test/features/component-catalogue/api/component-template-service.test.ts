@@ -1,8 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { getComponentTemplates } from "~/features/component-catalogue/api/component-template-service";
+import {
+  getComponentContracts,
+  getComponentTemplates,
+} from "~/features/component-catalogue/api/component-template-service";
 import type { ComponentTemplateDTO } from "~/features/component-catalogue/model/ComponentTemplateDTO";
-import { template } from "../../../fixtures/component-templates";
+import {
+  componentContracts,
+  template,
+} from "../../../fixtures/component-templates";
 import { HttpError } from "~/shared/api/api-fetch";
 import type { PageDTO } from "~/shared/model/PageDTO";
 
@@ -59,5 +65,17 @@ describe("component template service", () => {
 
     expect(error).toBeInstanceOf(HttpError);
     expect(error).toMatchObject({ status: 400, message: "Invalid page" });
+  });
+
+  it("loads the recognized component contracts from the public contracts endpoint", async () => {
+    const fetch = vi.fn().mockResolvedValue(Response.json(componentContracts));
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(getComponentContracts()).resolves.toEqual(componentContracts);
+
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      "/api/v1/component-contracts",
+      expect.anything(),
+    );
   });
 });

@@ -6,7 +6,10 @@ import {
   useRouteError,
 } from "react-router";
 import { Button, buttonVariants } from "~/components/ui/button";
-import { getComponentTemplates } from "~/features/component-catalogue/api/component-template-service";
+import {
+  getComponentContracts,
+  getComponentTemplates,
+} from "~/features/component-catalogue/api/component-template-service";
 import { getPublicProject } from "~/features/projects/api/project-service";
 import { getPublicScenario } from "~/features/projects/api/scenario-service";
 import DetailsPage, {
@@ -24,12 +27,13 @@ export function meta({ loaderData }: Route.MetaArgs) {
 }
 
 export async function clientLoader({ params }: Route.ClientLoaderArgs) {
-  const [project, scenario, graph, templates] = await loadOrNotFound(
+  const [project, scenario, graph, templates, contracts] = await loadOrNotFound(
     Promise.all([
       getPublicProject(params.projectId),
       getPublicScenario(params.projectId, params.scenarioId),
       getPublicGraph(params.projectId, params.scenarioId),
       getComponentTemplates(0, 100),
+      getComponentContracts(),
     ]),
   );
   return {
@@ -37,6 +41,7 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs) {
     scenario,
     graph,
     templates: templates.content,
+    contracts,
   };
 }
 
@@ -100,7 +105,7 @@ export function ErrorBoundary() {
 export default function PublicScenarioRoute({
   loaderData,
 }: Pick<Route.ComponentProps, "loaderData">) {
-  const { project, scenario, graph, templates } = loaderData;
+  const { project, scenario, graph, templates, contracts } = loaderData;
 
   return (
     <PublicScenarioViewer
@@ -109,6 +114,7 @@ export default function PublicScenarioRoute({
       scenario={scenario}
       graph={graph}
       templates={templates}
+      contracts={contracts}
     />
   );
 }

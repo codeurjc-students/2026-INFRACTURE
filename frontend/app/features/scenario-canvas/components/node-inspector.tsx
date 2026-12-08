@@ -11,6 +11,7 @@ import {
   SelectValue,
 } from "~/components/ui/select";
 import type { ComponentTemplateDTO } from "~/features/component-catalogue/model/ComponentTemplateDTO";
+import type { ComponentTypeContractDTO } from "~/features/component-catalogue/model/ComponentTypeContractDTO";
 import { cn } from "cn";
 import {
   formatCounter,
@@ -20,7 +21,7 @@ import {
 import { toneText, type StatusView } from "../execution-status";
 import type { CanvasAction, ComponentNode } from "../graph-reducer";
 import type { ValidationIssueDTO } from "../model/ValidationIssueDTO";
-import ComponentIcon from "./component-icon";
+import ComponentIcon, { formatComponentType } from "./component-icon";
 import IssueNote from "./issue-note";
 import ParameterField from "./parameter-field";
 import { StatusIcon } from "./status-icon";
@@ -46,11 +47,12 @@ export interface NodeConnection {
   issue: string | null;
 }
 
-// The selected node's form. Every field comes from the template's contract,
+// The selected node's form. Every field comes from the component type's contract,
 // and every edit is sent to the reducer through dispatch.
 export default function NodeInspector({
   node,
   template,
+  contract,
   issues,
   connections,
   runtime,
@@ -62,6 +64,7 @@ export default function NodeInspector({
 }: Readonly<{
   node: ComponentNode;
   template: ComponentTemplateDTO | undefined;
+  contract: ComponentTypeContractDTO | undefined;
   issues: ValidationIssueDTO[];
   connections: NodeConnection[];
   // What Docker says about the node, what it answered and the counters it published while running.
@@ -78,7 +81,7 @@ export default function NodeInspector({
   const responseId = useId();
   const countersId = useId();
   const { data } = node;
-  const profiles = template?.contract.profiles ?? [];
+  const profiles = contract?.profiles ?? [];
   const profile = profiles.find((candidate) => candidate.name === data.profile);
   // The issue of one field, shown under that field.
   const fieldIssue = (field: string) =>
@@ -105,7 +108,7 @@ export default function NodeInspector({
         <ComponentIcon type={data.type} />
         <div className="min-w-0 flex-1">
           <p className="truncate type-caption text-muted-foreground">
-            {template?.name ?? "Unavailable template"}
+            {template?.name ?? formatComponentType(data.type)}
           </p>
           <h2
             id="inspector-heading"
@@ -125,6 +128,14 @@ export default function NodeInspector({
           <XIcon />
         </Button>
       </div>
+
+      {!template && (
+        <p className="rounded-lg border bg-muted/40 px-3 py-2 type-small text-muted-foreground">
+          Disabled in catalogue — existing nodes stay visible and editable, but
+          Run is blocked until an administrator re-enables this template or you
+          remove the component.
+        </p>
+      )}
 
       {runtime && (
         <section

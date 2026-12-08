@@ -1,4 +1,4 @@
-import { Link, NavLink, useRouteLoaderData } from "react-router";
+import { Link, NavLink, useMatch, useRouteLoaderData } from "react-router";
 import Logo from "~/components/logo";
 import { buttonVariants } from "~/components/ui/button";
 import UserAvatar from "~/components/user-avatar";
@@ -14,6 +14,7 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
 
 // Full-width app bar: logo on the left, sections in the middle, account or sign in on the right.
 export default function AppHeader() {
+  const inAdminSection = Boolean(useMatch("/admin/*"));
   const privateUser = useRouteLoaderData<typeof privateLoader>(
     "routes/private-layout",
   )?.user;
@@ -42,7 +43,12 @@ export default function AppHeader() {
             </NavLink>
           )}
           {user?.role === "ADMIN" && (
-            <NavLink to="/admin/accounts" className={navLinkClass}>
+            <NavLink
+              to="/admin/accounts"
+              className={({ isActive }) =>
+                navLinkClass({ isActive: isActive || inAdminSection })
+              }
+            >
               Admin
             </NavLink>
           )}

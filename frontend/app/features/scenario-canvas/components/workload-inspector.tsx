@@ -9,7 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
-import type { ComponentTemplateDTO } from "~/features/component-catalogue/model/ComponentTemplateDTO";
+import type { ComponentTypeContractDTO } from "~/features/component-catalogue/model/ComponentTypeContractDTO";
 import type { WorkloadProfileDTO } from "~/features/component-catalogue/model/WorkloadProfileDTO";
 import { cn } from "cn";
 import { profileOf } from "../connections";
@@ -180,7 +180,7 @@ export default function WorkloadInspector({
   workload,
   profiles,
   nodes,
-  templatesByKey,
+  contractsByType,
   issues,
   execution,
   readOnly,
@@ -190,7 +190,7 @@ export default function WorkloadInspector({
   workload: WorkloadDTO | null;
   profiles: WorkloadProfileDTO[];
   nodes: ComponentNode[];
-  templatesByKey: Map<string, ComponentTemplateDTO>;
+  contractsByType: Map<string, ComponentTypeContractDTO>;
   // The issues on the load from the last save.
   issues: ValidationIssueDTO[];
   // The scenario's latest execution, to show what its load did.
@@ -220,7 +220,7 @@ export default function WorkloadInspector({
   );
   // A target must offer every capability the profile needs, such as HTTP.
   const accepts = (node: ComponentNode) => {
-    const offered = profileOf(node, templatesByKey)?.capabilities ?? [];
+    const offered = profileOf(node, contractsByType)?.capabilities ?? [];
     return (profile?.requires ?? []).every((capability) =>
       offered.includes(capability),
     );

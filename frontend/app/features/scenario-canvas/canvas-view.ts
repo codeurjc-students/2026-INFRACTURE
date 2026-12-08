@@ -5,7 +5,7 @@ import {
   type Viewport,
 } from "@xyflow/react";
 import { useCallback, useEffect, type CSSProperties } from "react";
-import type { ComponentTemplateDTO } from "~/features/component-catalogue/model/ComponentTemplateDTO";
+import type { ComponentTypeContractDTO } from "~/features/component-catalogue/model/ComponentTypeContractDTO";
 import { BOARD } from "./graph-reducer";
 import type { WorkloadDTO } from "./model/WorkloadDTO";
 import type { Traffic } from "./components/traffic-lane";
@@ -62,26 +62,26 @@ export function toTraffic(workload: WorkloadDTO, sending: boolean): Traffic {
 }
 
 export function profileContractOf(
-  templateKey: string,
+  type: string,
   profile: string | null,
-  templatesByKey: Map<string, ComponentTemplateDTO>,
+  contractsByType: Map<string, ComponentTypeContractDTO>,
 ) {
   if (!profile) return undefined;
-  return templatesByKey
-    .get(templateKey)
-    ?.contract.profiles.find((candidate) => candidate.name === profile);
+  return contractsByType
+    .get(type)
+    ?.profiles.find((candidate) => candidate.name === profile);
 }
 
 // The label a port shows: the contract's, or its name when the profile no longer has it.
 export function portLabelOf(
-  templateKey: string | undefined,
+  type: string | undefined,
   profile: string | null | undefined,
   port: string,
-  templatesByKey: Map<string, ComponentTemplateDTO>,
+  contractsByType: Map<string, ComponentTypeContractDTO>,
 ) {
-  if (!templateKey || !profile) return port;
+  if (!type || !profile) return port;
   return (
-    profileContractOf(templateKey, profile, templatesByKey)?.ports.find(
+    profileContractOf(type, profile, contractsByType)?.ports.find(
       (candidate) => candidate.name === port,
     )?.label ?? port
   );
@@ -89,13 +89,13 @@ export function portLabelOf(
 
 // Outgoing ports drawn on a node, keeping stale ports while an arrow still leaves from them.
 export function nodePorts(
-  templateKey: string,
+  type: string,
   profile: string | null,
   outgoingPorts: string[],
-  templatesByKey: Map<string, ComponentTemplateDTO>,
+  contractsByType: Map<string, ComponentTypeContractDTO>,
 ) {
   const ports = (
-    profileContractOf(templateKey, profile, templatesByKey)?.ports ?? []
+    profileContractOf(type, profile, contractsByType)?.ports ?? []
   ).map((port) => ({ name: port.name, label: port.label, stale: false }));
   for (const port of outgoingPorts) {
     if (!ports.some((candidate) => candidate.name === port)) {

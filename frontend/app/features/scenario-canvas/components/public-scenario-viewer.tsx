@@ -33,6 +33,7 @@ import { Link } from "react-router";
 import Logo from "~/components/logo";
 import { Button } from "~/components/ui/button";
 import type { ComponentTemplateDTO } from "~/features/component-catalogue/model/ComponentTemplateDTO";
+import type { ComponentTypeContractDTO } from "~/features/component-catalogue/model/ComponentTypeContractDTO";
 import { formatDate } from "~/features/projects/details-form-data";
 import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
 import type { ScenarioDTO } from "~/features/projects/model/ScenarioDTO";
@@ -47,7 +48,7 @@ import {
 } from "../canvas-view";
 import { connectionId } from "../connections";
 import type { PublicScenarioGraphDTO } from "../model/PublicScenarioGraphDTO";
-import ComponentIcon from "./component-icon";
+import ComponentIcon, { formatComponentType } from "./component-icon";
 import ComponentNode, { type DisplayedNode } from "./component-node";
 
 const nodeTypes = { component: ComponentNode };
@@ -58,6 +59,7 @@ export interface PublicScenarioViewerProps {
   scenario: ScenarioDTO;
   graph: PublicScenarioGraphDTO;
   templates: ComponentTemplateDTO[];
+  contracts: ComponentTypeContractDTO[];
 }
 
 interface ReadOnlyConnection {
@@ -114,6 +116,7 @@ function Viewer({
   scenario,
   graph,
   templates,
+  contracts,
 }: Readonly<PublicScenarioViewerProps>) {
   const { getViewport, setViewport, zoomIn, zoomOut } = useReactFlow();
   const { minZoom, clampViewport, fitToBoard } = useBoardViewport();
@@ -128,6 +131,10 @@ function Viewer({
     () => new Map(templates.map((template) => [template.key, template])),
     [templates],
   );
+  const contractsByType = useMemo(
+    () => new Map(contracts.map((contract) => [contract.type, contract])),
+    [contracts],
+  );
   const componentsByKey = useMemo(
     () =>
       new Map(graph.components.map((component) => [component.key, component])),
@@ -138,15 +145,16 @@ function Viewer({
     () =>
       graph.components.map((component) => {
         const templateName =
-          templatesByKey.get(component.templateKey)?.name ?? component.type;
+          templatesByKey.get(component.templateKey)?.name ??
+          formatComponentType(component.type);
         const outgoingPorts = graph.connections
           .filter((connection) => connection.sourceKey === component.key)
           .map((connection) => connection.port);
         const ports = nodePorts(
-          component.templateKey,
+          component.type,
           component.profile,
           outgoingPorts,
-          templatesByKey,
+          contractsByType,
         );
         const traffic =
           graph.workload && graph.workload.targetKey === component.key
@@ -184,6 +192,7 @@ function Viewer({
       graph.workload,
       selectedKey,
       templatesByKey,
+      contractsByType,
     ],
   );
 
@@ -193,10 +202,10 @@ function Viewer({
         const source = componentsByKey.get(connection.sourceKey);
         const target = componentsByKey.get(connection.targetKey);
         const label = portLabelOf(
-          source?.templateKey,
+          source?.type,
           source?.profile,
           connection.port,
-          templatesByKey,
+          contractsByType,
         );
         return {
           id: connectionId(connection),
@@ -208,7 +217,7 @@ function Viewer({
           markerEnd: { type: MarkerType.ArrowClosed },
         };
       }),
-    [graph.connections, componentsByKey, templatesByKey],
+    [graph.connections, componentsByKey, contractsByType],
   );
 
   const selectedComponent = selectedKey
@@ -247,16 +256,16 @@ function Viewer({
           id: connectionId(connection),
           outgoing,
           label: portLabelOf(
-            source?.templateKey,
+            source?.type,
             source?.profile,
             connection.port,
-            templatesByKey,
+            contractsByType,
           ),
           otherKey,
           otherName: (outgoing ? target : source)?.name ?? otherKey,
         };
       });
-  }, [selectedComponent, graph.connections, componentsByKey, templatesByKey]);
+  }, [selectedComponent, graph.connections, componentsByKey, contractsByType]);
 
   function selectComponent(key: string | null, center = false) {
     setSelectedKey(key);
@@ -520,7 +529,7 @@ function Viewer({
                   icon={<ComponentIcon type={selectedComponent.type} />}
                   caption={
                     templatesByKey.get(selectedComponent.templateKey)?.name ??
-                    selectedComponent.type
+                    formatComponentType(selectedComponent.type)
                   }
                   title={selectedComponent.name}
                   headingId="public-inspector-heading"
@@ -678,7 +687,7 @@ function Viewer({
                             </span>
                             <span className="block truncate type-caption text-muted-foreground">
                               {templatesByKey.get(component.templateKey)
-                                ?.name ?? component.type}
+                                ?.name ?? formatComponentType(component.type)}
                               {component.profile
                                 ? ` · ${component.profile}`
                                 : ""}

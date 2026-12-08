@@ -14,7 +14,10 @@ import {
 } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { getComponentTemplates } from "~/features/component-catalogue/api/component-template-service";
+import {
+  getComponentContracts,
+  getComponentTemplates,
+} from "~/features/component-catalogue/api/component-template-service";
 import { getPublicProject } from "~/features/projects/api/project-service";
 import { getPublicScenario } from "~/features/projects/api/scenario-service";
 import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
@@ -27,6 +30,7 @@ import PublicScenarioRoute, {
 } from "~/routes/public-scenario";
 import { HttpError } from "~/shared/api/api-fetch";
 import {
+  componentContracts,
   httpService,
   postgresql,
   redis,
@@ -151,6 +155,7 @@ function mockPopulatedGraph(graph: PublicScenarioGraphDTO = populatedGraph) {
   vi.mocked(getPublicScenario).mockResolvedValue(publicScenario);
   vi.mocked(getPublicGraph).mockResolvedValue(graph);
   vi.mocked(getComponentTemplates).mockResolvedValue(templatePage());
+  vi.mocked(getComponentContracts).mockResolvedValue(componentContracts);
 }
 
 afterEach(() => {
@@ -329,6 +334,7 @@ describe("public scenario route", () => {
       new HttpError(404, "Project not found"),
     );
     vi.mocked(getComponentTemplates).mockResolvedValue(templatePage());
+    vi.mocked(getComponentContracts).mockResolvedValue(componentContracts);
     renderPublicScenario("99", "11");
 
     expect(
@@ -350,6 +356,7 @@ describe("public scenario route", () => {
       .mockRejectedValueOnce(new HttpError(500, "Server error"))
       .mockResolvedValueOnce(populatedGraph);
     vi.mocked(getComponentTemplates).mockResolvedValue(templatePage());
+    vi.mocked(getComponentContracts).mockResolvedValue(componentContracts);
     renderPublicScenario();
 
     expect(
@@ -360,5 +367,26 @@ describe("public scenario route", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Cold cache" }),
     ).toBeInTheDocument();
+  });
+
+  it("renders disabled-template nodes with contract port labels and friendly type fallback", async () => {
+    mockPopulatedGraph();
+    vi.mocked(getComponentTemplates).mockResolvedValue({
+      content: [redis, postgresql],
+      page: { size: 100, totalElements: 2, totalPages: 1, number: 0 },
+    });
+    renderPublicScenario();
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Cold cache" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Components (2)" }));
+    const inspector = screen.getByRole("complementary", { name: "Inspector" });
+    fireEvent.click(
+      within(inspector).getByRole("button", { name: /orders-api/ }),
+    );
+
+    expect(within(inspector).getByText("HTTP Service")).toBeInTheDocument();
+    expect(inspector).toHaveTextContent("Cache → orders-cache");
   });
 });

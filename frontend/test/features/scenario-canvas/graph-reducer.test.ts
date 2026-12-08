@@ -94,6 +94,40 @@ describe("graph reducer", () => {
     expect(state.dirty).toBe(true);
   });
 
+  it("caps generated node names at 30 code points including suffixes and emoji", () => {
+    const thirtyCharTemplate = {
+      ...httpService,
+      key: "http-long",
+      name: "123456789012345678901234567 90",
+    };
+    const asciiState = add(
+      add(empty, "first", thirtyCharTemplate),
+      "second",
+      thirtyCharTemplate,
+    );
+    expect(asciiState.nodes[0].data.name).toBe(
+      "123456789012345678901234567 90",
+    );
+    expect(asciiState.nodes[1].data.name).toBe(
+      "123456789012345678901234567 2",
+    );
+    expect(Array.from(asciiState.nodes[1].data.name)).toHaveLength(29);
+
+    const emojiTemplate = {
+      ...redis,
+      key: "redis-emoji",
+      name: "🚀".repeat(30),
+    };
+    const emojiState = add(
+      add(empty, "e1", emojiTemplate),
+      "e2",
+      emojiTemplate,
+    );
+    expect(Array.from(emojiState.nodes[0].data.name)).toHaveLength(30);
+    expect(emojiState.nodes[1].data.name).toBe(`${"🚀".repeat(28)} 2`);
+    expect(Array.from(emojiState.nodes[1].data.name)).toHaveLength(30);
+  });
+
   it("keeps saved and new nodes on the board", () => {
     const outside = toCanvasState({
       ...savedGraph,

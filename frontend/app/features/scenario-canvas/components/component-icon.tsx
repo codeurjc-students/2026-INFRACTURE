@@ -18,6 +18,18 @@ const ICONS: Record<string, LucideIcon> = {
   RABBITMQ: Rows3Icon,
 };
 
+const TYPE_LABELS: Record<string, string> = {
+  HTTP_SERVICE: "HTTP Service",
+  WORKER: "Worker",
+  POSTGRESQL: "PostgreSQL",
+  REDIS: "Redis",
+  RABBITMQ: "RabbitMQ",
+};
+
+export function formatComponentType(type: string): string {
+  return TYPE_LABELS[type] ?? type;
+}
+
 // The type icon in a neutral square. Unknown types get a generic box.
 export default function ComponentIcon({
   type,
