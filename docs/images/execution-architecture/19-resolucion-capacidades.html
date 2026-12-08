@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Resolución dinámica de capacidades (offeredCapabilities)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+  :root {
+    --bg: #f3f5f8;
+    --sheet: #fbfcfd;
+    --surface: #ffffff;
+    --head: #eef1f5;
+    --ink: #131a24;
+    --muted: #5a6577;
+    --line: #94a0b2;
+    --grid: #dde2ea;
+    --zone: #eaeef4;
+    --zone-edge: #c5ccd7;
+    --exp: #e6f1ea;
+    --exp-edge: #9fc7ad;
+    --accent: #c2650c;
+    --accent-tint: #fdf0e1;
+    --ok: #237a4b;
+    --ok-tint: #e3f2e9;
+    --deny: #be3a2e;
+    --deny-tint: #fbe7e4;
+    --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--sheet);
+    color: var(--ink);
+    font: 14px/1.5 var(--sans);
+  }
+  .sheet {
+    width: 1120px;
+    background: var(--sheet);
+    border: 1px solid var(--zone-edge);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .sheet svg {
+    display: block;
+    width: 1120px;
+    height: auto;
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 24px;
+    padding: 12px 20px;
+    border-top: 1px solid var(--zone-edge);
+    background: var(--surface);
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .sw {
+    width: 24px;
+    height: 0;
+    border-top: 2px solid;
+    display: inline-block;
+  }
+  .sw.ok { border-color: var(--ok); }
+  .sw.accent { border-color: var(--accent); }
+  .sw.deny { border-color: var(--deny); border-top-style: dashed; }
+  .sw.line { border-color: var(--line); }
+
+  /* SVG classes matching 18-proxy-de-docker.html */
+  .dot { fill: var(--grid); }
+  .zone-body { fill: var(--zone); stroke: var(--zone-edge); stroke-width: 1.25; }
+  .zone-tab { fill: var(--surface); stroke: var(--zone-edge); stroke-width: 1.25; }
+  .zone-label { fill: var(--muted); font: 600 11px var(--mono); letter-spacing: .07em; }
+
+  .zone-ok .zone-body { fill: var(--exp); stroke: var(--exp-edge); }
+  .zone-ok .zone-tab { stroke: var(--exp-edge); }
+  .zone-ok .zone-label { fill: var(--ok); }
+
+  .zone-warn .zone-body { fill: var(--accent-tint); stroke: #e4b580; }
+  .zone-warn .zone-tab { stroke: #e4b580; }
+  .zone-warn .zone-label { fill: var(--accent); }
+
+  .zone-deny .zone-body { fill: var(--deny-tint); stroke: #e2a29c; }
+  .zone-deny .zone-tab { stroke: #e2a29c; }
+  .zone-deny .zone-label { fill: var(--deny); }
+
+  .card-body { fill: var(--surface); stroke: var(--zone-edge); stroke-width: 1.25; }
+  .card-head { fill: var(--head); }
+  .card-rule { stroke: var(--zone-edge); stroke-width: 1; }
+  .card-accent .card-body { stroke: var(--accent); stroke-width: 1.8; }
+  .card-accent .card-head { fill: var(--accent-tint); }
+  .card-accent .card-rule { stroke: var(--accent); }
+  .card-ok .card-body { stroke: var(--ok); stroke-width: 1.6; }
+  .card-ok .card-head { fill: var(--ok-tint); }
+  .card-ok .card-rule { stroke: var(--ok); }
+
+  .c-num { fill: var(--muted); font: 600 11px var(--mono); }
+  .c-name { fill: var(--ink); font: 600 13.5px var(--sans); }
+  .t-body { fill: var(--ink); font: 12.5px var(--sans); }
+  .t-muted { fill: var(--muted); font: 11.5px var(--sans); }
+  .t-mono { fill: var(--ink); font: 500 11.5px var(--mono); }
+  .t-mono-m { fill: var(--muted); font: 11px var(--mono); }
+  .t-accent { fill: var(--accent); font: 600 11.5px var(--mono); }
+  .t-ok { fill: var(--ok); font: 600 11.5px var(--mono); }
+  .t-deny { fill: var(--deny); font: 600 11.5px var(--mono); }
+
+  .chip-ok rect { fill: var(--ok-tint); stroke: var(--ok); stroke-width: 1; }
+  .chip-ok text { fill: var(--ok); font: 600 10.5px var(--mono); }
+  .chip-warn rect { fill: var(--accent-tint); stroke: var(--accent); stroke-width: 1; }
+  .chip-warn text { fill: var(--accent); font: 600 10.5px var(--mono); }
+  .chip-deny rect { fill: var(--deny-tint); stroke: var(--deny); stroke-width: 1; }
+  .chip-deny text { fill: var(--deny); font: 600 10.5px var(--mono); }
+  .chip-neutral rect { fill: var(--head); stroke: var(--zone-edge); stroke-width: 1; }
+  .chip-neutral text { fill: var(--ink); font: 500 10.5px var(--mono); }
+
+  .w { fill: none; stroke: var(--line); stroke-width: 1.6; }
+  .w-accent { fill: none; stroke: var(--accent); stroke-width: 2; }
+  .w-ok { fill: none; stroke: var(--ok); stroke-width: 1.8; }
+  .w-deny { fill: none; stroke: var(--deny); stroke-width: 1.8; stroke-dasharray: 5 4; }
+</style>
+</head>
+<body>
+<div class="sheet" id="capture">
+  <svg viewBox="0 0 1120 676" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Algoritmo offeredCapabilities en ScenarioValidator">
+    <defs>
+      <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+        <circle cx="2" cy="2" r="1.1" class="dot" />
+      </pattern>
+      <marker id="m-line" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M0 1.2 L9 5 L0 8.8 z" fill="#94a0b2" />
+      </marker>
+      <marker id="m-accent" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 1.2 L9 5 L0 8.8 z" fill="#c2650c" />
+      </marker>
+      <marker id="m-ok" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M0 1.2 L9 5 L0 8.8 z" fill="#237a4b" />
+      </marker>
+      <marker id="m-deny" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M0 1.2 L9 5 L0 8.8 z" fill="#be3a2e" />
+      </marker>
+      <clipPath id="clip-c1"><rect x="44" y="64" width="214" height="252" rx="10" /></clipPath>
+      <clipPath id="clip-c2"><rect x="292" y="64" width="168" height="252" rx="10" /></clipPath>
+      <clipPath id="clip-c3"><rect x="494" y="64" width="344" height="252" rx="10" /></clipPath>
+      <clipPath id="clip-c4"><rect x="872" y="64" width="204" height="252" rx="10" /></clipPath>
+    </defs>
+
+    <!-- Background dot grid -->
+    <rect width="1120" height="676" fill="var(--sheet)" />
+    <rect width="1120" height="676" fill="url(#dots)" />
+
+    <!-- TOP ZONE: ALGORITHM PIPELINE -->
+    <g>
+      <rect x="24" y="34" width="1072" height="304" rx="14" class="zone-body" />
+      <rect x="42" y="21" width="548" height="26" rx="13" class="zone-tab" />
+      <text x="58" y="38" class="zone-label">ALGORITMO · ScenarioValidator.offeredCapabilities(v) · DFS MEMOIZADA</text>
+    </g>
+
+    <!-- STEP 1: CACHE & BASE CASES -->
+    <g>
+      <rect x="44" y="64" width="214" height="252" rx="10" class="card-body" />
+      <rect x="44" y="64" width="214" height="34" class="card-head" clip-path="url(#clip-c1)" />
+      <line x1="44" y1="98" x2="258" y2="98" class="card-rule" />
+      <text x="58" y="86" class="c-name">1. Caché y casos base</text>
+
+      <text x="58" y="121" class="t-ok">cache.get(v) != null</text>
+      <text x="58" y="138" class="t-muted">Devuelve resultado guardado</text>
+      <text x="58" y="153" class="t-mono-m">(Optional.empty → null)</text>
+
+      <line x1="58" y1="167" x2="244" y2="167" stroke="var(--zone-edge)" stroke-dasharray="3 3" />
+
+      <text x="58" y="187" class="t-deny">profile == null</text>
+      <text x="58" y="204" class="t-muted">Guarda empty y devuelve null</text>
+
+      <line x1="58" y1="218" x2="244" y2="218" stroke="var(--zone-edge)" stroke-dasharray="3 3" />
+
+      <text x="58" y="238" class="t-mono">No es LB · o 0 backends</text>
+      <text x="58" y="255" class="t-muted">Guarda y devuelve capacidades</text>
+      <text x="58" y="270" class="t-muted">estáticas del perfil (LB → HTTP)</text>
+
+      <g class="chip-neutral" transform="translate(58, 282)">
+        <rect width="186" height="22" rx="6" />
+        <text x="93" y="15" text-anchor="middle">Si es LB con backends → sigue</text>
+      </g>
+    </g>
+
+    <!-- Arrow 1 -> 2 -->
+    <path d="M 258 190 L 290 190" class="w-accent" marker-end="url(#m-accent)" />
+
+    <!-- STEP 2: ENTER DFS -->
+    <g>
+      <rect x="292" y="64" width="168" height="252" rx="10" class="card-body" />
+      <rect x="292" y="64" width="168" height="34" class="card-head" clip-path="url(#clip-c2)" />
+      <line x1="292" y1="98" x2="460" y2="98" class="card-rule" />
+      <text x="306" y="86" class="c-name">2. Entrar en DFS</text>
+
+      <text x="306" y="124" class="t-accent">visiting.add(v)</text>
+      <text x="306" y="142" class="t-muted">Marca v en la pila activa</text>
+      <text x="306" y="157" class="t-muted">para detectar ciclos.</text>
+
+      <line x1="306" y1="176" x2="446" y2="176" stroke="var(--zone-edge)" stroke-dasharray="3 3" />
+
+      <text x="306" y="198" class="t-mono">shared = null</text>
+      <text x="306" y="218" class="t-mono">cycleHit = false</text>
+      <text x="306" y="238" class="t-mono">unknown = false</text>
+
+      <text x="306" y="266" class="t-muted">shared arranca en null</text>
+      <text x="306" y="281" class="t-muted">para no intersectar con</text>
+      <text x="306" y="296" class="t-muted">∅ en el 1.er backend.</text>
+    </g>
+
+    <!-- Arrow 2 -> 3 -->
+    <path d="M 460 190 L 492 190" class="w-accent" marker-end="url(#m-accent)" />
+
+    <!-- STEP 3: BACKENDS LOOP (HIGHLIGHTED) -->
+    <g class="card-accent">
+      <rect x="494" y="64" width="344" height="252" rx="10" class="card-body" />
+      <rect x="494" y="64" width="344" height="34" class="card-head" clip-path="url(#clip-c3)" />
+      <line x1="494" y1="98" x2="838" y2="98" class="card-rule" />
+      <text x="508" y="86" class="c-name">3. Bucle por cada backend b (orden exacto)</text>
+
+      <!-- Rule A -->
+      <rect x="508" y="110" width="316" height="40" rx="7" fill="var(--deny-tint)" stroke="#e2a29c" />
+      <text x="519" y="126" class="t-deny">A. target == null  (nodo inexistente)</text>
+      <text x="519" y="142" class="t-mono-m">unknownBackend = true  →  break</text>
+
+      <!-- Rule B -->
+      <rect x="508" y="158" width="316" height="40" rx="7" fill="var(--accent-tint)" stroke="#e4b580" />
+      <text x="519" y="174" class="t-accent">B. visiting.contains(b)  (antes de recursar)</text>
+      <text x="519" y="190" class="t-mono-m">cycleHit = true · shared = ∅  →  continue</text>
+
+      <!-- Rule C -->
+      <rect x="508" y="206" width="316" height="40" rx="7" fill="var(--head)" stroke="var(--zone-edge)" />
+      <text x="519" y="222" class="t-mono">C. offered(b) == null  o  sin HTTP</text>
+      <text x="519" y="238" class="t-mono-m">null → unknown (break) · sin HTTP → shared = ∅</text>
+
+      <!-- Rule D -->
+      <rect x="508" y="254" width="316" height="50" rx="7" fill="var(--ok-tint)" stroke="#9fc7ad" />
+      <text x="519" y="271" class="t-ok">D. Backend HTTP válido  (EnumSet · O(1))</text>
+      <text x="519" y="286" class="t-mono">1.º: shared = copyOf(offered(b))</text>
+      <text x="519" y="298" class="t-mono-m">Resto: shared.retainAll(offered(b))  (∩)</text>
+    </g>
+
+    <!-- Arrow 3 -> 4 -->
+    <path d="M 838 190 L 870 190" class="w-accent" marker-end="url(#m-accent)" />
+
+    <!-- STEP 4: CLOSE & MEMOIZE -->
+    <g class="card-ok">
+      <rect x="872" y="64" width="204" height="252" rx="10" class="card-body" />
+      <rect x="872" y="64" width="204" height="34" class="card-head" clip-path="url(#clip-c4)" />
+      <line x1="872" y1="98" x2="1076" y2="98" class="card-rule" />
+      <text x="886" y="86" class="c-name">4. Salida y caché</text>
+
+      <text x="886" y="122" class="t-accent">visiting.remove(v)</text>
+      <text x="886" y="139" class="t-muted">Libera v para otros caminos</text>
+      <text x="886" y="154" class="t-muted">válidos del DAG.</text>
+
+      <line x1="886" y1="168" x2="1062" y2="168" stroke="var(--zone-edge)" stroke-dasharray="3 3" />
+
+      <text x="886" y="188" class="t-deny">Si unknownBackend:</text>
+      <text x="886" y="204" class="t-mono-m">devuelve null (sin falso</text>
+      <text x="886" y="218" class="t-mono-m">CAPABILITY_MISMATCH)</text>
+
+      <line x1="886" y1="230" x2="1062" y2="230" stroke="var(--zone-edge)" stroke-dasharray="3 3" />
+
+      <text x="886" y="249" class="t-ok">result = {HTTP} ∪ shared</text>
+      <text x="886" y="266" class="t-muted">Guarda en cache solo si</text>
+      <text x="886" y="281" class="t-mono">!cycleHit</text>
+      <text x="954" y="281" class="t-muted">→ devuelve lista</text>
+      <text x="886" y="297" class="t-muted">inmutable.</text>
+    </g>
+
+    <!-- BOTTOM ROW: 3 CONCRETE VISUAL EXAMPLES -->
+
+    <!-- EXAMPLE 1: HOMOGENEOUS / DAG (GREEN) -->
+    <g class="zone-ok">
+      <rect x="24" y="368" width="344" height="284" rx="14" class="zone-body" />
+      <rect x="42" y="355" width="240" height="26" rx="13" class="zone-tab" />
+      <text x="58" y="372" class="zone-label">CASO 1 · BACKENDS HOMOGÉNEOS</text>
+
+      <!-- Nodes -->
+      <rect x="44" y="428" width="96" height="50" rx="8" class="card-body" />
+      <text x="92" y="450" text-anchor="middle" class="t-mono">edge-lb</text>
+      <text x="92" y="466" text-anchor="middle" class="t-mono-m">LOAD_BALANCER</text>
+
+      <rect x="192" y="396" width="156" height="46" rx="8" class="card-body" />
+      <text x="270" y="416" text-anchor="middle" class="t-mono">api-1 · CACHE_ASIDE</text>
+      <text x="270" y="432" text-anchor="middle" class="t-ok">HTTP · READ · WRITE</text>
+
+      <rect x="192" y="462" width="156" height="46" rx="8" class="card-body" />
+      <text x="270" y="482" text-anchor="middle" class="t-mono">api-2 · CACHE_ASIDE</text>
+      <text x="270" y="498" text-anchor="middle" class="t-ok">HTTP · READ · WRITE</text>
+
+      <!-- Arrows -->
+      <path d="M 140 444 L 190 422" class="w-ok" marker-end="url(#m-ok)" />
+      <path d="M 140 462 L 190 484" class="w-ok" marker-end="url(#m-ok)" />
+
+      <!-- Result box -->
+      <rect x="44" y="528" width="304" height="106" rx="9" class="card-body" />
+      <text x="58" y="549" class="t-muted">Intersección resultante en edge-lb:</text>
+      <g class="chip-ok" transform="translate(58, 558)">
+        <rect width="46" height="21" rx="5" /><text x="23" y="14" text-anchor="middle">HTTP</text>
+      </g>
+      <g class="chip-ok" transform="translate(110, 558)">
+        <rect width="102" height="21" rx="5" /><text x="51" y="14" text-anchor="middle">RESOURCE_READ</text>
+      </g>
+      <g class="chip-ok" transform="translate(218, 558)">
+        <rect width="112" height="21" rx="5" /><text x="56" y="14" text-anchor="middle">RESOURCE_WRITE</text>
+      </g>
+      <text x="58" y="601" class="t-body">Acepta <tspan class="t-ok">REPEATED_READ</tspan> y <tspan class="t-ok">WEIGHTED_CRUD</tspan>.</text>
+      <text x="58" y="619" class="t-muted">En DAGs en diamante, cache evita recalcular.</text>
+    </g>
+
+    <!-- EXAMPLE 2: HETEROGENEOUS (AMBER) -->
+    <g class="zone-warn">
+      <rect x="388" y="368" width="344" height="284" rx="14" class="zone-body" />
+      <rect x="406" y="355" width="214" height="26" rx="13" class="zone-tab" />
+      <text x="422" y="372" class="zone-label">CASO 2 · BACKENDS MIXTOS</text>
+
+      <!-- Nodes -->
+      <rect x="408" y="428" width="96" height="50" rx="8" class="card-body" />
+      <text x="456" y="450" text-anchor="middle" class="t-mono">edge-lb</text>
+      <text x="456" y="466" text-anchor="middle" class="t-mono-m">LOAD_BALANCER</text>
+
+      <rect x="556" y="396" width="156" height="46" rx="8" class="card-body" />
+      <text x="634" y="416" text-anchor="middle" class="t-mono">api-1 · CACHE_ASIDE</text>
+      <text x="634" y="432" text-anchor="middle" class="t-ok">HTTP · READ · WRITE</text>
+
+      <rect x="556" y="462" width="156" height="46" rx="8" class="card-body" />
+      <text x="634" y="482" text-anchor="middle" class="t-mono">api-2 · STATELESS</text>
+      <text x="634" y="498" text-anchor="middle" class="t-accent">solo HTTP</text>
+
+      <!-- Arrows -->
+      <path d="M 504 444 L 554 422" class="w-accent" marker-end="url(#m-accent)" />
+      <path d="M 504 462 L 554 484" class="w-accent" marker-end="url(#m-accent)" />
+
+      <!-- Result box -->
+      <rect x="408" y="528" width="304" height="106" rx="9" class="card-body" />
+      <text x="422" y="549" class="t-muted">retainAll({H, R, W}, {H}) reduce a:</text>
+      <g class="chip-warn" transform="translate(422, 558)">
+        <rect width="54" height="21" rx="5" /><text x="27" y="14" text-anchor="middle">HTTP</text>
+      </g>
+      <g class="chip-deny" transform="translate(484, 558)">
+        <rect width="128" height="21" rx="5" /><text x="64" y="14" text-anchor="middle">sin RESOURCE_READ</text>
+      </g>
+      <text x="422" y="601" class="t-body">Acepta <tspan class="t-ok">CONSTANT_HTTP</tspan>; rechaza CRUD</text>
+      <text x="422" y="619" class="t-muted">con <tspan class="t-deny">CAPABILITY_MISMATCH</tspan> en targetKey.</text>
+    </g>
+
+    <!-- EXAMPLE 3: CYCLE & EDGE CASES (RED) -->
+    <g class="zone-deny">
+      <rect x="752" y="368" width="344" height="284" rx="14" class="zone-body" />
+      <rect x="770" y="355" width="236" height="26" rx="13" class="zone-tab" />
+      <text x="786" y="372" class="zone-label">CASO 3 · CICLO Y CASOS BORDE</text>
+
+      <!-- Cycle nodes -->
+      <rect x="772" y="422" width="110" height="46" rx="8" class="card-body" />
+      <text x="827" y="442" text-anchor="middle" class="t-mono">lb-a</text>
+      <text x="827" y="458" text-anchor="middle" class="t-accent">en visiting</text>
+
+      <rect x="954" y="422" width="122" height="46" rx="8" class="card-body" />
+      <text x="1015" y="442" text-anchor="middle" class="t-mono">lb-b</text>
+      <text x="1015" y="458" text-anchor="middle" class="t-deny">cycleHit = true</text>
+
+      <!-- Curved cycle arrows -->
+      <path d="M 882 435 Q 918 404 952 435" class="w" marker-end="url(#m-line)" />
+      <path d="M 954 456 Q 918 488 884 456" class="w-deny" marker-end="url(#m-deny)" />
+      <text x="924" y="497" text-anchor="middle" class="t-deny">visiting.contains(lb-a) → corta</text>
+
+      <!-- Result box -->
+      <rect x="772" y="528" width="304" height="106" rx="9" class="card-body" />
+      <text x="786" y="549" class="t-body"><tspan class="t-deny">Ciclo:</tspan> lb-b devuelve [HTTP] sin cachear;</text>
+      <text x="786" y="566" class="t-muted">findCycles reporta DEPENDENCY_CYCLE.</text>
+
+      <line x1="786" y1="579" x2="1062" y2="579" stroke="var(--zone-edge)" stroke-dasharray="3 3" />
+
+      <text x="786" y="598" class="t-body"><tspan class="t-accent">Backend no-HTTP (PG):</tspan> shared = ∅ → [HTTP].</text>
+      <text x="786" y="618" class="t-body"><tspan class="t-deny">Perfil roto:</tspan> devuelve null (sin error falso).</text>
+    </g>
+  </svg>
+
+  <div class="legend">
+    <span><i class="sw accent"></i>flujo principal / intersección</span>
+    <span><i class="sw ok"></i>capacidades compartidas válidas</span>
+    <span><i class="sw deny"></i>arista que cierra ciclo (cortada por visiting)</span>
+    <span><i class="sw line"></i>arista de dependencia backends</span>
+  </div>
+</div>
+</body>
+</html>

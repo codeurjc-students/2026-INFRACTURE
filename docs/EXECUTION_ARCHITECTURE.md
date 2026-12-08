@@ -8,7 +8,7 @@ Está escrito para dos lectores: quien vaya a programar el motor y quien quiera 
 
 > **Estado.** Este documento describe el diseño aprobado el 30 de octubre de 2026 para Infracture 0.1.0. En `main` existen el catálogo de fichas, los proyectos y los escenarios; el guardado del grafo está en desarrollo (#79). El motor de ejecución, la observación y el historial están pendientes. Cada sección indica las piezas que quedan fuera de la Fase 3.
 
-Los diagramas manuscritos se pueden editar en el [tablero de tldraw](https://www.tldraw.com/f/X_Wr0fqaWTqaOOYIWoRFA) o descargar juntos en el [archivo fuente `.tldr`](images/execution-architecture/execution-architecture.tldr). El diagrama del proxy de Docker ([sección 9.6](#96-acceso-a-docker-desde-el-backend-contenedorizado)) se exporta desde su propia [página HTML](images/execution-architecture/18-proxy-de-docker.html), y el del ciclo de vida ([sección 10](#10-ciclo-de-vida-de-una-execution)) lo genera un modelo comprobado en TLA+.
+Los diagramas manuscritos se pueden editar en el [tablero de tldraw](https://www.tldraw.com/f/X_Wr0fqaWTqaOOYIWoRFA) o descargar juntos en el [archivo fuente `.tldr`](images/execution-architecture/execution-architecture.tldr). Los diagramas del proxy de Docker ([sección 9.6](#96-acceso-a-docker-desde-el-backend-contenedorizado)) y de resolución dinámica de capacidades ([sección 8.5](#85-resolución-dinámica-de-capacidades-offeredcapabilities)) se exportan desde sus propias páginas HTML ([`18-proxy-de-docker.html`](images/execution-architecture/18-proxy-de-docker.html) y [`19-resolucion-capacidades.html`](images/execution-architecture/19-resolucion-capacidades.html)), y el del ciclo de vida ([sección 10](#10-ciclo-de-vida-de-una-execution)) lo genera un modelo comprobado en TLA+.
 
 ## Índice
 
@@ -303,6 +303,26 @@ La separación permite guardar un trabajo a medias sin perder nada, y a la vez i
 ### 8.4 Validez estática no es salud
 
 Que un diseño sea válido significa que **se puede intentar** ejecutarlo. No garantiza que todos los procesos arranquen: una imagen puede no descargarse o un servicio puede no responder. Esa comprobación dinámica la hacen las comprobaciones de salud del motor ([sección 9.4](#94-arranque-ordenado-por-salud)).
+
+### 8.5 Resolución dinámica de capacidades (`offeredCapabilities`)
+
+Para la mayoría de los tipos, las capacidades que ofrece un nodo son estáticas y salen directamente de su `ProfileContract`. Con `LOAD_BALANCER` (#144) no basta: un balanceador solo reenvía tráfico HTTP, así que solo puede aceptar una carga como `REPEATED_READ` (`RESOURCE_READ`) o `WEIGHTED_CRUD` (`RESOURCE_READ` y `RESOURCE_WRITE`) cuando **todos** sus *backends* comparten esas capacidades. Si un balanceador apunta a un `CACHE_ASIDE` y a un `STATELESS`, el `STATELESS` fallaría las peticiones CRUD; por tanto, la capacidad efectiva del balanceador es `HTTP` más la **intersección** de las capacidades de todos sus *backends*:
+
+$$\text{offered}(v) = \{\text{HTTP}\} \cup \bigcap_{b \in \text{backends}(v)} \text{offered}(b)$$
+
+`ScenarioValidator.offeredCapabilities` resuelve esta función mediante una búsqueda en profundidad (DFS) recursiva con **memoización por pasada de validación** (`Map<UUID, Optional<List<Capability>>>`) y un conjunto de pila activa (`visiting`) para cortar ciclos:
+
+![Resolución dinámica de capacidades](images/execution-architecture/19-resolucion-capacidades.png)
+
+Cinco propiedades sostienen el algoritmo:
+
+| Propiedad | Cómo se garantiza | Por qué importa |
+| --- | --- | --- |
+| **Complejidad lineal $O(V + E)$** | `cache` vive durante una llamada completa a `validate()` y memoriza tanto listas válidas (`Optional.of(...)`) como nodos rotos (`Optional.empty()`). | Evita explosión exponencial en grafos en diamante o balanceadores encadenados (`LB1 → LB2 + LB3 → …`). |
+| **Terminación ante ciclos** | `visiting` registra la rama DFS activa; al reencontrar un ancestro marca `cycleHit = true` y vacía `shared` sin volver a recursar. | Garantiza que el validador nunca entra en bucle infinito; `findCycles` reporta igualmente `DEPENDENCY_CYCLE`. |
+| **Sin contaminación de caché por ciclos** | Cuando `cycleHit == true`, el balanceador que tocó el ciclo no escribe en `cache`. | Su resultado parcial depende del punto de entrada al ciclo, así que no debe reutilizarse desde otro camino. |
+| **Sin errores en cascada (`null` vs. no-HTTP)** | Un backend inexistente o con perfil desconocido propaga `null`; un backend válido pero sin `HTTP` (p. ej. PostgreSQL) vacía `shared` y devuelve `[HTTP]`. | Si un backend ya tiene un error de perfil o referencia, la carga no añade un `CAPABILITY_MISMATCH` falso; si es PostgreSQL, el balanceador no hereda `SQL_DATABASE`. |
+| **Paridad en el lienzo** | El frontend replica el mismo algoritmo (`offeredCapabilitiesMap` en `connections.ts`). | El selector de carga y los avisos del editor muestran exactamente las mismas capacidades aceptadas antes de guardar. |
 
 ## 9. El motor de ejecución
 
@@ -680,7 +700,7 @@ Un contenedor puede estar activo y no estar sano, por ejemplo mientras PostgreSQ
 Así lo hace hoy el motor (#86):
 
 - **Estado de cada nodo.** Mientras la ejecución está en `RUNNING`, cada vuelta del `ExecutionReconciler` lee `docker compose ps` y guarda para cada nodo `STARTING`, `HEALTHY`, `UNHEALTHY` o `EXITED`. La API lo devuelve en `components[]`.
-- **Arrancar no es funcionar.** Si un nodo pasa a `UNHEALTHY` o desaparece estando en marcha, se registra `FAILURE` con su nombre (`orders-api is unhealthy`) y se limpia como cualquier otro fallo.
+- **Arrancar no es funcionar.** Si un nodo pasa a `UNHEALTHY` o desaparece estando en marcha, se registra `FAILURE` con su nombre (`orders-api is unhealthy`) y se limpia como cualquier otro fallo, salvo cuando se trata de un backend detrás de un `Load Balancer` sin otros dependientes directos (ni el `Workload` ni nodos que no sean balanceadores) y cada balanceador que apunta a él sigue activo con al menos otro backend `HEALTHY` (D3): en ese caso el estado real (`EXITED` o `UNHEALTHY`) se registra igual en el diario y el experimento continúa en `RUNNING`.
 - **Respuesta real.** Al llegar a `RUNNING`, el backend se une a la red `exec` y pide `GET /` a cada HTTP Service. Guarda la respuesta como evidencia. Un `DATABASE_CRUD` responde además con el número de ítems que lee de su PostgreSQL, y su `/health` incluye la conexión: si la base de datos cae, el servicio pasa a `UNHEALTHY` aunque su proceso siga vivo. Solo funciona con el backend en contenedor; arrancado desde la máquina, la respuesta queda vacía.
 - **Tiempo límite.** A los 30 minutos desde `RUNNING`, la ejecución termina con la causa `TIME_LIMIT` ([sección 10.4](#104-tiempo-límite-y-esperas)).
 - **Guardado como eventos.** Desde #92, estado y respuesta se guardan como `ExecutionEvent` ([sección 11.3](#113-muestras-eventos-y-sse)). Sobreviven a un reinicio del backend y cualquier proceso del backend los puede servir.
@@ -698,14 +718,14 @@ Cada `ComponentDriver` declara su endpoint Prometheus y las series tipadas que l
 | Redis | `redis-cli ping` comprobando salida exacta `PONG` con `REDISCLI_AUTH` (#100) | Las cuenta el servicio que la usa (`cache_hits`, `cache_misses`, `cache_errors`) | `/metrics` del HTTP Service que la usa. |
 | RabbitMQ | `rabbitmq-diagnostics -q check_port_connectivity` con `timeout` de 5 s (#101) | `messages_ready` (`GAUGE`), `messages_unacked` (`GAUGE`), `messages_published` (`COUNTER`), `messages_delivered` (`COUNTER`), en unidad `messages` | Plugin `rabbitmq_prometheus` en `:15692/metrics`. |
 | Workload (k6) | Progreso de k6 | Peticiones, errores, latencia media y p95, rendimiento | Resultados agregados de k6. Hoy, solo el resumen final ([sección 7.3](#73-cómo-se-genera)); por intervalos en P08. |
-| Load Balancer | Comprobaciones de HAProxy | Tráfico y estado de cada backend | Endpoint Prometheus de HAProxy. |
+| Load Balancer | `GET /health` en `:8404` (independiente de la salud de los backends) y comprobaciones activas HTTP `GET /health` hacia cada backend (#144) | `requests` (`COUNTER`), `active_backends` (`GAUGE`) y, por cada backend conectado (`subject`), `backend:<uuid>:requests` (`COUNTER`) y `backend:<uuid>:up` (`GAUGE`, unidad `state`) | Endpoint Prometheus de HAProxy en `:8404/metrics?scope=backend&scope=server`. |
 
 Para leer esas fuentes, el backend se une a la red de la ejecución. No hace falta publicar puertos en la máquina. Se une con la prioridad de puerta de enlace más baja (`--gw-priority -1`). Si no, Docker puede pasar su ruta por defecto a esa red, y en Linux las conexiones ya abiertas, como los streams de eventos, dejan de recibir respuesta sin cerrarse.
 
 ### 11.3 Muestras, eventos y SSE
 
 - **`MetricSample`.** Lectura de un nodo en un instante, ligada a su `ExecutedComponent` (V19), junto con los contadores acumulados que publicó ese nodo en `execution_counter_samples` (V23). Nunca se guarda una fila por petición: son como mucho 360 muestras por nodo en una ejecución de 30 minutos.
-- **`TelemetryCollector` y `CounterScraper`.** Corre cada 5 s en su propio hilo del planificador (`spring.task.scheduling.pool.size=2`), así un arranque largo del reconciler no lo frena. Lee Docker fuera de cualquier transacción, con un plazo de 4 s por comando, y a continuación `CounterScraper` pregunta a la vez a todos los nodos que declaran contadores (plazo de 3 s por nodo), suma cada serie Prometheus por encima de sus etiquetas y omite a quien no responde. Igual que la respuesta real, los contadores solo llegan cuando el backend corre en Docker y entra en la red del experimento. Antes de guardar vuelve a comprobar, con la fila bloqueada, que la ejecución sigue en `RUNNING` y sin causa de parada. Una lectura fallida deja un hueco y el experimento sigue.
+- **`TelemetryCollector` y `CounterScraper`.** Corre cada 5 s en su propio hilo del planificador (`spring.task.scheduling.pool.size=2`), así un arranque largo del reconciler no lo frena. Lee Docker fuera de cualquier transacción, con un plazo de 4 s por comando, y a continuación `CounterScraper` pregunta a la vez a todos los nodos que declaran contadores (plazo de 3 s por nodo), filtra cada serie Prometheus por su mapa opcional de etiquetas `MetricSeries.labels` (si está vacío suma todas las combinaciones de etiquetas, conservando el comportamiento previo) y omite a quien no responde. Igual que la respuesta real, los contadores solo llegan cuando el backend corre en Docker y entra en la red del experimento. Antes de guardar vuelve a comprobar, con la fila bloqueada, que la ejecución sigue en `RUNNING` y sin causa de parada. Una lectura fallida deja un hueco y el experimento sigue.
 - **`ExecutionEvent`.** Lo que pasa en una ejecución, en la tabla `execution_events` (#92). Hay tres tipos: `STATE`, cuando un nodo cambia de estado; `EVENT`, un paso del ciclo de vida (`PHASE`, `STOP`, `CLEANUP_FAILED`, `RESPONSE` o `LOGS_OMITTED`); y `LOG`, una línea que imprimió un nodo o la carga. El `ExecutionReconciler` y el servicio los escriben en la misma transacción que el cambio que describen. El `id` crece con cada evento y sirve de cursor.
 - **Logs acotados y limpios.** En cada vuelta con la ejecución en `RUNNING`, el motor lee `docker compose logs --timestamps --since` desde la última línea leída. Guarda como mucho 100 líneas por vuelta (el resto, en la siguiente, sin separar nunca las líneas de un mismo instante) y 1.000 por nodo y ejecución; lo que pase de ahí solo se cuenta en un `LOGS_OMITTED`. Antes de guardarla, cada línea pierde los secretos del propio backend, el valor tras `password=`, `token=` o `api_key=`, los tokens Bearer y los JWT, y se corta a 500 caracteres. Si Docker no da los logs, el experimento sigue: son evidencia, no salud.
 - **SSE.** `GET …/executions/{id}/events` envía los eventos en orden, cada uno con `id:` (el cursor), `event:` (`state`, `event` o `log`) y en `data:` el evento en JSON. Solo lo abre el propietario. Cada flujo lee la base de datos cuando PostgreSQL avisa de que su ejecución tiene eventos nuevos, y como mucho cada 15 s aunque no llegue ningún aviso. Cierra cuando la ejecución se libera y ya lo envió todo, o cuando el backend se apaga.
@@ -786,18 +806,25 @@ La carga solo conoce `gateway-api`. Este conoce `orders-api` por la variable que
 
 ## 14. Load Balancer
 
-El Load Balancer es el sexto `ComponentType` de 0.1.0. Se implementa con HAProxy y se construye en P07, cuando el motor ya ejecuta los otros cinco tipos.
+El Load Balancer es el sexto `ComponentType` de 0.1.0 (#144). Se ejecuta con la imagen controlada `infracture/load-balancer:0.1.0` (`load-balancer/`, basada en `haproxy:3.2.26-alpine` fijada por digest y con el usuario no privilegiado `haproxy`), cuya entrada fija `/run.sh` escribe en `/tmp/haproxy.cfg` (`tmpfs`, sin volúmenes) la configuración generada en Java por `LoadBalancerDriver` y lanza `exec haproxy -db -f /tmp/haproxy.cfg`. El usuario nunca aporta configuración libre de HAProxy ni ningún texto libre de usuario entra en la configuración (los servidores se identifican por su nombre interno `c-<uuid>`).
 
 ![Load Balancer](images/execution-architecture/16-load-balancer.png)
 
 | Elemento | Diseño |
 | --- | --- |
-| Perfiles | `ROUND_ROBIN` (reparto por turnos) y `LEAST_CONNECTIONS` (al que tenga menos conexiones abiertas). |
-| Puerto | `backends`, que pide `HTTP` y admite de 1 a N conexiones. |
-| Capacidades | Ofrece `HTTP` más las capacidades que comparten **todos** sus backends. Con dos `CACHE_ASIDE`, ofrece también `RESOURCE_READ` y `RESOURCE_WRITE`, así que un `Workload` `REPEATED_READ` puede apuntar a él. |
-| Parámetros | Intervalo de comprobación de salud, fallos seguidos para retirar un backend y éxitos seguidos para devolverlo. |
-| Comportamiento | Comprobaciones de salud activas: un backend caído deja de recibir tráfico y vuelve cuando se recupera. |
-| Evidencias | Tráfico y estado de cada backend, leídos del endpoint Prometheus de HAProxy. |
+| Perfiles | `ROUND_ROBIN` (`balance roundrobin`) y `LEAST_CONNECTIONS` (`balance leastconn`), contrato v1. |
+| Puerto | `backends`, que pide `HTTP` y admite de `1` a `10` conexiones (`LoadBalancerDefinition.MAX_BACKENDS`). |
+| Capacidades | `ScenarioValidator.offeredCapabilities` ([sección 8.5](#85-resolución-dinámica-de-capacidades-offeredcapabilities), replicado en el lienzo) calcula `HTTP` más la intersección de las capacidades comunes de **todos** sus backends mediante DFS memoizada con guarda de ciclos. Con dos `CACHE_ASIDE` ofrece `HTTP`, `RESOURCE_READ` y `RESOURCE_WRITE` (válido para `REPEATED_READ` y `WEIGHTED_CRUD`); con mezcla `CACHE_ASIDE` + `STATELESS` solo ofrece `HTTP`. Si un backend tiene perfil desconocido devuelve `null` para no fabricar un error secundario en la carga. |
+| Parámetros | Enteros acotados: `healthCheckIntervalMs` (`500`–`30000`, inicial `2000`), `unhealthyThreshold` (`1`–`10`, inicial `2`, `fall`) y `healthyThreshold` (`1`–`10`, inicial `2`, `rise`). |
+| Configuración HAProxy | `nbthread 1`, `maxconn 2000`, `hard-stop-after 5s`, `option redispatch 1`, `retries 2` (solo ante fallo de conexión), `timeout check 2s`, `resolvers docker` (`parse-resolv-conf`, `hold valid/nx 2s`, `init-addr libc,none`), comprobación activa `GET /health` esperando `200` y listener `:8404` solo para `/health` y `/metrics` (`prometheus-exporter`). |
+| Tolerancia a caída (D3) | Durante el arranque todos los backends deben quedar sanos (`depends_on: service_healthy`). Ya en `RUNNING`, `ExecutionReconciler` tolera que un backend pase a `EXITED` o `UNHEALTHY` solo si no es objetivo directo del `Workload`, todos sus entrantes son puertos `backends` de `LOAD_BALANCER` y cada balanceador sigue activo con al menos otro backend `HEALTHY`. Si cae el último backend sano, la ejecución falla. |
+| Evidencias | `GET /` sobre `:8080` como respuesta real reenviada y métricas Prometheus en `:8404/metrics?scope=backend&scope=server`: `requests` (`COUNTER`), `active_backends` (`GAUGE`) y, con `subject` UUID por backend, `backend:<uuid>:requests` (`COUNTER`) y `backend:<uuid>:up` (`GAUGE`, unidad `state` filtrando `state="UP"`). El inspector muestra cada backend con su nombre congelado (`subjectLabel`), estado `UP`/`DOWN` y tráfico. |
+
+**Notas operativas y límites conocidos:**
+
+- **Parada de contenedor vs. fallo de `/health`.** Al detener un contenedor con `docker stop`, el DNS embebido de Docker deja de resolver su nombre y HAProxy lo marca `MAINT` (antes de agotar `unhealthyThreshold`), que el filtro `state="UP"` muestra como `DOWN` en la interfaz. `unhealthyThreshold` actúa sobre backends en marcha cuyo `/health` falla; al rearrancar el contenedor (`docker start`), `resolvers docker` re-resuelve su nueva IP y `healthyThreshold` (`rise`) controla su reincorporación a `UP`.
+- **Almacenes compartidos frente a separados.** Con varios backends `CACHE_ASIDE` o `DATABASE_CRUD`, `REPEATED_READ` funciona con bases de datos compartidas o separadas porque cada PostgreSQL se inicializa de forma idempotente con los 100 ítems fijos; en cambio, `WEIGHTED_CRUD` crea ítems nuevos que solo son visibles desde todos los backends si comparten el mismo PostgreSQL (y Redis, para evitar lecturas obsoletas tras un `PUT`).
+- **Parada de un backend individual.** Hasta que lleguen los fallos controlados de la [sección 15](#15-evolución-fuera-de-la-fase-3), detener o arrancar un backend durante un experimento se realiza con `docker stop`/`docker start` filtrando por las etiquetas de ejecución y componente.
 
 Con el modelo de capacidades, el Load Balancer no obliga a cambiar el HTTP Service ni el `Workload`. Basta con declarar su contrato y escribir su driver.
 
@@ -827,11 +854,11 @@ El backend es un monolito modular ([ADR 0018](adr/0018-monolito-modular-con-spri
 | `Connection`, puertos y capacidades | `project`, `catalog` | Implementado (#80). |
 | `ScenarioValidator`, `ValidationIssue` | `project` | Implementado (#81). |
 | `Workload`, `WorkloadContract`, `ExecutedWorkload` | `project`, `catalog`, `execution` | Implementado para los cuatro perfiles (`CONSTANT_HTTP` #87, `REPEATED_READ` #98, `WEIGHTED_CRUD` #99 y `TASK_PRODUCER` #102), con su panel en el lienzo, suma declarativa de pesos, `GET /api/v1/workload-profiles`, versión de contrato congelada y resumen por operación. Cada perfil es un bean ordenado que registra `ContractCatalog`. |
-| Motor: `PlanCompiler`, drivers, `RuntimeEngine`, `ExecutionReconciler` | `execution` | Implementado para HTTP Service (`STATELESS` #86, `DATABASE_CRUD` con PostgreSQL #97, `CACHE_ASIDE` con Redis #100, `QUEUE_PRODUCER` con RabbitMQ #101 y cadenas acíclicas `DOWNSTREAM_HTTP` #106) y Worker `CONSUMER` (#103, con almacenamiento opcional de resultados en PostgreSQL #104 o Redis #105). Cada driver declara sus perfiles y puertos soportados (`ports()`) y `Run` pregunta al compilador. |
+| Motor: `PlanCompiler`, drivers, `RuntimeEngine`, `ExecutionReconciler` | `execution` | Implementado para los seis tipos: HTTP Service (`STATELESS` #86, `DATABASE_CRUD` con PostgreSQL #97, `CACHE_ASIDE` con Redis #100, `QUEUE_PRODUCER` con RabbitMQ #101 y cadenas acíclicas `DOWNSTREAM_HTTP` #106), Worker `CONSUMER` (#103, con almacenamiento opcional de resultados en PostgreSQL #104 o Redis #105) y Load Balancer (`ROUND_ROBIN` y `LEAST_CONNECTIONS` con HAProxy #144 y tolerancia D3 ante caída de un backend redundante). Cada driver declara sus perfiles y puertos soportados (`ports()`) y `Run` pregunta al compilador. |
 | Eventos, logs y SSE: `ExecutionEvent`, `ExecutionJournal`, `ExecutionEventStream` | `execution` | Implementado (#92). |
-| CPU, memoria y contadores: `TelemetryCollector`, `CounterScraper`, `MetricSample`, `ExecutionMetricsService` | `execution` | Implementado (#93, #97, #100, #101, #103, #104, #105, #106): CPU y memoria de todos los nodos, métricas Prometheus tipadas (`COUNTER`/`GAUGE` con unidad) del HTTP Service, RabbitMQ y Worker (`tasks_completed`, `tasks_retried`, `tasks_failed`, `processing_time_avg_ms`, más `results_written` y `results_write_failed` cuando `result` está conectado). |
-| Resto de contadores por tipo e historial | `observation` | Pendiente (P07 y P08). |
-| Load Balancer | `catalog`, `execution` | Pendiente (P07). |
+| CPU, memoria y contadores: `TelemetryCollector`, `CounterScraper`, `MetricSample`, `ExecutionMetricsService` | `execution` | Implementado (#93, #97, #100, #101, #103, #104, #105, #106, #144): CPU y memoria de todos los nodos, `CounterScraper` con filtrado opcional por etiquetas Prometheus y métricas tipadas (`COUNTER`/`GAUGE` con unidad y `subject` opcional) del HTTP Service, RabbitMQ, Worker y Load Balancer (tráfico agregado, `active_backends` y tráfico/estado `UP`/`DOWN` por backend). |
+| Resto de contadores por tipo e historial | `observation` | Pendiente (P08). |
+| Load Balancer | `catalog`, `execution`, `load-balancer/` | Implementado (#144). |
 
 Los nombres de las piezas pendientes son los previstos y pueden ajustarse al implementarlas. Lo que hace cada clase que ya existe, y quién la usa, está en el [mapa del código](CODE_MAP.md).
 
