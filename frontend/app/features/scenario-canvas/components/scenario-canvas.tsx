@@ -40,6 +40,7 @@ import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button, buttonVariants } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
 import type { ComponentTemplateDTO } from "~/features/component-catalogue/model/ComponentTemplateDTO";
+import type { ComponentTypeContractDTO } from "~/features/component-catalogue/model/ComponentTypeContractDTO";
 import type { WorkloadProfileDTO } from "~/features/component-catalogue/model/WorkloadProfileDTO";
 import { formatDateTime } from "~/features/projects/details-form-data";
 import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
@@ -89,6 +90,7 @@ import {
 import type { ScenarioGraphDTO } from "../model/ScenarioGraphDTO";
 import type { ValidationIssueDTO } from "../model/ValidationIssueDTO";
 import type { WorkloadDTO } from "../model/WorkloadDTO";
+import { formatComponentType } from "./component-icon";
 import ComponentNode, { type DisplayedNode } from "./component-node";
 import ComponentPalette, { TEMPLATE_MIME } from "./component-palette";
 import IssueList, { type LocatedIssue } from "./issue-list";
@@ -123,6 +125,7 @@ interface ScenarioCanvasProps {
   scenario: ScenarioDTO;
   graph: ScenarioGraphDTO;
   templates: ComponentTemplateDTO[];
+  contracts: ComponentTypeContractDTO[];
   // The load profiles, with the limits the backend applies.
   workloadProfiles: WorkloadProfileDTO[];
   // The scenario's latest execution, or null when it has never run.
@@ -192,13 +195,13 @@ function SaveButtonContent({
 function portLabel(
   node: ComponentNodeModel | undefined,
   port: string,
-  templatesByKey: Map<string, ComponentTemplateDTO>,
+  contractsByType: Map<string, ComponentTypeContractDTO>,
 ) {
   return portLabelOf(
-    node?.data.templateKey,
+    node?.data.type,
     node?.data.profile,
     port,
-    templatesByKey,
+    contractsByType,
   );
 }
 
@@ -209,11 +212,11 @@ function edgeIssue(
   source: ComponentNodeModel | undefined,
   target: ComponentNodeModel | undefined,
   issues: ValidationIssueDTO[],
-  templatesByKey: Map<string, ComponentTemplateDTO>,
+  contractsByType: Map<string, ComponentTypeContractDTO>,
 ) {
   const local =
     source && target
-      ? connectionIssue(source, edge.sourceHandle ?? "", target, templatesByKey)
+      ? connectionIssue(source, edge.sourceHandle ?? "", target, contractsByType)
       : null;
   return (
     local ??
@@ -230,15 +233,15 @@ function toDisplayedEdges(
   edges: Edge[],
   nodes: ComponentNodeModel[],
   issues: ValidationIssueDTO[],
-  templatesByKey: Map<string, ComponentTemplateDTO>,
+  contractsByType: Map<string, ComponentTypeContractDTO>,
 ): Edge[] {
   const byKey = new Map(nodes.map((node) => [node.id, node]));
   return edges.map((edge) => {
     const source = byKey.get(edge.source);
     const target = byKey.get(edge.target);
     const port = edge.sourceHandle ?? "";
-    const label = portLabel(source, port, templatesByKey);
-    const issue = edgeIssue(edge, source, target, issues, templatesByKey);
+    const label = portLabel(source, port, contractsByType);
+    const issue = edgeIssue(edge, source, target, issues, contractsByType);
     const color = issue ? "var(--destructive)" : undefined;
     return {
       ...edge,
@@ -257,7 +260,7 @@ function nodeConnections(
   nodes: ComponentNodeModel[],
   edges: Edge[],
   issues: ValidationIssueDTO[],
-  templatesByKey: Map<string, ComponentTemplateDTO>,
+  contractsByType: Map<string, ComponentTypeContractDTO>,
 ): NodeConnection[] {
   const byKey = new Map(nodes.map((node) => [node.id, node]));
   return edges
@@ -270,9 +273,9 @@ function nodeConnections(
       return {
         id: edge.id,
         outgoing,
-        label: portLabel(source, port, templatesByKey),
+        label: portLabel(source, port, contractsByType),
         other: (outgoing ? target : source)?.data.name ?? "",
-        issue: edgeIssue(edge, source, target, issues, templatesByKey),
+        issue: edgeIssue(edge, source, target, issues, contractsByType),
       };
     });
 }
@@ -290,6 +293,7 @@ function toDisplayed(
   edges: Edge[],
   issues: ValidationIssueDTO[],
   templatesByKey: Map<string, ComponentTemplateDTO>,
+  contractsByType: Map<string, ComponentTypeContractDTO>,
   runtime: Runtime,
   workload: WorkloadDTO | null,
   sending: boolean,
@@ -305,16 +309,17 @@ function toDisplayed(
   }
   return nodes.map((node) => {
     const templateName =
-      templatesByKey.get(node.data.templateKey)?.name ?? node.data.type;
+      templatesByKey.get(node.data.templateKey)?.name ??
+      formatComponentType(node.data.type);
     const nodeIssues = byNode.get(node.id) ?? [];
     const outgoingPorts = edges
       .filter((edge) => edge.source === node.id)
       .map((edge) => edge.sourceHandle ?? "");
     const ports = nodePorts(
-      node.data.templateKey,
+      node.data.type,
       node.data.profile,
       outgoingPorts,
-      templatesByKey,
+      contractsByType,
     );
     const traffic =
       workload && workload.targetKey === node.id
@@ -380,6 +385,7 @@ function Editor({
   scenario,
   graph,
   templates,
+  contracts,
   workloadProfiles,
   execution: initialExecution,
   userId,
@@ -403,10 +409,14 @@ function Editor({
     setMetricsOpen(open);
     writePanelOpen(open);
   }
-  // Templates by key, to find a node's template quickly.
+  // Templates by key for palette/display, and contracts by type so disabled templates still work.
   const templatesByKey = useMemo(
     () => new Map(templates.map((template) => [template.key, template])),
     [templates],
+  );
+  const contractsByType = useMemo(
+    () => new Map(contracts.map((contract) => [contract.type, contract])),
+    [contracts],
   );
   const full = state.nodes.length >= MAX_COMPONENTS;
   const saving = state.status === "saving" || resolving;
@@ -478,6 +488,7 @@ function Editor({
         state.edges,
         state.issues,
         templatesByKey,
+        contractsByType,
         runtime,
         state.workload,
         sending,
@@ -487,6 +498,7 @@ function Editor({
       state.edges,
       state.issues,
       templatesByKey,
+      contractsByType,
       runtime,
       state.workload,
       sending,
@@ -494,8 +506,8 @@ function Editor({
   );
   const displayedEdges = useMemo(
     () =>
-      toDisplayedEdges(state.edges, state.nodes, state.issues, templatesByKey),
-    [state.edges, state.nodes, state.issues, templatesByKey],
+      toDisplayedEdges(state.edges, state.nodes, state.issues, contractsByType),
+    [state.edges, state.nodes, state.issues, contractsByType],
   );
 
   // Where an arrow may be dropped: on another node that offers what the port accepts,
@@ -512,7 +524,7 @@ function Editor({
     });
     return (
       !state.edges.some((edge) => edge.id === id) &&
-      connectionIssue(source, port, target, templatesByKey) === null
+      connectionIssue(source, port, target, contractsByType) === null
     );
   }
 
@@ -1243,6 +1255,7 @@ function Editor({
                 key={selected.id}
                 node={selected}
                 template={templatesByKey.get(selected.data.templateKey)}
+                contract={contractsByType.get(selected.data.type)}
                 issues={state.issues.filter(
                   (issue) =>
                     issue.target.kind === "COMPONENT" &&
@@ -1253,7 +1266,7 @@ function Editor({
                   state.nodes,
                   state.edges,
                   state.issues,
-                  templatesByKey,
+                  contractsByType,
                 )}
                 runtime={runtime.get(selected.id)?.view ?? null}
                 response={runtime.get(selected.id)?.response ?? null}
@@ -1277,7 +1290,7 @@ function Editor({
                 workload={state.workload}
                 profiles={workloadProfiles}
                 nodes={state.nodes}
-                templatesByKey={templatesByKey}
+                contractsByType={contractsByType}
                 issues={state.issues.filter(
                   (issue) => issue.target.kind === "WORKLOAD",
                 )}

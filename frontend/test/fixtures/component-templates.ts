@@ -1,4 +1,5 @@
 import type { ComponentTemplateDTO } from "~/features/component-catalogue/model/ComponentTemplateDTO";
+import type { ComponentTypeContractDTO } from "~/features/component-catalogue/model/ComponentTypeContractDTO";
 import type { TemplateContractDTO } from "~/features/component-catalogue/model/TemplateContractDTO";
 import type { WorkloadProfileDTO } from "~/features/component-catalogue/model/WorkloadProfileDTO";
 
@@ -159,6 +160,24 @@ export const worker: ComponentTemplateDTO = {
     },
   },
 };
+
+export function toContract(
+  candidate: ComponentTemplateDTO,
+): ComponentTypeContractDTO {
+  return {
+    type: candidate.type,
+    version: candidate.contract.version,
+    profiles: candidate.contract.profiles,
+  };
+}
+
+export const componentContracts: ComponentTypeContractDTO[] = [
+  httpService,
+  worker,
+  postgresql,
+  redis,
+  rabbitmq,
+].map(toContract);
 
 // Load profiles, as GET /workload-profiles returns them.
 export const constantHttp: WorkloadProfileDTO = {

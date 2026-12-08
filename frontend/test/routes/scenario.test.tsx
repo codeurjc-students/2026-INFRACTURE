@@ -15,7 +15,10 @@ import {
 } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getComponentTemplates } from "~/features/component-catalogue/api/component-template-service";
+import {
+  getComponentContracts,
+  getComponentTemplates,
+} from "~/features/component-catalogue/api/component-template-service";
 import { getWorkloadProfiles } from "~/features/component-catalogue/api/workload-profile-service";
 
 import { getProject } from "~/features/projects/api/project-service";
@@ -50,6 +53,7 @@ import ScenarioRoute, {
 import { HttpError, renewSession } from "~/shared/api/api-fetch";
 import { FakeEventSource } from "../event-source-mock";
 import {
+  componentContracts,
   constantHttp,
   httpService,
   rabbitmq,
@@ -269,6 +273,7 @@ beforeEach(() => {
     content: [httpService, redis],
     page: { size: 100, number: 0, totalElements: 2, totalPages: 1 },
   });
+  vi.mocked(getComponentContracts).mockResolvedValue(componentContracts);
   vi.mocked(getWorkloadProfiles).mockResolvedValue([
     constantHttp,
     repeatedRead,
@@ -310,6 +315,7 @@ describe("scenario route", () => {
     expect(getScenario).toHaveBeenCalledWith("7", "3");
     expect(getGraph).toHaveBeenCalledWith("7", "3");
     expect(getComponentTemplates).toHaveBeenCalledWith(0, 100);
+    expect(getComponentContracts).toHaveBeenCalled();
     expect(getWorkloadProfiles).toHaveBeenCalled();
   });
 
@@ -2615,5 +2621,41 @@ describe("running the scenario", () => {
     expect(workerCounters).toHaveTextContent("Tasks failed2 tasks · 0.2/s");
     expect(workerCounters).toHaveTextContent("Avg processing time151.8 ms");
     expect(workerCounters).not.toHaveTextContent(/Avg processing time151\.8 ms ·/);
+  });
+
+  it("keeps existing disabled-template nodes editable, connected, and workload-eligible using type contracts", async () => {
+    vi.mocked(getProject).mockResolvedValue(project);
+    vi.mocked(getScenario).mockResolvedValue(scenario);
+    vi.mocked(getGraph).mockResolvedValue(connectedGraph("CACHE_ASIDE"));
+    // http-service is disabled so it is absent from the enabled catalogue, while contracts stay available.
+    vi.mocked(getComponentTemplates).mockResolvedValue({
+      content: [redis],
+      page: { size: 100, number: 0, totalElements: 1, totalPages: 1 },
+    });
+    renderScenario();
+
+    const apiNode = await screen.findByText("Orders API");
+    expect(
+      screen.queryByRole("button", { name: "Add HTTP Service" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(apiNode);
+    const inspector = screen.getByRole("complementary", { name: "Inspector" });
+    expect(within(inspector).getByText("HTTP Service")).toBeInTheDocument();
+    expect(
+      within(inspector).getByText(/Disabled in catalogue/),
+    ).toBeInTheDocument();
+    expect(within(inspector).getByLabelText("Profile")).toHaveTextContent(
+      "CACHE_ASIDE",
+    );
+    expect(within(inspector).getByLabelText("responseDelayMs")).toHaveValue(0);
+    expect(inspector).toHaveTextContent("Cache → orders-cache");
+
+    // Disabled-template HTTP node still qualifies as a load target via its type contract.
+    fireEvent.click(screen.getByRole("button", { name: "Load" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add load" }));
+    expect(
+      screen.getByText("Components that offer HTTP can receive this load."),
+    ).toBeInTheDocument();
   });
 });

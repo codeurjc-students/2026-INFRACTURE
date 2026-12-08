@@ -1,5 +1,5 @@
 import type { Edge } from "@xyflow/react";
-import type { ComponentTemplateDTO } from "~/features/component-catalogue/model/ComponentTemplateDTO";
+import type { ComponentTypeContractDTO } from "~/features/component-catalogue/model/ComponentTypeContractDTO";
 import type { ComponentNode } from "./graph-reducer";
 import type { ConnectionDTO } from "./model/ConnectionDTO";
 
@@ -27,14 +27,14 @@ export function toConnection(edge: Edge): ConnectionDTO {
   };
 }
 
-// The contract profile a node uses, if its template and profile are known.
+// The contract profile a node uses, if its type contract and profile are known.
 export function profileOf(
   node: ComponentNode,
-  templatesByKey: Map<string, ComponentTemplateDTO>,
+  contractsByType: Map<string, ComponentTypeContractDTO>,
 ) {
-  return templatesByKey
-    .get(node.data.templateKey)
-    ?.contract.profiles.find((profile) => profile.name === node.data.profile);
+  return contractsByType
+    .get(node.data.type)
+    ?.profiles.find((profile) => profile.name === node.data.profile);
 }
 
 // Why a connection breaks the source's contract, with the backend's wording, or null when it fits.
@@ -43,9 +43,9 @@ export function connectionIssue(
   source: ComponentNode,
   port: string,
   target: ComponentNode,
-  templatesByKey: Map<string, ComponentTemplateDTO>,
+  contractsByType: Map<string, ComponentTypeContractDTO>,
 ): string | null {
-  const sourceProfile = profileOf(source, templatesByKey);
+  const sourceProfile = profileOf(source, contractsByType);
   if (!sourceProfile) return null;
   const contract = sourceProfile.ports.find(
     (candidate) => candidate.name === port,
@@ -53,7 +53,7 @@ export function connectionIssue(
   if (!contract) {
     return `${source.data.name} has no port ${port} in profile ${sourceProfile.name}`;
   }
-  const offered = profileOf(target, templatesByKey)?.capabilities;
+  const offered = profileOf(target, contractsByType)?.capabilities;
   if (!offered || contract.accepts.some((need) => offered.includes(need))) {
     return null;
   }

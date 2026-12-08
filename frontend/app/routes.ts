@@ -23,6 +23,7 @@ export default [
   layout("routes/private-layout.tsx", [
     route("account", "routes/account.tsx"),
     route("admin/accounts", "routes/admin-accounts.tsx"),
+    route("admin/catalogue", "routes/admin-catalogue.tsx"),
     route("projects", "routes/projects.tsx"),
     route("projects/new", "routes/new-project.tsx"),
     route("projects/:projectId", "routes/project.tsx"),

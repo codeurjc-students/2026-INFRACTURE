@@ -1,7 +1,9 @@
 package es.codeurjc.infracture.project.application;
 
+import es.codeurjc.infracture.catalog.application.ComponentTemplateService;
 import es.codeurjc.infracture.catalog.application.ContractCatalog;
 import es.codeurjc.infracture.catalog.domain.Capability;
+import es.codeurjc.infracture.catalog.domain.ComponentTemplate;
 import es.codeurjc.infracture.catalog.domain.ContractViolation;
 import es.codeurjc.infracture.catalog.domain.ParameterContract;
 import es.codeurjc.infracture.catalog.domain.PortContract;
@@ -17,6 +19,7 @@ import es.codeurjc.infracture.project.domain.ValidationIssue.Severity;
 import es.codeurjc.infracture.project.domain.ValidationIssue.Target;
 import es.codeurjc.infracture.project.domain.Workload;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -24,28 +27,48 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-// Checks a saved scenario against the contracts. It only reports issues; it never blocks saving.
+// Checks a saved scenario against the contracts and template availability. It only reports issues; it never blocks saving.
 @Service
 public class ScenarioValidator {
 
     private static final Target WORKLOAD = new Target(Kind.WORKLOAD, null);
 
     private final ContractCatalog contracts;
+    private final Function<Collection<String>, Map<String, ComponentTemplate>> templatesByKey;
+
+    @Autowired
+    public ScenarioValidator(ContractCatalog contracts, ComponentTemplateService templateService) {
+        this(contracts, templateService::getTemplatesByKey);
+    }
 
     public ScenarioValidator(ContractCatalog contracts) {
+        this(contracts, keys -> Map.of());
+    }
+
+    ScenarioValidator(ContractCatalog contracts,
+            Function<Collection<String>, Map<String, ComponentTemplate>> templatesByKey) {
         this.contracts = contracts;
+        this.templatesByKey = templatesByKey;
     }
 
     public List<ValidationIssue> validate(Scenario scenario) {
         List<ValidationIssue> issues = new ArrayList<>();
         // Connections only hold node keys, so nodes are looked up by key.
         Map<UUID, Component> nodes = new HashMap<>();
+        Set<String> templateKeys = new HashSet<>();
         for (Component component : scenario.getComponents()) {
             nodes.put(component.getKey(), component);
+            templateKeys.add(component.getTemplateKey());
         }
+        Map<String, ComponentTemplate> templates = templateKeys.isEmpty()
+                ? Map.of()
+                : templatesByKey.apply(templateKeys);
         for (Component component : scenario.getComponents()) {
+            checkAvailability(component, templates, issues);
             checkConfiguration(component, issues);
             checkCardinalities(component, scenario, issues);
         }
@@ -60,6 +83,17 @@ public class ScenarioValidator {
         }
         checkWorkload(scenario, nodes, issues);
         return issues;
+    }
+
+    private void checkAvailability(Component component, Map<String, ComponentTemplate> templates,
+            List<ValidationIssue> issues) {
+        ComponentTemplate template = templates.get(component.getTemplateKey());
+        if (template != null && !template.isEnabled()) {
+            issues.add(new ValidationIssue(Severity.ERROR, "TEMPLATE_DISABLED",
+                    "%s uses disabled template %s and cannot run until it is re-enabled"
+                            .formatted(component.getName(), template.getName()),
+                    componentTarget(component), null));
+        }
     }
 
     private void checkConfiguration(Component component, List<ValidationIssue> issues) {

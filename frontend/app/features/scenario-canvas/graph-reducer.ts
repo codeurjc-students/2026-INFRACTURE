@@ -19,8 +19,9 @@ import type { GraphDraft } from "./draft-storage";
 import type { ValidationIssueDTO } from "./model/ValidationIssueDTO";
 import type { WorkloadDTO } from "./model/WorkloadDTO";
 
-// Same limit as the backend.
+// Same limits as the backend.
 export const MAX_COMPONENTS = 50;
+const MAX_COMPONENT_NAME_LENGTH = 30;
 // Step used to move a new node down when its spot is taken.
 const NODE_SPACING = { x: 240, y: 160 };
 // The board a scenario is drawn on: nodes and the view never leave it.
@@ -192,13 +193,21 @@ function editWorkload(
     : state;
 }
 
-// Picks a free name: "HTTP Service", then "HTTP Service 2", "HTTP Service 3"...
+function fitName(base: string, suffix = "") {
+  const suffixLength = Array.from(suffix).length;
+  const maxBase = Math.max(1, MAX_COMPONENT_NAME_LENGTH - suffixLength);
+  const trimmed = Array.from(base).slice(0, maxBase).join("").trimEnd();
+  return `${trimmed}${suffix}`;
+}
+
+// Picks a free name that always fits the 30-code-point backend limit:
+// "HTTP Service", then "HTTP Service 2", "HTTP Service 3"...
 function nextName(nodes: ComponentNode[], base: string) {
   const names = new Set(nodes.map((node) => node.data.name));
-  let name = base;
+  let name = fitName(base);
   let index = 2;
   while (names.has(name)) {
-    name = `${base} ${index}`;
+    name = fitName(base, ` ${index}`);
     index += 1;
   }
   return name;

@@ -8,7 +8,6 @@ import {
   useNavigation,
   useRevalidator,
 } from "react-router";
-import AppHeader from "~/components/app-header";
 import PagedList from "~/components/paged-list";
 import { Button, buttonVariants } from "~/components/ui/button";
 import {
@@ -32,6 +31,7 @@ import {
   type AdminUserStatusFilter,
 } from "~/features/admin/api/admin-user-service";
 import AdminAccountRow from "~/features/admin/components/admin-account-row";
+import AdminPage from "~/features/admin/components/admin-page";
 import { requireUser } from "~/features/auth/session";
 import { HttpError } from "~/shared/api/api-fetch";
 
@@ -135,24 +135,21 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   }
 }
 
-function AdminAccountsPage({ children }: { children: React.ReactNode }) {
+function AdminAccountsPage({
+  children,
+  showNav = true,
+}: {
+  children: React.ReactNode;
+  showNav?: boolean;
+}) {
   return (
-    <div className="min-h-svh">
-      <AppHeader />
-      <div className="mx-auto max-w-7xl px-4 pb-20 sm:px-6">
-        <main>
-          <section className="flex flex-col gap-3 pt-8 pb-7 sm:pt-14 sm:pb-10">
-            <h1 className="type-headline">Account administration</h1>
-            <p className="max-w-[58ch] type-title text-muted-foreground">
-              Review registered accounts. Select a display name to edit it, or a
-              profile photo to remove it. Email, username, password and role
-              remain protected.
-            </p>
-          </section>
-          {children}
-        </main>
-      </div>
-    </div>
+    <AdminPage
+      title="Account administration"
+      description="Review registered accounts. Select a display name to edit it, or a profile photo to remove it. Email, username, password and role remain protected."
+      showNav={showNav}
+    >
+      {children}
+    </AdminPage>
   );
 }
 
@@ -212,7 +209,7 @@ export default function AdminAccountsRoute({
 
   if (loaderData.forbidden) {
     return (
-      <AdminAccountsPage>
+      <AdminAccountsPage showNav={false}>
         <section className="flex flex-col items-start gap-4 rounded-xl border bg-card p-5 sm:p-8">
           <h2 className="type-page-title">Administrator access required</h2>
           <p

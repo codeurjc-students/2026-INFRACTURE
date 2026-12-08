@@ -194,6 +194,11 @@ font-style: italic;
 
   <h3>Table of Contents </h3>
   <div class="method-summary"></div>
+  <h4><a href="#AdminComponentTemplateController">AdminComponentTemplateController</a></h4>
+  <ul>
+  <li><a href="#listTemplates"><code><span class="http-method">get</span> /api/v1/admin/component-templates</code></a></li>
+  <li><a href="#updateTemplate"><code><span class="http-method">patch</span> /api/v1/admin/component-templates/{key}</code></a></li>
+  </ul>
   <h4><a href="#AdminUserController">AdminUserController</a></h4>
   <ul>
   <li><a href="#getAvatar1"><code><span class="http-method">get</span> /api/v1/admin/users/{id}/avatar</code></a></li>
@@ -208,6 +213,10 @@ font-style: italic;
   <li><a href="#login"><code><span class="http-method">post</span> /api/v1/auth/login</code></a></li>
   <li><a href="#logout"><code><span class="http-method">post</span> /api/v1/auth/logout</code></a></li>
   <li><a href="#refresh"><code><span class="http-method">post</span> /api/v1/auth/refresh</code></a></li>
+  </ul>
+  <h4><a href="#ComponentContractController">ComponentContractController</a></h4>
+  <ul>
+  <li><a href="#getComponentContracts"><code><span class="http-method">get</span> /api/v1/component-contracts</code></a></li>
   </ul>
   <h4><a href="#ComponentTemplateController">ComponentTemplateController</a></h4>
   <ul>
@@ -276,6 +285,244 @@ font-style: italic;
   <li><a href="#getWorkloadProfiles"><code><span class="http-method">get</span> /api/v1/workload-profiles</code></a></li>
   </ul>
 
+  <h1><a name="AdminComponentTemplateController">AdminComponentTemplateController</a></h1>
+  <div class="method"><a name="listTemplates"/>
+    <div class="method-path">
+    <a class="up" href="#__Methods">Up</a>
+    <pre class="get"><code class="huge"><span class="http-method">get</span> /api/v1/admin/component-templates</code></pre></div>
+    <div class="method-summary"> (<span class="nickname">listTemplates</span>)</div>
+    <div class="method-notes"></div>
+
+
+
+
+
+
+
+    <h3 class="field-label">Return type</h3>
+    <div class="return-type">
+      array[<a href="#AdminComponentTemplateDTO">AdminComponentTemplateDTO</a>]
+
+    </div>
+
+    <!--Todo: process Response Object and its headers, schema, examples -->
+
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: */*</div>
+    <pre class="example"><code>[ {
+  "initialConfiguration" : {
+    "profile" : "profile",
+    "parameters" : {
+      "key" : 0
+    }
+  },
+  "name" : "name",
+  "type" : "HTTP_SERVICE",
+  "key" : "key",
+  "enabled" : true
+}, {
+  "initialConfiguration" : {
+    "profile" : "profile",
+    "parameters" : {
+      "key" : 0
+    }
+  },
+  "name" : "name",
+  "type" : "HTTP_SERVICE",
+  "key" : "key",
+  "enabled" : true
+} ]</code></pre>
+
+    <h3 class="field-label">Produces</h3>
+    This API call produces the following media types according to the <span class="header">Accept</span> request header;
+    the media type will be conveyed by the <span class="header">Content-Type</span> response header.
+    <ul>
+      <li><code>application/problem+json</code></li>
+      <li><code>*/*</code></li>
+    </ul>
+
+    <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">422</h4>
+    Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">400</h4>
+    Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">404</h4>
+    Not Found
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">403</h4>
+    Forbidden
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">500</h4>
+    Internal Server Error
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">200</h4>
+    OK
+
+  </div> <!-- method -->
+  <hr/>
+  <div class="method"><a name="updateTemplate"/>
+    <div class="method-path">
+    <a class="up" href="#__Methods">Up</a>
+    <pre class="patch"><code class="huge"><span class="http-method">patch</span> /api/v1/admin/component-templates/{key}</code></pre></div>
+    <div class="method-summary"> (<span class="nickname">updateTemplate</span>)</div>
+    <div class="method-notes"></div>
+
+    <h3 class="field-label">Path parameters</h3>
+    <div class="field-items">
+      <div class="param">key (required)</div>
+
+      <div class="param-desc"><span class="param-type">Path Parameter</span> &mdash;  default: null </div>
+    </div>  <!-- field-items -->
+
+    <h3 class="field-label">Consumes</h3>
+    This API call consumes the following media types via the <span class="header">Content-Type</span> request header:
+    <ul>
+      <li><code>application/json</code></li>
+    </ul>
+
+    <h3 class="field-label">Request body</h3>
+    <div class="field-items">
+      <div class="param">AdminUpdateComponentTemplateDTO <a href="#AdminUpdateComponentTemplateDTO">AdminUpdateComponentTemplateDTO</a> (required)</div>
+
+      <div class="param-desc"><span class="param-type">Body Parameter</span> &mdash;  </div>
+
+    </div>  <!-- field-items -->
+
+
+
+
+    <h3 class="field-label">Return type</h3>
+    <div class="return-type">
+      <a href="#AdminComponentTemplateDTO">AdminComponentTemplateDTO</a>
+
+    </div>
+
+    <!--Todo: process Response Object and its headers, schema, examples -->
+
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: */*</div>
+    <pre class="example"><code>{
+  "initialConfiguration" : {
+    "profile" : "profile",
+    "parameters" : {
+      "key" : 0
+    }
+  },
+  "name" : "name",
+  "type" : "HTTP_SERVICE",
+  "key" : "key",
+  "enabled" : true
+}</code></pre>
+
+    <h3 class="field-label">Produces</h3>
+    This API call produces the following media types according to the <span class="header">Accept</span> request header;
+    the media type will be conveyed by the <span class="header">Content-Type</span> response header.
+    <ul>
+      <li><code>application/problem+json</code></li>
+      <li><code>*/*</code></li>
+    </ul>
+
+    <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">422</h4>
+    Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">400</h4>
+    Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">404</h4>
+    Not Found
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">403</h4>
+    Forbidden
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">500</h4>
+    Internal Server Error
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">200</h4>
+    OK
+        <a href="#AdminComponentTemplateDTO">AdminComponentTemplateDTO</a>
+  </div> <!-- method -->
+  <hr/>
   <h1><a name="AdminUserController">AdminUserController</a></h1>
   <div class="method"><a name="getAvatar1"/>
     <div class="method-path">
@@ -347,11 +594,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -456,11 +703,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -593,11 +840,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -702,11 +949,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -823,11 +1070,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -908,11 +1155,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -1017,11 +1264,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -1101,11 +1348,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -1198,11 +1445,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -1228,6 +1475,208 @@ font-style: italic;
     <h4 class="field-label">200</h4>
     OK
         <a href="#AuthResponse">AuthResponse</a>
+  </div> <!-- method -->
+  <hr/>
+  <h1><a name="ComponentContractController">ComponentContractController</a></h1>
+  <div class="method"><a name="getComponentContracts"/>
+    <div class="method-path">
+    <a class="up" href="#__Methods">Up</a>
+    <pre class="get"><code class="huge"><span class="http-method">get</span> /api/v1/component-contracts</code></pre></div>
+    <div class="method-summary"> (<span class="nickname">getComponentContracts</span>)</div>
+    <div class="method-notes"></div>
+
+
+
+
+
+
+
+    <h3 class="field-label">Return type</h3>
+    <div class="return-type">
+      array[<a href="#ComponentTypeContractDTO">ComponentTypeContractDTO</a>]
+
+    </div>
+
+    <!--Todo: process Response Object and its headers, schema, examples -->
+
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: */*</div>
+    <pre class="example"><code>[ {
+  "profiles" : [ {
+    "capabilities" : [ "HTTP", "HTTP" ],
+    "name" : "name",
+    "ports" : [ {
+      "min" : 6,
+      "accepts" : [ "HTTP", "HTTP" ],
+      "max" : 1,
+      "name" : "name",
+      "label" : "label"
+    }, {
+      "min" : 6,
+      "accepts" : [ "HTTP", "HTTP" ],
+      "max" : 1,
+      "name" : "name",
+      "label" : "label"
+    } ],
+    "parameters" : [ {
+      "min" : 6,
+      "max" : 1,
+      "name" : "name"
+    }, {
+      "min" : 6,
+      "max" : 1,
+      "name" : "name"
+    } ]
+  }, {
+    "capabilities" : [ "HTTP", "HTTP" ],
+    "name" : "name",
+    "ports" : [ {
+      "min" : 6,
+      "accepts" : [ "HTTP", "HTTP" ],
+      "max" : 1,
+      "name" : "name",
+      "label" : "label"
+    }, {
+      "min" : 6,
+      "accepts" : [ "HTTP", "HTTP" ],
+      "max" : 1,
+      "name" : "name",
+      "label" : "label"
+    } ],
+    "parameters" : [ {
+      "min" : 6,
+      "max" : 1,
+      "name" : "name"
+    }, {
+      "min" : 6,
+      "max" : 1,
+      "name" : "name"
+    } ]
+  } ],
+  "type" : "HTTP_SERVICE",
+  "version" : 0
+}, {
+  "profiles" : [ {
+    "capabilities" : [ "HTTP", "HTTP" ],
+    "name" : "name",
+    "ports" : [ {
+      "min" : 6,
+      "accepts" : [ "HTTP", "HTTP" ],
+      "max" : 1,
+      "name" : "name",
+      "label" : "label"
+    }, {
+      "min" : 6,
+      "accepts" : [ "HTTP", "HTTP" ],
+      "max" : 1,
+      "name" : "name",
+      "label" : "label"
+    } ],
+    "parameters" : [ {
+      "min" : 6,
+      "max" : 1,
+      "name" : "name"
+    }, {
+      "min" : 6,
+      "max" : 1,
+      "name" : "name"
+    } ]
+  }, {
+    "capabilities" : [ "HTTP", "HTTP" ],
+    "name" : "name",
+    "ports" : [ {
+      "min" : 6,
+      "accepts" : [ "HTTP", "HTTP" ],
+      "max" : 1,
+      "name" : "name",
+      "label" : "label"
+    }, {
+      "min" : 6,
+      "accepts" : [ "HTTP", "HTTP" ],
+      "max" : 1,
+      "name" : "name",
+      "label" : "label"
+    } ],
+    "parameters" : [ {
+      "min" : 6,
+      "max" : 1,
+      "name" : "name"
+    }, {
+      "min" : 6,
+      "max" : 1,
+      "name" : "name"
+    } ]
+  } ],
+  "type" : "HTTP_SERVICE",
+  "version" : 0
+} ]</code></pre>
+
+    <h3 class="field-label">Produces</h3>
+    This API call produces the following media types according to the <span class="header">Accept</span> request header;
+    the media type will be conveyed by the <span class="header">Content-Type</span> response header.
+    <ul>
+      <li><code>application/problem+json</code></li>
+      <li><code>*/*</code></li>
+    </ul>
+
+    <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">422</h4>
+    Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">400</h4>
+    Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">404</h4>
+    Not Found
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">403</h4>
+    Forbidden
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">500</h4>
+    Internal Server Error
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">200</h4>
+    OK
+
   </div> <!-- method -->
   <hr/>
   <h1><a name="ComponentTemplateController">ComponentTemplateController</a></h1>
@@ -1304,7 +1753,7 @@ font-style: italic;
     "initialConfiguration" : {
       "profile" : "profile",
       "parameters" : {
-        "key" : 5
+        "key" : 0
       }
     },
     "contract" : {
@@ -1368,7 +1817,7 @@ font-style: italic;
     "initialConfiguration" : {
       "profile" : "profile",
       "parameters" : {
-        "key" : 5
+        "key" : 0
       }
     },
     "contract" : {
@@ -1440,11 +1889,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -1557,11 +2006,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -1824,11 +2273,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -2103,11 +2552,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -2372,11 +2821,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -2544,11 +2993,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -2670,11 +3119,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -2789,11 +3238,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -2891,11 +3340,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -3004,11 +3453,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -3141,11 +3590,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -3266,11 +3715,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -3391,11 +3840,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -3488,11 +3937,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -3601,11 +4050,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -3744,11 +4193,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -3892,11 +4341,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -4000,11 +4449,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -4129,11 +4578,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -4226,11 +4675,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -4329,11 +4778,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -4448,11 +4897,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -4614,11 +5063,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -4722,11 +5171,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -4851,11 +5300,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -5029,11 +5478,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -5149,11 +5598,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -5265,11 +5714,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -5380,11 +5829,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -5476,11 +5925,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -5579,11 +6028,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -5694,11 +6143,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -5797,11 +6246,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -5911,11 +6360,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -6026,11 +6475,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -6176,11 +6625,11 @@ font-style: italic;
     </ul>
 
     <h3 class="field-label">Responses</h3>
-    <h4 class="field-label">429</h4>
-    Too Many Requests
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">422</h4>
     Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
@@ -6214,6 +6663,8 @@ font-style: italic;
 
   <h3>Table of Contents</h3>
   <ol>
+    <li><a href="#AdminComponentTemplateDTO"><code>AdminComponentTemplateDTO</code> - </a></li>
+    <li><a href="#AdminUpdateComponentTemplateDTO"><code>AdminUpdateComponentTemplateDTO</code> - </a></li>
     <li><a href="#AdminUpdateUserDTO"><code>AdminUpdateUserDTO</code> - </a></li>
     <li><a href="#AuthResponse"><code>AuthResponse</code> - </a></li>
     <li><a href="#AuthorDTO"><code>AuthorDTO</code> - </a></li>
@@ -6224,6 +6675,7 @@ font-style: italic;
     <li><a href="#ComponentConfigurationDTO"><code>ComponentConfigurationDTO</code> - </a></li>
     <li><a href="#ComponentDTO"><code>ComponentDTO</code> - </a></li>
     <li><a href="#ComponentTemplateDTO"><code>ComponentTemplateDTO</code> - </a></li>
+    <li><a href="#ComponentTypeContractDTO"><code>ComponentTypeContractDTO</code> - </a></li>
     <li><a href="#ConnectionDTO"><code>ConnectionDTO</code> - </a></li>
     <li><a href="#Container"><code>Container</code> - </a></li>
     <li><a href="#Counters"><code>Counters</code> - </a></li>
@@ -6280,6 +6732,27 @@ font-style: italic;
     <li><a href="#WorkloadProfileDTO"><code>WorkloadProfileDTO</code> - </a></li>
   </ol>
 
+  <div class="model">
+    <h3><a name="AdminComponentTemplateDTO"><code>AdminComponentTemplateDTO</code> - </a> <a class="up" href="#__Models">Up</a></h3>
+    <div class='model-description'></div>
+    <div class="field-items">
+      <div class="param">key (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+<div class="param">name (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+<div class="param">type (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+        <div class="param-enum-header">Enum:</div>
+        <div class="param-enum">HTTP_SERVICE</div><div class="param-enum">WORKER</div><div class="param-enum">POSTGRESQL</div><div class="param-enum">REDIS</div><div class="param-enum">RABBITMQ</div>
+<div class="param">enabled (optional)</div><div class="param-desc"><span class="param-type"><a href="#boolean">Boolean</a></span>  </div>
+<div class="param">initialConfiguration (optional)</div><div class="param-desc"><span class="param-type"><a href="#ComponentConfigurationDTO">ComponentConfigurationDTO</a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="AdminUpdateComponentTemplateDTO"><code>AdminUpdateComponentTemplateDTO</code> - </a> <a class="up" href="#__Models">Up</a></h3>
+    <div class='model-description'></div>
+    <div class="field-items">
+      <div class="param">name (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+<div class="param">enabled (optional)</div><div class="param-desc"><span class="param-type"><a href="#boolean">Boolean</a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
   <div class="model">
     <h3><a name="AdminUpdateUserDTO"><code>AdminUpdateUserDTO</code> - </a> <a class="up" href="#__Models">Up</a></h3>
     <div class='model-description'></div>
@@ -6377,6 +6850,17 @@ font-style: italic;
         <div class="param-enum">HTTP_SERVICE</div><div class="param-enum">WORKER</div><div class="param-enum">POSTGRESQL</div><div class="param-enum">REDIS</div><div class="param-enum">RABBITMQ</div>
 <div class="param">contract (optional)</div><div class="param-desc"><span class="param-type"><a href="#TemplateContractDTO">TemplateContractDTO</a></span>  </div>
 <div class="param">initialConfiguration (optional)</div><div class="param-desc"><span class="param-type"><a href="#ComponentConfigurationDTO">ComponentConfigurationDTO</a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="ComponentTypeContractDTO"><code>ComponentTypeContractDTO</code> - </a> <a class="up" href="#__Models">Up</a></h3>
+    <div class='model-description'></div>
+    <div class="field-items">
+      <div class="param">type (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+        <div class="param-enum-header">Enum:</div>
+        <div class="param-enum">HTTP_SERVICE</div><div class="param-enum">WORKER</div><div class="param-enum">POSTGRESQL</div><div class="param-enum">REDIS</div><div class="param-enum">RABBITMQ</div>
+<div class="param">version (optional)</div><div class="param-desc"><span class="param-type"><a href="#integer">Integer</a></span>  format: int32</div>
+<div class="param">profiles (optional)</div><div class="param-desc"><span class="param-type"><a href="#ProfileDTO">array[ProfileDTO]</a></span>  </div>
     </div>  <!-- field-items -->
   </div>
   <div class="model">
