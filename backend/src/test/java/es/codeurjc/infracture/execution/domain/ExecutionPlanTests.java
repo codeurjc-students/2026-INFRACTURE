@@ -59,6 +59,33 @@ class ExecutionPlanTests {
                 .isEqualTo(MetricKind.GAUGE);
     }
 
+    @Test
+    void keepsLabeledAndSubjectScopedMetricSeriesThroughStorageAndReadsLegacySeries() {
+        UUID backend = UUID.fromString("5a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
+        MetricSeries labeled = MetricSeries.gauge("haproxy_server_status", "state",
+                Map.of("proxy", "servers", "server", "c-" + backend, "state", "UP"), backend);
+        MetricSeries plain = MetricSeries.counter("infracture_requests_total");
+        Node node = new Node(ORDERS, "c-lb", new Container("infracture/load-balancer:0.1.0", null, null, List.of()),
+                new Wiring(Map.of(), Map.of(), List.of(backend)), new HttpProbe(8404, "/health", 2, 2, 15, 30), null,
+                new Counters(URI.create("http://c-lb:8404/metrics?scope=backend&scope=server"),
+                        Map.of("plain", plain, "backend:" + backend + ":up", labeled)),
+                LIMITS);
+        ExecutionPlan plan = new ExecutionPlan("p", Map.of(), List.of(node), null);
+
+        String serialized = json.writeValueAsString(plan);
+        assertThat(serialized).contains("\"subject\":\"" + backend + "\"");
+        assertThat(serialized).contains("\"state\":\"UP\"");
+        // Plain series omit empty labels and null subject so existing JSONB plans stay concise.
+        assertThat(serialized).contains("\"plain\":{\"metric\":\"infracture_requests_total\",\"kind\":\"COUNTER\"}");
+        assertThat(json.readValue(serialized, ExecutionPlan.class)).isEqualTo(plan);
+
+        MetricSeries legacy = json.readValue("{\"metric\":\"infracture_requests_total\",\"kind\":\"COUNTER\"}",
+                MetricSeries.class);
+        assertThat(legacy).isEqualTo(plain);
+        assertThat(legacy.labels()).isEmpty();
+        assertThat(legacy.subject()).isNull();
+    }
+
     // Docker would create the directory as root, and the service could not write to it.
     @Test
     void refusesStorageWithoutAUserToOwnIt() {

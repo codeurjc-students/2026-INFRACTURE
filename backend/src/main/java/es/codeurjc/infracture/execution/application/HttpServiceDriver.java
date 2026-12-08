@@ -49,32 +49,32 @@ class HttpServiceDriver implements ComponentDriver {
     }
 
     @Override
-    public Service service(ExecutedComponent component, Map<String, Dependency> dependencies) {
+    public Service service(ExecutedComponent component, Map<String, List<Dependency>> dependencies) {
         Map<String, String> environment = new LinkedHashMap<>();
         environment.put("APP_ROLE", "http");
         environment.put("APP_MODE", component.getProfile());
         environment.put("COMPONENT_NAME", component.getName());
         environment.put("RESPONSE_DELAY_MS", String.valueOf(component.getParameters().get("responseDelayMs")));
         Map<String, UUID> secrets = new LinkedHashMap<>();
-        Dependency database = dependencies.get(DATABASE_PORT);
+        Dependency database = ComponentDriver.single(dependencies, DATABASE_PORT);
         if (database != null) {
             environment.put("DATABASE_URL", database.address().url().toString());
             environment.put("DATABASE_USER", database.address().user());
             secrets.put("DATABASE_PASSWORD", database.key());
         }
-        Dependency cache = dependencies.get(CACHE_PORT);
+        Dependency cache = ComponentDriver.single(dependencies, CACHE_PORT);
         if (cache != null) {
             environment.put("CACHE_URL", cache.address().url().toString());
             environment.put("CACHE_TTL_SECONDS", String.valueOf(CACHE_TTL_SECONDS));
             secrets.put("CACHE_PASSWORD", cache.key());
         }
-        Dependency queue = dependencies.get(QUEUE_PORT);
+        Dependency queue = ComponentDriver.single(dependencies, QUEUE_PORT);
         if (queue != null) {
             environment.put("QUEUE_URL", queue.address().url().toString());
             environment.put("QUEUE_USER", queue.address().user());
             secrets.put("QUEUE_PASSWORD", queue.key());
         }
-        Dependency downstream = dependencies.get(DOWNSTREAM_PORT);
+        Dependency downstream = ComponentDriver.single(dependencies, DOWNSTREAM_PORT);
         if (downstream != null) {
             environment.put("DOWNSTREAM_URL", downstream.address().url().toString());
             environment.put("DOWNSTREAM_NAME", downstream.name());
@@ -90,7 +90,7 @@ class HttpServiceDriver implements ComponentDriver {
     }
 
     @Override
-    public Counters counters(String host, ExecutedComponent component, Map<String, Dependency> dependencies) {
+    public Counters counters(String host, ExecutedComponent component, Map<String, List<Dependency>> dependencies) {
         Map<String, MetricSeries> series = new LinkedHashMap<>();
         series.put("requests", MetricSeries.counter("infracture_requests_total"));
         series.put("errors", MetricSeries.counter("infracture_request_errors_total"));

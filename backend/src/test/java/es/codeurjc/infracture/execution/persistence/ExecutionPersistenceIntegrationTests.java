@@ -699,6 +699,79 @@ class ExecutionPersistenceIntegrationTests {
                 .containsEntry("results_write_failed", 0.0));
     }
 
+    @Test
+    void persistsLoadBalancerNodesBackendsConnectionsPlanAndPerBackendCounterSamples() {
+        UUID lbKey = UUID.randomUUID();
+        UUID api1Key = UUID.randomUUID();
+        UUID api2Key = UUID.randomUUID();
+        Map<String, ComponentTemplate> templates = Map.of(
+                "load-balancer", new ComponentTemplate("load-balancer", "Load Balancer", ComponentType.LOAD_BALANCER,
+                        true, new ComponentConfiguration("ROUND_ROBIN",
+                                Map.of("healthCheckIntervalMs", 2000, "unhealthyThreshold", 2, "healthyThreshold", 2))),
+                "http-service", new ComponentTemplate("http-service", "HTTP Service", ComponentType.HTTP_SERVICE,
+                        true, new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0))));
+        cache.replaceGraph(2, List.of(
+                new ComponentDraft(lbKey, "load-balancer", "edge-lb", 0, 0,
+                        new ComponentConfiguration("ROUND_ROBIN",
+                                Map.of("healthCheckIntervalMs", 1000, "unhealthyThreshold", 2, "healthyThreshold", 2))),
+                new ComponentDraft(api1Key, "http-service", "api-1", 0, 0,
+                        new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0))),
+                new ComponentDraft(api2Key, "http-service", "api-2", 0, 0,
+                        new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0)))),
+                List.of(new Connection(lbKey, "backends", api1Key), new Connection(lbKey, "backends", api2Key)),
+                null, templates);
+        entityManager.flush();
+
+        Execution execution = repository.saveAndFlush(new Execution(cache,
+                Map.of(ComponentType.LOAD_BALANCER, 1, ComponentType.HTTP_SERVICE, 1), null));
+        String req1 = "backend:" + api1Key + ":requests";
+        String up1 = "backend:" + api1Key + ":up";
+        Counters lbCounters = new Counters(
+                URI.create("http://c-" + lbKey + ":8404/metrics?scope=backend&scope=server"),
+                Map.of("requests", MetricSeries.counter("haproxy_backend_http_requests_total", null,
+                        Map.of("proxy", "servers"), null),
+                        "active_backends", MetricSeries.gauge("haproxy_backend_active_servers", null,
+                                Map.of("proxy", "servers"), null),
+                        req1, MetricSeries.counter("haproxy_server_http_requests_total", null,
+                                Map.of("proxy", "servers", "server", "c-" + api1Key), api1Key),
+                        up1, MetricSeries.gauge("haproxy_server_status", "state",
+                                Map.of("proxy", "servers", "server", "c-" + api1Key, "state", "UP"), api1Key)));
+        ExecutionPlan plan = new ExecutionPlan("infracture-local-exec-" + execution.getId(),
+                Map.of("io.infracture.instance", "local"),
+                List.of(new Node(lbKey, "c-" + lbKey,
+                        new ExecutionPlan.Container("infracture/load-balancer:0.1.0", null, null, List.of()),
+                        new Wiring(Map.of("HAPROXY_CONFIG", "global\n"), Map.of(), List.of(api1Key, api2Key)),
+                        new HttpProbe(8404, "/health", 2, 2, 15, 30),
+                        URI.create("http://c-" + lbKey + ":8080/"), lbCounters, new Limits(0.5, 384L << 20, 200))),
+                null);
+        execution.attachPlan(plan);
+        repository.saveAndFlush(execution);
+
+        Long lbComponentId = execution.getComponents().stream()
+                .filter(component -> component.getKey().equals(lbKey)).findFirst().orElseThrow().getId();
+        samples.saveAndFlush(new MetricSample(lbComponentId, Instant.parse("2026-12-08T12:00:00Z"), 1.5,
+                64_000_000L, Map.of("requests", 25.0, "active_backends", 2.0, req1, 13.0, up1, 1.0)));
+        entityManager.clear();
+
+        Execution reopened = repository.findById(execution.getId()).orElseThrow();
+        assertThat(reopened.getConnections()).containsExactlyInAnyOrder(
+                new Connection(lbKey, "backends", api1Key), new Connection(lbKey, "backends", api2Key));
+        Node savedLb = reopened.getPlan().node(lbKey);
+        assertThat(savedLb.wiring().dependencies()).containsExactly(api1Key, api2Key);
+        assertThat(savedLb.counters().series().get(req1).subject()).isEqualTo(api1Key);
+        assertThat(savedLb.counters().series().get(up1).labels()).containsEntry("state", "UP");
+
+        List<MetricSample> stored = samples
+                .findByExecutedComponentIdInAndIdGreaterThanAndSampledAtBetweenOrderById(
+                        List.of(lbComponentId), 0L, Instant.EPOCH, Instant.parse("9999-12-31T23:59:59Z"),
+                        Limit.of(10));
+        assertThat(stored).singleElement().satisfies(sample -> assertThat(sample.getCounters())
+                .containsEntry("requests", 25.0)
+                .containsEntry("active_backends", 2.0)
+                .containsEntry(req1, 13.0)
+                .containsEntry(up1, 1.0));
+    }
+
     private static Map<String, ComponentTemplate> catalogue() {
         return Map.of(
                 "http-service", new ComponentTemplate("http-service", "HTTP Service", ComponentType.HTTP_SERVICE,

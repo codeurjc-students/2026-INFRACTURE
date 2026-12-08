@@ -50,7 +50,7 @@ class RabbitmqDriver implements ComponentDriver {
     }
 
     @Override
-    public Service service(ExecutedComponent component, Map<String, Dependency> dependencies) {
+    public Service service(ExecutedComponent component, Map<String, List<Dependency>> dependencies) {
         Map<String, String> environment = new LinkedHashMap<>();
         environment.put("RABBITMQ_DEFAULT_USER", USER);
         environment.put("RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS", MEMORY_WATERMARK_ERL_ARGS);
@@ -61,7 +61,7 @@ class RabbitmqDriver implements ComponentDriver {
     }
 
     @Override
-    public Counters counters(String host, ExecutedComponent component, Map<String, Dependency> dependencies) {
+    public Counters counters(String host, ExecutedComponent component, Map<String, List<Dependency>> dependencies) {
         Map<String, MetricSeries> series = new LinkedHashMap<>();
         series.put("messages_ready", MetricSeries.gauge("rabbitmq_queue_messages_ready", MESSAGES_UNIT));
         series.put("messages_unacked", MetricSeries.gauge("rabbitmq_queue_messages_unacked", MESSAGES_UNIT));

@@ -47,7 +47,7 @@ class RedisDriver implements ComponentDriver {
     }
 
     @Override
-    public Service service(ExecutedComponent component, Map<String, Dependency> dependencies) {
+    public Service service(ExecutedComponent component, Map<String, List<Dependency>> dependencies) {
         return new Service(new Container(image, COMMAND, REDIS, List.of()), Map.of(),
                 Map.of("REDISCLI_AUTH", component.getKey()), new CommandProbe(HEALTH_COMMAND, 2, 2, 15, 60));
     }

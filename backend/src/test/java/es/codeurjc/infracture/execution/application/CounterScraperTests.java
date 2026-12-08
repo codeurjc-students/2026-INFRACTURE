@@ -54,6 +54,55 @@ class CounterScraperTests {
     }
 
     @Test
+    void filtersPrometheusSeriesByLabelsForPerBackendHaProxyTrafficAndState() {
+        String text = """
+                # TYPE haproxy_backend_http_requests_total counter
+                haproxy_backend_http_requests_total{proxy="servers"} 30
+                haproxy_backend_http_requests_total{proxy="other"} 99
+                # TYPE haproxy_backend_active_servers gauge
+                haproxy_backend_active_servers{proxy="servers"} 1
+                # TYPE haproxy_server_http_requests_total counter
+                haproxy_server_http_requests_total{proxy="servers",server="c-api-1"} 12
+                haproxy_server_http_requests_total{proxy="servers",server="c-api-2"} 18
+                # TYPE haproxy_server_status gauge
+                haproxy_server_status{proxy="servers",server="c-api-1",state="UP"} 0
+                haproxy_server_status{proxy="servers",server="c-api-1",state="MAINT"} 1
+                haproxy_server_status{proxy="servers",server="c-api-2",state="UP"} 1
+                haproxy_server_status{proxy="servers",server="c-api-2",state="DOWN"} 0
+                # Escaped label values and malformed lines
+                custom_metric{note="a \\"quoted\\", \\\\ slash\\nline"} 7
+                custom_metric{broken_label 50
+                custom_metric 100
+                """;
+        Map<String, MetricSeries> series = new java.util.LinkedHashMap<>();
+        series.put("requests", MetricSeries.counter("haproxy_backend_http_requests_total", null,
+                Map.of("proxy", "servers"), null));
+        series.put("active_backends", MetricSeries.gauge("haproxy_backend_active_servers", null,
+                Map.of("proxy", "servers"), null));
+        series.put("b1_requests", MetricSeries.counter("haproxy_server_http_requests_total", null,
+                Map.of("proxy", "servers", "server", "c-api-1"), ORDERS));
+        series.put("b2_requests", MetricSeries.counter("haproxy_server_http_requests_total", null,
+                Map.of("proxy", "servers", "server", "c-api-2"), STOCK));
+        series.put("b1_up", MetricSeries.gauge("haproxy_server_status", "state",
+                Map.of("proxy", "servers", "server", "c-api-1", "state", "UP"), ORDERS));
+        series.put("b2_up", MetricSeries.gauge("haproxy_server_status", "state",
+                Map.of("proxy", "servers", "server", "c-api-2", "state", "UP"), STOCK));
+        series.put("escaped", MetricSeries.counter("custom_metric", null,
+                Map.of("note", "a \"quoted\", \\ slash\nline"), null));
+        series.put("missing", MetricSeries.counter("haproxy_server_http_requests_total", null,
+                Map.of("proxy", "servers", "server", "c-missing"), DATABASE));
+
+        assertThat(CounterScraper.parse(text, series)).containsExactly(
+                Map.entry("requests", 30.0),
+                Map.entry("active_backends", 1.0),
+                Map.entry("b1_requests", 12.0),
+                Map.entry("b2_requests", 18.0),
+                Map.entry("b1_up", 0.0),
+                Map.entry("b2_up", 1.0),
+                Map.entry("escaped", 7.0));
+    }
+
+    @Test
     void scrapesReachableNodesInParallelAndLeavesOutNodesThatFailStallOrRefuse() throws IOException {
         CountDownLatch bothArrived = new CountDownLatch(2);
         CountDownLatch releaseStalled = new CountDownLatch(1);

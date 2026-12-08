@@ -64,6 +64,7 @@ describe("admin catalogue client against the real API", () => {
       "POSTGRESQL",
       "REDIS",
       "RABBITMQ",
+      "LOAD_BALANCER",
     ]);
 
     await register(ordinary);
@@ -95,6 +96,7 @@ describe("admin catalogue client against the real API", () => {
       expect(loaded.templates.map((item) => item.key)).toEqual(
         expect.arrayContaining([
           "http-service",
+          "load-balancer",
           "postgresql",
           "rabbitmq",
           "redis",

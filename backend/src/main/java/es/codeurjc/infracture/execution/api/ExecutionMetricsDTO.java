@@ -27,7 +27,7 @@ public record ExecutionMetricsDTO(
                         node.component().getName(), node.limits().cpuPercent(), node.limits().memoryBytes(),
                         node.counters().stream()
                                 .map(descriptor -> new MetricDescriptorDTO(descriptor.name(), descriptor.kind(),
-                                        descriptor.unit()))
+                                        descriptor.unit(), descriptor.subject(), descriptor.subjectLabel()))
                                 .toList()))
                         .toList(),
                 view.samples().stream().map(sample -> new MetricSampleDTO(sample.getId(),

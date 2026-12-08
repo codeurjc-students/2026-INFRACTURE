@@ -62,27 +62,43 @@ public record ExecutionPlan(
     }
 
     // One Prometheus series scraped for a node: the raw Prometheus metric name, its kind (COUNTER or GAUGE),
-    // and its optional display unit.
+    // optional display unit, optional Prometheus label matcher (empty sums across all label sets), and optional
+    // subject component key when the series reports on another node (such as a Load Balancer backend).
     public record MetricSeries(
             String metric,
             MetricKind kind,
-            @JsonInclude(JsonInclude.Include.NON_NULL) String unit) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) String unit,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, String> labels,
+            @JsonInclude(JsonInclude.Include.NON_NULL) UUID subject) {
 
         public MetricSeries {
             Objects.requireNonNull(metric, "metric");
             Objects.requireNonNull(kind, "kind");
+            labels = labels == null || labels.isEmpty() ? Map.of() : ordered(labels);
+        }
+
+        public MetricSeries(String metric, MetricKind kind, String unit) {
+            this(metric, kind, unit, Map.of(), null);
         }
 
         public static MetricSeries counter(String metric) {
-            return new MetricSeries(metric, MetricKind.COUNTER, null);
+            return new MetricSeries(metric, MetricKind.COUNTER, null, Map.of(), null);
         }
 
         public static MetricSeries counter(String metric, String unit) {
-            return new MetricSeries(metric, MetricKind.COUNTER, unit);
+            return new MetricSeries(metric, MetricKind.COUNTER, unit, Map.of(), null);
+        }
+
+        public static MetricSeries counter(String metric, String unit, Map<String, String> labels, UUID subject) {
+            return new MetricSeries(metric, MetricKind.COUNTER, unit, labels, subject);
         }
 
         public static MetricSeries gauge(String metric, String unit) {
-            return new MetricSeries(metric, MetricKind.GAUGE, unit);
+            return new MetricSeries(metric, MetricKind.GAUGE, unit, Map.of(), null);
+        }
+
+        public static MetricSeries gauge(String metric, String unit, Map<String, String> labels, UUID subject) {
+            return new MetricSeries(metric, MetricKind.GAUGE, unit, labels, subject);
         }
     }
 

@@ -14,6 +14,8 @@ export interface MetricDescriptorDTO {
   name: string;
   kind: MetricKind;
   unit: string | null;
+  subject?: string | null;
+  subjectLabel?: string | null;
 }
 
 // A node as it was frozen for the execution, with the limits its container ran with and its declared metrics.

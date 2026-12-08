@@ -40,7 +40,7 @@ class PostgresqlDriver implements ComponentDriver {
     }
 
     @Override
-    public Service service(ExecutedComponent component, Map<String, Dependency> dependencies) {
+    public Service service(ExecutedComponent component, Map<String, List<Dependency>> dependencies) {
         Map<String, String> environment = new LinkedHashMap<>();
         environment.put("POSTGRES_DB", DATABASE);
         environment.put("POSTGRES_USER", DATABASE);

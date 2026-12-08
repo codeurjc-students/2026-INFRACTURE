@@ -26,10 +26,12 @@ class ProjectCoverRendererTests {
         UUID db = UUID.randomUUID();
         UUID queue = UUID.randomUUID();
         UUID worker = UUID.randomUUID();
+        UUID balancer = UUID.randomUUID();
         UUID unknown = UUID.randomUUID();
 
         Graph rich = new Graph(
                 List.of(
+                        new CoverNode(balancer, ComponentType.LOAD_BALANCER, "edge-lb", "ROUND_ROBIN", 20, 120),
                         new CoverNode(api, ComponentType.HTTP_SERVICE, "orders-api", "CACHE_ASIDE", 80, 120),
                         new CoverNode(cache, ComponentType.REDIS, "orders-cache", "DEFAULT", 380, 20),
                         new CoverNode(db, ComponentType.POSTGRESQL, "orders-db", "DEFAULT", 380, 180),
@@ -56,6 +58,8 @@ class ProjectCoverRendererTests {
                 .contains("viewBox=\"0 0 800 400\"")
                 .contains("prefers-color-scheme: dark")
                 .contains("orders-api")
+                .contains("edge-lb")
+                .contains("ROUND_ROBIN")
                 .contains("CACHE_ASIDE")
                 .contains("orders-cache")
                 .contains("orders-db")

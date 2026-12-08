@@ -33,8 +33,31 @@ class ComponentTemplateMigrationIntegrationTests {
 
         Flyway.configure().dataSource(dataSource).load().migrate();
 
-        assertThat(jdbc.queryForList(original)).isEqualTo(existingTemplates.stream()
-                .filter(template -> !"LOAD_GENERATOR".equals(template.get("type"))).toList());
+        var migratedTemplates = jdbc.queryForList(original);
+        assertThat(migratedTemplates.stream()
+                .filter(template -> !"load-balancer".equals(template.get("template_key"))).toList())
+                .isEqualTo(existingTemplates.stream()
+                        .filter(template -> !"LOAD_GENERATOR".equals(template.get("type"))).toList());
+        assertThat(migratedTemplates.stream()
+                .filter(template -> "load-balancer".equals(template.get("template_key"))).toList())
+                .singleElement()
+                .satisfies(template -> {
+                    assertThat(template.get("name")).isEqualTo("Load Balancer");
+                    assertThat(template.get("type")).isEqualTo("LOAD_BALANCER");
+                    assertThat(template.get("enabled")).isEqualTo(true);
+                });
+        assertThat(jdbc.queryForObject(
+                "SELECT initial_configuration ->> 'profile' FROM component_template WHERE template_key = 'load-balancer'",
+                String.class)).isEqualTo("ROUND_ROBIN");
+        assertThat(jdbc.queryForObject(
+                "SELECT (initial_configuration -> 'parameters' ->> 'healthCheckIntervalMs')::int FROM component_template WHERE template_key = 'load-balancer'",
+                Integer.class)).isEqualTo(2000);
+        assertThat(jdbc.queryForObject(
+                "SELECT (initial_configuration -> 'parameters' ->> 'unhealthyThreshold')::int FROM component_template WHERE template_key = 'load-balancer'",
+                Integer.class)).isEqualTo(2);
+        assertThat(jdbc.queryForObject(
+                "SELECT (initial_configuration -> 'parameters' ->> 'healthyThreshold')::int FROM component_template WHERE template_key = 'load-balancer'",
+                Integer.class)).isEqualTo(2);
         assertThat(jdbc.queryForObject(
                 "SELECT initial_configuration ->> 'profile' FROM component_template WHERE template_key = 'worker'",
                 String.class)).isEqualTo("CONSUMER");
@@ -70,7 +93,7 @@ class ComponentTemplateMigrationIntegrationTests {
                 """))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_component_template_type");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM component_template", Long.class)).isEqualTo(6L);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM component_template", Long.class)).isEqualTo(7L);
     }
 
     @Test

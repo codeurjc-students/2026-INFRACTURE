@@ -181,6 +181,7 @@ export default function WorkloadInspector({
   profiles,
   nodes,
   contractsByType,
+  capabilitiesByNode,
   issues,
   execution,
   readOnly,
@@ -191,6 +192,7 @@ export default function WorkloadInspector({
   profiles: WorkloadProfileDTO[];
   nodes: ComponentNode[];
   contractsByType: Map<string, ComponentTypeContractDTO>;
+  capabilitiesByNode?: Map<string, string[] | null>;
   // The issues on the load from the last save.
   issues: ValidationIssueDTO[];
   // The scenario's latest execution, to show what its load did.
@@ -218,8 +220,19 @@ export default function WorkloadInspector({
   const otherIssues = issues.filter(
     (issue) => !issue.field || !shownFields.has(issue.field),
   );
-  // A target must offer every capability the profile needs, such as HTTP.
+  // A target must offer every capability the profile needs, such as HTTP (and for a Load Balancer,
+  // the capabilities shared by all its connected backends; a balancer whose backend profile is unknown
+  // stays selectable, matching ScenarioValidator's null-skip rule).
   const accepts = (node: ComponentNode) => {
+    if (capabilitiesByNode?.has(node.id)) {
+      const offered = capabilitiesByNode.get(node.id);
+      if (offered == null) {
+        return profileOf(node, contractsByType) !== undefined;
+      }
+      return (profile?.requires ?? []).every((capability) =>
+        offered.includes(capability),
+      );
+    }
     const offered = profileOf(node, contractsByType)?.capabilities ?? [];
     return (profile?.requires ?? []).every((capability) =>
       offered.includes(capability),

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   connectionId,
   connectionIssue,
+  offeredCapabilitiesMap,
   toConnection,
   toEdge,
 } from "~/features/scenario-canvas/connections";
@@ -125,5 +126,77 @@ describe("connections", () => {
       target: "b",
     });
     expect(toConnection(toEdge(connection))).toEqual(connection);
+  });
+
+  it("computes Load Balancer offered capabilities as HTTP plus the intersection of its backends", () => {
+    const lb = node("lb", "edge-lb", "load-balancer", "LOAD_BALANCER", "ROUND_ROBIN");
+    const api1 = node("api1", "api-1", "http-service", "HTTP_SERVICE", "CACHE_ASIDE");
+    const api2 = node("api2", "api-2", "http-service", "HTTP_SERVICE", "CACHE_ASIDE");
+    const stateless = node("api3", "api-3", "http-service", "HTTP_SERVICE", "STATELESS");
+
+    expect(connectionIssue(lb, "backends", api1, contractsByType)).toBeNull();
+    expect(connectionIssue(lb, "backends", database, contractsByType)).toBe(
+      "Port backends of edge-lb needs HTTP, which orders-db does not offer",
+    );
+
+    // Zero backends -> only HTTP.
+    expect(offeredCapabilitiesMap([lb], [], contractsByType).get("lb")).toEqual([
+      "HTTP",
+    ]);
+
+    // Two CACHE_ASIDE backends -> HTTP + RESOURCE_READ + RESOURCE_WRITE.
+    const bothCache = offeredCapabilitiesMap(
+      [lb, api1, api2],
+      [
+        toEdge({ sourceKey: "lb", port: "backends", targetKey: "api1" }),
+        toEdge({ sourceKey: "lb", port: "backends", targetKey: "api2" }),
+      ],
+      contractsByType,
+    );
+    expect(bothCache.get("lb")).toEqual([
+      "HTTP",
+      "RESOURCE_READ",
+      "RESOURCE_WRITE",
+    ]);
+
+    // Mixed CACHE_ASIDE + STATELESS -> only HTTP.
+    const mixed = offeredCapabilitiesMap(
+      [lb, api1, stateless],
+      [
+        toEdge({ sourceKey: "lb", port: "backends", targetKey: "api1" }),
+        toEdge({ sourceKey: "lb", port: "backends", targetKey: "api3" }),
+      ],
+      contractsByType,
+    );
+    expect(mixed.get("lb")).toEqual(["HTTP"]);
+
+    // Cycle LB1 -> LB2 -> LB1 terminates cleanly without infinite recursion.
+    const lb2 = node("lb2", "inner-lb", "load-balancer", "LOAD_BALANCER", "LEAST_CONNECTIONS");
+    const cyclic = offeredCapabilitiesMap(
+      [lb, lb2],
+      [
+        toEdge({ sourceKey: "lb", port: "backends", targetKey: "lb2" }),
+        toEdge({ sourceKey: "lb2", port: "backends", targetKey: "lb" }),
+      ],
+      contractsByType,
+    );
+    expect(cyclic.get("lb")).toEqual(["HTTP"]);
+
+    // Unknown backend profile returns null so workload validation does not fabricate a mismatch.
+    const unknown = node("bad", "bad-api", "http-service", "HTTP_SERVICE", "NO_SUCH_PROFILE");
+    const withUnknown = offeredCapabilitiesMap(
+      [lb, unknown],
+      [toEdge({ sourceKey: "lb", port: "backends", targetKey: "bad" })],
+      contractsByType,
+    );
+    expect(withUnknown.get("lb")).toBeNull();
+
+    // Miswired non-HTTP backend (PostgreSQL) never leaks SQL_DATABASE through LB.
+    const withDb = offeredCapabilitiesMap(
+      [lb, database],
+      [toEdge({ sourceKey: "lb", port: "backends", targetKey: "c" })],
+      contractsByType,
+    );
+    expect(withDb.get("lb")).toEqual(["HTTP"]);
   });
 });

@@ -5,9 +5,11 @@ import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
@@ -1051,6 +1053,118 @@ class ExecutionApiSystemTests {
     }
 
     @Test
+    void validatesRunsSurvivesSingleBackendFailureAndExposesPerBackendMetricsForLoadBalancer() {
+        ApiSession alice = ApiSession.signUp(port);
+        String scenario = createScenario(alice);
+        String lbKey = "11111111-1111-4111-8111-111111111111";
+        String api2 = "22222222-2222-4222-8222-222222222222";
+        String repeatedRead = """
+                {"targetKey":"%s","profile":"REPEATED_READ","seed":7,
+                 "parameters":{"requestsPerSecond":5,"virtualUsers":2,"durationSeconds":30,"datasetSize":10}}
+                """.formatted(lbKey);
+
+        // 1. Cycle through Load Balancer is rejected with DEPENDENCY_CYCLE.
+        alice.write().body("{\"revision\":1,\"components\":["
+                + loadBalancer(lbKey, "edge-lb", "ROUND_ROBIN") + ","
+                + http(GATEWAY, "gw", "DOWNSTREAM_HTTP") + "],\"connections\":["
+                + connection(lbKey, "backends", GATEWAY) + ","
+                + connection(GATEWAY, "downstream", lbKey) + "]}")
+                .put(scenario + "/graph").then().statusCode(200)
+                .body("issues.code", hasItem("DEPENDENCY_CYCLE"));
+        alice.write().body(run(2)).post(scenario + "/executions").then().statusCode(422)
+                .body("issues.code", hasItem("DEPENDENCY_CYCLE"));
+
+        // 2. Mixed backends (CACHE_ASIDE + STATELESS) cannot accept REPEATED_READ.
+        alice.write().body("{\"revision\":2,\"components\":["
+                + loadBalancer(lbKey, "edge-lb", "ROUND_ROBIN") + ","
+                + http(ORDERS, "api-1", "CACHE_ASIDE") + ","
+                + http(api2, "api-2", "STATELESS") + ","
+                + postgresql(DATABASE) + "," + redis(CACHE)
+                + "],\"connections\":["
+                + connection(lbKey, "backends", ORDERS) + ","
+                + connection(lbKey, "backends", api2) + ","
+                + connection(ORDERS, "database", DATABASE) + ","
+                + connection(ORDERS, "cache", CACHE)
+                + "],\"workload\":" + repeatedRead + "}")
+                .put(scenario + "/graph").then().statusCode(200)
+                .body("issues.code", contains("CAPABILITY_MISMATCH"));
+        alice.write().body(run(3)).post(scenario + "/executions").then().statusCode(422)
+                .body("issues.code", contains("CAPABILITY_MISMATCH"));
+
+        // 3. Valid balanced graph (2 CACHE_ASIDE backends + REPEATED_READ) saves with 0 issues and runs.
+        alice.write().body("{\"revision\":3,\"components\":["
+                + loadBalancer(lbKey, "edge-lb", "ROUND_ROBIN") + ","
+                + http(ORDERS, "api-1", "CACHE_ASIDE") + ","
+                + http(api2, "api-2", "CACHE_ASIDE") + ","
+                + postgresql(DATABASE) + "," + redis(CACHE)
+                + "],\"connections\":["
+                + connection(lbKey, "backends", ORDERS) + ","
+                + connection(lbKey, "backends", api2) + ","
+                + connection(ORDERS, "database", DATABASE) + ","
+                + connection(ORDERS, "cache", CACHE) + ","
+                + connection(api2, "database", DATABASE) + ","
+                + connection(api2, "cache", CACHE)
+                + "],\"workload\":" + repeatedRead + "}")
+                .put(scenario + "/graph").then().statusCode(200)
+                .body("issues", empty());
+
+        long id = alice.write().body(run(4)).post(scenario + "/executions").then().statusCode(202)
+                .body("plan.nodes[0].wiring.environment.HAPROXY_CONFIG", containsString("balance roundrobin"))
+                .body("plan.nodes[0].wiring.dependencies", contains(api2, ORDERS))
+                .body("plan.load.target", equalTo(lbKey))
+                .extract().jsonPath().getLong("id");
+
+        // 4. Start via real ExecutionReconciler (detached JPA entity), then stop api-1: stays RUNNING while peer is
+        // healthy.
+        UUID lbUuid = UUID.fromString(lbKey);
+        UUID api1Uuid = UUID.fromString(ORDERS);
+        UUID api2Uuid = UUID.fromString(api2);
+        UUID dbUuid = UUID.fromString(DATABASE);
+        UUID cacheUuid = UUID.fromString(CACHE);
+        when(engine.status(any())).thenReturn(new RuntimeStatus(Map.of(
+                lbUuid, ComponentStatus.HEALTHY,
+                api1Uuid, ComponentStatus.EXITED,
+                api2Uuid, ComponentStatus.HEALTHY,
+                dbUuid, ComponentStatus.HEALTHY,
+                cacheUuid, ComponentStatus.HEALTHY), ComponentStatus.HEALTHY));
+        reconciler.reconcile(); // RESERVED -> STARTING -> RUNNING
+        reconciler.reconcile(); // RUNNING watch on detached Execution with api-1 EXITED
+
+        alice.read().get(scenario + "/executions/current").then().statusCode(200)
+                .body("phase", equalTo("RUNNING"))
+                .body("stopCause", nullValue())
+                .body("components.find { it.name == 'api-1' }.status", equalTo("EXITED"))
+                .body("components.find { it.name == 'api-2' }.status", equalTo("HEALTHY"));
+
+        // 5. GET /metrics exposes subject UUID and frozen subjectLabel for both backends.
+        alice.read().get(scenario + "/executions/" + id + "/metrics").then().statusCode(200)
+                .body("components.find { it.name == 'edge-lb' }.counters.name", hasItems(
+                        "requests", "active_backends",
+                        "backend:" + api2 + ":requests", "backend:" + api2 + ":up",
+                        "backend:" + ORDERS + ":requests", "backend:" + ORDERS + ":up"))
+                .body("components.find { it.name == 'edge-lb' }.counters.find { it.name == 'backend:" + ORDERS
+                        + ":requests' }.subject", equalTo(ORDERS))
+                .body("components.find { it.name == 'edge-lb' }.counters.find { it.name == 'backend:" + ORDERS
+                        + ":requests' }.subjectLabel", equalTo("api-1"));
+
+        // 6. Stop the second backend too -> now 0 healthy backends -> fails and cleans up.
+        when(engine.status(any())).thenReturn(new RuntimeStatus(Map.of(
+                lbUuid, ComponentStatus.HEALTHY,
+                api1Uuid, ComponentStatus.EXITED,
+                api2Uuid, ComponentStatus.EXITED,
+                dbUuid, ComponentStatus.HEALTHY,
+                cacheUuid, ComponentStatus.HEALTHY), ComponentStatus.HEALTHY));
+        when(engine.stopLoad(any())).thenReturn(new LoadReport(105, null));
+        reconciler.reconcile(); // watch detects 0 healthy backends -> FAILURE
+        reconciler.reconcile(); // STOPPING -> RELEASED
+
+        alice.read().get(scenario + "/executions/current").then().statusCode(200)
+                .body("phase", equalTo("RELEASED"))
+                .body("outcome", equalTo("FAILED"))
+                .body("failureReason", equalTo("api-1 stopped"));
+    }
+
+    @Test
     void reservesOnlyOneOfSimultaneousRunsFromDifferentUsers() throws Exception {
         int users = 4;
         List<RequestSpecification> requests = new ArrayList<>();
@@ -1210,6 +1324,13 @@ class ExecutionApiSystemTests {
                 {"key":"%s","templateKey":"worker","name":"orders-worker","position":{"x":0,"y":0},
                  "profile":"CONSUMER","parameters":{"processingMs":100,"failurePercent":0,"maxAttempts":3}}
                 """.formatted(key);
+    }
+
+    private static String loadBalancer(String key, String name, String profile) {
+        return """
+                {"key":"%s","templateKey":"load-balancer","name":"%s","position":{"x":0,"y":0},
+                 "profile":"%s","parameters":{"healthCheckIntervalMs":2000,"unhealthyThreshold":2,"healthyThreshold":2}}
+                """.formatted(key, name, profile);
     }
 
     private static void readUntil(Iterator<String> lines, String text) {

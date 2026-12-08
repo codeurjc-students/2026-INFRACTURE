@@ -23,7 +23,7 @@ class ContractCatalogTests {
 
     @ParameterizedTest
     @CsvSource({ "HTTP_SERVICE, STATELESS, 1", "WORKER, CONSUMER, 2", "POSTGRESQL, DEFAULT, 1", "REDIS, DEFAULT, 1",
-            "RABBITMQ, DEFAULT, 1" })
+            "RABBITMQ, DEFAULT, 1", "LOAD_BALANCER, ROUND_ROBIN, 1", "LOAD_BALANCER, LEAST_CONNECTIONS, 1" })
     void givesEveryNodeTypeAtLeastOneProfile(ComponentType type, String profile, int version) {
         TemplateContract contract = catalog.find(type).orElseThrow();
 
@@ -41,7 +41,9 @@ class ContractCatalogTests {
             "WORKER       | CONSUMER        | queue:MESSAGE_BROKER:1:1 result:SQL_DATABASE,KEY_VALUE:0:1 | ''",
             "POSTGRESQL   | DEFAULT         | ''                                                | SQL_DATABASE",
             "REDIS        | DEFAULT         | ''                                                | KEY_VALUE",
-            "RABBITMQ     | DEFAULT         | ''                                                | MESSAGE_BROKER" })
+            "RABBITMQ     | DEFAULT         | ''                                                | MESSAGE_BROKER",
+            "LOAD_BALANCER | ROUND_ROBIN    | backends:HTTP:1:10                                | HTTP",
+            "LOAD_BALANCER | LEAST_CONNECTIONS | backends:HTTP:1:10                             | HTTP" })
     void declaresThePortsEachProfileNeedsAndTheCapabilitiesItOffers(ComponentType type, String name, String ports,
             String capabilities) {
         ProfileContract profile = catalog.find(type).orElseThrow().profile(name).orElseThrow();
@@ -65,7 +67,8 @@ class ContractCatalogTests {
     @Test
     void refusesToStartWhenATypeHasTwoDefinitions() {
         assertThatThrownBy(() -> new ContractCatalog(List.of(new HttpServiceDefinition(), new HttpServiceDefinition(),
-                new WorkerDefinition(), new PostgresqlDefinition(), new RedisDefinition(), new RabbitmqDefinition()),
+                new WorkerDefinition(), new PostgresqlDefinition(), new RedisDefinition(), new RabbitmqDefinition(),
+                new LoadBalancerDefinition()),
                 List.of(new ConstantHttpDefinition())))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("HTTP_SERVICE has more than one definition");
@@ -74,7 +77,8 @@ class ContractCatalogTests {
     @Test
     void refusesToStartWhenATypeHasNoDefinition() {
         assertThatThrownBy(() -> new ContractCatalog(List.of(new HttpServiceDefinition(), new WorkerDefinition(),
-                new PostgresqlDefinition(), new RedisDefinition()), List.of(new ConstantHttpDefinition())))
+                new PostgresqlDefinition(), new RedisDefinition(), new LoadBalancerDefinition()),
+                List.of(new ConstantHttpDefinition())))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("RABBITMQ has no definition");
     }
@@ -131,7 +135,8 @@ class ContractCatalogTests {
     @Test
     void refusesToStartWhenALoadProfileHasTwoDefinitions() {
         assertThatThrownBy(() -> new ContractCatalog(List.of(new HttpServiceDefinition(), new WorkerDefinition(),
-                new PostgresqlDefinition(), new RedisDefinition(), new RabbitmqDefinition()),
+                new PostgresqlDefinition(), new RedisDefinition(), new RabbitmqDefinition(),
+                new LoadBalancerDefinition()),
                 List.of(new ConstantHttpDefinition(), new ConstantHttpDefinition())))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("CONSTANT_HTTP has more than one definition");
@@ -145,7 +150,35 @@ class ContractCatalogTests {
                 Map.of("processingMs", 0, "failurePercent", 0, "maxAttempts", 1))).isEmpty();
         assertThat(check(ComponentType.WORKER, "CONSUMER",
                 Map.of("processingMs", 5000, "failurePercent", 100, "maxAttempts", 5))).isEmpty();
+        assertThat(check(ComponentType.LOAD_BALANCER, "ROUND_ROBIN",
+                Map.of("healthCheckIntervalMs", 500, "unhealthyThreshold", 1, "healthyThreshold", 1))).isEmpty();
+        assertThat(check(ComponentType.LOAD_BALANCER, "LEAST_CONNECTIONS",
+                Map.of("healthCheckIntervalMs", 30000, "unhealthyThreshold", 10, "healthyThreshold", 10))).isEmpty();
         assertThat(check(ComponentType.REDIS, "DEFAULT", Map.of())).isEmpty();
+    }
+
+    @Test
+    void enforcesLoadBalancerHealthCheckParameterPresenceAndBounds() {
+        ProfileContract roundRobin = catalog.find(ComponentType.LOAD_BALANCER).orElseThrow()
+                .profile("ROUND_ROBIN").orElseThrow();
+        assertThat(roundRobin.parameters()).extracting(p -> p.name() + ":" + p.min() + ".." + p.max())
+                .containsExactly("healthCheckIntervalMs:500..30000", "unhealthyThreshold:1..10",
+                        "healthyThreshold:1..10");
+
+        assertThat(check(ComponentType.LOAD_BALANCER, "ROUND_ROBIN", Map.of()))
+                .extracting(ContractViolation::code, ContractViolation::field)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("MISSING_PARAMETER", "healthCheckIntervalMs"),
+                        org.assertj.core.groups.Tuple.tuple("MISSING_PARAMETER", "unhealthyThreshold"),
+                        org.assertj.core.groups.Tuple.tuple("MISSING_PARAMETER", "healthyThreshold"));
+
+        assertThat(check(ComponentType.LOAD_BALANCER, "LEAST_CONNECTIONS",
+                Map.of("healthCheckIntervalMs", 499, "unhealthyThreshold", 11, "healthyThreshold", 0)))
+                .extracting(ContractViolation::code, ContractViolation::field)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("PARAMETER_OUT_OF_RANGE", "healthCheckIntervalMs"),
+                        org.assertj.core.groups.Tuple.tuple("PARAMETER_OUT_OF_RANGE", "unhealthyThreshold"),
+                        org.assertj.core.groups.Tuple.tuple("PARAMETER_OUT_OF_RANGE", "healthyThreshold"));
     }
 
     @Test

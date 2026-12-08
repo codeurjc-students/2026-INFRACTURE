@@ -8,6 +8,8 @@ import es.codeurjc.infracture.catalog.domain.ComponentTemplate;
 import es.codeurjc.infracture.catalog.domain.ComponentType;
 import es.codeurjc.infracture.execution.domain.Execution;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.Node;
+import java.net.URI;
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.identity.domain.UserRole;
 import es.codeurjc.infracture.project.domain.ComponentDraft;
@@ -40,6 +42,7 @@ class PlanCompilerTests {
     static final String POSTGRESQL_IMAGE = "postgres:18.7-alpine";
     static final String REDIS_IMAGE = "redis:8-alpine";
     static final String RABBITMQ_IMAGE = "rabbitmq:4-management-alpine";
+    static final String LOAD_BALANCER_IMAGE = "infracture/load-balancer:0.1.0";
     static final String LOAD_IMAGE = "infracture/load-generator:0.1.0";
     static final Workload LOAD = new Workload(ORDERS, "CONSTANT_HTTP",
             Map.of("requestsPerSecond", 10, "virtualUsers", 5, "durationSeconds", 60), 42);
@@ -47,7 +50,7 @@ class PlanCompilerTests {
     private final PlanCompiler compiler = new PlanCompiler(List.of(new HttpServiceDriver("infracture/demo-app:0.1.0"),
             new WorkerDriver("infracture/demo-app:0.1.0"),
             new PostgresqlDriver(POSTGRESQL_IMAGE), new RedisDriver(REDIS_IMAGE),
-            new RabbitmqDriver(RABBITMQ_IMAGE)), "local", LOAD_IMAGE);
+            new RabbitmqDriver(RABBITMQ_IMAGE), new LoadBalancerDriver(LOAD_BALANCER_IMAGE)), "local", LOAD_IMAGE);
 
     // Reference file: given this snapshot, exactly this plan.
     @Test
@@ -326,7 +329,7 @@ class PlanCompilerTests {
 
             @Override
             public Service service(es.codeurjc.infracture.execution.domain.ExecutedComponent component,
-                    Map<String, Dependency> dependencies) {
+                    Map<String, List<Dependency>> dependencies) {
                 return new Service(new ExecutionPlan.Container("infracture/demo-app:0.1.0", null, null, List.of()),
                         Map.of(), Map.of(), new ExecutionPlan.HttpProbe(8080, "/health", 2, 2, 15, 60));
             }
@@ -337,6 +340,58 @@ class PlanCompilerTests {
         assertThatIllegalStateException()
                 .isThrownBy(() -> restricted.compile(workerExecution(12L, ComponentType.POSTGRESQL, null)))
                 .withMessage("Driver for WORKER does not support port result");
+    }
+
+    @Test
+    void compilesALoadBalancerWithDeterministicallyOrderedBackendsAndPerBackendCounters() {
+        User owner = new User("alice", "hash", "alice@example.com", "Alice", UserRole.USER);
+        Scenario scenario = new Scenario(new Project(owner, "LB", null), "Balanced", null);
+        Map<String, ComponentTemplate> templates = Map.of(
+                "load-balancer", new ComponentTemplate("load-balancer", "Load Balancer", ComponentType.LOAD_BALANCER,
+                        true, new ComponentConfiguration("ROUND_ROBIN",
+                                Map.of("healthCheckIntervalMs", 2000, "unhealthyThreshold", 2, "healthyThreshold", 2))),
+                "http-service", new ComponentTemplate("http-service", "HTTP Service", ComponentType.HTTP_SERVICE,
+                        true, new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0))));
+        // Connect ORDERS (3f...) before GATEWAY (1a...) so deterministic sorting by UUID key puts GATEWAY first.
+        Workload load = new Workload(EDGE, "CONSTANT_HTTP",
+                Map.of("requestsPerSecond", 5, "virtualUsers", 2, "durationSeconds", 30), 7);
+        scenario.replaceGraph(1, List.of(
+                new ComponentDraft(EDGE, "load-balancer", "edge-lb", 0, 0,
+                        new ComponentConfiguration("LEAST_CONNECTIONS",
+                                Map.of("healthCheckIntervalMs", 1000, "unhealthyThreshold", 3, "healthyThreshold", 2))),
+                new ComponentDraft(ORDERS, "http-service", "api-2", 0, 0,
+                        new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0))),
+                new ComponentDraft(GATEWAY, "http-service", "api-1", 0, 0,
+                        new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0)))),
+                List.of(new Connection(EDGE, "backends", ORDERS), new Connection(EDGE, "backends", GATEWAY)),
+                load, templates);
+        Execution execution = new Execution(scenario,
+                Map.of(ComponentType.LOAD_BALANCER, 1, ComponentType.HTTP_SERVICE, 1), 1);
+        ReflectionTestUtils.setField(execution, "id", 12L);
+
+        ExecutionPlan plan = compiler.compile(execution);
+
+        assertThat(compiler.runs(ComponentType.LOAD_BALANCER, "ROUND_ROBIN")).isTrue();
+        assertThat(compiler.runs(ComponentType.LOAD_BALANCER, "LEAST_CONNECTIONS")).isTrue();
+        assertThat(compiler.runsPort(ComponentType.LOAD_BALANCER, "backends")).isTrue();
+
+        Node lb = plan.node(EDGE);
+        assertThat(lb.container().image()).isEqualTo(LOAD_BALANCER_IMAGE);
+        assertThat(lb.wiring().dependencies()).containsExactly(GATEWAY, ORDERS);
+        String config = lb.wiring().environment().get("HAPROXY_CONFIG");
+        assertThat(config)
+                .contains("balance leastconn")
+                .contains("check inter 1000ms fall 3 rise 2");
+        assertThat(config.indexOf("server c-" + GATEWAY)).isLessThan(config.indexOf("server c-" + ORDERS));
+        assertThat(lb.evidence()).isEqualTo(URI.create("http://c-" + EDGE + ":8080/"));
+        assertThat(lb.counters().endpoint())
+                .isEqualTo(URI.create("http://c-" + EDGE + ":8404/metrics?scope=backend&scope=server"));
+        assertThat(lb.counters().series()).containsKeys(
+                "requests", "active_backends",
+                "backend:" + GATEWAY + ":requests", "backend:" + GATEWAY + ":up",
+                "backend:" + ORDERS + ":requests", "backend:" + ORDERS + ":up");
+        assertThat(plan.load().target()).isEqualTo(EDGE);
+        assertThat(plan.load().environment()).containsEntry("TARGET_URL", "http://c-" + EDGE + ":8080/");
     }
 
     @Test

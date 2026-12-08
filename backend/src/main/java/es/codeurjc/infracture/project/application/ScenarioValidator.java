@@ -2,8 +2,10 @@ package es.codeurjc.infracture.project.application;
 
 import es.codeurjc.infracture.catalog.application.ComponentTemplateService;
 import es.codeurjc.infracture.catalog.application.ContractCatalog;
+import es.codeurjc.infracture.catalog.application.LoadBalancerDefinition;
 import es.codeurjc.infracture.catalog.domain.Capability;
 import es.codeurjc.infracture.catalog.domain.ComponentTemplate;
+import es.codeurjc.infracture.catalog.domain.ComponentType;
 import es.codeurjc.infracture.catalog.domain.ContractViolation;
 import es.codeurjc.infracture.catalog.domain.ParameterContract;
 import es.codeurjc.infracture.catalog.domain.PortContract;
@@ -20,6 +22,7 @@ import es.codeurjc.infracture.project.domain.ValidationIssue.Target;
 import es.codeurjc.infracture.project.domain.Workload;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -72,16 +75,18 @@ public class ScenarioValidator {
             checkConfiguration(component, issues);
             checkCardinalities(component, scenario, issues);
         }
+        Map<UUID, List<Capability>> capabilitiesCache = new HashMap<>();
         for (Connection connection : scenario.getConnections()) {
-            checkConnection(connection, nodes.get(connection.sourceKey()), nodes.get(connection.targetKey()), issues);
+            checkConnection(connection, nodes.get(connection.sourceKey()), nodes.get(connection.targetKey()), scenario,
+                    nodes, capabilitiesCache, issues);
         }
         findCycles(scenario, nodes, issues);
-        findUnconsumedBrokers(scenario, nodes, issues);
+        findUnconsumedBrokers(scenario, nodes, capabilitiesCache, issues);
         if (nodes.isEmpty()) {
             issues.add(new ValidationIssue(Severity.ERROR, "EMPTY_SCENARIO",
                     "Add at least one component to run the scenario", new Target(Kind.SCENARIO, null), null));
         }
-        checkWorkload(scenario, nodes, issues);
+        checkWorkload(scenario, nodes, capabilitiesCache, issues);
         return issues;
     }
 
@@ -140,7 +145,8 @@ public class ScenarioValidator {
 
     // A node without a known profile already has its own issue, so its connections
     // are not judged.
-    private void checkConnection(Connection connection, Component source, Component target,
+    private void checkConnection(Connection connection, Component source, Component target, Scenario scenario,
+            Map<UUID, Component> nodes, Map<UUID, List<Capability>> capabilitiesCache,
             List<ValidationIssue> issues) {
         ProfileContract sourceProfile = profile(source);
         if (sourceProfile == null) {
@@ -153,7 +159,7 @@ public class ScenarioValidator {
                     .formatted(source.getName(), port, sourceProfile.name()), connectionTarget(connection), port));
             return;
         }
-        List<Capability> offered = offeredCapabilities(target);
+        List<Capability> offered = offeredCapabilities(target, scenario, nodes, capabilitiesCache, new HashSet<>());
         if (offered == null) {
             return;
         }
@@ -202,9 +208,9 @@ public class ScenarioValidator {
     // A broker that receives tasks but that no consuming port reads from accumulates them. Whether a
     // connection consumes is a property of the source port, not of the source type.
     private void findUnconsumedBrokers(Scenario scenario, Map<UUID, Component> nodes,
-            List<ValidationIssue> issues) {
+            Map<UUID, List<Capability>> capabilitiesCache, List<ValidationIssue> issues) {
         for (Component broker : scenario.getComponents()) {
-            List<Capability> offered = offeredCapabilities(broker);
+            List<Capability> offered = offeredCapabilities(broker, scenario, nodes, capabilitiesCache, new HashSet<>());
             if (offered == null || !offered.contains(Capability.MESSAGE_BROKER)) {
                 continue;
             }
@@ -236,7 +242,8 @@ public class ScenarioValidator {
 
     // The load is optional: without one the scenario runs with no traffic. An empty scenario already
     // has its own error, so it gets no warning about the load.
-    private void checkWorkload(Scenario scenario, Map<UUID, Component> nodes, List<ValidationIssue> issues) {
+    private void checkWorkload(Scenario scenario, Map<UUID, Component> nodes,
+            Map<UUID, List<Capability>> capabilitiesCache, List<ValidationIssue> issues) {
         Optional<Workload> found = scenario.getWorkload();
         if (found.isEmpty()) {
             if (nodes.isEmpty()) {
@@ -274,7 +281,7 @@ public class ScenarioValidator {
             return;
         }
         Component target = nodes.get(workload.targetKey());
-        List<Capability> offered = offeredCapabilities(target);
+        List<Capability> offered = offeredCapabilities(target, scenario, nodes, capabilitiesCache, new HashSet<>());
         // A target without a known profile already has its own issue.
         if (contract != null && offered != null && !offered.containsAll(contract.requires())) {
             String needs = String.join(" and ", contract.requires().stream().map(Capability::name).toList());
@@ -285,12 +292,79 @@ public class ScenarioValidator {
         }
     }
 
-    // What the node offers to the ports and loads that reach it, or null when its profile is unknown. Every
-    // capability check asks here, so a type whose capabilities depend on the graph (the Load Balancer, #144)
-    // changes only this method.
-    private List<Capability> offeredCapabilities(Component component) {
+    // What the node offers to the ports and loads that reach it, or null when its profile (or any backend's
+    // profile) is unknown. A Load Balancer offers HTTP plus the capabilities shared by all its backends,
+    // memoized per validation pass so layered balancer DAGs stay linear while visiting guards cycles.
+    private List<Capability> offeredCapabilities(Component component, Scenario scenario, Map<UUID, Component> nodes,
+            Map<UUID, List<Capability>> cache, Set<UUID> visiting) {
+        if (cache.containsKey(component.getKey())) {
+            return cache.get(component.getKey());
+        }
         ProfileContract profile = profile(component);
-        return profile == null ? null : profile.capabilities();
+        if (profile == null) {
+            cache.put(component.getKey(), null);
+            return null;
+        }
+        if (component.getType() != ComponentType.LOAD_BALANCER) {
+            cache.put(component.getKey(), profile.capabilities());
+            return profile.capabilities();
+        }
+        List<Connection> backends = scenario.connectionsFrom(component.getKey()).stream()
+                .filter(connection -> LoadBalancerDefinition.BACKENDS_PORT.equals(connection.port()))
+                .toList();
+        if (backends.isEmpty()) {
+            cache.put(component.getKey(), profile.capabilities());
+            return profile.capabilities();
+        }
+        visiting.add(component.getKey());
+        boolean cycleHit = false;
+        boolean unknownBackend = false;
+        EnumSet<Capability> shared = null;
+        for (Connection connection : backends) {
+            Component target = nodes.get(connection.targetKey());
+            if (target == null) {
+                unknownBackend = true;
+                break;
+            }
+            if (visiting.contains(target.getKey())) {
+                cycleHit = true;
+                shared = EnumSet.noneOf(Capability.class);
+                continue;
+            }
+            List<Capability> targetOffered = offeredCapabilities(target, scenario, nodes, cache, visiting);
+            if (targetOffered == null) {
+                unknownBackend = true;
+                break;
+            }
+            if (!targetOffered.contains(Capability.HTTP)) {
+                shared = EnumSet.noneOf(Capability.class);
+                continue;
+            }
+            EnumSet<Capability> offered = EnumSet.copyOf(targetOffered);
+            if (shared == null) {
+                shared = offered;
+            } else {
+                shared.retainAll(offered);
+            }
+        }
+        visiting.remove(component.getKey());
+        if (unknownBackend) {
+            if (!cycleHit) {
+                cache.put(component.getKey(), null);
+            }
+            return null;
+        }
+        EnumSet<Capability> result = EnumSet.copyOf(profile.capabilities());
+        if (shared != null) {
+            result.addAll(shared);
+        }
+        List<Capability> list = List.copyOf(result);
+        // Only the balancer that hit the cycle skips caching; ancestors are harmless because findCycles already
+        // reports DEPENDENCY_CYCLE for the graph.
+        if (!cycleHit) {
+            cache.put(component.getKey(), list);
+        }
+        return list;
     }
 
     private static PortContract port(ProfileContract profile, String name) {

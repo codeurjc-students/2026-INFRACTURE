@@ -161,6 +161,61 @@ export const worker: ComponentTemplateDTO = {
   },
 };
 
+export const loadBalancer: ComponentTemplateDTO = {
+  key: "load-balancer",
+  name: "Load Balancer",
+  type: "LOAD_BALANCER",
+  contract: {
+    version: 1,
+    profiles: [
+      {
+        name: "ROUND_ROBIN",
+        parameters: [
+          { name: "healthCheckIntervalMs", min: 500, max: 30000 },
+          { name: "unhealthyThreshold", min: 1, max: 10 },
+          { name: "healthyThreshold", min: 1, max: 10 },
+        ],
+        ports: [
+          {
+            name: "backends",
+            label: "Backends",
+            accepts: ["HTTP"],
+            min: 1,
+            max: 10,
+          },
+        ],
+        capabilities: ["HTTP"],
+      },
+      {
+        name: "LEAST_CONNECTIONS",
+        parameters: [
+          { name: "healthCheckIntervalMs", min: 500, max: 30000 },
+          { name: "unhealthyThreshold", min: 1, max: 10 },
+          { name: "healthyThreshold", min: 1, max: 10 },
+        ],
+        ports: [
+          {
+            name: "backends",
+            label: "Backends",
+            accepts: ["HTTP"],
+            min: 1,
+            max: 10,
+          },
+        ],
+        capabilities: ["HTTP"],
+      },
+    ],
+  },
+  initialConfiguration: {
+    profile: "ROUND_ROBIN",
+    parameters: {
+      healthCheckIntervalMs: 2000,
+      unhealthyThreshold: 2,
+      healthyThreshold: 2,
+    },
+  },
+};
+
 export function toContract(
   candidate: ComponentTemplateDTO,
 ): ComponentTypeContractDTO {
@@ -177,6 +232,7 @@ export const componentContracts: ComponentTypeContractDTO[] = [
   postgresql,
   redis,
   rabbitmq,
+  loadBalancer,
 ].map(toContract);
 
 // Load profiles, as GET /workload-profiles returns them.

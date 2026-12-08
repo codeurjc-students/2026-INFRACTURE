@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import es.codeurjc.infracture.catalog.application.ContractCatalog;
 import es.codeurjc.infracture.catalog.application.ContractCatalogs;
 import es.codeurjc.infracture.catalog.application.HttpServiceDefinition;
+import es.codeurjc.infracture.catalog.application.LoadBalancerDefinition;
 import es.codeurjc.infracture.catalog.application.PostgresqlDefinition;
 import es.codeurjc.infracture.catalog.application.RabbitmqDefinition;
 import es.codeurjc.infracture.catalog.application.RedisDefinition;
@@ -163,8 +164,8 @@ class PublicGraphProjectorTests {
                 Map.of("requestsPerSecond", 5, "batchSize", 4),
                 List.of());
         ContractCatalog extendedCatalog = new ContractCatalog(
-                List.of(extendedHttp, new WorkerDefinition(), new PostgresqlDefinition(), new RedisDefinition(),
-                        new RabbitmqDefinition()),
+                List.of(extendedHttp, new LoadBalancerDefinition(), new WorkerDefinition(),
+                        new PostgresqlDefinition(), new RedisDefinition(), new RabbitmqDefinition()),
                 List.of(extendedWorkload));
         PublicGraphProjector extendedProjector = new PublicGraphProjector(extendedCatalog);
 

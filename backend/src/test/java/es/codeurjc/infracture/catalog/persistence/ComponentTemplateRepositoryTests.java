@@ -171,6 +171,7 @@ class ComponentTemplateRepositoryTests {
                 .extracting(ComponentTemplate::getKey, ComponentTemplate::isEnabled)
                 .containsExactly(
                         tuple("http-service", false),
+                        tuple("load-balancer", true),
                         tuple("postgresql", true),
                         tuple("rabbitmq", true),
                         tuple("redis", true),

@@ -56,6 +56,8 @@ import {
   componentContracts,
   constantHttp,
   httpService,
+  loadBalancer,
+  postgresql,
   rabbitmq,
   redis,
   repeatedRead,
@@ -2657,5 +2659,258 @@ describe("running the scenario", () => {
     expect(
       screen.getByText("Components that offer HTTP can receive this load."),
     ).toBeInTheDocument();
+  });
+
+  it("places Load Balancer under Networking, enables REPEATED_READ via backend intersection, and renders per-backend evidence", async () => {
+    const lbKey = "11111111-1111-4111-8111-111111111111";
+    const api1Key = "22222222-2222-4222-8222-222222222222";
+    const api2Key = "33333333-3333-4333-8333-333333333333";
+    const dbKey = "44444444-4444-4444-8444-444444444444";
+    const cacheKey = "55555555-5555-4555-8555-555555555555";
+    vi.mocked(getProject).mockResolvedValue(project);
+    vi.mocked(getScenario).mockResolvedValue(scenario);
+    vi.mocked(getComponentTemplates).mockResolvedValue({
+      content: [httpService, loadBalancer, postgresql, redis],
+      page: { size: 100, number: 0, totalElements: 4, totalPages: 1 },
+    });
+    vi.mocked(getGraph).mockResolvedValue({
+      revision: 3,
+      components: [
+        {
+          key: lbKey,
+          templateKey: "load-balancer",
+          type: "LOAD_BALANCER",
+          name: "edge-lb",
+          position: { x: 0, y: 0 },
+          profile: "ROUND_ROBIN",
+          parameters: {
+            healthCheckIntervalMs: 2000,
+            unhealthyThreshold: 2,
+            healthyThreshold: 2,
+          },
+        },
+        {
+          key: api1Key,
+          templateKey: "http-service",
+          type: "HTTP_SERVICE",
+          name: "api-1",
+          position: { x: 260, y: -80 },
+          profile: "CACHE_ASIDE",
+          parameters: { responseDelayMs: 0 },
+        },
+        {
+          key: api2Key,
+          templateKey: "http-service",
+          type: "HTTP_SERVICE",
+          name: "api-2",
+          position: { x: 260, y: 80 },
+          profile: "CACHE_ASIDE",
+          parameters: { responseDelayMs: 0 },
+        },
+        {
+          key: dbKey,
+          templateKey: "postgresql",
+          type: "POSTGRESQL",
+          name: "shared-db",
+          position: { x: 520, y: -80 },
+          profile: "DEFAULT",
+          parameters: {},
+        },
+        {
+          key: cacheKey,
+          templateKey: "redis",
+          type: "REDIS",
+          name: "shared-cache",
+          position: { x: 520, y: 80 },
+          profile: "DEFAULT",
+          parameters: {},
+        },
+      ],
+      connections: [
+        { sourceKey: lbKey, port: "backends", targetKey: api1Key },
+        { sourceKey: lbKey, port: "backends", targetKey: api2Key },
+        { sourceKey: api1Key, port: "database", targetKey: dbKey },
+        { sourceKey: api1Key, port: "cache", targetKey: cacheKey },
+        { sourceKey: api2Key, port: "database", targetKey: dbKey },
+        { sourceKey: api2Key, port: "cache", targetKey: cacheKey },
+      ],
+      workload: {
+        targetKey: lbKey,
+        profile: "REPEATED_READ",
+        parameters: {
+          requestsPerSecond: 5,
+          virtualUsers: 2,
+          durationSeconds: 30,
+          datasetSize: 10,
+        },
+        seed: 7,
+      },
+      issues: [],
+    });
+    vi.mocked(getCurrentExecution).mockResolvedValue({
+      id: 42,
+      scenarioId: 10,
+      scenarioRevision: 3,
+      phase: "RUNNING",
+      stopCause: null,
+      outcome: null,
+      failureReason: null,
+      cleanupFailures: 0,
+      cleanupError: null,
+      cleanupRetryNeeded: false,
+      createdAt: "2026-12-08T10:00:00Z",
+      deadlineAt: "2026-12-08T10:30:00Z",
+      secondsLeft: 1700,
+      interruptedAt: null,
+      interruptedPhase: null,
+      releasedAt: null,
+      components: [
+        {
+          key: lbKey,
+          name: "edge-lb",
+          type: "LOAD_BALANCER",
+          status: "HEALTHY",
+          response: '{"component":"api-2"}',
+        },
+        {
+          key: api1Key,
+          name: "api-1",
+          type: "HTTP_SERVICE",
+          status: "EXITED",
+          response: null,
+        },
+        {
+          key: api2Key,
+          name: "api-2",
+          type: "HTTP_SERVICE",
+          status: "HEALTHY",
+          response: '{"component":"api-2"}',
+        },
+      ],
+      workload: {
+        targetKey: lbKey,
+        profile: "REPEATED_READ",
+        contractVersion: 1,
+        parameters: {
+          requestsPerSecond: 5,
+          virtualUsers: 2,
+          durationSeconds: 30,
+          datasetSize: 10,
+        },
+        seed: 7,
+        completed: null,
+        summary: null,
+        summaryCollectedAt: null,
+      },
+    });
+    vi.mocked(getExecutionMetrics).mockResolvedValue({
+      source: "DOCKER_STATS",
+      cpuUnit: "PERCENT_OF_ONE_CORE",
+      memoryUnit: "BYTES",
+      intervalSeconds: 5,
+      capturing: true,
+      hasMore: false,
+      nextAfter: 2,
+      components: [
+        {
+          key: lbKey,
+          name: "edge-lb",
+          cpuLimitPercent: 50,
+          memoryLimitBytes: 384 * 1024 * 1024,
+          counters: [
+            { name: "requests", kind: "COUNTER", unit: null },
+            { name: "active_backends", kind: "GAUGE", unit: null },
+            {
+              name: `backend:${api1Key}:requests`,
+              kind: "COUNTER",
+              unit: null,
+              subject: api1Key,
+              subjectLabel: "api-1",
+            },
+            {
+              name: `backend:${api1Key}:up`,
+              kind: "GAUGE",
+              unit: "state",
+              subject: api1Key,
+              subjectLabel: "api-1",
+            },
+            {
+              name: `backend:${api2Key}:requests`,
+              kind: "COUNTER",
+              unit: null,
+              subject: api2Key,
+              subjectLabel: "api-2",
+            },
+            {
+              name: `backend:${api2Key}:up`,
+              kind: "GAUGE",
+              unit: "state",
+              subject: api2Key,
+              subjectLabel: "api-2",
+            },
+          ],
+        },
+      ],
+      samples: [
+        {
+          id: 1,
+          componentKey: lbKey,
+          at: "2026-12-08T10:00:00Z",
+          cpuPercent: 1,
+          memoryBytes: 24_000_000,
+          counters: {
+            requests: 20,
+            active_backends: 2,
+            [`backend:${api1Key}:requests`]: 10,
+            [`backend:${api1Key}:up`]: 1,
+            [`backend:${api2Key}:requests`]: 10,
+            [`backend:${api2Key}:up`]: 1,
+          },
+        },
+        {
+          id: 2,
+          componentKey: lbKey,
+          at: "2026-12-08T10:00:05Z",
+          cpuPercent: 1,
+          memoryBytes: 24_000_000,
+          counters: {
+            requests: 45,
+            active_backends: 1,
+            [`backend:${api1Key}:requests`]: 10,
+            [`backend:${api1Key}:up`]: 0,
+            [`backend:${api2Key}:requests`]: 35,
+            [`backend:${api2Key}:up`]: 1,
+          },
+        },
+      ],
+    });
+    renderScenario();
+
+    const networkingGroup = await screen.findByRole("region", {
+      name: "Networking",
+    });
+    expect(
+      within(networkingGroup).getByRole("button", { name: "Add Load Balancer" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("edge-lb"));
+    const inspector = screen.getByRole("complementary", { name: "Inspector" });
+    expect(inspector).toHaveTextContent("Backends → api-1");
+    expect(inspector).toHaveTextContent("Backends → api-2");
+    expect(within(inspector).getByLabelText("healthCheckIntervalMs")).toHaveValue(
+      2000,
+    );
+
+    const lbCounters = await within(inspector).findByRole("figure", {
+      name: "Counters",
+    });
+    expect(lbCounters).toHaveTextContent("Requests45 · 5/s");
+    expect(lbCounters).toHaveTextContent("Active backends1");
+
+    const lbBackends = await within(inspector).findByRole("figure", {
+      name: "Backends",
+    });
+    expect(lbBackends).toHaveTextContent("api-1DOWN10 · 0/s");
+    expect(lbBackends).toHaveTextContent("api-2UP35 · 5/s");
   });
 });

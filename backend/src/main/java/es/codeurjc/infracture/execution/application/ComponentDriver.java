@@ -6,6 +6,7 @@ import es.codeurjc.infracture.execution.domain.ExecutionPlan.Container;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Counters;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Probe;
 import java.net.URI;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -24,15 +25,24 @@ public interface ComponentDriver {
         return Set.of();
     }
 
-    // dependencies is keyed by port name.
-    Service service(ExecutedComponent component, Map<String, Dependency> dependencies);
+    // dependencies is keyed by port name, with each port's targets sorted deterministically by key.
+    Service service(ExecutedComponent component, Map<String, List<Dependency>> dependencies);
 
     default URI evidence(String host) {
         return null;
     }
 
-    default Counters counters(String host, ExecutedComponent component, Map<String, Dependency> dependencies) {
+    default Counters counters(String host, ExecutedComponent component, Map<String, List<Dependency>> dependencies) {
         return null;
+    }
+
+    // Fail-closed helper for single-cardinality ports (0..1 or 1..1).
+    static Dependency single(Map<String, List<Dependency>> dependencies, String port) {
+        List<Dependency> targets = dependencies.getOrDefault(port, List.of());
+        if (targets.size() > 1) {
+            throw new IllegalStateException("Port %s accepts at most one dependency".formatted(port));
+        }
+        return targets.isEmpty() ? null : targets.getFirst();
     }
 
     // Where a load sends its HTTP requests, or null when the type does not accept HTTP.
