@@ -44,7 +44,7 @@ api (controlador + DTO + mapper) → application (servicio) → domain (entidade
 
 ### Diseñar y guardar un escenario
 
-1. `routes/scenario.tsx` carga a la vez proyecto, escenario, grafo, catálogo, perfiles de carga y la ejecución actual, y monta `ScenarioCanvas`.
+1. `routes/scenario.tsx` carga a la vez proyecto, escenario, grafo, catálogo habilitado, contratos por tipo (`/api/v1/component-contracts`), perfiles de carga y la ejecución actual, y monta `ScenarioCanvas`.
 2. Cada cambio del lienzo (añadir, mover, conectar, configurar, la carga del panel Load) es una acción de `graph-reducer.ts`; `draft-storage.ts` guarda el trabajo sin guardar en el navegador ([ADR 0031](adr/0031-borrador-local-del-lienzo.md)).
 3. Guardar envía el grafo entero con la revisión de partida: `graph-service.saveGraph` → `PUT …/graph` → `ScenarioController` → `ScenarioService.saveGraph`.
 4. `ScenarioService` bloquea la fila del escenario, rechaza la escritura si una ejecución lo reserva y llama a `Scenario.replaceGraph`, que comprueba la revisión (409 si otra pestaña guardó antes) y las reglas estructurales.
@@ -99,19 +99,21 @@ Rutas relativas a `backend/src/main/java/es/codeurjc/infracture/`. Los `*DTO` so
 
 | Clase | Qué hace | Quién la usa |
 | --- | --- | --- |
-| `ComponentTemplateController` | `GET /api/v1/component-templates`, paginado y con filtros por nombre y tipo. | Front: catálogo y lienzo. |
+| `ComponentTemplateController` | `GET /api/v1/component-templates`, paginado y con filtros por nombre y tipo (solo fichas habilitadas). | Front: catálogo, lienzo y visor público. |
+| `AdminComponentTemplateController` | `GET` y `PATCH` bajo `/api/v1/admin/component-templates` (solo `ADMIN`): listado fijo de fichas de sistema ordenado por tipo y clave, edición de nombre visible y activación/desactivación reversible. | Front: `admin-catalogue-service`. |
+| `ComponentContractController` | `GET /api/v1/component-contracts` (público): contratos reconocidos de todos los tipos admitidos en `ContractCatalog`, independientemente de si una ficha está deshabilitada. | Front: `component-template-service` (lienzo y visor público). |
 | `WorkloadProfileController`, `WorkloadProfileDTO` | `GET /api/v1/workload-profiles`: cada perfil de carga con su versión de contrato, sus límites, la semilla, lo que pide al objetivo, sus valores iniciales y sus reglas de suma entre campos. | Front: lienzo (panel Load). |
-| `ComponentTemplateDTO`, `TemplateContractDTO`, `ComponentConfigurationDTO`, `ComponentTemplateMapper` | La plantilla en JSON con su contrato y su configuración inicial; el mapper también convierte los perfiles de carga. | `ComponentTemplateController`, `WorkloadProfileController`. |
-| `ComponentTemplateService` | Lista las plantillas activas y las busca por clave. | Controlador, `ScenarioService`. |
-| `ContractCatalog` | Reúne el contrato de cada tipo y cada perfil de carga, cada uno de su bean. No deja arrancar si a un tipo le falta o le sobra uno, o si dos beans declaran el mismo perfil de carga. | Validación, `ExecutionService`, `WorkloadProfileController`. |
+| `ComponentTemplateDTO`, `AdminComponentTemplateDTO`, `AdminUpdateComponentTemplateDTO`, `TemplateContractDTO`, `ComponentTypeContractDTO`, `ComponentConfigurationDTO`, `ComponentTemplateMapper` | Plantilla pública y administrativa, contratos por tipo y actualización administrativa (`name`, `enabled`) con rechazo de campos desconocidos (`@JsonAnySetter`); el mapper también convierte los perfiles de carga. | Controladores de `catalog`. |
+| `ComponentTemplateService` | Lista las plantillas activas para el catálogo público, devuelve el catálogo completo ordenado para administración y actualiza nombre (NFC, ≤30 *code points*) y disponibilidad reversible sin tocar nodos guardados. | Controladores, `ScenarioService`. |
+| `ContractCatalog` | Reúne el contrato de cada tipo y cada perfil de carga, cada uno de su bean. No deja arrancar si a un tipo le falta o le sobra uno, o si dos beans declaran el mismo perfil de carga. | Validación, `ExecutionService`, controladores de `catalog`. |
 | `HttpServiceDefinition`, `WorkerDefinition`, `PostgresqlDefinition`, `RedisDefinition`, `RabbitmqDefinition` | El contrato de cada tipo: perfiles, parámetros con su rango, puertos y capacidades. | `ContractCatalog`. |
 | `ConstantHttpDefinition`, `RepeatedReadDefinition`, `WeightedCrudDefinition`, `TaskProducerDefinition` | Los cuatro perfiles de carga (`CONSTANT_HTTP`, `REPEATED_READ`, `WEIGHTED_CRUD` y `TASK_PRODUCER`), cada uno con sus límites, capacidades requeridas, valores iniciales y reglas de suma. | `ContractCatalog`. |
-| `ComponentTemplate` | Una ficha del catálogo guardada en la base de datos. | Servicio y repositorio. |
+| `ComponentTemplate` | Una ficha del catálogo guardada en la base de datos, con clave y tipo inmutables y métodos controlados `rename` y `setEnabled`. | Servicio y repositorio. |
 | `ComponentType`, `Capability` | Los cinco tipos y lo que un nodo ofrece a una flecha (por ejemplo, caché). | Todo el dominio. |
 | `TemplateContract`, `ProfileContract`, `ParameterContract`, `PortContract`, `ContractViolation` | Las piezas de un contrato y el resultado de comprobar una configuración. `ParameterContract.check` comprueba los parámetros de nodos y carga. `PortContract.consumes` marca el puerto que saca mensajes de lo que conecta, como la cola del Worker. | Definiciones, `ScenarioValidator`. |
 | `WorkloadContract`, `WorkloadProfileDefinition` | El contrato de un perfil de carga (versión, límites, capacidades que pide al objetivo, valores iniciales y reglas de suma) y la semilla, común a todos; interfaz que implementa cada perfil. | `ContractCatalog`, `ScenarioValidator`. |
 | `ComponentConfiguration`, `ComponentTypeDefinition` | Perfil más parámetros de un nodo; interfaz que implementa cada definición. | Dominio de `project` y `catalog`. |
-| `ComponentTemplateRepository` | Búsquedas de plantillas activas, ordenadas por nombre. | `ComponentTemplateService`. |
+| `ComponentTemplateRepository` | Búsquedas paginadas de plantillas activas y búsqueda por clave. | `ComponentTemplateService`. |
 
 ### `project`
 
@@ -127,7 +129,7 @@ Rutas relativas a `backend/src/main/java/es/codeurjc/infracture/`. Los `*DTO` so
 | `ProjectCoverRenderer` | Renderiza el grafo persistido de un escenario en un SVG vectorial `800×400` con tema claro/oscuro (`prefers-color-scheme`), encuadre completo (*fit view*) y escape XML de todas las etiquetas. | `ProjectCoverService`. |
 | `ScenarioService` | Escenarios y grafo: marca el primer escenario como representativo, bloquea la fila al escribir, impide editar si hay una ejecución, dispara `refreshCover` tras guardar el grafo, devuelve el grafo con sus incidencias y sirve consultas públicas solo lectura filtradas por visibilidad y cuenta activa. | `ScenarioController`, `PublicScenarioController`, `ExecutionService`. |
 | `PublicGraphProjector`, `PublicScenarioGraph` | Proyecta un escenario guardado sobre una vista pública solo lectura exponiendo únicamente perfiles y parámetros reconocidos en `ContractCatalog`, excluyendo claves no reconocidas o datos privados. | `ScenarioService`, `PublicScenarioController`. |
-| `ScenarioValidator` | Revisa el escenario guardado contra los contratos: rangos, conexiones obligatorias, ciclos, escenario vacío, broker al que no lee ningún puerto consumidor y la carga (sin carga, sin objetivo, objetivo sin `HTTP`, límites). Nunca impide guardar. | `ScenarioService`, `ExecutionService`. |
+| `ScenarioValidator` | Revisa el escenario guardado contra los contratos y la disponibilidad de fichas: rangos, fichas deshabilitadas (`TEMPLATE_DISABLED`), conexiones obligatorias, ciclos, escenario vacío, broker al que no lee ningún puerto consumidor y la carga (sin carga, sin objetivo, objetivo sin `HTTP`, límites). Nunca impide guardar. | `ScenarioService`, `ExecutionService`. |
 | `ScenarioGraph` | El escenario más sus incidencias, lo que devuelve el servicio. | `ScenarioService`, controlador. |
 | `ScenarioReservations` | Pregunta "¿hay una ejecución usando este escenario?". La implementa `execution`, así `project` no depende de él. | `ScenarioService`. |
 | `DetailNormalizer` | Recorta y normaliza nombres y descripciones. | `ProjectService`, `ScenarioService`. |
@@ -196,7 +198,7 @@ Rutas relativas a `frontend/app/`. Los ficheros de `features/*/model/` son los t
 | --- | --- |
 | `home.tsx`, `component-catalogue.tsx` | Portada con estado actual y accesos coherentes, y catálogo público de plantillas. |
 | `public-layout.tsx`, `discover.tsx`, `public-project.tsx`, `public-scenario.tsx`, `public-profile.tsx` | Layout público con sesión opcional, descubrimiento paginado con búsqueda dinámica y orden (`recent`/`name`), detalle público solo lectura con escenarios paginados, visor de grafos públicos solo lectura (`/discover/:projectId/scenarios/:scenarioId`) y perfil público de cuentas activas con avatar y proyectos publicados. |
-| `register.tsx`, `login.tsx`, `logout.tsx`, `account.tsx`, `admin-accounts.tsx` | Alta, inicio y cierre de sesión, página de cuenta propia y panel administrativo de cuentas (`/admin/accounts`) con guarda de rol `ADMIN`, filtros y paginación. |
+| `register.tsx`, `login.tsx`, `logout.tsx`, `account.tsx`, `admin-accounts.tsx`, `admin-catalogue.tsx` | Alta, inicio y cierre de sesión, página de cuenta propia y paneles administrativos de cuentas (`/admin/accounts`) y catálogo fijo (`/admin/catalogue`) con guarda de rol `ADMIN`. |
 | `private-layout.tsx` | Envuelve las páginas privadas y exige sesión (`requireUser`). |
 | `projects.tsx`, `new-project.tsx`, `project.tsx` | Lista, alta, detalle editable, portada automática con selección de escenario representativo y publicación/retirada de proyectos propios. |
 | `new-scenario.tsx`, `scenario.tsx` | Alta de escenario y el editor; `scenario.tsx` carga todo lo que necesita el lienzo, también la ejecución actual. |
@@ -215,7 +217,7 @@ Rutas relativas a `frontend/app/`. Los ficheros de `features/*/model/` son los t
 | `auth/api/auth-service.ts`, `auth/api/public-profile-service.ts`, `auth/session.ts` | Llamadas de cuenta, sesión y perfil público; `requireUser` y la redirección segura tras iniciar sesión. |
 | `auth/components/*` | Formularios de acceso, registro y cuenta, campo de contraseña y la banda térmica de la portada de acceso. `avatar-form.tsx` elige, recorta en círculo y sube o quita la foto. |
 | `auth/crop-image.ts` | Dibuja el recorte elegido en un PNG de 512 px antes de subirlo. |
-| `admin/api/admin-user-service.ts`, `admin/components/admin-account-row.tsx` | Llamadas de administración de cuentas (`/api/v1/admin/users`) y fila interactiva con edición inline del nombre visible y retirada de avatar con confirmación y reintento. |
+| `admin/api/admin-user-service.ts`, `admin/api/admin-catalogue-service.ts`, `admin/components/*` | Llamadas administrativas de cuentas (`/api/v1/admin/users`) y catálogo (`/api/v1/admin/component-templates`), layout y navegación compartidos (`admin-page.tsx`, `admin-nav.tsx`), fila de cuentas (`admin-account-row.tsx`) y fila de catálogo fijo (`admin-template-row.tsx`) con edición inline de nombre y activación/desactivación reversible. |
 | `projects/api/*` | Llamadas de proyectos y escenarios. |
 | `projects/components/*`, `details-form-data.ts` | Portada automática con respaldo al isotipo (`project-cover.tsx`), tarjetas de proyectos propios y públicos (`project-card.tsx`, `public-project-card.tsx`), tarjetas de escenarios con insignia/selección de portada (`scenario-card.tsx`), navegador reutilizable de proyectos públicos (`public-project-browser.tsx`), migas, formulario de nombre y descripción, edición en la propia página y página de error o 404. |
 
@@ -247,7 +249,7 @@ Rutas relativas a `frontend/app/`. Los ficheros de `features/*/model/` son los t
 | `components/run-button.tsx`, `execution-badge.tsx`, `status-icon.tsx` | Botón Run/Stop/Retry cleanup, estado del experimento en la barra e icono de cada estado. |
 | `components/execution-activity.tsx` | Panel Activity: lo que pasó en el experimento, con hora y origen (el experimento, un componente o la carga), y el estado del flujo. |
 | `components/execution-metrics.tsx` | Panel bajo el canvas con la CPU y la memoria de cada nodo (Recharts), a partir de la serie que mantiene `scenario-canvas.tsx`: una fila por componente con su estado, límite del contenedor, último valor y huecos donde no hubo lectura. Run lo abre, se pliega y se redimensiona, y recuerda altura y estado en el navegador. |
-| `components/component-icon.tsx` | Icono de cada tipo de componente. |
+| `components/component-icon.tsx` | Icono vectorial y etiqueta legible (`formatComponentType`) de cada tipo de componente. |
 
 ## Fuera de las aplicaciones
 
