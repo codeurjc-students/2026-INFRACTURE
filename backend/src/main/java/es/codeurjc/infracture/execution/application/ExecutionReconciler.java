@@ -22,7 +22,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import org.hibernate.Hibernate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -70,23 +69,27 @@ public class ExecutionReconciler {
     // Spring never runs a scheduled method twice at once, so two ticks never overlap.
     @Scheduled(fixedDelayString = "${infracture.execution.reconcile-interval:2s}")
     public void reconcile() {
-        Execution execution = transactions.execute(status -> nextStep());
-        if (execution == null) {
+        Step step = transactions.execute(status -> nextStep());
+        if (step == null) {
             return;
         }
+        Execution execution = step.execution();
         // Marked once the interruption is committed, so a failed transaction finds the leftover again.
         if (isLeftover(execution)) {
             recovered.add(execution.getId());
         }
         switch (execution.getPhase()) {
             case STARTING -> start(execution);
-            case RUNNING -> watch(execution);
+            case RUNNING -> watch(execution, step.connections());
             default -> stop(execution);
         }
     }
 
+    private record Step(Execution execution, List<Connection> connections) {
+    }
+
     // Records the next phase and returns the execution when that phase needs Docker.
-    private Execution nextStep() {
+    private Step nextStep() {
         Optional<Execution> active = repository.findForUpdateByReleasedAtIsNull();
         if (active.isEmpty()) {
             return null;
@@ -96,15 +99,18 @@ public class ExecutionReconciler {
         ExecutionJournal.Mark before = ExecutionJournal.mark(execution);
         boolean needsDocker = advance(execution, now);
         journal.recordChanges(before, execution, now);
-        // The steps below run after this transaction ends, so the frozen load (and connections while watching
-        // executions with a Load Balancer, so redundant backend checks work without a session) are loaded now.
-        execution.getWorkload();
-        if (needsDocker && execution.getPhase() == Phase.RUNNING
-                && execution.getComponents().stream()
-                        .anyMatch(component -> component.getType() == ComponentType.LOAD_BALANCER)) {
-            Hibernate.initialize(execution.getConnections());
+        if (!needsDocker) {
+            return null;
         }
-        return needsDocker ? execution : null;
+        // The steps below run after this transaction ends, so the frozen load (and connections while watching
+        // executions with a Load Balancer, so redundant backend checks work without a session) are copied now.
+        execution.getWorkload();
+        List<Connection> connections = execution.getPhase() == Phase.RUNNING
+                && execution.getComponents().stream()
+                        .anyMatch(component -> component.getType() == ComponentType.LOAD_BALANCER)
+                                ? List.copyOf(execution.getConnections())
+                                : List.of();
+        return new Step(execution, connections);
     }
 
     // Takes the next phase on the locked row and tells whether that phase needs Docker now.
@@ -161,7 +167,7 @@ public class ExecutionReconciler {
     }
 
     // Started is not the same as working: a node that falls over later fails the execution.
-    private void watch(Execution execution) {
+    private void watch(Execution execution, List<Connection> connections) {
         RuntimeStatus statuses;
         try {
             statuses = engine.status(execution.getPlan());
@@ -169,7 +175,7 @@ public class ExecutionReconciler {
             update(execution.getId(), locked -> locked.fail(exception.getMessage()));
             return;
         }
-        String nodeDown = recordStatuses(execution, statuses);
+        String nodeDown = recordStatuses(execution, connections, statuses);
         String broken = nodeDown == null && statuses.load() == ComponentStatus.EXITED
                 ? collectEndedLoad(execution)
                 : nodeDown;
@@ -181,7 +187,7 @@ public class ExecutionReconciler {
 
     // Returns why the execution fails when a node is down, or null when all are up (or only a redundant
     // Load Balancer backend is down while another backend remains healthy).
-    private String recordStatuses(Execution execution, RuntimeStatus statuses) {
+    private String recordStatuses(Execution execution, List<Connection> connections, RuntimeStatus statuses) {
         String broken = null;
         Map<UUID, ComponentStatus> byNode = new LinkedHashMap<>();
         for (ExecutedComponent component : execution.getComponents()) {
@@ -193,7 +199,7 @@ public class ExecutionReconciler {
             if (status != ComponentStatus.UNHEALTHY && status != ComponentStatus.EXITED) {
                 continue;
             }
-            if (isToleratedBackendFailure(component.getKey(), execution, byNode)) {
+            if (isToleratedBackendFailure(component.getKey(), execution, connections, byNode)) {
                 continue;
             }
             broken = status == ComponentStatus.UNHEALTHY
@@ -208,25 +214,21 @@ public class ExecutionReconciler {
     // A stopped or unhealthy backend behind a Load Balancer does not fail the execution as long as nothing
     // else directly depends on it (neither the workload nor any non-balancer node) and every Load Balancer
     // targeting it is itself up with at least one other healthy backend.
-    private static boolean isToleratedBackendFailure(UUID key, Execution execution,
+    private static boolean isToleratedBackendFailure(UUID key, Execution execution, List<Connection> connections,
             Map<UUID, ComponentStatus> statuses) {
+        if (connections.isEmpty()) {
+            return false;
+        }
         ExecutedWorkload workload = execution.getWorkload();
         if (workload != null && key.equals(workload.getTargetKey())) {
             return false;
         }
         Map<UUID, ComponentType> types = new HashMap<>();
-        boolean hasLoadBalancer = false;
         for (ExecutedComponent component : execution.getComponents()) {
             types.put(component.getKey(), component.getType());
-            if (component.getType() == ComponentType.LOAD_BALANCER) {
-                hasLoadBalancer = true;
-            }
-        }
-        if (!hasLoadBalancer) {
-            return false;
         }
         Set<UUID> balancers = new HashSet<>();
-        for (Connection connection : execution.getConnections()) {
+        for (Connection connection : connections) {
             if (!key.equals(connection.targetKey())) {
                 continue;
             }
@@ -244,7 +246,7 @@ public class ExecutionReconciler {
             if (balancerStatus == ComponentStatus.UNHEALTHY || balancerStatus == ComponentStatus.EXITED) {
                 return false;
             }
-            boolean hasHealthyPeer = execution.getConnections().stream()
+            boolean hasHealthyPeer = connections.stream()
                     .filter(connection -> balancer.equals(connection.sourceKey())
                             && LoadBalancerDefinition.BACKENDS_PORT.equals(connection.port()))
                     .map(Connection::targetKey)
