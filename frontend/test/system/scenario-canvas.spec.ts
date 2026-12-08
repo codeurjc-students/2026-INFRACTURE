@@ -477,3 +477,65 @@ test("shows Worker optional result connection, preserves incompatible dual-desti
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Run" })).toBeEnabled();
 });
+
+test("places a Load Balancer behind Networking, wires two CACHE_ASIDE backends, and targets REPEATED_READ at it", async ({
+  page,
+}) => {
+  await register(page, "lbcanvas");
+  const project = await post(page, "/api/v1/projects", "Load Balancer lab");
+  const scenario = await post(
+    page,
+    `/api/v1/projects/${project.id}/scenarios`,
+    "Balanced reads",
+  );
+  await page.goto(`/projects/${project.id}/scenarios/${scenario.id}`);
+
+  const pane = page.locator(".react-flow__pane");
+  await page
+    .getByRole("button", { name: "Add Load Balancer" })
+    .dragTo(pane, { targetPosition: { x: 80, y: 180 } });
+  await inspector(page).getByLabel("Name").fill("edge-lb");
+
+  await page
+    .getByRole("button", { name: "Add HTTP Service" })
+    .dragTo(pane, { targetPosition: { x: 340, y: 80 } });
+  await inspector(page).getByLabel("Name").fill("api-1");
+  await chooseProfile(page, "CACHE_ASIDE");
+
+  await page
+    .getByRole("button", { name: "Add HTTP Service" })
+    .dragTo(pane, { targetPosition: { x: 340, y: 280 } });
+  await inspector(page).getByLabel("Name").fill("api-2");
+  await chooseProfile(page, "CACHE_ASIDE");
+
+  await page
+    .getByRole("button", { name: "Add PostgreSQL" })
+    .dragTo(pane, { targetPosition: { x: 600, y: 80 } });
+  await page
+    .getByRole("button", { name: "Add Redis" })
+    .dragTo(pane, { targetPosition: { x: 600, y: 280 } });
+
+  await page.getByRole("button", { name: "Fit view" }).click();
+  await page.waitForTimeout(300);
+
+  await connect(page, "edge-lb", "backends", "api-1");
+  await connect(page, "edge-lb", "backends", "api-2");
+  await connect(page, "api-1", "database", "PostgreSQL");
+  await connect(page, "api-1", "cache", "Redis");
+  await connect(page, "api-2", "database", "PostgreSQL");
+  await connect(page, "api-2", "cache", "Redis");
+
+  // Because both backends offer RESOURCE_READ, edge-lb is selectable for REPEATED_READ.
+  await page.getByRole("button", { name: "Load", exact: true }).click();
+  await inspector(page).getByRole("button", { name: "Add load" }).click();
+  await inspector(page).getByLabel("Profile").click();
+  await page.getByRole("option", { name: "REPEATED_READ" }).click();
+  await inspector(page).getByLabel("Target").click();
+  await page.getByRole("option", { name: "edge-lb" }).click();
+
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Saved", exact: true }),
+  ).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Run" })).toBeEnabled();
+});

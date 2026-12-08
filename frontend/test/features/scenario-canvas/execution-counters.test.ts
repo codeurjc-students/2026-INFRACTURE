@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  backendReadings,
   counterLabel,
   counterReadings,
+  formatBackendTraffic,
   formatCounter,
   latestCounterAt,
 } from "~/features/scenario-canvas/execution-counters";
@@ -512,6 +514,110 @@ describe("execution counters", () => {
       "2 results · 0.2/s",
       "48 ms",
     ]);
+  });
+
+  it("separates Load Balancer top-level counters from per-backend UP/DOWN state and traffic readings", () => {
+    const LB = "11111111-1111-4111-8111-111111111111";
+    const API_A = "22222222-2222-4222-8222-222222222222";
+    const API_B = "33333333-3333-4333-8333-333333333333";
+    const lbComponent = component(
+      [
+        { name: "active_backends", kind: "GAUGE", unit: null },
+        { name: "requests", kind: "COUNTER", unit: null },
+        {
+          name: `backend:${API_B}:requests`,
+          kind: "COUNTER",
+          unit: null,
+          subject: API_B,
+          subjectLabel: "api-2",
+        },
+        {
+          name: `backend:${API_B}:up`,
+          kind: "GAUGE",
+          unit: "state",
+          subject: API_B,
+          subjectLabel: "api-2",
+        },
+        {
+          name: `backend:${API_A}:requests`,
+          kind: "COUNTER",
+          unit: null,
+          subject: API_A,
+          subjectLabel: "api-1",
+        },
+        {
+          name: `backend:${API_A}:up`,
+          kind: "GAUGE",
+          unit: "state",
+          subject: API_A,
+          subjectLabel: "api-1",
+        },
+      ],
+      LB,
+    );
+    const samples = [
+      sample(
+        1,
+        0,
+        {
+          requests: 20,
+          active_backends: 2,
+          [`backend:${API_A}:requests`]: 10,
+          [`backend:${API_A}:up`]: 1,
+          [`backend:${API_B}:requests`]: 10,
+          [`backend:${API_B}:up`]: 1,
+        },
+        LB,
+      ),
+      sample(
+        2,
+        5,
+        {
+          requests: 45,
+          active_backends: 1,
+          [`backend:${API_A}:requests`]: 10,
+          [`backend:${API_A}:up`]: 0,
+          [`backend:${API_B}:requests`]: 35,
+          [`backend:${API_B}:up`]: 1,
+        },
+        LB,
+      ),
+    ];
+
+    const topLevel = counterReadings(lbComponent, samples);
+    expect(topLevel.map((reading) => reading.label)).toEqual([
+      "Requests",
+      "Active backends",
+    ]);
+    expect(topLevel.map(formatCounter)).toEqual(["45 · 5/s", "1"]);
+
+    const backends = backendReadings(lbComponent, samples);
+    // Sorted alphabetically by subjectLabel regardless of descriptor order.
+    expect(backends).toEqual([
+      {
+        key: API_A,
+        label: "api-1",
+        state: "DOWN",
+        requests: 10,
+        ratePerSecond: 0,
+        at: T5,
+      },
+      {
+        key: API_B,
+        label: "api-2",
+        state: "UP",
+        requests: 35,
+        ratePerSecond: 5,
+        at: T5,
+      },
+    ]);
+    expect(backends.map(formatBackendTraffic)).toEqual(["10 · 0/s", "35 · 5/s"]);
+    expect(latestCounterAt([], backends)).toBe(T5);
+
+    // Missing samples report state=null and "No reading".
+    const unread = backendReadings(lbComponent, []);
+    expect(unread[0].state).toBeNull();
+    expect(formatBackendTraffic(unread[0])).toBe("No reading");
   });
 
   it("humanizes future counter names", () => {

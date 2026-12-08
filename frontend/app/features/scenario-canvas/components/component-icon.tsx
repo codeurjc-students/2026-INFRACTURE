@@ -5,6 +5,7 @@ import {
   LayersIcon,
   Rows3Icon,
   ServerIcon,
+  SplitIcon,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "cn";
@@ -16,6 +17,7 @@ const ICONS: Record<string, LucideIcon> = {
   POSTGRESQL: DatabaseIcon,
   REDIS: LayersIcon,
   RABBITMQ: Rows3Icon,
+  LOAD_BALANCER: SplitIcon,
 };
 
 const TYPE_LABELS: Record<string, string> = {
@@ -24,6 +26,7 @@ const TYPE_LABELS: Record<string, string> = {
   POSTGRESQL: "PostgreSQL",
   REDIS: "Redis",
   RABBITMQ: "RabbitMQ",
+  LOAD_BALANCER: "Load Balancer",
 };
 
 export function formatComponentType(type: string): string {

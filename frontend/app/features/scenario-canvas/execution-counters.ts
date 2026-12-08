@@ -8,6 +8,7 @@ import type {
 const LABELS: Record<string, string> = {
   requests: "Requests",
   errors: "Errors",
+  active_backends: "Active backends",
   tasks_published: "Tasks published",
   tasks_publish_failed: "Publish failures",
   tasks_completed: "Tasks completed",
@@ -32,6 +33,7 @@ const LABELS: Record<string, string> = {
 const ORDER = [
   "requests",
   "errors",
+  "active_backends",
   "tasks_published",
   "tasks_publish_failed",
   "tasks_completed",
@@ -66,6 +68,15 @@ export interface CounterReading {
   at: string | null;
 }
 
+export interface BackendReading {
+  key: string;
+  label: string;
+  state: "UP" | "DOWN" | null;
+  requests: number | null;
+  ratePerSecond: number | null;
+  at: string | null;
+}
+
 export function counterLabel(name: string) {
   if (Object.hasOwn(LABELS, name)) return LABELS[name];
   const spaced = name.replaceAll("_", " ");
@@ -84,7 +95,37 @@ function orderedDescriptors(descriptors: MetricDescriptorDTO[]) {
   });
 }
 
-// Summarizes each metric declared by the component:
+function summarizeSeries(
+  descriptor: MetricDescriptorDTO,
+  own: MetricSampleDTO[],
+) {
+  const present = own.filter(
+    (sample) =>
+      sample.counters != null &&
+      Object.hasOwn(sample.counters, descriptor.name) &&
+      Number.isFinite(sample.counters[descriptor.name]),
+  );
+  const latest = present.at(-1);
+  if (!latest) {
+    return { total: null, ratePerSecond: null, at: null };
+  }
+  const total = latest.counters[descriptor.name];
+  let ratePerSecond: number | null = null;
+  if (descriptor.kind === "COUNTER") {
+    const previous = present.at(-2);
+    if (previous) {
+      const delta = total - previous.counters[descriptor.name];
+      const seconds =
+        (Date.parse(latest.at) - Date.parse(previous.at)) / 1000;
+      if (delta >= 0 && seconds > 0) {
+        ratePerSecond = delta / seconds;
+      }
+    }
+  }
+  return { total, ratePerSecond, at: latest.at };
+}
+
+// Summarizes each top-level metric declared by the component (per-subject metrics are handled by backendReadings):
 // - COUNTER: latest cumulative total and rate per second between the two latest readings (omitted on drop).
 // - GAUGE: latest instantaneous level only, never a per-second rate.
 export function counterReadings(
@@ -92,63 +133,106 @@ export function counterReadings(
   samples: MetricSampleDTO[],
 ): CounterReading[] {
   if (!component || component.counters.length === 0) return [];
+  const topLevel = component.counters.filter(
+    (descriptor) => descriptor.subject == null,
+  );
+  if (topLevel.length === 0) return [];
   const own = samples.filter((sample) => sample.componentKey === component.key);
-  return orderedDescriptors(component.counters).map(({ name, kind, unit }) => {
-    const present = own.filter(
-      (sample) =>
-        sample.counters != null &&
-        Object.hasOwn(sample.counters, name) &&
-        Number.isFinite(sample.counters[name]),
-    );
-    const latest = present.at(-1);
-    if (!latest) {
-      return {
-        name,
-        label: counterLabel(name),
-        kind,
-        unit,
-        total: null,
-        ratePerSecond: null,
-        at: null,
-      };
-    }
-    const total = latest.counters[name];
-    let ratePerSecond: number | null = null;
-    if (kind === "COUNTER") {
-      const previous = present.at(-2);
-      if (previous) {
-        const delta = total - previous.counters[name];
-        const seconds =
-          (Date.parse(latest.at) - Date.parse(previous.at)) / 1000;
-        if (delta >= 0 && seconds > 0) {
-          ratePerSecond = delta / seconds;
-        }
-      }
-    }
+  return orderedDescriptors(topLevel).map((descriptor) => {
+    const { total, ratePerSecond, at } = summarizeSeries(descriptor, own);
     return {
-      name,
-      label: counterLabel(name),
-      kind,
-      unit,
+      name: descriptor.name,
+      label: counterLabel(descriptor.name),
+      kind: descriptor.kind,
+      unit: descriptor.unit,
       total,
       ratePerSecond,
-      at: latest.at,
+      at,
     };
   });
 }
 
-export function latestCounterAt(readings: CounterReading[]): string | null {
+// Summarizes per-backend traffic and UP/DOWN state reported by a Load Balancer, grouped by subject UUID and
+// sorted deterministically by backend name (because JSONB does not preserve key order).
+export function backendReadings(
+  component: MetricComponentDTO | undefined,
+  samples: MetricSampleDTO[],
+): BackendReading[] {
+  if (!component || component.counters.length === 0) return [];
+  const bySubject = new Map<
+    string,
+    { label: string; descriptors: MetricDescriptorDTO[] }
+  >();
+  for (const descriptor of component.counters) {
+    if (!descriptor.subject) continue;
+    const entry = bySubject.get(descriptor.subject) ?? {
+      label: descriptor.subjectLabel ?? descriptor.subject,
+      descriptors: [],
+    };
+    if (descriptor.subjectLabel) {
+      entry.label = descriptor.subjectLabel;
+    }
+    entry.descriptors.push(descriptor);
+    bySubject.set(descriptor.subject, entry);
+  }
+  if (bySubject.size === 0) return [];
+  const own = samples.filter((sample) => sample.componentKey === component.key);
+  const readings: BackendReading[] = [];
+  for (const [key, { label, descriptors }] of bySubject.entries()) {
+    const stateDescriptor = descriptors.find(
+      (descriptor) => descriptor.kind === "GAUGE" && descriptor.unit === "state",
+    );
+    const trafficDescriptor = descriptors.find(
+      (descriptor) => descriptor.kind === "COUNTER",
+    );
+    const stateSummary = stateDescriptor
+      ? summarizeSeries(stateDescriptor, own)
+      : { total: null, ratePerSecond: null, at: null };
+    const trafficSummary = trafficDescriptor
+      ? summarizeSeries(trafficDescriptor, own)
+      : { total: null, ratePerSecond: null, at: null };
+    let state: "UP" | "DOWN" | null = null;
+    if (stateSummary.total !== null) {
+      state = stateSummary.total >= 1 ? "UP" : "DOWN";
+    }
+    const at = latestTimestamp([stateSummary.at, trafficSummary.at]);
+    readings.push({
+      key,
+      label,
+      state,
+      requests: trafficSummary.total,
+      ratePerSecond: trafficSummary.ratePerSecond,
+      at,
+    });
+  }
+  return readings.sort(
+    (left, right) =>
+      left.label.localeCompare(right.label) || left.key.localeCompare(right.key),
+  );
+}
+
+function latestTimestamp(timestamps: (string | null)[]): string | null {
   let latest: string | null = null;
   let latestMs = Number.NEGATIVE_INFINITY;
-  for (const reading of readings) {
-    if (!reading.at) continue;
-    const ms = Date.parse(reading.at);
+  for (const at of timestamps) {
+    if (!at) continue;
+    const ms = Date.parse(at);
     if (Number.isFinite(ms) && ms > latestMs) {
       latestMs = ms;
-      latest = reading.at;
+      latest = at;
     }
   }
   return latest;
+}
+
+export function latestCounterAt(
+  readings: CounterReading[],
+  backends: BackendReading[] = [],
+): string | null {
+  return latestTimestamp([
+    ...readings.map((reading) => reading.at),
+    ...backends.map((backend) => backend.at),
+  ]);
 }
 
 export function formatCounter(reading: CounterReading) {
@@ -159,4 +243,11 @@ export function formatCounter(reading: CounterReading) {
     return withUnit;
   }
   return `${withUnit} · ${rateFormat.format(reading.ratePerSecond)}/s`;
+}
+
+export function formatBackendTraffic(backend: BackendReading) {
+  if (backend.requests === null) return "No reading";
+  const value = totalFormat.format(backend.requests);
+  if (backend.ratePerSecond === null) return value;
+  return `${value} · ${rateFormat.format(backend.ratePerSecond)}/s`;
 }

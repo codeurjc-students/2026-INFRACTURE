@@ -8,6 +8,7 @@ export const TEMPLATE_MIME = "application/x-infracture-template";
 // Families shown in the list. A type not listed here goes to "Other".
 const GROUPS = [
   { name: "Services", types: ["HTTP_SERVICE", "WORKER"] },
+  { name: "Networking", types: ["LOAD_BALANCER"] },
   { name: "Data stores", types: ["POSTGRESQL", "REDIS"] },
   { name: "Messaging", types: ["RABBITMQ"] },
 ];

@@ -962,4 +962,201 @@ describe("execution client against the real API", () => {
       outcome: "COMPLETED",
     });
   }, 240_000);
+
+  it("saves, validates capability intersection, runs, and exposes per-backend Load Balancer metrics through the real API", async () => {
+    await signUp("loadbal");
+    projectId = await create("Load Balancer lab");
+    scenarioId = await createScenario(projectId, "Balanced cache aside");
+    const lbKey = crypto.randomUUID();
+    const api1Key = crypto.randomUUID();
+    const api2Key = crypto.randomUUID();
+    const dbKey = crypto.randomUUID();
+    const cacheKey = crypto.randomUUID();
+
+    const repeatedReadWorkload = {
+      targetKey: lbKey,
+      profile: "REPEATED_READ",
+      parameters: {
+        requestsPerSecond: 5,
+        virtualUsers: 2,
+        durationSeconds: 30,
+        datasetSize: 10,
+      },
+      seed: 7,
+    };
+
+    // Mixed CACHE_ASIDE + STATELESS backends -> REPEATED_READ is rejected with CAPABILITY_MISMATCH.
+    const mixed = await saveGraph(projectId, scenarioId, {
+      revision: 1,
+      components: [
+        {
+          key: lbKey,
+          templateKey: "load-balancer",
+          name: "edge-lb",
+          position: { x: 0, y: 0 },
+          profile: "ROUND_ROBIN",
+          parameters: {
+            healthCheckIntervalMs: 2000,
+            unhealthyThreshold: 2,
+            healthyThreshold: 2,
+          },
+        },
+        {
+          key: api1Key,
+          templateKey: "http-service",
+          name: "api-1",
+          position: { x: 260, y: -80 },
+          profile: "CACHE_ASIDE",
+          parameters: { responseDelayMs: 0 },
+        },
+        {
+          key: api2Key,
+          templateKey: "http-service",
+          name: "api-2",
+          position: { x: 260, y: 80 },
+          profile: "STATELESS",
+          parameters: { responseDelayMs: 0 },
+        },
+        {
+          key: dbKey,
+          templateKey: "postgresql",
+          name: "shared-db",
+          position: { x: 520, y: -80 },
+          profile: "DEFAULT",
+          parameters: {},
+        },
+        {
+          key: cacheKey,
+          templateKey: "redis",
+          name: "shared-cache",
+          position: { x: 520, y: 80 },
+          profile: "DEFAULT",
+          parameters: {},
+        },
+      ],
+      connections: [
+        { sourceKey: lbKey, port: "backends", targetKey: api1Key },
+        { sourceKey: lbKey, port: "backends", targetKey: api2Key },
+        { sourceKey: api1Key, port: "database", targetKey: dbKey },
+        { sourceKey: api1Key, port: "cache", targetKey: cacheKey },
+      ],
+      workload: repeatedReadWorkload,
+    });
+    expect(mixed.issues).toContainEqual(
+      expect.objectContaining({
+        code: "CAPABILITY_MISMATCH",
+        field: "targetKey",
+      }),
+    );
+
+    // Two CACHE_ASIDE backends -> valid with 0 issues, Run succeeds, and metrics include per-backend descriptors.
+    const balanced = await saveGraph(projectId, scenarioId, {
+      revision: mixed.revision,
+      components: [
+        {
+          key: lbKey,
+          templateKey: "load-balancer",
+          name: "edge-lb",
+          position: { x: 0, y: 0 },
+          profile: "ROUND_ROBIN",
+          parameters: {
+            healthCheckIntervalMs: 2000,
+            unhealthyThreshold: 2,
+            healthyThreshold: 2,
+          },
+        },
+        {
+          key: api1Key,
+          templateKey: "http-service",
+          name: "api-1",
+          position: { x: 260, y: -80 },
+          profile: "CACHE_ASIDE",
+          parameters: { responseDelayMs: 0 },
+        },
+        {
+          key: api2Key,
+          templateKey: "http-service",
+          name: "api-2",
+          position: { x: 260, y: 80 },
+          profile: "CACHE_ASIDE",
+          parameters: { responseDelayMs: 0 },
+        },
+        {
+          key: dbKey,
+          templateKey: "postgresql",
+          name: "shared-db",
+          position: { x: 520, y: -80 },
+          profile: "DEFAULT",
+          parameters: {},
+        },
+        {
+          key: cacheKey,
+          templateKey: "redis",
+          name: "shared-cache",
+          position: { x: 520, y: 80 },
+          profile: "DEFAULT",
+          parameters: {},
+        },
+      ],
+      connections: [
+        { sourceKey: lbKey, port: "backends", targetKey: api1Key },
+        { sourceKey: lbKey, port: "backends", targetKey: api2Key },
+        { sourceKey: api1Key, port: "database", targetKey: dbKey },
+        { sourceKey: api1Key, port: "cache", targetKey: cacheKey },
+        { sourceKey: api2Key, port: "database", targetKey: dbKey },
+        { sourceKey: api2Key, port: "cache", targetKey: cacheKey },
+      ],
+      workload: repeatedReadWorkload,
+    });
+    expect(balanced.issues).toEqual([]);
+
+    current = await runScenario(projectId, scenarioId, balanced.revision);
+    const metrics = await getExecutionMetrics(projectId, scenarioId, current.id);
+    expect(metrics.components).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          key: lbKey,
+          name: "edge-lb",
+          counters: expect.arrayContaining([
+            { name: "requests", kind: "COUNTER", unit: null },
+            { name: "active_backends", kind: "GAUGE", unit: null },
+            {
+              name: `backend:${api1Key}:requests`,
+              kind: "COUNTER",
+              unit: null,
+              subject: api1Key,
+              subjectLabel: "api-1",
+            },
+            {
+              name: `backend:${api1Key}:up`,
+              kind: "GAUGE",
+              unit: "state",
+              subject: api1Key,
+              subjectLabel: "api-1",
+            },
+            {
+              name: `backend:${api2Key}:requests`,
+              kind: "COUNTER",
+              unit: null,
+              subject: api2Key,
+              subjectLabel: "api-2",
+            },
+            {
+              name: `backend:${api2Key}:up`,
+              kind: "GAUGE",
+              unit: "state",
+              subject: api2Key,
+              subjectLabel: "api-2",
+            },
+          ]),
+        }),
+      ]),
+    );
+
+    current = await stopExecution(projectId, scenarioId, current.id);
+    await expect(released(scenarioId)).resolves.toMatchObject({
+      phase: "RELEASED",
+      outcome: "COMPLETED",
+    });
+  }, 240_000);
 });

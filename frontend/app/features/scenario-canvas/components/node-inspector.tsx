@@ -14,8 +14,10 @@ import type { ComponentTemplateDTO } from "~/features/component-catalogue/model/
 import type { ComponentTypeContractDTO } from "~/features/component-catalogue/model/ComponentTypeContractDTO";
 import { cn } from "cn";
 import {
+  formatBackendTraffic,
   formatCounter,
   latestCounterAt,
+  type BackendReading,
   type CounterReading,
 } from "../execution-counters";
 import { toneText, type StatusView } from "../execution-status";
@@ -58,6 +60,7 @@ export default function NodeInspector({
   runtime,
   response,
   counters = [],
+  backends = [],
   readOnly,
   dispatch,
   onClose,
@@ -71,6 +74,7 @@ export default function NodeInspector({
   runtime: StatusView | null;
   response: string | null;
   counters?: CounterReading[];
+  backends?: BackendReading[];
   // An experiment holds the scenario: the form shows the values but changes nothing.
   readOnly: boolean;
   dispatch: Dispatch<CanvasAction>;
@@ -80,6 +84,7 @@ export default function NodeInspector({
   const profileId = useId();
   const responseId = useId();
   const countersId = useId();
+  const backendsId = useId();
   const { data } = node;
   const profiles = contract?.profiles ?? [];
   const profile = profiles.find((candidate) => candidate.name === data.profile);
@@ -97,7 +102,7 @@ export default function NodeInspector({
   const expectsHttpResponse = profile
     ? profile.capabilities.includes("HTTP")
     : data.type === "HTTP_SERVICE";
-  const countersUpdatedAt = latestCounterAt(counters);
+  const countersUpdatedAt = latestCounterAt(counters, backends);
 
   return (
     <section
@@ -200,6 +205,46 @@ export default function NodeInspector({
                   </div>
                 ))}
               </dl>
+            </figure>
+          )}
+          {backends.length > 0 && (
+            <figure
+              aria-labelledby={backendsId}
+              className="flex flex-col gap-1"
+            >
+              <figcaption
+                id={backendsId}
+                className="type-caption text-muted-foreground"
+              >
+                Backends
+              </figcaption>
+              <ul className="flex flex-col gap-1.5 rounded-lg bg-background px-2.5 py-2 font-mono text-xs leading-4">
+                {backends.map((backend) => (
+                  <li
+                    key={backend.key}
+                    className="flex items-baseline justify-between gap-2"
+                  >
+                    <span className="flex min-w-0 items-baseline gap-2">
+                      <span className="truncate text-muted-foreground">
+                        {backend.label}
+                      </span>
+                      <span
+                        className={cn(
+                          "shrink-0 font-semibold",
+                          backend.state === "UP" && "text-healthy-text",
+                          backend.state === "DOWN" && "text-destructive",
+                          backend.state === null && "text-muted-foreground",
+                        )}
+                      >
+                        {backend.state ?? "No reading"}
+                      </span>
+                    </span>
+                    <span className="shrink-0 tabular-nums">
+                      {formatBackendTraffic(backend)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </figure>
           )}
         </section>

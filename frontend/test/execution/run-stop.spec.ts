@@ -1932,3 +1932,291 @@ test("runs Worker -> Redis result store, verifies real result:* keys with TTL, s
     await shot("2-completed");
   });
 });
+
+test("runs a ROUND_ROBIN Load Balancer over two CACHE_ASIDE backends with REPEATED_READ, survives stopping one backend, and restores it", async ({
+  page,
+}, testInfo) => {
+  const shot = (name: string) =>
+    page.screenshot({
+      path: testInfo.outputPath(`load-balancer-${name}.png`),
+      fullPage: true,
+    });
+  const node = (name: string) =>
+    page.locator(".react-flow__node").filter({ hasText: name });
+  const connect = async (
+    from: string,
+    port: string,
+    label: string,
+    to: string,
+  ) => {
+    const handle = await node(from)
+      .locator(`.react-flow__handle[data-handleid="${port}"]`)
+      .boundingBox();
+    const target = await node(to).boundingBox();
+    await page.mouse.move(
+      handle!.x + handle!.width / 2,
+      handle!.y + handle!.height / 2,
+    );
+    await page.mouse.down();
+    await page.mouse.move(
+      target!.x + target!.width / 2,
+      target!.y + target!.height / 2,
+      { steps: 10 },
+    );
+    await page.mouse.up();
+    await expect(
+      page.getByRole("group", { name: `${from} ${label} ${to}` }),
+    ).toBeVisible();
+  };
+
+  let scenarioPath = "";
+
+  await test.step("Build REPEATED_READ -> ROUND_ROBIN Load Balancer -> two CACHE_ASIDE backends sharing PostgreSQL and Redis", async () => {
+    await register(page, "loadbalancer");
+    const project = await post(page, "/api/v1/projects", "Load Balancer lab");
+    const scenario = await post(
+      page,
+      `/api/v1/projects/${project.id}/scenarios`,
+      "HAProxy failover",
+    );
+    scenarioPath = `/api/v1/projects/${project.id}/scenarios/${scenario.id}`;
+    await page.goto(`/projects/${project.id}/scenarios/${scenario.id}`);
+
+    const pane = page.locator(".react-flow__pane");
+    await page
+      .getByRole("button", { name: "Add Load Balancer" })
+      .dragTo(pane, { targetPosition: { x: 70, y: 180 } });
+    await inspector(page).getByLabel("Name").fill("edge-lb");
+    await inspector(page)
+      .getByLabel("healthCheckIntervalMs", { exact: true })
+      .fill("1000");
+    await inspector(page)
+      .getByLabel("unhealthyThreshold", { exact: true })
+      .fill("2");
+    await inspector(page)
+      .getByLabel("healthyThreshold", { exact: true })
+      .fill("2");
+
+    await page
+      .getByRole("button", { name: "Add HTTP Service" })
+      .dragTo(pane, { targetPosition: { x: 330, y: 70 } });
+    await inspector(page).getByLabel("Name").fill("api-1");
+    await inspector(page).getByLabel("Profile").click();
+    await page.getByRole("option", { name: "CACHE_ASIDE" }).click();
+
+    await page
+      .getByRole("button", { name: "Add HTTP Service" })
+      .dragTo(pane, { targetPosition: { x: 330, y: 290 } });
+    await inspector(page).getByLabel("Name").fill("api-2");
+    await inspector(page).getByLabel("Profile").click();
+    await page.getByRole("option", { name: "CACHE_ASIDE" }).click();
+
+    await page
+      .getByRole("button", { name: "Add PostgreSQL" })
+      .dragTo(pane, { targetPosition: { x: 590, y: 70 } });
+    await page
+      .getByRole("button", { name: "Add Redis" })
+      .dragTo(pane, { targetPosition: { x: 590, y: 290 } });
+
+    await page.getByRole("button", { name: "Fit view" }).click();
+    await page.waitForTimeout(300);
+
+    await connect("edge-lb", "backends", "Backends", "api-1");
+    await connect("edge-lb", "backends", "Backends", "api-2");
+    await connect("api-1", "database", "Database", "PostgreSQL");
+    await connect("api-1", "cache", "Cache", "Redis");
+    await connect("api-2", "database", "Database", "PostgreSQL");
+    await connect("api-2", "cache", "Cache", "Redis");
+
+    await page.getByRole("button", { name: "Load", exact: true }).click();
+    await inspector(page).getByRole("button", { name: "Add load" }).click();
+    await inspector(page).getByLabel("Profile").click();
+    await page.getByRole("option", { name: "REPEATED_READ" }).click();
+    await inspector(page).getByLabel("Target").click();
+    await page.getByRole("option", { name: "edge-lb" }).click();
+    await inspector(page).getByLabel("requestsPerSecond").fill("6");
+    await inspector(page).getByLabel("virtualUsers").fill("2");
+    await inspector(page).getByLabel("durationSeconds").fill("120");
+    await inspector(page).getByLabel("datasetSize").fill("10");
+    await inspector(page).getByLabel("seed").fill("7");
+
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Saved", exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Run" })).toBeEnabled();
+  });
+
+  let executionId = 0;
+  let lbKey = "";
+  let api1Key = "";
+  let api2Key = "";
+  let api1Container = "";
+
+  const latestLbCounters = async () => {
+    const response = await page.request.get(
+      `${scenarioPath}/executions/${executionId}/metrics`,
+    );
+    expect(response.status()).toBe(200);
+    const body = (await response.json()) as {
+      samples: {
+        componentKey: string;
+        counters: Record<string, number>;
+      }[];
+    };
+    const lbSamples = body.samples.filter(
+      (sample) => sample.componentKey === lbKey,
+    );
+    return lbSamples.at(-1)?.counters ?? {};
+  };
+
+  await test.step("Run and observe shared round-robin traffic on both UP backends", async () => {
+    await page.getByRole("button", { name: "Run" }).click();
+    await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
+    await expect(
+      node("edge-lb").getByText("Healthy", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      node("api-1").getByText("Healthy", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      node("api-2").getByText("Healthy", { exact: true }),
+    ).toBeVisible();
+
+    const current = await (
+      await page.request.get(`${scenarioPath}/executions/current`)
+    ).json();
+    executionId = current.id;
+    lbKey = current.components.find(
+      (c: { name: string }) => c.name === "edge-lb",
+    ).key;
+    api1Key = current.components.find(
+      (c: { name: string }) => c.name === "api-1",
+    ).key;
+    api2Key = current.components.find(
+      (c: { name: string }) => c.name === "api-2",
+    ).key;
+
+    // Wait until HAProxy Prometheus metrics report both backends UP and receiving traffic.
+    await expect
+      .poll(
+        async () => {
+          const c = await latestLbCounters();
+          return (
+            c.active_backends === 2 &&
+            c[`backend:${api1Key}:up`] === 1 &&
+            c[`backend:${api2Key}:up`] === 1 &&
+            (c[`backend:${api1Key}:requests`] ?? 0) > 0 &&
+            (c[`backend:${api2Key}:requests`] ?? 0) > 0
+          );
+        },
+        { timeout: 30_000, intervals: [1_000] },
+      )
+      .toBe(true);
+
+    await node("edge-lb").click();
+    const lbCounters = inspector(page).getByRole("figure", {
+      name: "Counters",
+    });
+    await expect(lbCounters).toContainText(/Active backends2/);
+    const lbBackends = inspector(page).getByRole("figure", {
+      name: "Backends",
+    });
+    await expect(lbBackends).toContainText(/api-1UP[1-9]\d*/);
+    await expect(lbBackends).toContainText(/api-2UP[1-9]\d*/);
+    await shot("1-both-up");
+  });
+
+  await test.step("Stop api-1 container: execution stays Running while api-2 is healthy, api-1 becomes DOWN, and api-2 absorbs all traffic", async () => {
+    const containers = docker(
+      "container",
+      "ls",
+      "-q",
+      "--filter",
+      INSTANCE_LABEL,
+      "--filter",
+      `label=io.infracture.component=${api1Key}`,
+    )
+      .split("\n")
+      .filter(Boolean);
+    expect(containers).toHaveLength(1);
+    api1Container = containers[0];
+    docker("stop", api1Container);
+
+    await expect(
+      node("api-1").getByText("Stopped", { exact: true }),
+    ).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(status(page)).toHaveText("Running");
+
+    // Wait until HAProxy marks api-1 DOWN (active_backends = 1) and record both counters.
+    await expect
+      .poll(
+        async () => {
+          const c = await latestLbCounters();
+          return (
+            c.active_backends === 1 &&
+            c[`backend:${api1Key}:up`] === 0 &&
+            c[`backend:${api2Key}:up`] === 1
+          );
+        },
+        { timeout: 30_000, intervals: [1_000] },
+      )
+      .toBe(true);
+
+    const afterDrop = await latestLbCounters();
+    const api1Frozen = afterDrop[`backend:${api1Key}:requests`];
+    const api2Before = afterDrop[`backend:${api2Key}:requests`];
+
+    // Confirm api-2 continues absorbing new traffic while api-1 receives zero additional requests.
+    await expect
+      .poll(
+        async () => {
+          const c = await latestLbCounters();
+          return (c[`backend:${api2Key}:requests`] ?? 0) > api2Before + 3;
+        },
+        { timeout: 25_000, intervals: [1_000] },
+      )
+      .toBe(true);
+    const afterAbsorb = await latestLbCounters();
+    expect(afterAbsorb[`backend:${api1Key}:requests`]).toBe(api1Frozen);
+    await expect(status(page)).toHaveText("Running");
+
+    const lbBackends = inspector(page).getByRole("figure", {
+      name: "Backends",
+    });
+    await expect(lbBackends).toContainText(/api-1DOWN/, { timeout: 15_000 });
+    await expect(lbBackends).toContainText(/api-2UP/, { timeout: 15_000 });
+    await shot("2-failover");
+  });
+
+  await test.step("Restart api-1 container: HAProxy restores it to UP and Stop cleans up all resources", async () => {
+    docker("start", api1Container);
+    await expect(
+      node("api-1").getByText("Healthy", { exact: true }),
+    ).toBeVisible({
+      timeout: 45_000,
+    });
+
+    await expect
+      .poll(
+        async () => {
+          const c = await latestLbCounters();
+          return (
+            c.active_backends === 2 &&
+            c[`backend:${api1Key}:up`] === 1 &&
+            c[`backend:${api2Key}:up`] === 1
+          );
+        },
+        { timeout: 30_000, intervals: [1_000] },
+      )
+      .toBe(true);
+    await shot("3-restored");
+
+    await page.getByRole("button", { name: "Stop" }).click();
+    await expect(status(page)).toHaveText("Completed", { timeout: 120_000 });
+    expect(experimentResources()).toEqual([]);
+    await shot("4-completed");
+  });
+});

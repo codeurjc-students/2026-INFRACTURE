@@ -48,7 +48,7 @@ import type { ScenarioDTO } from "~/features/projects/model/ScenarioDTO";
 import { HttpError } from "~/shared/api/api-fetch";
 import { getGraph, saveGraph } from "../api/graph-service";
 import type { ExecutionDTO } from "../model/ExecutionDTO";
-import { counterReadings } from "../execution-counters";
+import { backendReadings, counterReadings } from "../execution-counters";
 import {
   isSendingTraffic,
   nodeView,
@@ -72,7 +72,11 @@ import {
   toTraffic,
   useBoardViewport,
 } from "../canvas-view";
-import { connectionId, connectionIssue } from "../connections";
+import {
+  connectionId,
+  connectionIssue,
+  offeredCapabilitiesMap,
+} from "../connections";
 import {
   draftKey,
   toDraft,
@@ -213,10 +217,17 @@ function edgeIssue(
   target: ComponentNodeModel | undefined,
   issues: ValidationIssueDTO[],
   contractsByType: Map<string, ComponentTypeContractDTO>,
+  capabilitiesByNode: Map<string, string[] | null>,
 ) {
   const local =
     source && target
-      ? connectionIssue(source, edge.sourceHandle ?? "", target, contractsByType)
+      ? connectionIssue(
+          source,
+          edge.sourceHandle ?? "",
+          target,
+          contractsByType,
+          capabilitiesByNode,
+        )
       : null;
   return (
     local ??
@@ -234,6 +245,7 @@ function toDisplayedEdges(
   nodes: ComponentNodeModel[],
   issues: ValidationIssueDTO[],
   contractsByType: Map<string, ComponentTypeContractDTO>,
+  capabilitiesByNode: Map<string, string[] | null>,
 ): Edge[] {
   const byKey = new Map(nodes.map((node) => [node.id, node]));
   return edges.map((edge) => {
@@ -241,7 +253,14 @@ function toDisplayedEdges(
     const target = byKey.get(edge.target);
     const port = edge.sourceHandle ?? "";
     const label = portLabel(source, port, contractsByType);
-    const issue = edgeIssue(edge, source, target, issues, contractsByType);
+    const issue = edgeIssue(
+      edge,
+      source,
+      target,
+      issues,
+      contractsByType,
+      capabilitiesByNode,
+    );
     const color = issue ? "var(--destructive)" : undefined;
     return {
       ...edge,
@@ -261,6 +280,7 @@ function nodeConnections(
   edges: Edge[],
   issues: ValidationIssueDTO[],
   contractsByType: Map<string, ComponentTypeContractDTO>,
+  capabilitiesByNode: Map<string, string[] | null>,
 ): NodeConnection[] {
   const byKey = new Map(nodes.map((node) => [node.id, node]));
   return edges
@@ -275,7 +295,14 @@ function nodeConnections(
         outgoing,
         label: portLabel(source, port, contractsByType),
         other: (outgoing ? target : source)?.data.name ?? "",
-        issue: edgeIssue(edge, source, target, issues, contractsByType),
+        issue: edgeIssue(
+          edge,
+          source,
+          target,
+          issues,
+          contractsByType,
+          capabilitiesByNode,
+        ),
       };
     });
 }
@@ -504,10 +531,20 @@ function Editor({
       sending,
     ],
   );
+  const capabilitiesByNode = useMemo(
+    () => offeredCapabilitiesMap(state.nodes, state.edges, contractsByType),
+    [state.nodes, state.edges, contractsByType],
+  );
   const displayedEdges = useMemo(
     () =>
-      toDisplayedEdges(state.edges, state.nodes, state.issues, contractsByType),
-    [state.edges, state.nodes, state.issues, contractsByType],
+      toDisplayedEdges(
+        state.edges,
+        state.nodes,
+        state.issues,
+        contractsByType,
+        capabilitiesByNode,
+      ),
+    [state.edges, state.nodes, state.issues, contractsByType, capabilitiesByNode],
   );
 
   // Where an arrow may be dropped: on another node that offers what the port accepts,
@@ -524,24 +561,35 @@ function Editor({
     });
     return (
       !state.edges.some((edge) => edge.id === id) &&
-      connectionIssue(source, port, target, contractsByType) === null
+      connectionIssue(
+        source,
+        port,
+        target,
+        contractsByType,
+        capabilitiesByNode,
+      ) === null
     );
   }
 
   // The side panel shows the selected node, the scenario details, the issues or the load.
   const selected = state.nodes.find((node) => node.selected);
   const selectedId = selected?.id ?? null;
-  const selectedCounters = useMemo(
+  const selectedMetricComponent = useMemo(
     () =>
       selectedId
-        ? counterReadings(
-            metricsSeries.metrics?.components.find(
-              (component) => component.key === selectedId,
-            ),
-            metricsSeries.samples,
+        ? metricsSeries.metrics?.components.find(
+            (component) => component.key === selectedId,
           )
-        : [],
-    [selectedId, metricsSeries.metrics, metricsSeries.samples],
+        : undefined,
+    [selectedId, metricsSeries.metrics],
+  );
+  const selectedCounters = useMemo(
+    () => counterReadings(selectedMetricComponent, metricsSeries.samples),
+    [selectedMetricComponent, metricsSeries.samples],
+  );
+  const selectedBackends = useMemo(
+    () => backendReadings(selectedMetricComponent, metricsSeries.samples),
+    [selectedMetricComponent, metricsSeries.samples],
   );
   const panelOpen = Boolean(selected) || panel !== null;
   const errorCount = state.issues.filter(
@@ -1267,10 +1315,12 @@ function Editor({
                   state.edges,
                   state.issues,
                   contractsByType,
+                  capabilitiesByNode,
                 )}
                 runtime={runtime.get(selected.id)?.view ?? null}
                 response={runtime.get(selected.id)?.response ?? null}
                 counters={selectedCounters}
+                backends={selectedBackends}
                 readOnly={readOnly}
                 dispatch={dispatch}
                 onClose={() => select(null)}
@@ -1291,6 +1341,7 @@ function Editor({
                 profiles={workloadProfiles}
                 nodes={state.nodes}
                 contractsByType={contractsByType}
+                capabilitiesByNode={capabilitiesByNode}
                 issues={state.issues.filter(
                   (issue) => issue.target.kind === "WORKLOAD",
                 )}
