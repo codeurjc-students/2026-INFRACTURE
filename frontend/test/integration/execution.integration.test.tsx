@@ -1,6 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
+  getExecutionDetail,
+  getExecutionEventPage,
+  getExecutionHistory,
+} from "~/features/execution-history/api/execution-history-service";
+import { updateScenario } from "~/features/projects/api/scenario-service";
+import {
   executionEventsUrl,
   getCurrentExecution,
   getExecutionMetrics,
@@ -1158,5 +1164,116 @@ describe("execution client against the real API", () => {
       phase: "RELEASED",
       outcome: "COMPLETED",
     });
+  }, 240_000);
+
+  it("browses own paginated history, keeps immutable snapshots after scenario edits, and observes retention purge", async () => {
+    await signUp("histuser");
+    projectId = await create("History lab");
+    scenarioId = await createScenario(projectId, "Original run");
+    const apiKey = crypto.randomUUID();
+
+    const saved = await saveGraph(projectId, scenarioId, {
+      revision: 1,
+      components: [
+        {
+          key: apiKey,
+          templateKey: "http-service",
+          name: "frozen-api",
+          position: { x: 0, y: 0 },
+          profile: "STATELESS",
+          parameters: { responseDelayMs: 15 },
+        },
+      ],
+      connections: [],
+      workload: null,
+    });
+    current = await runScenario(projectId, scenarioId, saved.revision);
+    const runId = current.id;
+    current = await stopExecution(projectId, scenarioId, runId);
+    await expect(released(scenarioId)).resolves.toMatchObject({
+      phase: "RELEASED",
+      outcome: "COMPLETED",
+    });
+
+    // Rename the scenario and wipe its graph after the run finishes.
+    await updateScenario(projectId, scenarioId, {
+      name: "Renamed after run",
+      description: "Edited",
+    });
+    await saveGraph(projectId, scenarioId, {
+      revision: saved.revision,
+      components: [],
+      connections: [],
+      workload: null,
+    });
+
+    const page = await getExecutionHistory({
+      scenarioId: Number(scenarioId),
+      result: "COMPLETED",
+      sort: "recent",
+    });
+    expect(page.content).toHaveLength(1);
+    expect(page.content[0]).toMatchObject({
+      id: runId,
+      scenarioName: "Original run",
+      scenarioRevision: saved.revision,
+      outcome: "COMPLETED",
+    });
+
+    const detail = await getExecutionDetail(projectId, scenarioId, runId);
+    expect(detail).toMatchObject({
+      id: runId,
+      scenarioName: "Original run",
+      components: [
+        expect.objectContaining({
+          key: apiKey,
+          name: "frozen-api",
+          profile: "STATELESS",
+          parameters: { responseDelayMs: 15 },
+        }),
+      ],
+      evidence: {
+        logs: { retentionDays: 7, expiredAt: null },
+        events: { retentionDays: 30, expiredAt: null },
+        metrics: { retentionDays: 30, expiredAt: null },
+      },
+    });
+
+    const beforePurge = await getExecutionEventPage(
+      projectId,
+      scenarioId,
+      runId,
+      "EVENTS",
+    );
+    expect(beforePurge.items.length).toBeGreaterThan(0);
+    expect(beforePurge.expiredAt).toBeNull();
+
+    // Advance retention evaluation past 30 days through the test-only harness without touching JWT clock.
+    const csrf = cookies.get("XSRF-TOKEN") ?? "";
+    const purgeRes = await fetch(
+      "/api/v1/test-harness/retention/purge?advanceDays=31",
+      {
+        method: "POST",
+        headers: { "X-XSRF-TOKEN": csrf },
+      },
+    );
+    expect(purgeRes.status).toBe(200);
+
+    const afterPurge = await getExecutionDetail(projectId, scenarioId, runId);
+    expect(afterPurge.scenarioName).toBe("Original run");
+    expect(afterPurge.components[0]?.name).toBe("frozen-api");
+    expect(afterPurge.evidence?.events.expiredAt).not.toBeNull();
+    // WaitingRuntimeEngine collected no logs or metrics, so they stay never-collected (null).
+    expect(afterPurge.evidence?.logs.expiredAt).toBeNull();
+    expect(afterPurge.evidence?.metrics.expiredAt).toBeNull();
+
+    const expiredEvents = await getExecutionEventPage(
+      projectId,
+      scenarioId,
+      runId,
+      "EVENTS",
+    );
+    expect(expiredEvents.items).toEqual([]);
+    expect(expiredEvents.expiredAt).not.toBeNull();
   }, 240_000);
 });

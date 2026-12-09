@@ -543,8 +543,10 @@ class ExecutionApiSystemTests {
         String rest = alice.read().accept("text/event-stream").header("Last-Event-ID", cursor).get(events)
                 .then().statusCode(200).extract().asString();
         assertThat(messages(rest)).hasSize(3).allSatisfy(message -> assertThat(message).contains("event:event"));
+        String lastId = sent.getLast().lines().findFirst().orElseThrow();
         assertThat(alice.read().accept("text/event-stream").queryParam("after", 999_999).get(events).then()
-                .statusCode(200).extract().asString()).startsWith("event:reset").contains("\"phase\":\"RELEASED\"");
+                .statusCode(200).extract().asString()).startsWith(lastId + "\nevent:reset")
+                .contains("\"phase\":\"RELEASED\"");
 
         bob.read().accept("text/event-stream").get(events).then().statusCode(404);
         given().port(port).accept("text/event-stream").get(events).then().statusCode(401);

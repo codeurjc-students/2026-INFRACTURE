@@ -143,12 +143,15 @@ Rutas relativas a `backend/src/main/java/es/codeurjc/infracture/`. Los `*DTO` so
 
 | Clase | Qué hace | Quién la usa |
 | --- | --- | --- |
-| `ExecutionController` | Run (`POST …/executions`), Stop (`…/{id}/stop`), la ejecución actual (`…/current`) y su flujo de eventos (`…/{id}/events`, SSE). | Front: `execution-service`, `use-execution-events`. |
-| `ExecutionEventStream`, `TooManyStreamsException` | Envía los eventos de una ejecución a una pestaña, cada uno con su id como cursor, en un hilo virtual: lee la base de datos cuando `ExecutionEventSignal` avisa y como mucho cada 15 s (cada segundo si nadie escucha), manda `renew` al caducar el token, `reset` si el cursor ya no existe y un latido cada 15 s. Cinco flujos por cuenta como mucho (429). Al apagarse el backend, cierra todos. | `ExecutionController`. |
-| `ExecutionDTO`, `ExecutedComponentDTO`, `ExecutedWorkloadDTO`, `RunExecutionDTO`, `ExecutionMapper` | La ejecución en JSON con cada nodo, su estado y su respuesta, y la carga congelada con el resumen de k6. | `ExecutionController`. |
+| `ExecutionController` | Run (`POST …/executions`), Stop (`…/{id}/stop`), ejecución actual (`…/current`), detalle propietario (`…/{id}`), página acotada de eventos/logs (`…/{id}/event-page`) y flujo SSE (`…/{id}/events`). | Front: `execution-service`, `execution-history-service`, `use-execution-events`. |
+| `ExecutionHistoryController` | `GET /api/v1/executions`: listado paginado solo del propietario con filtros por escenario, resultado y fechas y ordenación en BD. | Front: `execution-history-service`. |
+| `ExecutionEventStream`, `TooManyStreamsException` | Envía los eventos de una ejecución a una pestaña, cada uno con su id como cursor, en un hilo virtual: lee la base de datos cuando `ExecutionEventSignal` avisa y como mucho cada 15 s (cada segundo si nadie escucha), manda `renew` al caducar el token, `reset` con `id:<último-cursor>` si el cursor ya no existe y un latido cada 15 s. Cinco flujos por cuenta como mucho (429). Al apagarse el backend, cierra todos. | `ExecutionController`. |
+| `ExecutionDTO`, `ExecutedComponentDTO`, `ExecutedConnectionDTO`, `ExecutedWorkloadDTO`, `ExecutionEvidenceDTO`, `ExecutionSummaryDTO`, `ExecutionEventPageDTO`, `RunExecutionDTO`, `ExecutionMapper` | Representaciones JSON de la ejecución completa (snapshot inmutable, conexiones, plan sin secretos y estado de retención `evidence`), resumen paginado del historial y páginas acotadas de eventos/logs (compartiendo formato de ítem con SSE). | `ExecutionController`, `ExecutionHistoryController`. |
 | `ExecutionMetricsController`, `ExecutionMetricsDTO`, `MetricComponentDTO`, `MetricDescriptorDTO`, `MetricSampleDTO` | `GET …/executions/{id}/metrics`: la serie de CPU, memoria y métricas de todos los nodos de una ejecución, con su fuente, unidades, límites y los contadores y *gauges* declarados por cada nodo (`counters` como lista de `MetricDescriptorDTO` con `name`, `kind`, `unit` y los opcionales `subject`/`subjectLabel` para métricas por backend). | Front: `execution-service`, `use-execution-metrics`. |
 | `ExecutionExceptionHandler` | Convierte un Run con errores en 422 con la lista de incidencias. | Spring. |
-| `ExecutionService`, `ExecutionView` | Reserva la revisión exacta (idempotente, una sola activa), apunta Stop y lee la actual o una del propietario. Devuelve la vista completa, leída dentro de su transacción, porque la capa web no tiene sesión de base de datos. No toca Docker. | `ExecutionController`. |
+| `ExecutionService`, `ExecutionView` | Reserva la revisión exacta (idempotente, una sola activa), apunta Stop y lee la actual o una del propietario (`getOwn`). Devuelve la vista completa (incluyendo política de retención), leída dentro de su transacción, porque la capa web no tiene sesión de base de datos. No toca Docker. | `ExecutionController`, `ExecutionHistoryService`. |
+| `ExecutionHistoryService`, `ExecutionHistorySort`, `ExecutionResultFilter`, `ExecutionEventCategory` | Listado paginado del historial propio (con validación de rango y ordenación en BD) y lectura acotada por cursor (`limit + 1`) de eventos (`STATE`/`EVENT`) o logs (`LOG`) con metadatos de retención. | `ExecutionHistoryController`, `ExecutionController`. |
+| `EvidenceRetentionPolicy`, `EvidenceRetentionConfiguration`, `EvidenceRetentionService` | Política configurable en días enteros positivos (`logs` 7 d, `events` y `metrics` 30 d desde `released_at`) publicada como bean y purga periódica/invocable por lotes acotados en SQL nativo dirigida con `EXISTS` desde `executions`, preservando resúmenes, snapshots y ejecuciones activas o sin evidencia recogida. | Spring (`@Scheduled`), `ExecutionService`, `ExecutionHistoryService`. |
 | `ExecutionEventSignal` | Despierta a los flujos de una ejecución cuando PostgreSQL avisa de eventos nuevos (trigger de V17, `LISTEN execution_events`) con una conexión propia fuera del pool. Si la conexión se cae, reconecta cada segundo y, al volver, despierta a todos (ADR 0017). | `ExecutionEventStream`. |
 | `ExecutionFeed` | Lo siguiente que recibe un observador: hasta 200 eventos tras su cursor, si la ejecución terminó y si la cuenta sigue activa. | `ExecutionEventStream`. |
 | `CounterScraper` | Consulta en paralelo el endpoint `/metrics` de los nodos que declaran contadores (plazo de 3 s), filtra cada serie Prometheus por sus etiquetas opcionales (o suma todas si no declara filtro) y omite los nodos que no responden. | `TelemetryCollector`. |
@@ -168,14 +171,14 @@ Rutas relativas a `backend/src/main/java/es/codeurjc/infracture/`. Los `*DTO` so
 | `LogRedactor` | Limpia cada línea de log: los secretos del propio backend, las contraseñas temporales de la ejecución, el valor tras `password=` o `token=`, los tokens Bearer y los JWT, y corta a 500 caracteres. | `ExecutionJournal`. |
 | `ServiceProbe` | Una petición `GET /` al servicio como evidencia de que funciona (hasta 16 KiB, conservando también cuerpos no-2xx como `502`/`504` `problem+json`). | Reconciler. |
 | `ScenarioNotRunnableException` | Run encontró errores; lleva las incidencias. | `ExecutionService`, handler. |
-| `Execution` | La entidad: fase, causa de parada (gana la más grave), resultado, plazo del tiempo límite, copia congelada y plan. Lleva aparte los fallos de limpieza, que no cambian el resultado. | Servicio, reconciler. |
+| `Execution` | La entidad: fase, causa de parada (gana la más grave), resultado, plazo del tiempo límite, nombre congelado del escenario, copia congelada, plan, duración generada (`duration_seconds`) y marcas de purga de solo lectura (`*_purged_at`, V30). Lleva aparte los fallos de limpieza, que no cambian el resultado. | Servicio, reconciler, historial. |
 | `ExecutedComponent` | Copia inmutable de un nodo tal como estaba al reservar. | `Execution`, `MetricSample`. |
 | `ExecutionPlan` | Lo que se ejecuta, en términos de Infracture: proyecto, etiquetas, un servicio por nodo (clave, `host`, `Container`, `Wiring`, sonda HTTP o por comando, evidencia, `Counters` con endpoint y series tipadas `MetricSeries` con `metric`, `MetricKind` `COUNTER`/`GAUGE`, `unit`, filtro `labels` opcional y `subject` UUID opcional, límites) y la carga con su objetivo. Se guarda en `executions.plan` (JSONB). | `PlanCompiler`, motor, reconciler, métricas, DTO. |
 | `MetricSample`, `MetricSampleRepository` | CPU, memoria y contadores acumulados de un nodo en un instante, con valores vacíos o contadores ausentes si no hubo lectura; tablas `execution_metric_samples` (V19) y `execution_counter_samples` (V23). La consulta de una página por cursor y rango. | `TelemetryCollector`, `ExecutionMetricsService`. |
 | `ExecutedWorkload`, `LoadSummary` | Copia de la carga al reservar y el resumen agregado de k6 al terminar; lo que k6 no midió queda vacío. Se guarda el primer resumen. | `Execution`, reconciler, DTO. |
 | `Phase`, `StopCause`, `Outcome` | Qué hace el motor, por qué para y cómo acabó. | `Execution`, DTO. |
-| `ExecutionRepository` | La ejecución activa (con bloqueo y nodos), la última de un escenario y si un escenario está reservado. | Servicio, reconciler, reservas. |
-| `ExecutionEvent`, `ExecutionEventRepository` | Un hecho de la ejecución (`STATE`, `EVENT` o `LOG`), inmutable, con su id creciente como cursor; tabla `execution_events` (V16), que avisa de cada inserción (V17). Las consultas por cursor, por tipo y el recuento de líneas por nodo. | Diario, `ExecutionFeed`. |
+| `ExecutionRepository` | La ejecución activa (con bloqueo y nodos), la última de un escenario, si un escenario está reservado y `searchOwnHistory` paginado del propietario con `@EntityGraph`. | Servicio, historial, reconciler, reservas. |
+| `ExecutionEvent`, `ExecutionEventRepository` | Un hecho de la ejecución (`STATE`, `EVENT` o `LOG`), inmutable, con su id creciente como cursor; tabla `execution_events` (V16), que avisa de cada inserción (V17). Consultas por cursor, por tipo, paginación por categoría (`findByExecutionIdAndKindInAndIdGreaterThanOrderById`) y recuento de líneas por nodo. | Diario, `ExecutionFeed`, `ExecutionHistoryService`. |
 
 ### `shared` y arranque
 
@@ -202,13 +205,14 @@ Rutas relativas a `frontend/app/`. Los ficheros de `features/*/model/` son los t
 | `private-layout.tsx` | Envuelve las páginas privadas y exige sesión (`requireUser`). |
 | `projects.tsx`, `new-project.tsx`, `project.tsx` | Lista, alta, detalle editable, portada automática con selección de escenario representativo y publicación/retirada de proyectos propios. |
 | `new-scenario.tsx`, `scenario.tsx` | Alta de escenario y el editor; `scenario.tsx` carga todo lo que necesita el lienzo, también la ejecución actual. |
+| `execution-history.tsx`, `execution-detail.tsx` | Historial paginado del propietario (`/history`) con filtros de resultado/fechas/escenario y ordenación, y vista de detalle inmutable (`/projects/:projectId/scenarios/:scenarioId/executions/:executionId`) con snapshot congelado y evidencias retenidas o caducadas. |
 
 ### `shared/` y `components/`
 
 | Fichero | Qué hace |
 | --- | --- |
 | `shared/api/api-fetch.ts` | Todas las llamadas HTTP: añade CSRF, renueva la sesión ante un 401 y convierte los errores en `HttpError`. |
-| `components/app-header.tsx`, `logo.tsx`, `paged-list.tsx`, `user-avatar.tsx` | Barra superior compartida (Discover, Projects con sesión, catálogo y cuenta/acceso), isotipo, lista paginada y la foto de la cuenta en círculo, con las iniciales si no hay. `components/ui/` son los componentes de shadcn sin cambios. |
+| `components/app-header.tsx`, `logo.tsx`, `paged-list.tsx`, `user-avatar.tsx` | Barra superior compartida (Discover, Projects y History con sesión, catálogo y cuenta/acceso), isotipo, lista paginada y la foto de la cuenta en círculo, con las iniciales si no hay. `components/ui/` son los componentes de shadcn sin cambios. |
 
 ### `features/auth`, `features/admin` y `features/projects`
 
@@ -250,6 +254,15 @@ Rutas relativas a `frontend/app/`. Los ficheros de `features/*/model/` son los t
 | `components/execution-activity.tsx` | Panel Activity: lo que pasó en el experimento, con hora y origen (el experimento, un componente o la carga), y el estado del flujo. |
 | `components/execution-metrics.tsx` | Panel bajo el canvas con la CPU y la memoria de cada nodo (Recharts), a partir de la serie que mantiene `scenario-canvas.tsx`: una fila por componente con su estado, límite del contenedor, último valor y huecos donde no hubo lectura. Run lo abre, se pliega y se redimensiona, y recuerda altura y estado en el navegador. |
 | `components/component-icon.tsx` | Icono vectorial y etiqueta legible (`formatComponentType`) de cada tipo de componente. |
+
+### `features/execution-history`
+
+| Fichero | Qué hace |
+| --- | --- |
+| `api/execution-history-service.ts` | Llamadas HTTP al historial paginado (`GET /api/v1/executions`), detalle de ejecución (`…/executions/{id}`) y páginas acotadas de eventos/logs (`…/event-page`). |
+| `history-format.ts` | Etiquetas de resultado sin falsos éxitos según `stopCause`, formateo de duraciones/fechas y conversión/validación de rangos locales `[from, to)`. |
+| `components/execution-history-row.tsx` | Fila del historial con identidad congelada del escenario y revisión, estado real, duración, filtro rápido por escenario y acceso al detalle. |
+| `components/execution-evidence-panel.tsx` | Panel de evidencias del detalle (métricas con reintento, eventos y logs paginados) diferenciando caducado por retención, nunca recogido, cero real y error recuperable. |
 
 ## Fuera de las aplicaciones
 

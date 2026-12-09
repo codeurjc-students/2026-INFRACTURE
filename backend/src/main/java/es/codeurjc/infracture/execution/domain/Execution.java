@@ -53,6 +53,10 @@ public class Execution {
     @Column(name = "scenario_revision", nullable = false, updatable = false)
     private int scenarioRevision;
 
+    // Frozen when reserved so later scenario renames do not change history; null on older rows.
+    @Column(name = "scenario_name", updatable = false)
+    private String scenarioName;
+
     @OneToMany(mappedBy = "execution", cascade = CascadeType.ALL)
     @OrderBy("id")
     private List<ExecutedComponent> components = new ArrayList<>();
@@ -113,12 +117,27 @@ public class Execution {
     @Column(name = "released_at")
     private Instant releasedAt;
 
+    // Written only by the native retention purge; kept read-only here so JPA flushes never overwrite it.
+    @Column(name = "logs_purged_at", insertable = false, updatable = false)
+    private Instant logsPurgedAt;
+
+    @Column(name = "events_purged_at", insertable = false, updatable = false)
+    private Instant eventsPurgedAt;
+
+    @Column(name = "metrics_purged_at", insertable = false, updatable = false)
+    private Instant metricsPurgedAt;
+
+    // Computed in PostgreSQL from released_at - created_at so history can sort by duration in the database.
+    @Column(name = "duration_seconds", insertable = false, updatable = false)
+    private Long durationSeconds;
+
     protected Execution() {
     }
 
     public Execution(Scenario scenario, Map<ComponentType, Integer> contractVersions, Integer workloadContractVersion) {
         this.scenario = scenario;
         this.scenarioRevision = scenario.getRevision();
+        this.scenarioName = scenario.getName();
         for (Component component : scenario.getComponents()) {
             components.add(new ExecutedComponent(this, component, contractVersions.get(component.getType())));
         }
@@ -291,6 +310,16 @@ public class Execution {
         return scenarioRevision;
     }
 
+    public String getScenarioName() {
+        return scenarioName;
+    }
+
+    // Returns the frozen scenario name; older executions saved before scenario_name existed fall back
+    // to the scenario's current name.
+    public String getEffectiveScenarioName() {
+        return scenarioName != null ? scenarioName : scenario.getName();
+    }
+
     public List<ExecutedComponent> getComponents() {
         return Collections.unmodifiableList(components);
     }
@@ -338,6 +367,28 @@ public class Execution {
 
     public Instant getReleasedAt() {
         return releasedAt;
+    }
+
+    public Instant getLogsPurgedAt() {
+        return logsPurgedAt;
+    }
+
+    public Instant getEventsPurgedAt() {
+        return eventsPurgedAt;
+    }
+
+    public Instant getMetricsPurgedAt() {
+        return metricsPurgedAt;
+    }
+
+    public Long getDurationSeconds() {
+        if (durationSeconds != null) {
+            return durationSeconds;
+        }
+        if (createdAt != null && releasedAt != null) {
+            return Duration.between(createdAt, releasedAt).toSeconds();
+        }
+        return null;
     }
 
     public Instant getDeadlineAt() {

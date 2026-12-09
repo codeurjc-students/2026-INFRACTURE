@@ -1356,6 +1356,7 @@ function Editor({
                 execution={experiment.execution}
                 events={experiment.events}
                 stream={experiment.stream}
+                resetNotice={experiment.resetNotice}
                 onClose={() => setPanel(null)}
               />
             )}

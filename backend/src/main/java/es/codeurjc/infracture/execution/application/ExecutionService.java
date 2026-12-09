@@ -39,17 +39,19 @@ public class ExecutionService {
     private final ContractCatalog contracts;
     private final PlanCompiler planCompiler;
     private final ExecutionJournal journal;
+    private final EvidenceRetentionPolicy retention;
     private final Clock clock;
 
     public ExecutionService(ExecutionRepository repository, ScenarioService scenarioService,
             ScenarioValidator validator, ContractCatalog contracts, PlanCompiler planCompiler,
-            ExecutionJournal journal, Clock clock) {
+            ExecutionJournal journal, EvidenceRetentionPolicy retention, Clock clock) {
         this.repository = repository;
         this.scenarioService = scenarioService;
         this.validator = validator;
         this.contracts = contracts;
         this.planCompiler = planCompiler;
         this.journal = journal;
+        this.retention = retention;
         this.clock = clock;
     }
 
@@ -136,14 +138,17 @@ public class ExecutionService {
         return found.get();
     }
 
-    // Read inside the transaction: the frozen nodes and load are lazy, and the web layer has no session.
-    // getComponents() wraps the lazy list, so Hibernate.initialize cannot see it; size() reaches it and
-    // loads it.
+    // Read inside the transaction: the frozen nodes, connections, scenario and load are lazy, and the web
+    // layer has no session. getComponents()/getConnections() wrap the lazy lists, so size() loads them.
     @SuppressWarnings("java:S2201")
     private ExecutionView view(Execution execution) {
+        execution.getScenario().getProject().getId();
+        execution.getScenario().getName();
         execution.getComponents().size();
+        execution.getConnections().size();
         execution.getWorkload();
-        return new ExecutionView(execution, journal.nodes(execution.getId()), execution.secondsLeft(clock.instant()));
+        return new ExecutionView(execution, journal.nodes(execution.getId()), execution.secondsLeft(clock.instant()),
+                retention);
     }
 
     // A double click or a retry after a lost response gets the execution it already

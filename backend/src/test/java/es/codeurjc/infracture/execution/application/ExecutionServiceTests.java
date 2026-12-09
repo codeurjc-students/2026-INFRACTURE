@@ -75,6 +75,7 @@ class ExecutionServiceTests {
             new PlanCompiler(List.of(new HttpServiceDriver("infracture/demo-app:0.1.0")), "local",
                     "infracture/load-generator:0.1.0"),
             new ExecutionJournal(events.repository, new LogRedactor(new ExecutionCredentials(), "", "")),
+            EvidenceRetentionPolicy.DEFAULT,
             Clock.fixed(NOW, ZoneOffset.UTC));
     private final Project project = new Project(new User("alice", "hash", OWNER, "Alice", UserRole.USER), "Lab", null);
 
@@ -171,6 +172,7 @@ class ExecutionServiceTests {
                 new PlanCompiler(List.of(new HttpServiceDriver("infracture/demo-app:0.1.0"), new StubRabbitmqDriver()),
                         "local", "infracture/load-generator:0.1.0"),
                 new ExecutionJournal(events.repository, new LogRedactor(new ExecutionCredentials(), "", "")),
+                EvidenceRetentionPolicy.DEFAULT,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         when(scenarioService.lockOwnScenario(OWNER, 5L, 3L)).thenReturn(scenario(3L, stateless(), rabbitmq()));
         when(repository.findByReleasedAtIsNull()).thenReturn(Optional.empty());
@@ -216,6 +218,7 @@ class ExecutionServiceTests {
                         new RabbitmqDriver("rabbitmq:test"), new PostgresqlDriver("postgres:test")),
                         "local", "infracture/load-generator:0.1.0"),
                 new ExecutionJournal(events.repository, new LogRedactor(new ExecutionCredentials(), "", "")),
+                EvidenceRetentionPolicy.DEFAULT,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         Scenario scenario = new Scenario(project, "Run", null);
         ReflectionTestUtils.setField(scenario, "id", 3L);

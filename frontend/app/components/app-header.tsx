@@ -38,9 +38,14 @@ export default function AppHeader() {
             Discover
           </NavLink>
           {user && (
-            <NavLink to="/projects" className={navLinkClass}>
-              Projects
-            </NavLink>
+            <>
+              <NavLink to="/projects" className={navLinkClass}>
+                Projects
+              </NavLink>
+              <NavLink to="/history" className={navLinkClass}>
+                History
+              </NavLink>
+            </>
           )}
           {user?.role === "ADMIN" && (
             <NavLink
