@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 import es.codeurjc.infracture.catalog.domain.ComponentConfiguration;
 import es.codeurjc.infracture.catalog.domain.ComponentTemplate;
 import es.codeurjc.infracture.catalog.domain.ComponentType;
+import es.codeurjc.infracture.execution.application.EvidenceRetentionPolicy;
 import es.codeurjc.infracture.execution.application.ExecutionEventSignal;
 import es.codeurjc.infracture.execution.application.ExecutionFeed;
 import es.codeurjc.infracture.execution.application.ExecutionFeed.Batch;
@@ -69,7 +70,7 @@ class ExecutionEventStreamTests {
                 Map.of("http-service", http));
         Execution execution = new Execution(scenario, Map.of(ComponentType.HTTP_SERVICE, 1), null);
         ReflectionTestUtils.setField(execution, "id", 12L);
-        view = new ExecutionView(execution, Map.of(), null);
+        view = new ExecutionView(execution, Map.of(), null, EvidenceRetentionPolicy.DEFAULT);
     }
 
     @Test
@@ -139,7 +140,8 @@ class ExecutionEventStreamTests {
         stream.send(emitter, OWNER_ID, VERSION, view, 99L, TOKEN_EXPIRES, () -> false);
 
         assertThat(emitter.messages).singleElement().asString()
-                .startsWith("event:reset|ExecutionDTO[id=12, scenarioId=null, scenarioRevision=2, phase=RESERVED");
+                .startsWith(
+                        "id:40|event:reset|ExecutionDTO[id=12, scenarioId=null, scenarioRevision=2, phase=RESERVED");
     }
 
     @Test

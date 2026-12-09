@@ -1,5 +1,6 @@
 package es.codeurjc.infracture.execution.api;
 
+import es.codeurjc.infracture.execution.application.EvidenceRetentionPolicy;
 import es.codeurjc.infracture.execution.application.ExecutionView;
 import es.codeurjc.infracture.execution.application.ExecutionView.Node;
 import es.codeurjc.infracture.execution.domain.ExecutedComponent;
@@ -13,19 +14,51 @@ import org.mapstruct.MappingConstants;
 @Mapper(componentModel = MappingConstants.ComponentModel.SPRING)
 public interface ExecutionMapper {
 
-    // Joins the frozen nodes with what the backend last saw of each one.
+    // Joins the frozen nodes with what the backend last saw of each one, plus frozen connections and retention.
     default ExecutionDTO toDTO(ExecutionView view) {
+        Execution execution = view.execution();
         List<ExecutedComponentDTO> components = new ArrayList<>();
-        for (ExecutedComponent component : view.execution().getComponents()) {
+        for (ExecutedComponent component : execution.getComponents()) {
             Node seen = view.node(component.getKey());
-            components.add(new ExecutedComponentDTO(component.getKey(), component.getName(), component.getType(),
-                    seen.status(), seen.response()));
+            components.add(new ExecutedComponentDTO(
+                    component.getKey(),
+                    component.getName(),
+                    component.getType(),
+                    component.getContractVersion(),
+                    component.getProfile(),
+                    component.getParameters(),
+                    seen.status(),
+                    seen.response()));
         }
-        return toDTO(view.execution(), components, view.secondsLeft());
+        List<ExecutedConnectionDTO> connections = execution.getConnections().stream()
+                .map(connection -> new ExecutedConnectionDTO(
+                        connection.sourceKey(), connection.port(), connection.targetKey()))
+                .toList();
+        EvidenceRetentionPolicy policy = view.retention();
+        ExecutionEvidenceDTO evidence = new ExecutionEvidenceDTO(
+                new ExecutionEvidenceDTO.Category(policy.logsDays(), execution.getLogsPurgedAt()),
+                new ExecutionEvidenceDTO.Category(policy.eventsDays(), execution.getEventsPurgedAt()),
+                new ExecutionEvidenceDTO.Category(policy.metricsDays(), execution.getMetricsPurgedAt()));
+        return toDTO(execution, components, connections, view.secondsLeft(), evidence);
     }
 
+    @Mapping(target = "projectId", source = "execution.scenario.project.id")
     @Mapping(target = "scenarioId", source = "execution.scenario.id")
+    @Mapping(target = "scenarioName", expression = "java(execution.getEffectiveScenarioName())")
     @Mapping(target = "components", source = "components")
+    @Mapping(target = "connections", source = "connections")
     @Mapping(target = "secondsLeft", source = "secondsLeft")
-    ExecutionDTO toDTO(Execution execution, List<ExecutedComponentDTO> components, Long secondsLeft);
+    @Mapping(target = "evidence", source = "evidence")
+    ExecutionDTO toDTO(
+            Execution execution,
+            List<ExecutedComponentDTO> components,
+            List<ExecutedConnectionDTO> connections,
+            Long secondsLeft,
+            ExecutionEvidenceDTO evidence);
+
+    @Mapping(target = "projectId", source = "scenario.project.id")
+    @Mapping(target = "projectName", source = "scenario.project.name")
+    @Mapping(target = "scenarioId", source = "scenario.id")
+    @Mapping(target = "scenarioName", expression = "java(execution.getEffectiveScenarioName())")
+    ExecutionSummaryDTO toSummaryDTO(Execution execution);
 }

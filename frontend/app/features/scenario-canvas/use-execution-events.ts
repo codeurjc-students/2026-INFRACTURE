@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { renewSession } from "~/shared/api/api-fetch";
 import { executionEventsUrl } from "./api/execution-service";
+import type { ExecutionDTO } from "./model/ExecutionDTO";
 import type { ExecutionEventDTO } from "./model/ExecutionEventDTO";
 
 // The page keeps the latest events only; the backend keeps the rest.
@@ -28,18 +29,23 @@ export function useExecutionEvents(
 ) {
   const [events, setEvents] = useState<ExecutionEventDTO[]>([]);
   const [state, setState] = useState<StreamState>("closed");
+  const [resetNotice, setResetNotice] = useState<string | null>(null);
   // Always the latest onChange, without reopening the stream when it changes.
   const notifyChange = useEffectEvent(onChange);
 
   useEffect(() => {
-    if (executionId === null) return;
+    setEvents([]);
+    setResetNotice(null);
+    if (executionId === null) {
+      setState("closed");
+      return;
+    }
     const id = executionId;
     let source: EventSource | null = null;
     let cursor = 0;
     let finished = false;
     // Refusals in a row without the stream opening; a second one means renewing does not help.
     let refusals = 0;
-    setEvents([]);
     setState("connecting");
 
     function open() {
@@ -57,9 +63,25 @@ export function useExecutionEvents(
           receive(JSON.parse((message as MessageEvent<string>).data)),
         );
       }
-      // The cursor is gone, for example purged: the page reads the execution again and takes what follows.
-      current.addEventListener("reset", () => {
+      // The cursor is gone, for example purged: the page reloads current state and explains the gap.
+      // A released execution will never emit again, so close the stream to prevent reconnecting in a loop.
+      current.addEventListener("reset", (message) => {
         cursor = 0;
+        setResetNotice(
+          "Earlier updates are no longer kept; showing the current state.",
+        );
+        try {
+          const snapshot = JSON.parse(
+            (message as MessageEvent<string>).data,
+          ) as Partial<ExecutionDTO>;
+          if (snapshot.phase === "RELEASED") {
+            finished = true;
+            current.close();
+            setState("closed");
+          }
+        } catch {
+          // Non-JSON payload still reloads via notifyChange.
+        }
         notifyChange();
       });
       current.addEventListener("renew", (message) => {
@@ -111,5 +133,5 @@ export function useExecutionEvents(
     };
   }, [projectId, scenarioId, executionId]);
 
-  return { events, state };
+  return { events, state, resetNotice };
 }

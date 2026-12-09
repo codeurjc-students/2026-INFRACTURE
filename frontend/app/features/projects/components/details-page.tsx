@@ -31,7 +31,11 @@ export default function DetailsPage({
 }
 
 // Error boundary body for a project or scenario page: not found (404/400) or retry.
-export function DetailsError({ subject }: { subject: "Project" | "Scenario" }) {
+export function DetailsError({
+  subject,
+}: {
+  subject: "Project" | "Scenario" | "Execution";
+}) {
   const error = useRouteError();
   const revalidator = useRevalidator();
 

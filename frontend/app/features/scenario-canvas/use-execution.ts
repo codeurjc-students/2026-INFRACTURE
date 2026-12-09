@@ -67,10 +67,15 @@ export function useExecution(
         if (more) readAgain();
       });
   }
+  // Once a released execution's events have expired, opening SSE would loop forever because
+  // the terminal PHASE RELEASED event no longer exists.
+  const eventsExpired =
+    execution?.phase === "RELEASED" &&
+    execution.evidence?.events?.expiredAt != null;
   const live = useExecutionEvents(
     projectId,
     scenarioId,
-    execution?.id ?? null,
+    execution && !eventsExpired ? execution.id : null,
     readAgain,
   );
 
@@ -100,6 +105,7 @@ export function useExecution(
     // What happened in the execution and whether the page is still receiving it.
     events: live.events,
     stream: live.state,
+    resetNotice: live.resetNotice,
     // The backend is cleaning up on its own, so Stop has nothing to add.
     stopping:
       active && execution.stopCause !== null && !execution.cleanupRetryNeeded,

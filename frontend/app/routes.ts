@@ -29,5 +29,10 @@ export default [
     route("projects/:projectId", "routes/project.tsx"),
     route("projects/:projectId/scenarios/new", "routes/new-scenario.tsx"),
     route("projects/:projectId/scenarios/:scenarioId", "routes/scenario.tsx"),
+    route(
+      "projects/:projectId/scenarios/:scenarioId/executions/:executionId",
+      "routes/execution-detail.tsx",
+    ),
+    route("history", "routes/execution-history.tsx"),
   ]),
 ] satisfies RouteConfig;

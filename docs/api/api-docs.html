@@ -226,8 +226,14 @@ font-style: italic;
   <ul>
   <li><a href="#events"><code><span class="http-method">get</span> /api/v1/projects/{projectId}/scenarios/{scenarioId}/executions/{executionId}/events</code></a></li>
   <li><a href="#getCurrent"><code><span class="http-method">get</span> /api/v1/projects/{projectId}/scenarios/{scenarioId}/executions/current</code></a></li>
+  <li><a href="#getEventPage"><code><span class="http-method">get</span> /api/v1/projects/{projectId}/scenarios/{scenarioId}/executions/{executionId}/event-page</code></a></li>
+  <li><a href="#getOne"><code><span class="http-method">get</span> /api/v1/projects/{projectId}/scenarios/{scenarioId}/executions/{executionId}</code></a></li>
   <li><a href="#run"><code><span class="http-method">post</span> /api/v1/projects/{projectId}/scenarios/{scenarioId}/executions</code></a></li>
   <li><a href="#stop"><code><span class="http-method">post</span> /api/v1/projects/{projectId}/scenarios/{scenarioId}/executions/{executionId}/stop</code></a></li>
+  </ul>
+  <h4><a href="#ExecutionHistoryController">ExecutionHistoryController</a></h4>
+  <ul>
+  <li><a href="#listOwn"><code><span class="http-method">get</span> /api/v1/executions</code></a></li>
   </ul>
   <h4><a href="#ExecutionMetricsController">ExecutionMetricsController</a></h4>
   <ul>
@@ -375,11 +381,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -497,11 +503,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -600,11 +606,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -709,11 +715,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -846,11 +852,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -955,11 +961,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -1076,11 +1082,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -1161,11 +1167,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -1270,11 +1276,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -1354,11 +1360,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -1451,11 +1457,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -1653,11 +1659,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -1895,11 +1901,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -2012,11 +2018,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -2103,44 +2109,69 @@ font-style: italic;
   "releasedAt" : "2000-01-23T04:56:07.000+00:00",
   "components" : [ {
     "response" : "response",
+    "profile" : "profile",
     "name" : "name",
     "type" : "HTTP_SERVICE",
+    "parameters" : {
+      "key" : 7
+    },
     "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
+    "contractVersion" : 2,
     "status" : "STARTING"
   }, {
     "response" : "response",
+    "profile" : "profile",
     "name" : "name",
     "type" : "HTTP_SERVICE",
+    "parameters" : {
+      "key" : 7
+    },
     "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
+    "contractVersion" : 2,
     "status" : "STARTING"
   } ],
   "interruptedAt" : "2000-01-23T04:56:07.000+00:00",
   "scenarioRevision" : 1,
+  "evidence" : {
+    "metrics" : {
+      "expiredAt" : "2000-01-23T04:56:07.000+00:00",
+      "retentionDays" : 6
+    },
+    "logs" : {
+      "expiredAt" : "2000-01-23T04:56:07.000+00:00",
+      "retentionDays" : 6
+    },
+    "events" : {
+      "expiredAt" : "2000-01-23T04:56:07.000+00:00",
+      "retentionDays" : 6
+    }
+  },
+  "durationSeconds" : 2,
   "workload" : {
     "summary" : {
-      "droppedIterations" : 4,
+      "droppedIterations" : 1,
       "operations" : {
         "key" : {
-          "requests" : 1,
-          "failedRequests" : 1,
-          "p95LatencyMs" : 7.457744773683766,
-          "averageLatencyMs" : 6.84685269835264
+          "requests" : 6,
+          "failedRequests" : 7,
+          "p95LatencyMs" : 4.965218492984954,
+          "averageLatencyMs" : 1.1730742509559433
         }
       },
-      "requests" : 3,
-      "failedRequests" : 2,
-      "p95LatencyMs" : 1.2315135367772556,
-      "averageLatencyMs" : 7.386281948385884
+      "requests" : 4,
+      "failedRequests" : 7,
+      "p95LatencyMs" : 1.4894159098541704,
+      "averageLatencyMs" : 1.0246457001441578
     },
     "summaryCollectedAt" : "2000-01-23T04:56:07.000+00:00",
-    "seed" : 9,
+    "seed" : 2,
     "profile" : "profile",
     "completed" : true,
     "targetKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
     "parameters" : {
-      "key" : 7
+      "key" : 3
     },
-    "contractVersion" : 2
+    "contractVersion" : 9
   },
   "stopCause" : "STOP_REQUESTED",
   "createdAt" : "2000-01-23T04:56:07.000+00:00",
@@ -2157,8 +2188,8 @@ font-style: italic;
         "image" : "image",
         "storage" : [ "storage", "storage" ],
         "user" : {
-          "uid" : 1,
-          "gid" : 4
+          "uid" : 5,
+          "gid" : 9
         },
         "command" : [ "command", "command" ]
       },
@@ -2179,17 +2210,17 @@ font-style: italic;
       },
       "host" : "host",
       "health" : {
-        "retries" : 9,
-        "timeoutSeconds" : 9,
+        "retries" : 8,
+        "timeoutSeconds" : 6,
         "type" : "type",
-        "startPeriodSeconds" : 6,
+        "startPeriodSeconds" : 9,
         "command" : [ "command", "command" ],
-        "intervalSeconds" : 5
+        "intervalSeconds" : 9
       },
       "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
       "limits" : {
-        "memoryBytes" : 9,
-        "cpus" : 8.762042012749001,
+        "memoryBytes" : 3,
+        "cpus" : 6.438423552598547,
         "pids" : 6
       },
       "wiring" : {
@@ -2206,8 +2237,8 @@ font-style: italic;
         "image" : "image",
         "storage" : [ "storage", "storage" ],
         "user" : {
-          "uid" : 1,
-          "gid" : 4
+          "uid" : 5,
+          "gid" : 9
         },
         "command" : [ "command", "command" ]
       },
@@ -2228,17 +2259,17 @@ font-style: italic;
       },
       "host" : "host",
       "health" : {
-        "retries" : 9,
-        "timeoutSeconds" : 9,
+        "retries" : 8,
+        "timeoutSeconds" : 6,
         "type" : "type",
-        "startPeriodSeconds" : 6,
+        "startPeriodSeconds" : 9,
         "command" : [ "command", "command" ],
-        "intervalSeconds" : 5
+        "intervalSeconds" : 9
       },
       "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
       "limits" : {
-        "memoryBytes" : 9,
-        "cpus" : 8.762042012749001,
+        "memoryBytes" : 3,
+        "cpus" : 6.438423552598547,
         "pids" : 6
       },
       "wiring" : {
@@ -2258,8 +2289,8 @@ font-style: italic;
       },
       "command" : [ "command", "command" ],
       "limits" : {
-        "memoryBytes" : 9,
-        "cpus" : 8.762042012749001,
+        "memoryBytes" : 3,
+        "cpus" : 6.438423552598547,
         "pids" : 6
       },
       "target" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91"
@@ -2269,7 +2300,18 @@ font-style: italic;
       "key" : "labels"
     }
   },
-  "outcome" : "COMPLETED"
+  "projectId" : 1,
+  "scenarioName" : "scenarioName",
+  "outcome" : "COMPLETED",
+  "connections" : [ {
+    "sourceKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
+    "port" : "port",
+    "targetKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91"
+  }, {
+    "sourceKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
+    "port" : "port",
+    "targetKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91"
+  } ]
 }</code></pre>
 
     <h3 class="field-label">Produces</h3>
@@ -2287,11 +2329,447 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">400</h4>
+    Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">404</h4>
+    Not Found
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">403</h4>
+    Forbidden
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">500</h4>
+    Internal Server Error
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">200</h4>
+    OK
+        <a href="#ExecutionDTO">ExecutionDTO</a>
+  </div> <!-- method -->
+  <hr/>
+  <div class="method"><a name="getEventPage"/>
+    <div class="method-path">
+    <a class="up" href="#__Methods">Up</a>
+    <pre class="get"><code class="huge"><span class="http-method">get</span> /api/v1/projects/{projectId}/scenarios/{scenarioId}/executions/{executionId}/event-page</code></pre></div>
+    <div class="method-summary"> (<span class="nickname">getEventPage</span>)</div>
+    <div class="method-notes"></div>
+
+    <h3 class="field-label">Path parameters</h3>
+    <div class="field-items">
+      <div class="param">projectId (required)</div>
+
+      <div class="param-desc"><span class="param-type">Path Parameter</span> &mdash;  default: null format: int64</div><div class="param">scenarioId (required)</div>
+
+      <div class="param-desc"><span class="param-type">Path Parameter</span> &mdash;  default: null format: int64</div><div class="param">executionId (required)</div>
+
+      <div class="param-desc"><span class="param-type">Path Parameter</span> &mdash;  default: null format: int64</div>
+    </div>  <!-- field-items -->
+
+
+
+
+    <h3 class="field-label">Query parameters</h3>
+    <div class="field-items">
+      <div class="param">category (optional)</div>
+
+      <div class="param-desc"><span class="param-type">Query Parameter</span> &mdash;  default: EVENTS </div><div class="param">after (optional)</div>
+
+      <div class="param-desc"><span class="param-type">Query Parameter</span> &mdash;  default: 0 format: int64</div><div class="param">limit (optional)</div>
+
+      <div class="param-desc"><span class="param-type">Query Parameter</span> &mdash;  default: 100 format: int32</div>
+    </div>  <!-- field-items -->
+
+
+    <h3 class="field-label">Return type</h3>
+    <div class="return-type">
+      <a href="#ExecutionEventPageDTO">ExecutionEventPageDTO</a>
+
+    </div>
+
+    <!--Todo: process Response Object and its headers, schema, examples -->
+
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: */*</div>
+    <pre class="example"><code>{
+  "expiredAt" : "2000-01-23T04:56:07.000+00:00",
+  "retentionDays" : 6,
+  "hasMore" : true,
+  "nextAfter" : 0,
+  "items" : [ {
+    "key" : ""
+  }, {
+    "key" : ""
+  } ]
+}</code></pre>
+
+    <h3 class="field-label">Produces</h3>
+    This API call produces the following media types according to the <span class="header">Accept</span> request header;
+    the media type will be conveyed by the <span class="header">Content-Type</span> response header.
+    <ul>
+      <li><code>application/problem+json</code></li>
+      <li><code>*/*</code></li>
+    </ul>
+
+    <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">422</h4>
+    Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">404</h4>
+    Not Found
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">403</h4>
+    Forbidden
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">500</h4>
+    Internal Server Error
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">200</h4>
+    OK
+        <a href="#ExecutionEventPageDTO">ExecutionEventPageDTO</a>
+  </div> <!-- method -->
+  <hr/>
+  <div class="method"><a name="getOne"/>
+    <div class="method-path">
+    <a class="up" href="#__Methods">Up</a>
+    <pre class="get"><code class="huge"><span class="http-method">get</span> /api/v1/projects/{projectId}/scenarios/{scenarioId}/executions/{executionId}</code></pre></div>
+    <div class="method-summary"> (<span class="nickname">getOne</span>)</div>
+    <div class="method-notes"></div>
+
+    <h3 class="field-label">Path parameters</h3>
+    <div class="field-items">
+      <div class="param">projectId (required)</div>
+
+      <div class="param-desc"><span class="param-type">Path Parameter</span> &mdash;  default: null format: int64</div><div class="param">scenarioId (required)</div>
+
+      <div class="param-desc"><span class="param-type">Path Parameter</span> &mdash;  default: null format: int64</div><div class="param">executionId (required)</div>
+
+      <div class="param-desc"><span class="param-type">Path Parameter</span> &mdash;  default: null format: int64</div>
+    </div>  <!-- field-items -->
+
+
+
+
+
+
+    <h3 class="field-label">Return type</h3>
+    <div class="return-type">
+      <a href="#ExecutionDTO">ExecutionDTO</a>
+
+    </div>
+
+    <!--Todo: process Response Object and its headers, schema, examples -->
+
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: */*</div>
+    <pre class="example"><code>{
+  "phase" : "RESERVED",
+  "cleanupRetryNeeded" : true,
+  "interruptedPhase" : "RESERVED",
+  "releasedAt" : "2000-01-23T04:56:07.000+00:00",
+  "components" : [ {
+    "response" : "response",
+    "profile" : "profile",
+    "name" : "name",
+    "type" : "HTTP_SERVICE",
+    "parameters" : {
+      "key" : 7
+    },
+    "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
+    "contractVersion" : 2,
+    "status" : "STARTING"
+  }, {
+    "response" : "response",
+    "profile" : "profile",
+    "name" : "name",
+    "type" : "HTTP_SERVICE",
+    "parameters" : {
+      "key" : 7
+    },
+    "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
+    "contractVersion" : 2,
+    "status" : "STARTING"
+  } ],
+  "interruptedAt" : "2000-01-23T04:56:07.000+00:00",
+  "scenarioRevision" : 1,
+  "evidence" : {
+    "metrics" : {
+      "expiredAt" : "2000-01-23T04:56:07.000+00:00",
+      "retentionDays" : 6
+    },
+    "logs" : {
+      "expiredAt" : "2000-01-23T04:56:07.000+00:00",
+      "retentionDays" : 6
+    },
+    "events" : {
+      "expiredAt" : "2000-01-23T04:56:07.000+00:00",
+      "retentionDays" : 6
+    }
+  },
+  "durationSeconds" : 2,
+  "workload" : {
+    "summary" : {
+      "droppedIterations" : 1,
+      "operations" : {
+        "key" : {
+          "requests" : 6,
+          "failedRequests" : 7,
+          "p95LatencyMs" : 4.965218492984954,
+          "averageLatencyMs" : 1.1730742509559433
+        }
+      },
+      "requests" : 4,
+      "failedRequests" : 7,
+      "p95LatencyMs" : 1.4894159098541704,
+      "averageLatencyMs" : 1.0246457001441578
+    },
+    "summaryCollectedAt" : "2000-01-23T04:56:07.000+00:00",
+    "seed" : 2,
+    "profile" : "profile",
+    "completed" : true,
+    "targetKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
+    "parameters" : {
+      "key" : 3
+    },
+    "contractVersion" : 9
+  },
+  "stopCause" : "STOP_REQUESTED",
+  "createdAt" : "2000-01-23T04:56:07.000+00:00",
+  "cleanupError" : "cleanupError",
+  "failureReason" : "failureReason",
+  "id" : 0,
+  "cleanupFailures" : 5,
+  "deadlineAt" : "2000-01-23T04:56:07.000+00:00",
+  "secondsLeft" : 5,
+  "scenarioId" : 6,
+  "plan" : {
+    "nodes" : [ {
+      "container" : {
+        "image" : "image",
+        "storage" : [ "storage", "storage" ],
+        "user" : {
+          "uid" : 5,
+          "gid" : 9
+        },
+        "command" : [ "command", "command" ]
+      },
+      "evidence" : "https://openapi-generator.tech",
+      "counters" : {
+        "endpoint" : "https://openapi-generator.tech",
+        "series" : {
+          "key" : {
+            "unit" : "unit",
+            "metric" : "metric",
+            "kind" : "COUNTER",
+            "subject" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
+            "labels" : {
+              "key" : "labels"
+            }
+          }
+        }
+      },
+      "host" : "host",
+      "health" : {
+        "retries" : 8,
+        "timeoutSeconds" : 6,
+        "type" : "type",
+        "startPeriodSeconds" : 9,
+        "command" : [ "command", "command" ],
+        "intervalSeconds" : 9
+      },
+      "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
+      "limits" : {
+        "memoryBytes" : 3,
+        "cpus" : 6.438423552598547,
+        "pids" : 6
+      },
+      "wiring" : {
+        "environment" : {
+          "key" : "environment"
+        },
+        "secrets" : {
+          "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91"
+        },
+        "dependencies" : [ "046b6c7f-0b8a-43b9-b35d-6489e6daee91", "046b6c7f-0b8a-43b9-b35d-6489e6daee91" ]
+      }
+    }, {
+      "container" : {
+        "image" : "image",
+        "storage" : [ "storage", "storage" ],
+        "user" : {
+          "uid" : 5,
+          "gid" : 9
+        },
+        "command" : [ "command", "command" ]
+      },
+      "evidence" : "https://openapi-generator.tech",
+      "counters" : {
+        "endpoint" : "https://openapi-generator.tech",
+        "series" : {
+          "key" : {
+            "unit" : "unit",
+            "metric" : "metric",
+            "kind" : "COUNTER",
+            "subject" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
+            "labels" : {
+              "key" : "labels"
+            }
+          }
+        }
+      },
+      "host" : "host",
+      "health" : {
+        "retries" : 8,
+        "timeoutSeconds" : 6,
+        "type" : "type",
+        "startPeriodSeconds" : 9,
+        "command" : [ "command", "command" ],
+        "intervalSeconds" : 9
+      },
+      "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
+      "limits" : {
+        "memoryBytes" : 3,
+        "cpus" : 6.438423552598547,
+        "pids" : 6
+      },
+      "wiring" : {
+        "environment" : {
+          "key" : "environment"
+        },
+        "secrets" : {
+          "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91"
+        },
+        "dependencies" : [ "046b6c7f-0b8a-43b9-b35d-6489e6daee91", "046b6c7f-0b8a-43b9-b35d-6489e6daee91" ]
+      }
+    } ],
+    "load" : {
+      "image" : "image",
+      "environment" : {
+        "key" : "environment"
+      },
+      "command" : [ "command", "command" ],
+      "limits" : {
+        "memoryBytes" : 3,
+        "cpus" : 6.438423552598547,
+        "pids" : 6
+      },
+      "target" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91"
+    },
+    "project" : "project",
+    "labels" : {
+      "key" : "labels"
+    }
+  },
+  "projectId" : 1,
+  "scenarioName" : "scenarioName",
+  "outcome" : "COMPLETED",
+  "connections" : [ {
+    "sourceKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
+    "port" : "port",
+    "targetKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91"
+  }, {
+    "sourceKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
+    "port" : "port",
+    "targetKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91"
+  } ]
+}</code></pre>
+
+    <h3 class="field-label">Produces</h3>
+    This API call produces the following media types according to the <span class="header">Accept</span> request header;
+    the media type will be conveyed by the <span class="header">Content-Type</span> response header.
+    <ul>
+      <li><code>application/problem+json</code></li>
+      <li><code>*/*</code></li>
+    </ul>
+
+    <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">422</h4>
+    Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">400</h4>
+    Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -2390,44 +2868,69 @@ font-style: italic;
   "releasedAt" : "2000-01-23T04:56:07.000+00:00",
   "components" : [ {
     "response" : "response",
+    "profile" : "profile",
     "name" : "name",
     "type" : "HTTP_SERVICE",
+    "parameters" : {
+      "key" : 7
+    },
     "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
+    "contractVersion" : 2,
     "status" : "STARTING"
   }, {
     "response" : "response",
+    "profile" : "profile",
     "name" : "name",
     "type" : "HTTP_SERVICE",
+    "parameters" : {
+      "key" : 7
+    },
     "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
+    "contractVersion" : 2,
     "status" : "STARTING"
   } ],
   "interruptedAt" : "2000-01-23T04:56:07.000+00:00",
   "scenarioRevision" : 1,
+  "evidence" : {
+    "metrics" : {
+      "expiredAt" : "2000-01-23T04:56:07.000+00:00",
+      "retentionDays" : 6
+    },
+    "logs" : {
+      "expiredAt" : "2000-01-23T04:56:07.000+00:00",
+      "retentionDays" : 6
+    },
+    "events" : {
+      "expiredAt" : "2000-01-23T04:56:07.000+00:00",
+      "retentionDays" : 6
+    }
+  },
+  "durationSeconds" : 2,
   "workload" : {
     "summary" : {
-      "droppedIterations" : 4,
+      "droppedIterations" : 1,
       "operations" : {
         "key" : {
-          "requests" : 1,
-          "failedRequests" : 1,
-          "p95LatencyMs" : 7.457744773683766,
-          "averageLatencyMs" : 6.84685269835264
+          "requests" : 6,
+          "failedRequests" : 7,
+          "p95LatencyMs" : 4.965218492984954,
+          "averageLatencyMs" : 1.1730742509559433
         }
       },
-      "requests" : 3,
-      "failedRequests" : 2,
-      "p95LatencyMs" : 1.2315135367772556,
-      "averageLatencyMs" : 7.386281948385884
+      "requests" : 4,
+      "failedRequests" : 7,
+      "p95LatencyMs" : 1.4894159098541704,
+      "averageLatencyMs" : 1.0246457001441578
     },
     "summaryCollectedAt" : "2000-01-23T04:56:07.000+00:00",
-    "seed" : 9,
+    "seed" : 2,
     "profile" : "profile",
     "completed" : true,
     "targetKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
     "parameters" : {
-      "key" : 7
+      "key" : 3
     },
-    "contractVersion" : 2
+    "contractVersion" : 9
   },
   "stopCause" : "STOP_REQUESTED",
   "createdAt" : "2000-01-23T04:56:07.000+00:00",
@@ -2444,8 +2947,8 @@ font-style: italic;
         "image" : "image",
         "storage" : [ "storage", "storage" ],
         "user" : {
-          "uid" : 1,
-          "gid" : 4
+          "uid" : 5,
+          "gid" : 9
         },
         "command" : [ "command", "command" ]
       },
@@ -2466,17 +2969,17 @@ font-style: italic;
       },
       "host" : "host",
       "health" : {
-        "retries" : 9,
-        "timeoutSeconds" : 9,
+        "retries" : 8,
+        "timeoutSeconds" : 6,
         "type" : "type",
-        "startPeriodSeconds" : 6,
+        "startPeriodSeconds" : 9,
         "command" : [ "command", "command" ],
-        "intervalSeconds" : 5
+        "intervalSeconds" : 9
       },
       "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
       "limits" : {
-        "memoryBytes" : 9,
-        "cpus" : 8.762042012749001,
+        "memoryBytes" : 3,
+        "cpus" : 6.438423552598547,
         "pids" : 6
       },
       "wiring" : {
@@ -2493,8 +2996,8 @@ font-style: italic;
         "image" : "image",
         "storage" : [ "storage", "storage" ],
         "user" : {
-          "uid" : 1,
-          "gid" : 4
+          "uid" : 5,
+          "gid" : 9
         },
         "command" : [ "command", "command" ]
       },
@@ -2515,17 +3018,17 @@ font-style: italic;
       },
       "host" : "host",
       "health" : {
-        "retries" : 9,
-        "timeoutSeconds" : 9,
+        "retries" : 8,
+        "timeoutSeconds" : 6,
         "type" : "type",
-        "startPeriodSeconds" : 6,
+        "startPeriodSeconds" : 9,
         "command" : [ "command", "command" ],
-        "intervalSeconds" : 5
+        "intervalSeconds" : 9
       },
       "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
       "limits" : {
-        "memoryBytes" : 9,
-        "cpus" : 8.762042012749001,
+        "memoryBytes" : 3,
+        "cpus" : 6.438423552598547,
         "pids" : 6
       },
       "wiring" : {
@@ -2545,8 +3048,8 @@ font-style: italic;
       },
       "command" : [ "command", "command" ],
       "limits" : {
-        "memoryBytes" : 9,
-        "cpus" : 8.762042012749001,
+        "memoryBytes" : 3,
+        "cpus" : 6.438423552598547,
         "pids" : 6
       },
       "target" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91"
@@ -2556,7 +3059,18 @@ font-style: italic;
       "key" : "labels"
     }
   },
-  "outcome" : "COMPLETED"
+  "projectId" : 1,
+  "scenarioName" : "scenarioName",
+  "outcome" : "COMPLETED",
+  "connections" : [ {
+    "sourceKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
+    "port" : "port",
+    "targetKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91"
+  }, {
+    "sourceKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
+    "port" : "port",
+    "targetKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91"
+  } ]
 }</code></pre>
 
     <h3 class="field-label">Produces</h3>
@@ -2574,11 +3088,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -2667,44 +3181,69 @@ font-style: italic;
   "releasedAt" : "2000-01-23T04:56:07.000+00:00",
   "components" : [ {
     "response" : "response",
+    "profile" : "profile",
     "name" : "name",
     "type" : "HTTP_SERVICE",
+    "parameters" : {
+      "key" : 7
+    },
     "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
+    "contractVersion" : 2,
     "status" : "STARTING"
   }, {
     "response" : "response",
+    "profile" : "profile",
     "name" : "name",
     "type" : "HTTP_SERVICE",
+    "parameters" : {
+      "key" : 7
+    },
     "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
+    "contractVersion" : 2,
     "status" : "STARTING"
   } ],
   "interruptedAt" : "2000-01-23T04:56:07.000+00:00",
   "scenarioRevision" : 1,
+  "evidence" : {
+    "metrics" : {
+      "expiredAt" : "2000-01-23T04:56:07.000+00:00",
+      "retentionDays" : 6
+    },
+    "logs" : {
+      "expiredAt" : "2000-01-23T04:56:07.000+00:00",
+      "retentionDays" : 6
+    },
+    "events" : {
+      "expiredAt" : "2000-01-23T04:56:07.000+00:00",
+      "retentionDays" : 6
+    }
+  },
+  "durationSeconds" : 2,
   "workload" : {
     "summary" : {
-      "droppedIterations" : 4,
+      "droppedIterations" : 1,
       "operations" : {
         "key" : {
-          "requests" : 1,
-          "failedRequests" : 1,
-          "p95LatencyMs" : 7.457744773683766,
-          "averageLatencyMs" : 6.84685269835264
+          "requests" : 6,
+          "failedRequests" : 7,
+          "p95LatencyMs" : 4.965218492984954,
+          "averageLatencyMs" : 1.1730742509559433
         }
       },
-      "requests" : 3,
-      "failedRequests" : 2,
-      "p95LatencyMs" : 1.2315135367772556,
-      "averageLatencyMs" : 7.386281948385884
+      "requests" : 4,
+      "failedRequests" : 7,
+      "p95LatencyMs" : 1.4894159098541704,
+      "averageLatencyMs" : 1.0246457001441578
     },
     "summaryCollectedAt" : "2000-01-23T04:56:07.000+00:00",
-    "seed" : 9,
+    "seed" : 2,
     "profile" : "profile",
     "completed" : true,
     "targetKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
     "parameters" : {
-      "key" : 7
+      "key" : 3
     },
-    "contractVersion" : 2
+    "contractVersion" : 9
   },
   "stopCause" : "STOP_REQUESTED",
   "createdAt" : "2000-01-23T04:56:07.000+00:00",
@@ -2721,8 +3260,8 @@ font-style: italic;
         "image" : "image",
         "storage" : [ "storage", "storage" ],
         "user" : {
-          "uid" : 1,
-          "gid" : 4
+          "uid" : 5,
+          "gid" : 9
         },
         "command" : [ "command", "command" ]
       },
@@ -2743,17 +3282,17 @@ font-style: italic;
       },
       "host" : "host",
       "health" : {
-        "retries" : 9,
-        "timeoutSeconds" : 9,
+        "retries" : 8,
+        "timeoutSeconds" : 6,
         "type" : "type",
-        "startPeriodSeconds" : 6,
+        "startPeriodSeconds" : 9,
         "command" : [ "command", "command" ],
-        "intervalSeconds" : 5
+        "intervalSeconds" : 9
       },
       "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
       "limits" : {
-        "memoryBytes" : 9,
-        "cpus" : 8.762042012749001,
+        "memoryBytes" : 3,
+        "cpus" : 6.438423552598547,
         "pids" : 6
       },
       "wiring" : {
@@ -2770,8 +3309,8 @@ font-style: italic;
         "image" : "image",
         "storage" : [ "storage", "storage" ],
         "user" : {
-          "uid" : 1,
-          "gid" : 4
+          "uid" : 5,
+          "gid" : 9
         },
         "command" : [ "command", "command" ]
       },
@@ -2792,17 +3331,17 @@ font-style: italic;
       },
       "host" : "host",
       "health" : {
-        "retries" : 9,
-        "timeoutSeconds" : 9,
+        "retries" : 8,
+        "timeoutSeconds" : 6,
         "type" : "type",
-        "startPeriodSeconds" : 6,
+        "startPeriodSeconds" : 9,
         "command" : [ "command", "command" ],
-        "intervalSeconds" : 5
+        "intervalSeconds" : 9
       },
       "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
       "limits" : {
-        "memoryBytes" : 9,
-        "cpus" : 8.762042012749001,
+        "memoryBytes" : 3,
+        "cpus" : 6.438423552598547,
         "pids" : 6
       },
       "wiring" : {
@@ -2822,8 +3361,8 @@ font-style: italic;
       },
       "command" : [ "command", "command" ],
       "limits" : {
-        "memoryBytes" : 9,
-        "cpus" : 8.762042012749001,
+        "memoryBytes" : 3,
+        "cpus" : 6.438423552598547,
         "pids" : 6
       },
       "target" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91"
@@ -2833,7 +3372,18 @@ font-style: italic;
       "key" : "labels"
     }
   },
-  "outcome" : "COMPLETED"
+  "projectId" : 1,
+  "scenarioName" : "scenarioName",
+  "outcome" : "COMPLETED",
+  "connections" : [ {
+    "sourceKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
+    "port" : "port",
+    "targetKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91"
+  }, {
+    "sourceKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
+    "port" : "port",
+    "targetKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91"
+  } ]
 }</code></pre>
 
     <h3 class="field-label">Produces</h3>
@@ -2851,11 +3401,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -2875,6 +3425,158 @@ font-style: italic;
     <h4 class="field-label">200</h4>
     OK
         <a href="#ExecutionDTO">ExecutionDTO</a>
+  </div> <!-- method -->
+  <hr/>
+  <h1><a name="ExecutionHistoryController">ExecutionHistoryController</a></h1>
+  <div class="method"><a name="listOwn"/>
+    <div class="method-path">
+    <a class="up" href="#__Methods">Up</a>
+    <pre class="get"><code class="huge"><span class="http-method">get</span> /api/v1/executions</code></pre></div>
+    <div class="method-summary"> (<span class="nickname">listOwn</span>)</div>
+    <div class="method-notes"></div>
+
+
+
+
+
+    <h3 class="field-label">Query parameters</h3>
+    <div class="field-items">
+      <div class="param">page (optional)</div>
+
+      <div class="param-desc"><span class="param-type">Query Parameter</span> &mdash;  default: 0 format: int32</div><div class="param">size (optional)</div>
+
+      <div class="param-desc"><span class="param-type">Query Parameter</span> &mdash;  default: 10 format: int32</div><div class="param">scenarioId (optional)</div>
+
+      <div class="param-desc"><span class="param-type">Query Parameter</span> &mdash;  default: null format: int64</div><div class="param">result (optional)</div>
+
+      <div class="param-desc"><span class="param-type">Query Parameter</span> &mdash;  default: null </div><div class="param">from (optional)</div>
+
+      <div class="param-desc"><span class="param-type">Query Parameter</span> &mdash;  default: null format: date-time</div><div class="param">to (optional)</div>
+
+      <div class="param-desc"><span class="param-type">Query Parameter</span> &mdash;  default: null format: date-time</div><div class="param">sort (optional)</div>
+
+      <div class="param-desc"><span class="param-type">Query Parameter</span> &mdash;  default: recent </div>
+    </div>  <!-- field-items -->
+
+
+    <h3 class="field-label">Return type</h3>
+    <div class="return-type">
+      <a href="#PagedModelExecutionSummaryDTO">PagedModelExecutionSummaryDTO</a>
+
+    </div>
+
+    <!--Todo: process Response Object and its headers, schema, examples -->
+
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: */*</div>
+    <pre class="example"><code>{
+  "page" : {
+    "number" : 6,
+    "size" : 0,
+    "totalPages" : 5,
+    "totalElements" : 1
+  },
+  "content" : [ {
+    "phase" : "RESERVED",
+    "interruptedPhase" : "RESERVED",
+    "releasedAt" : "2000-01-23T04:56:07.000+00:00",
+    "interruptedAt" : "2000-01-23T04:56:07.000+00:00",
+    "scenarioRevision" : 5,
+    "durationSeconds" : 5,
+    "stopCause" : "STOP_REQUESTED",
+    "createdAt" : "2000-01-23T04:56:07.000+00:00",
+    "failureReason" : "failureReason",
+    "id" : 0,
+    "projectName" : "projectName",
+    "projectId" : 6,
+    "scenarioId" : 1,
+    "scenarioName" : "scenarioName",
+    "outcome" : "COMPLETED"
+  }, {
+    "phase" : "RESERVED",
+    "interruptedPhase" : "RESERVED",
+    "releasedAt" : "2000-01-23T04:56:07.000+00:00",
+    "interruptedAt" : "2000-01-23T04:56:07.000+00:00",
+    "scenarioRevision" : 5,
+    "durationSeconds" : 5,
+    "stopCause" : "STOP_REQUESTED",
+    "createdAt" : "2000-01-23T04:56:07.000+00:00",
+    "failureReason" : "failureReason",
+    "id" : 0,
+    "projectName" : "projectName",
+    "projectId" : 6,
+    "scenarioId" : 1,
+    "scenarioName" : "scenarioName",
+    "outcome" : "COMPLETED"
+  } ]
+}</code></pre>
+
+    <h3 class="field-label">Produces</h3>
+    This API call produces the following media types according to the <span class="header">Accept</span> request header;
+    the media type will be conveyed by the <span class="header">Content-Type</span> response header.
+    <ul>
+      <li><code>application/problem+json</code></li>
+      <li><code>*/*</code></li>
+    </ul>
+
+    <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">422</h4>
+    Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">400</h4>
+    Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">404</h4>
+    Not Found
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">403</h4>
+    Forbidden
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">500</h4>
+    Internal Server Error
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">200</h4>
+    OK
+        <a href="#PagedModelExecutionSummaryDTO">PagedModelExecutionSummaryDTO</a>
   </div> <!-- method -->
   <hr/>
   <h1><a name="ExecutionMetricsController">ExecutionMetricsController</a></h1>
@@ -3031,11 +3733,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -3157,11 +3859,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -3276,11 +3978,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -3378,11 +4080,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -3491,11 +4193,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -3628,11 +4330,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -3753,11 +4455,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -3878,11 +4580,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -3975,11 +4677,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -4088,11 +4790,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -4231,11 +4933,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -4379,11 +5081,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -4487,11 +5189,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -4616,11 +5318,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -4713,11 +5415,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -4816,11 +5518,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -4935,11 +5637,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -5101,11 +5803,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -5209,11 +5911,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -5338,11 +6040,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -5516,11 +6218,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -5636,11 +6338,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -5752,11 +6454,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -5867,11 +6569,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -5963,11 +6665,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -6066,11 +6768,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -6181,11 +6883,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -6284,11 +6986,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -6398,11 +7100,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -6513,11 +7215,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -6663,11 +7365,11 @@ font-style: italic;
     <h4 class="field-label">429</h4>
     Too Many Requests
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -6700,6 +7402,7 @@ font-style: italic;
     <li><a href="#AdminUpdateUserDTO"><code>AdminUpdateUserDTO</code> - </a></li>
     <li><a href="#AuthResponse"><code>AuthResponse</code> - </a></li>
     <li><a href="#AuthorDTO"><code>AuthorDTO</code> - </a></li>
+    <li><a href="#Category"><code>Category</code> - </a></li>
     <li><a href="#ChangeEmailDTO"><code>ChangeEmailDTO</code> - </a></li>
     <li><a href="#ChangePasswordDTO"><code>ChangePasswordDTO</code> - </a></li>
     <li><a href="#ChangeProjectVisibilityDTO"><code>ChangeProjectVisibilityDTO</code> - </a></li>
@@ -6712,10 +7415,14 @@ font-style: italic;
     <li><a href="#Container"><code>Container</code> - </a></li>
     <li><a href="#Counters"><code>Counters</code> - </a></li>
     <li><a href="#ExecutedComponentDTO"><code>ExecutedComponentDTO</code> - </a></li>
+    <li><a href="#ExecutedConnectionDTO"><code>ExecutedConnectionDTO</code> - </a></li>
     <li><a href="#ExecutedWorkloadDTO"><code>ExecutedWorkloadDTO</code> - </a></li>
     <li><a href="#ExecutionDTO"><code>ExecutionDTO</code> - </a></li>
+    <li><a href="#ExecutionEventPageDTO"><code>ExecutionEventPageDTO</code> - </a></li>
+    <li><a href="#ExecutionEvidenceDTO"><code>ExecutionEvidenceDTO</code> - </a></li>
     <li><a href="#ExecutionMetricsDTO"><code>ExecutionMetricsDTO</code> - </a></li>
     <li><a href="#ExecutionPlan"><code>ExecutionPlan</code> - </a></li>
+    <li><a href="#ExecutionSummaryDTO"><code>ExecutionSummaryDTO</code> - </a></li>
     <li><a href="#HttpProbe"><code>HttpProbe</code> - </a></li>
     <li><a href="#Limits"><code>Limits</code> - </a></li>
     <li><a href="#Load"><code>Load</code> - </a></li>
@@ -6730,6 +7437,7 @@ font-style: italic;
     <li><a href="#OperationSummaryDTO"><code>OperationSummaryDTO</code> - </a></li>
     <li><a href="#PageMetadata"><code>PageMetadata</code> - </a></li>
     <li><a href="#PagedModelComponentTemplateDTO"><code>PagedModelComponentTemplateDTO</code> - </a></li>
+    <li><a href="#PagedModelExecutionSummaryDTO"><code>PagedModelExecutionSummaryDTO</code> - </a></li>
     <li><a href="#PagedModelProjectDTO"><code>PagedModelProjectDTO</code> - </a></li>
     <li><a href="#PagedModelScenarioDTO"><code>PagedModelScenarioDTO</code> - </a></li>
     <li><a href="#PagedModelUserDTO"><code>PagedModelUserDTO</code> - </a></li>
@@ -6809,6 +7517,14 @@ font-style: italic;
     <div class="field-items">
       <div class="param">username (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
 <div class="param">displayName (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="Category"><code>Category</code> - </a> <a class="up" href="#__Models">Up</a></h3>
+    <div class='model-description'></div>
+    <div class="field-items">
+      <div class="param">retentionDays (optional)</div><div class="param-desc"><span class="param-type"><a href="#long">Long</a></span>  format: int64</div>
+<div class="param">expiredAt (optional)</div><div class="param-desc"><span class="param-type"><a href="#DateTime">Date</a></span>  format: date-time</div>
     </div>  <!-- field-items -->
   </div>
   <div class="model">
@@ -6931,10 +7647,22 @@ font-style: italic;
 <div class="param">type (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
         <div class="param-enum-header">Enum:</div>
         <div class="param-enum">HTTP_SERVICE</div><div class="param-enum">WORKER</div><div class="param-enum">POSTGRESQL</div><div class="param-enum">REDIS</div><div class="param-enum">RABBITMQ</div><div class="param-enum">LOAD_BALANCER</div>
+<div class="param">contractVersion (optional)</div><div class="param-desc"><span class="param-type"><a href="#integer">Integer</a></span>  format: int32</div>
+<div class="param">profile (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+<div class="param">parameters (optional)</div><div class="param-desc"><span class="param-type"><a href="#integer">map[String, Integer]</a></span>  format: int32</div>
 <div class="param">status (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
         <div class="param-enum-header">Enum:</div>
         <div class="param-enum">STARTING</div><div class="param-enum">HEALTHY</div><div class="param-enum">UNHEALTHY</div><div class="param-enum">EXITED</div>
 <div class="param">response (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="ExecutedConnectionDTO"><code>ExecutedConnectionDTO</code> - </a> <a class="up" href="#__Models">Up</a></h3>
+    <div class='model-description'></div>
+    <div class="field-items">
+      <div class="param">sourceKey (optional)</div><div class="param-desc"><span class="param-type"><a href="#UUID">UUID</a></span>  format: uuid</div>
+<div class="param">port (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+<div class="param">targetKey (optional)</div><div class="param-desc"><span class="param-type"><a href="#UUID">UUID</a></span>  format: uuid</div>
     </div>  <!-- field-items -->
   </div>
   <div class="model">
@@ -6982,6 +7710,31 @@ font-style: italic;
 <div class="param">components (optional)</div><div class="param-desc"><span class="param-type"><a href="#ExecutedComponentDTO">array[ExecutedComponentDTO]</a></span>  </div>
 <div class="param">workload (optional)</div><div class="param-desc"><span class="param-type"><a href="#ExecutedWorkloadDTO">ExecutedWorkloadDTO</a></span>  </div>
 <div class="param">plan (optional)</div><div class="param-desc"><span class="param-type"><a href="#ExecutionPlan">ExecutionPlan</a></span>  </div>
+<div class="param">projectId (optional)</div><div class="param-desc"><span class="param-type"><a href="#long">Long</a></span>  format: int64</div>
+<div class="param">scenarioName (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+<div class="param">durationSeconds (optional)</div><div class="param-desc"><span class="param-type"><a href="#long">Long</a></span>  format: int64</div>
+<div class="param">connections (optional)</div><div class="param-desc"><span class="param-type"><a href="#ExecutedConnectionDTO">array[ExecutedConnectionDTO]</a></span>  </div>
+<div class="param">evidence (optional)</div><div class="param-desc"><span class="param-type"><a href="#ExecutionEvidenceDTO">ExecutionEvidenceDTO</a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="ExecutionEventPageDTO"><code>ExecutionEventPageDTO</code> - </a> <a class="up" href="#__Models">Up</a></h3>
+    <div class='model-description'></div>
+    <div class="field-items">
+      <div class="param">items (optional)</div><div class="param-desc"><span class="param-type"><a href="#map">array[map[String, oas_any_type_not_mapped]]</a></span>  </div>
+<div class="param">hasMore (optional)</div><div class="param-desc"><span class="param-type"><a href="#boolean">Boolean</a></span>  </div>
+<div class="param">nextAfter (optional)</div><div class="param-desc"><span class="param-type"><a href="#long">Long</a></span>  format: int64</div>
+<div class="param">expiredAt (optional)</div><div class="param-desc"><span class="param-type"><a href="#DateTime">Date</a></span>  format: date-time</div>
+<div class="param">retentionDays (optional)</div><div class="param-desc"><span class="param-type"><a href="#long">Long</a></span>  format: int64</div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="ExecutionEvidenceDTO"><code>ExecutionEvidenceDTO</code> - </a> <a class="up" href="#__Models">Up</a></h3>
+    <div class='model-description'></div>
+    <div class="field-items">
+      <div class="param">logs (optional)</div><div class="param-desc"><span class="param-type"><a href="#Category">Category</a></span>  </div>
+<div class="param">events (optional)</div><div class="param-desc"><span class="param-type"><a href="#Category">Category</a></span>  </div>
+<div class="param">metrics (optional)</div><div class="param-desc"><span class="param-type"><a href="#Category">Category</a></span>  </div>
     </div>  <!-- field-items -->
   </div>
   <div class="model">
@@ -7007,6 +7760,35 @@ font-style: italic;
 <div class="param">labels (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">map[String, String]</a></span>  </div>
 <div class="param">nodes (optional)</div><div class="param-desc"><span class="param-type"><a href="#Node">array[Node]</a></span>  </div>
 <div class="param">load (optional)</div><div class="param-desc"><span class="param-type"><a href="#Load">Load</a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="ExecutionSummaryDTO"><code>ExecutionSummaryDTO</code> - </a> <a class="up" href="#__Models">Up</a></h3>
+    <div class='model-description'></div>
+    <div class="field-items">
+      <div class="param">id (optional)</div><div class="param-desc"><span class="param-type"><a href="#long">Long</a></span>  format: int64</div>
+<div class="param">projectId (optional)</div><div class="param-desc"><span class="param-type"><a href="#long">Long</a></span>  format: int64</div>
+<div class="param">projectName (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+<div class="param">scenarioId (optional)</div><div class="param-desc"><span class="param-type"><a href="#long">Long</a></span>  format: int64</div>
+<div class="param">scenarioName (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+<div class="param">scenarioRevision (optional)</div><div class="param-desc"><span class="param-type"><a href="#integer">Integer</a></span>  format: int32</div>
+<div class="param">phase (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+        <div class="param-enum-header">Enum:</div>
+        <div class="param-enum">RESERVED</div><div class="param-enum">STARTING</div><div class="param-enum">RUNNING</div><div class="param-enum">STOPPING</div><div class="param-enum">RELEASED</div>
+<div class="param">stopCause (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+        <div class="param-enum-header">Enum:</div>
+        <div class="param-enum">STOP_REQUESTED</div><div class="param-enum">TIME_LIMIT</div><div class="param-enum">FAILURE</div><div class="param-enum">INTERRUPTION</div>
+<div class="param">outcome (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+        <div class="param-enum-header">Enum:</div>
+        <div class="param-enum">COMPLETED</div><div class="param-enum">FAILED</div><div class="param-enum">INTERRUPTED</div>
+<div class="param">failureReason (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+<div class="param">interruptedAt (optional)</div><div class="param-desc"><span class="param-type"><a href="#DateTime">Date</a></span>  format: date-time</div>
+<div class="param">interruptedPhase (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+        <div class="param-enum-header">Enum:</div>
+        <div class="param-enum">RESERVED</div><div class="param-enum">STARTING</div><div class="param-enum">RUNNING</div><div class="param-enum">STOPPING</div><div class="param-enum">RELEASED</div>
+<div class="param">createdAt (optional)</div><div class="param-desc"><span class="param-type"><a href="#DateTime">Date</a></span>  format: date-time</div>
+<div class="param">releasedAt (optional)</div><div class="param-desc"><span class="param-type"><a href="#DateTime">Date</a></span>  format: date-time</div>
+<div class="param">durationSeconds (optional)</div><div class="param-desc"><span class="param-type"><a href="#long">Long</a></span>  format: int64</div>
     </div>  <!-- field-items -->
   </div>
   <div class="model">
@@ -7164,6 +7946,14 @@ font-style: italic;
     <div class='model-description'></div>
     <div class="field-items">
       <div class="param">content (optional)</div><div class="param-desc"><span class="param-type"><a href="#ComponentTemplateDTO">array[ComponentTemplateDTO]</a></span>  </div>
+<div class="param">page (optional)</div><div class="param-desc"><span class="param-type"><a href="#PageMetadata">PageMetadata</a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="PagedModelExecutionSummaryDTO"><code>PagedModelExecutionSummaryDTO</code> - </a> <a class="up" href="#__Models">Up</a></h3>
+    <div class='model-description'></div>
+    <div class="field-items">
+      <div class="param">content (optional)</div><div class="param-desc"><span class="param-type"><a href="#ExecutionSummaryDTO">array[ExecutionSummaryDTO]</a></span>  </div>
 <div class="param">page (optional)</div><div class="param-desc"><span class="param-type"><a href="#PageMetadata">PageMetadata</a></span>  </div>
     </div>  <!-- field-items -->
   </div>

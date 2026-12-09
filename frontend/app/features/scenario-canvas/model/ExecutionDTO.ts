@@ -1,6 +1,41 @@
 import type { ExecutedComponentDTO } from "./ExecutedComponentDTO";
 import type { ExecutedWorkloadDTO } from "./ExecutedWorkloadDTO";
 
+export interface ExecutedConnectionDTO {
+  sourceKey: string;
+  port: string;
+  targetKey: string;
+}
+
+export interface EvidenceCategoryDTO {
+  retentionDays: number;
+  expiredAt: string | null;
+}
+
+export interface ExecutionEvidenceDTO {
+  logs: EvidenceCategoryDTO;
+  events: EvidenceCategoryDTO;
+  metrics: EvidenceCategoryDTO;
+}
+
+export interface ExecutionPlanNodeDTO {
+  key: string;
+  host: string;
+  container: {
+    image: string;
+  };
+  limits: {
+    cpus: number;
+    memoryBytes: number;
+    pids: number;
+  };
+}
+
+export interface ExecutionPlanDTO {
+  project: string;
+  nodes: ExecutionPlanNodeDTO[];
+}
+
 // One run of an exact scenario revision. The phase says what the engine is doing, the stop cause
 // why it stops, and the outcome how it ended once released.
 export interface ExecutionDTO {
@@ -9,7 +44,11 @@ export interface ExecutionDTO {
   scenarioRevision: number;
   phase: "RESERVED" | "STARTING" | "RUNNING" | "STOPPING" | "RELEASED";
   stopCause:
-    "STOP_REQUESTED" | "TIME_LIMIT" | "FAILURE" | "INTERRUPTION" | null;
+    | "STOP_REQUESTED"
+    | "TIME_LIMIT"
+    | "FAILURE"
+    | "INTERRUPTION"
+    | null;
   outcome: "COMPLETED" | "FAILED" | "INTERRUPTED" | null;
   failureReason: string | null;
   // When a backend restart found the execution open, and what it was doing; null when none did.
@@ -29,4 +68,11 @@ export interface ExecutionDTO {
   components: ExecutedComponentDTO[];
   // null when the scenario had no load.
   workload: ExecutedWorkloadDTO | null;
+  // Frozen execution plan (no secrets), connections, names and retention metadata.
+  plan?: ExecutionPlanDTO | null;
+  projectId?: number;
+  scenarioName?: string;
+  durationSeconds?: number | null;
+  connections?: ExecutedConnectionDTO[];
+  evidence?: ExecutionEvidenceDTO;
 }

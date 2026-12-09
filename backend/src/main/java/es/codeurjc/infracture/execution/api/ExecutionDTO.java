@@ -33,5 +33,11 @@ public record ExecutionDTO(
         // Null when the scenario had no load.
         ExecutedWorkloadDTO workload,
         // What ran, in Infracture's own terms rather than Compose.
-        ExecutionPlan plan) {
+        ExecutionPlan plan,
+        // History snapshot and retention metadata.
+        Long projectId,
+        String scenarioName,
+        Long durationSeconds,
+        List<ExecutedConnectionDTO> connections,
+        ExecutionEvidenceDTO evidence) {
 }

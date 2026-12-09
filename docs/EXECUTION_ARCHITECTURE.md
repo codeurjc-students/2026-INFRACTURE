@@ -725,7 +725,7 @@ Para leer esas fuentes, el backend se une a la red de la ejecución. No hace fal
 ### 11.3 Muestras, eventos y SSE
 
 - **`MetricSample`.** Lectura de un nodo en un instante, ligada a su `ExecutedComponent` (V19), junto con los contadores acumulados que publicó ese nodo en `execution_counter_samples` (V23). Nunca se guarda una fila por petición: son como mucho 360 muestras por nodo en una ejecución de 30 minutos.
-- **`TelemetryCollector` y `CounterScraper`.** Corre cada 5 s en su propio hilo del planificador (`spring.task.scheduling.pool.size=2`), así un arranque largo del reconciler no lo frena. Lee Docker fuera de cualquier transacción, con un plazo de 4 s por comando, y a continuación `CounterScraper` pregunta a la vez a todos los nodos que declaran contadores (plazo de 3 s por nodo), filtra cada serie Prometheus por su mapa opcional de etiquetas `MetricSeries.labels` (si está vacío suma todas las combinaciones de etiquetas, conservando el comportamiento previo) y omite a quien no responde. Igual que la respuesta real, los contadores solo llegan cuando el backend corre en Docker y entra en la red del experimento. Antes de guardar vuelve a comprobar, con la fila bloqueada, que la ejecución sigue en `RUNNING` y sin causa de parada. Una lectura fallida deja un hueco y el experimento sigue.
+- **`TelemetryCollector` y `CounterScraper`.** Corre cada 5 s en su propio hilo del planificador (`spring.task.scheduling.pool.size=3`, junto con el reconciler y la purga de retención), así un arranque largo del reconciler no lo frena. Lee Docker fuera de cualquier transacción, con un plazo de 4 s por comando, y a continuación `CounterScraper` pregunta a la vez a todos los nodos que declaran contadores (plazo de 3 s por nodo), filtra cada serie Prometheus por su mapa opcional de etiquetas `MetricSeries.labels` (si está vacío suma todas las combinaciones de etiquetas, conservando el comportamiento previo) y omite a quien no responde. Igual que la respuesta real, los contadores solo llegan cuando el backend corre en Docker y entra en la red del experimento. Antes de guardar vuelve a comprobar, con la fila bloqueada, que la ejecución sigue en `RUNNING` y sin causa de parada. Una lectura fallida deja un hueco y el experimento sigue.
 - **`ExecutionEvent`.** Lo que pasa en una ejecución, en la tabla `execution_events` (#92). Hay tres tipos: `STATE`, cuando un nodo cambia de estado; `EVENT`, un paso del ciclo de vida (`PHASE`, `STOP`, `CLEANUP_FAILED`, `RESPONSE` o `LOGS_OMITTED`); y `LOG`, una línea que imprimió un nodo o la carga. El `ExecutionReconciler` y el servicio los escriben en la misma transacción que el cambio que describen. El `id` crece con cada evento y sirve de cursor.
 - **Logs acotados y limpios.** En cada vuelta con la ejecución en `RUNNING`, el motor lee `docker compose logs --timestamps --since` desde la última línea leída. Guarda como mucho 100 líneas por vuelta (el resto, en la siguiente, sin separar nunca las líneas de un mismo instante) y 1.000 por nodo y ejecución; lo que pase de ahí solo se cuenta en un `LOGS_OMITTED`. Antes de guardarla, cada línea pierde los secretos del propio backend, el valor tras `password=`, `token=` o `api_key=`, los tokens Bearer y los JWT, y se corta a 500 caracteres. Si Docker no da los logs, el experimento sigue: son evidencia, no salud.
 - **SSE.** `GET …/executions/{id}/events` envía los eventos en orden, cada uno con `id:` (el cursor), `event:` (`state`, `event` o `log`) y en `data:` el evento en JSON. Solo lo abre el propietario. Cada flujo lee la base de datos cuando PostgreSQL avisa de que su ejecución tiene eventos nuevos, y como mucho cada 15 s aunque no llegue ningún aviso. Cierra cuando la ejecución se libera y ya lo envió todo, o cuando el backend se apaga.
@@ -768,13 +768,15 @@ Al reservar la ejecución, Infracture congela en el `Execution snapshot` todo lo
 
 Las métricas y eventos apuntan a `ExecutedComponent` y `ExecutedConnection`, no a los nodos editables. Así, editar o borrar nodos del canvas no altera el historial ([ADR 0004](adr/0004-ejecuciones-ligadas-a-una-revision-inmutable.md)).
 
-Retención inicial, configurable:
+Retención inicial, configurable (`infracture.execution.retention.logs`, `.events`, `.metrics`, `.purge-interval`) y contada desde el fin de la ejecución (`released_at`, solo sobre ejecuciones liberadas; #96):
 
 | Dato | Se conserva |
 | --- | --- |
-| Logs resumidos | 7 días |
-| Métricas y eventos | 30 días |
-| Resumen y snapshot | Hasta borrar el escenario, el proyecto o la cuenta |
+| Logs resumidos (`LOG`) | 7 días desde `released_at` |
+| Métricas (`MetricSample`) y eventos (`EVENT`, `STATE`) | 30 días desde `released_at` |
+| Resumen, snapshot e identidades ejecutadas | Hasta borrar el escenario, el proyecto o la cuenta |
+
+La purga (`EvidenceRetentionService`) borra por lotes acotados mediante SQL nativo solo las filas de ejecuciones liberadas cuyo plazo haya vencido y anota `logs_purged_at`, `events_purged_at` o `metrics_purged_at` únicamente en las ejecuciones que tuvieron filas purgadas, de modo que la API y la interfaz distinguen entre evidencia caducada, nunca recogida, valor cero, lectura ausente y error de consulta. El historial propio se consulta con `GET /api/v1/executions` (paginado, filtrable y ordenable en base de datos), el detalle inmutable con `GET …/executions/{id}` y las páginas acotadas de eventos o logs con `GET …/executions/{id}/event-page` (#95). Las ejecuciones reservadas con el esquema anterior sin `scenario_name` congelado muestran como respaldo el nombre actual del escenario.
 
 ## 13. Recorridos de ejemplo
 

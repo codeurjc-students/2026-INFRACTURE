@@ -4,6 +4,7 @@ import es.codeurjc.infracture.catalog.domain.ComponentConfiguration;
 import es.codeurjc.infracture.catalog.domain.ComponentTemplate;
 import es.codeurjc.infracture.catalog.domain.ComponentType;
 import es.codeurjc.infracture.catalog.persistence.ComponentTemplateRepository;
+import es.codeurjc.infracture.execution.application.EvidenceRetentionService;
 import es.codeurjc.infracture.execution.application.LoadReport;
 import es.codeurjc.infracture.execution.application.LogLine;
 import es.codeurjc.infracture.execution.application.ResourceUsage;
@@ -12,6 +13,8 @@ import es.codeurjc.infracture.execution.application.RuntimeEngineException;
 import es.codeurjc.infracture.execution.application.RuntimeStatus;
 import es.codeurjc.infracture.execution.application.StartCancelledException;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +28,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.context.annotation.Profile;
 import org.springframework.test.context.DynamicPropertyRegistrar;
+import org.springframework.web.servlet.function.RouterFunction;
+import org.springframework.web.servlet.function.RouterFunctions;
+import org.springframework.web.servlet.function.ServerResponse;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -88,6 +94,19 @@ public class TestInfractureBackendApplication {
         @Profile("integration-test")
         RuntimeEngine integrationTestRuntimeEngine() {
             return new WaitingRuntimeEngine();
+        }
+
+        // Test-only retention purge trigger for the Playwright system suite: advances the purge
+        // evaluation instant without shifting the shared Clock that signs JWT sessions.
+        @Bean
+        @Profile("integration-test")
+        RouterFunction<ServerResponse> retentionPurgeHarness(EvidenceRetentionService retention, Clock clock) {
+            return RouterFunctions.route()
+                    .POST("/api/v1/test-harness/retention/purge", request -> {
+                        long days = request.param("advanceDays").map(Long::parseLong).orElse(0L);
+                        return ServerResponse.ok().body(retention.purge(clock.instant().plus(Duration.ofDays(days))));
+                    })
+                    .build();
         }
     }
 

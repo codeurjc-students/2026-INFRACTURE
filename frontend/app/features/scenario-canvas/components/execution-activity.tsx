@@ -65,17 +65,25 @@ export default function ExecutionActivity({
   execution,
   events,
   stream,
+  resetNotice,
   onClose,
 }: Readonly<{
   execution: ExecutionDTO;
   events: ExecutionEventDTO[];
   stream: StreamState;
+  resetNotice?: string | null;
   onClose: () => void;
 }>) {
   const names = new Map(
     execution.components.map((component) => [component.key, component.name]),
   );
   const status = STREAM[stream];
+  const eventsExpired =
+    execution.phase === "RELEASED" &&
+    execution.evidence?.events?.expiredAt != null;
+  const logsExpired =
+    execution.phase === "RELEASED" &&
+    execution.evidence?.logs?.expiredAt != null;
 
   function source(event: ExecutionEventDTO) {
     if (event.componentKey) return names.get(event.componentKey) ?? "Component";
@@ -121,12 +129,29 @@ export default function ExecutionActivity({
           {status}
         </p>
       )}
-      {events.length === 0 ? (
-        <p className="type-small text-muted-foreground">
-          {stream === "failed"
-            ? "No events arrived."
-            : "Events appear here as the experiment starts."}
+      {resetNotice && (
+        <p role="status" className="type-small text-muted-foreground">
+          {resetNotice}
         </p>
+      )}
+      {eventsExpired && (
+        <p role="status" className="type-small text-muted-foreground">
+          {`Events expired after ${execution.evidence?.events.retentionDays ?? 30} days. The execution summary and snapshot are preserved.`}
+        </p>
+      )}
+      {!eventsExpired && logsExpired && (
+        <p role="status" className="type-small text-muted-foreground">
+          {`Logs expired after ${execution.evidence?.logs.retentionDays ?? 7} days.`}
+        </p>
+      )}
+      {events.length === 0 ? (
+        !eventsExpired && (
+          <p className="type-small text-muted-foreground">
+            {stream === "failed"
+              ? "No events arrived."
+              : "Events appear here as the experiment starts."}
+          </p>
+        )
       ) : (
         <ol aria-label="Events" className="flex flex-col gap-3">
           {events.map((event) => (

@@ -9,7 +9,6 @@ import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -95,8 +94,13 @@ public class ExecutionEventStream {
             // A cursor the database no longer has (purged, or of another execution) cannot be resumed:
             // the page gets the whole current state and continues from the newest event.
             if (after > 0 && !feed.isKnown(executionId, after)) {
-                emitter.send(SseEmitter.event().name("reset").data(mapper.toDTO(view), MediaType.APPLICATION_JSON));
                 after = feed.latest(executionId);
+                SseEmitter.SseEventBuilder reset = SseEmitter.event();
+                if (after > 0) {
+                    reset.id(String.valueOf(after));
+                }
+                reset.name("reset").data(mapper.toDTO(view), MediaType.APPLICATION_JSON);
+                emitter.send(reset);
             }
             Instant lastSent = clock.instant();
             while (!closed.getAsBoolean() && !closing) {
@@ -155,16 +159,9 @@ public class ExecutionEventStream {
 
     // id: the event's cursor. event: state, event or log. data: the event with its payload fields.
     private static SseEmitter.SseEventBuilder message(ExecutionEvent event) {
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("id", event.getId());
-        data.put("executionId", event.getExecutionId());
-        data.put("componentKey", event.getComponentKey());
-        data.put("kind", event.getKind().name());
-        data.put("at", event.getAt());
-        data.putAll(event.getPayload());
         return SseEmitter.event().id(String.valueOf(event.getId()))
                 .name(event.getKind().name().toLowerCase(Locale.ROOT))
-                .data(data, MediaType.APPLICATION_JSON);
+                .data(ExecutionEventPageDTO.toItem(event), MediaType.APPLICATION_JSON);
     }
 
     private void release(Long userId) {
