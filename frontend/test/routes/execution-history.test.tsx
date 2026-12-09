@@ -1,15 +1,23 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { createRoutesStub } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   executionOutcomeView,
   formatDuration,
+  formatTimestamp,
   localDateRangeToIso,
 } from "~/features/execution-history/history-format";
 import type { ExecutionSummaryDTO } from "~/features/execution-history/model/ExecutionSummaryDTO";
 import ExecutionHistoryRoute, {
   ErrorBoundary,
   clientLoader,
+  meta,
 } from "~/routes/execution-history";
 
 const { getExecutionHistory } = vi.hoisted(() => ({
@@ -103,17 +111,85 @@ describe("execution history helpers", () => {
         interruptedPhase: "RUNNING",
       }).label,
     ).toBe("Interrupted by restart");
+    expect(
+      executionOutcomeView({
+        phase: "STOPPING",
+        outcome: null,
+        stopCause: "FAILURE",
+        interruptedPhase: null,
+      }).label,
+    ).toBe("Failed, cleaning up");
+    expect(
+      executionOutcomeView({
+        phase: "STOPPING",
+        outcome: null,
+        stopCause: "INTERRUPTION",
+        interruptedPhase: "STARTING",
+      }).label,
+    ).toBe("Interrupted, cleaning up");
+    expect(
+      executionOutcomeView({
+        phase: "STOPPING",
+        outcome: null,
+        stopCause: "STOP_REQUESTED",
+        interruptedPhase: null,
+      }).label,
+    ).toBe("Stopping");
+    expect(
+      executionOutcomeView({
+        phase: "STOPPING",
+        outcome: null,
+        stopCause: "TIME_LIMIT",
+        interruptedPhase: null,
+      }).label,
+    ).toBe("Time limit reached, stopping");
+    expect(
+      executionOutcomeView({
+        phase: "RUNNING",
+        outcome: null,
+        stopCause: null,
+        interruptedPhase: null,
+      }).label,
+    ).toBe("Running");
+    expect(
+      executionOutcomeView({
+        phase: "RESERVED",
+        outcome: null,
+        stopCause: null,
+        interruptedPhase: null,
+      }).label,
+    ).toBe("Reserved");
+    expect(
+      executionOutcomeView({
+        phase: "STARTING",
+        outcome: null,
+        stopCause: null,
+        interruptedPhase: null,
+      }).label,
+    ).toBe("Starting");
   });
 
-  it("formats durations and validates local date windows", () => {
+  it("formats durations, timestamps, and validates local date windows", () => {
     expect(formatDuration(null)).toBe("In progress");
     expect(formatDuration(0)).toBe("< 1 s");
     expect(formatDuration(45)).toBe("45 s");
     expect(formatDuration(125)).toBe("2 m 05 s");
     expect(formatDuration(3720)).toBe("1 h 02 m");
+    expect(formatTimestamp(null)).toBe("—");
+    expect(formatTimestamp("2026-11-21T10:00:00Z")).toContain("2026");
 
+    expect(localDateRangeToIso("", "")).toEqual({
+      from: undefined,
+      to: undefined,
+    });
     expect(localDateRangeToIso("2026-11-21", "2026-11-20").invalid).toBe(true);
     expect(localDateRangeToIso("bad-date", "").invalid).toBe(true);
+    expect(localDateRangeToIso("2026-02-30", "").invalid).toBe(true);
+    expect(localDateRangeToIso("", "bad-date").invalid).toBe(true);
+    expect(localDateRangeToIso("2026-11-20", "").from).toBeDefined();
+    expect(localDateRangeToIso("2026-11-20", "").to).toBeUndefined();
+    expect(localDateRangeToIso("", "2026-11-21").from).toBeUndefined();
+    expect(localDateRangeToIso("", "2026-11-21").to).toBeDefined();
     const valid = localDateRangeToIso("2026-11-20", "2026-11-21");
     expect(valid.invalid).toBeUndefined();
     expect(Date.parse(valid.to!) > Date.parse(valid.from!)).toBe(true);
@@ -196,5 +272,100 @@ describe("ExecutionHistoryRoute", () => {
     expect(
       screen.getByRole("combobox", { name: "Result" }),
     ).toHaveTextContent("All results");
+  });
+
+  it("applies result, date, order, and scenario filters and retries error boundary", async () => {
+    expect(meta()).toEqual([{ title: "Execution history | Infracture" }]);
+
+    getExecutionHistory.mockImplementation(async (filters = {}) => {
+      if (filters.scenarioId === undefined && filters.result === "FAILED") {
+        return {
+          content: [],
+          page: { size: 10, number: 0, totalElements: 0, totalPages: 0 },
+        };
+      }
+      return {
+        content: [summary(5, { scenarioId: 77, scenarioName: "Orders API" })],
+        page: { size: 10, number: 0, totalElements: 1, totalPages: 1 },
+      };
+    });
+
+    renderHistory();
+    expect(await screen.findByText("1 execution")).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Filter by scenario Orders API" }),
+    );
+    expect(await screen.findByText("Scenario #77")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("From"), {
+      target: { value: "2026-11-20" },
+    });
+    expect(await screen.findByDisplayValue("2026-11-20")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("To"), {
+      target: { value: "2026-11-21" },
+    });
+    expect(await screen.findByDisplayValue("2026-11-21")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Result" }));
+    const failedOption = await screen.findByRole("option", { name: "Failed" });
+    fireEvent.pointerDown(failedOption);
+    fireEvent.mouseDown(failedOption);
+    fireEvent.pointerUp(failedOption);
+    fireEvent.mouseUp(failedOption);
+    fireEvent.click(failedOption);
+    await waitFor(() => {
+      expect(
+        screen.getByRole("combobox", { name: "Result" }),
+      ).toHaveTextContent("Failed");
+    });
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Order" }));
+    const longestOption = await screen.findByRole("option", {
+      name: "Longest duration",
+    });
+    fireEvent.pointerDown(longestOption);
+    fireEvent.mouseDown(longestOption);
+    fireEvent.pointerUp(longestOption);
+    fireEvent.mouseUp(longestOption);
+    fireEvent.click(longestOption);
+    await waitFor(() => {
+      expect(
+        screen.getByRole("combobox", { name: "Order" }),
+      ).toHaveTextContent("Longest duration");
+    });
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Clear scenario filter" }),
+    );
+    expect(
+      await screen.findByText("No matching executions"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Clear filters" }),
+    ).toBeInTheDocument();
+    expect(getExecutionHistory).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        scenarioId: undefined,
+        result: "FAILED",
+        sort: "longest",
+      }),
+      0,
+      10,
+    );
+    cleanup();
+
+    getExecutionHistory.mockReset();
+    getExecutionHistory
+      .mockRejectedValueOnce(new Error("boom"))
+      .mockResolvedValueOnce({
+        content: [],
+        page: { size: 10, number: 0, totalElements: 0, totalPages: 0 },
+      });
+    renderHistory(["/history"]);
+    expect(await screen.findByText("History unavailable")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("No executions yet")).toBeInTheDocument();
   });
 });

@@ -226,7 +226,9 @@ describe("ExecutionDetailRoute", () => {
 
     // Logs expired banner is shown while events remain available.
     expect(await screen.findByText("Logs expired")).toBeInTheDocument();
-    expect(screen.getByText("Run reserved the scenario")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Run reserved the scenario"),
+    ).toBeInTheDocument();
 
     // Loading next events page fails and offers retry while preserving prior event.
     fireEvent.click(screen.getByRole("button", { name: "Load more events" }));
