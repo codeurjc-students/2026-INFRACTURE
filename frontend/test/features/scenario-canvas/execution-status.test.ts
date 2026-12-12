@@ -61,6 +61,20 @@ describe("execution status", () => {
       "degraded",
     ],
     [
+      { phase: "RUNNING", stopCause: "ACCOUNT_DEACTIVATED" },
+      "Account deactivated, stopping",
+      "degraded",
+    ],
+    [
+      {
+        phase: "RELEASED",
+        stopCause: "ACCOUNT_DEACTIVATED",
+        outcome: "INTERRUPTED",
+      },
+      "Interrupted by account deactivation",
+      "degraded",
+    ],
+    [
       { phase: "STOPPING", stopCause: "STOP_REQUESTED", cleanupFailures: 1 },
       "Cleanup failed, retrying",
       "degraded",

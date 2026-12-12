@@ -1770,6 +1770,152 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/AuthResponse"
+  /api/v1/admin/users/{id}/reactivate:
+    post:
+      tags:
+      - admin-user-controller
+      operationId: reactivateUser
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "429":
+          description: Too Many Requests
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "422":
+          description: Unprocessable Content
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "400":
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "503":
+          description: Service Unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "500":
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/AdminUserDTO"
+  /api/v1/admin/users/{id}/deactivate:
+    post:
+      tags:
+      - admin-user-controller
+      operationId: deactivateUser
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "429":
+          description: Too Many Requests
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "422":
+          description: Unprocessable Content
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "400":
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "503":
+          description: Service Unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "500":
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/AdminUserDTO"
   /api/v1/users/me:
     get:
       tags:
@@ -1979,7 +2125,7 @@ paths:
           content:
             '*/*':
               schema:
-                $ref: "#/components/schemas/UserDTO"
+                $ref: "#/components/schemas/AdminUserDTO"
     patch:
       tags:
       - admin-user-controller
@@ -2057,7 +2203,7 @@ paths:
           content:
             '*/*':
               schema:
-                $ref: "#/components/schemas/UserDTO"
+                $ref: "#/components/schemas/AdminUserDTO"
   /api/v1/admin/component-templates/{key}:
     patch:
       tags:
@@ -3855,7 +4001,7 @@ paths:
           content:
             '*/*':
               schema:
-                $ref: "#/components/schemas/PagedModelUserDTO"
+                $ref: "#/components/schemas/PagedModelAdminUserDTO"
   /api/v1/admin/users/{id}/avatar:
     get:
       tags:
@@ -4006,7 +4152,7 @@ paths:
           content:
             '*/*':
               schema:
-                $ref: "#/components/schemas/UserDTO"
+                $ref: "#/components/schemas/AdminUserDTO"
   /api/v1/admin/component-templates:
     get:
       tags:
@@ -4556,6 +4702,7 @@ components:
           enum:
           - STOP_REQUESTED
           - TIME_LIMIT
+          - ACCOUNT_DEACTIVATED
           - FAILURE
           - INTERRUPTION
         outcome:
@@ -4825,6 +4972,49 @@ components:
           type: string
         password:
           type: string
+    AdminActiveExecutionDTO:
+      type: object
+      properties:
+        phase:
+          type: string
+        stopCause:
+          type: string
+        cleanupFailures:
+          type: integer
+          format: int32
+        cleanupError:
+          type: string
+        cleanupRetryNeeded:
+          type: boolean
+    AdminUserDTO:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        username:
+          type: string
+        displayName:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+          enum:
+          - USER
+          - ADMIN
+        active:
+          type: boolean
+        avatarUrl:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        activeExecution:
+          $ref: "#/components/schemas/AdminActiveExecutionDTO"
     UpdateProfileDTO:
       type: object
       properties:
@@ -5139,6 +5329,7 @@ components:
           enum:
           - STOP_REQUESTED
           - TIME_LIMIT
+          - ACCOUNT_DEACTIVATED
           - FAILURE
           - INTERRUPTION
         outcome:
@@ -5288,12 +5479,12 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ProfileDTO"
-    PagedModelUserDTO:
+    PagedModelAdminUserDTO:
       type: object
       properties:
         content:
           type: array
           items:
-            $ref: "#/components/schemas/UserDTO"
+            $ref: "#/components/schemas/AdminUserDTO"
         page:
           $ref: "#/components/schemas/PageMetadata"

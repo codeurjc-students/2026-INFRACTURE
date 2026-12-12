@@ -15,8 +15,10 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -26,13 +28,18 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final Validator validator;
     private final PasswordPolicy passwordPolicy;
+    private final AccountExecutionControl executionControl;
 
     public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder,
-            Validator validator, PasswordPolicy passwordPolicy) {
+            Validator validator, PasswordPolicy passwordPolicy, AccountExecutionControl executionControl) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.validator = validator;
         this.passwordPolicy = passwordPolicy;
+        this.executionControl = executionControl;
+    }
+
+    public record AccountDeactivationResult(User user, AccountExecutionState activeExecution) {
     }
 
     public User getUserByEmail(String email) {
@@ -116,7 +123,7 @@ public class UserService {
     // The password is checked first, so a stolen session cannot find out which emails exist.
     @Transactional
     public User changeEmail(Long userId, String email, String currentPassword) {
-        User user = lockedUser(userId);
+        User user = requireActiveLockedUser(userId);
         requireCurrentPassword(user, currentPassword);
         String newEmail = email == null ? null : email.trim();
         if (!user.getEmail().equals(newEmail)) {
@@ -128,13 +135,40 @@ public class UserService {
 
     @Transactional
     public User changePassword(Long userId, String currentPassword, String newPassword) {
-        User user = lockedUser(userId);
+        User user = requireActiveLockedUser(userId);
         requireCurrentPassword(user, currentPassword);
         String password = passwordPolicy.validate(newPassword, user.getUsername(), user.getEmail(),
                 user.getDisplayName());
         user.setEncodedPassword(passwordEncoder.encode(password));
         user.revokeSessions();
         return saveValid(user);
+    }
+
+    // Locks the user row and enforces active status so in-flight credential changes or Run requests
+    // racing with deactivation cannot mint revivable tokens or reserve new executions.
+    @Transactional(propagation = Propagation.MANDATORY)
+    public User requireActiveLockedUser(Long userId) {
+        User user = lockedUser(userId);
+        if (!user.isActive()) {
+            throw new InsufficientAuthenticationException("Account is inactive");
+        }
+        return user;
+    }
+
+    @Transactional
+    public AccountDeactivationResult deactivateAccount(Long userId) {
+        User user = lockedUser(userId);
+        user.deactivate();
+        User saved = userRepository.saveAndFlush(user);
+        AccountExecutionState activeExecution = executionControl.stopActiveForDeactivation(saved.getId()).orElse(null);
+        return new AccountDeactivationResult(saved, activeExecution);
+    }
+
+    @Transactional
+    public User reactivateAccount(Long userId) {
+        User user = lockedUser(userId);
+        user.reactivate();
+        return userRepository.saveAndFlush(user);
     }
 
     public User getUserById(Long userId) {

@@ -4,6 +4,8 @@ import es.codeurjc.infracture.catalog.application.ContractCatalog;
 import es.codeurjc.infracture.catalog.domain.ComponentType;
 import es.codeurjc.infracture.execution.domain.Execution;
 import es.codeurjc.infracture.execution.persistence.ExecutionRepository;
+import es.codeurjc.infracture.identity.application.UserService;
+import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.project.application.ScenarioService;
 import es.codeurjc.infracture.project.application.ScenarioValidator;
 import es.codeurjc.infracture.project.domain.Component;
@@ -40,11 +42,12 @@ public class ExecutionService {
     private final PlanCompiler planCompiler;
     private final ExecutionJournal journal;
     private final EvidenceRetentionPolicy retention;
+    private final UserService userService;
     private final Clock clock;
 
     public ExecutionService(ExecutionRepository repository, ScenarioService scenarioService,
             ScenarioValidator validator, ContractCatalog contracts, PlanCompiler planCompiler,
-            ExecutionJournal journal, EvidenceRetentionPolicy retention, Clock clock) {
+            ExecutionJournal journal, EvidenceRetentionPolicy retention, UserService userService, Clock clock) {
         this.repository = repository;
         this.scenarioService = scenarioService;
         this.validator = validator;
@@ -52,6 +55,7 @@ public class ExecutionService {
         this.planCompiler = planCompiler;
         this.journal = journal;
         this.retention = retention;
+        this.userService = userService;
         this.clock = clock;
     }
 
@@ -59,9 +63,12 @@ public class ExecutionService {
     // engine starts the
     // reserved execution after this transaction commits, so no database transaction
     // waits for Docker.
+    // Locks the owner row first (users -> scenarios -> executions) so an in-flight Run
+    // cannot reserve a new execution after account deactivation has checked active runs.
     @Transactional
-    public ExecutionView run(String ownerEmail, Long projectId, Long scenarioId, int revision) {
-        Scenario scenario = scenarioService.lockOwnScenario(ownerEmail, projectId, scenarioId);
+    public ExecutionView run(Long ownerId, Long projectId, Long scenarioId, int revision) {
+        User owner = userService.requireActiveLockedUser(ownerId);
+        Scenario scenario = scenarioService.lockOwnScenario(owner.getEmail(), projectId, scenarioId);
         Optional<Execution> active = repository.findByReleasedAtIsNull();
         // Checks if a scenario is already running and if it is the same revision that
         // the user wants to run. If it is not the same revision, it throws a conflict

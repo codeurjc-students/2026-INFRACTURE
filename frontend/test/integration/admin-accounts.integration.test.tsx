@@ -2,7 +2,10 @@ import { Blob as NodeBlob, File as NodeFile } from "node:buffer";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
+  deactivateAdminUser,
+  getAdminUser,
   getAdminUsers,
+  reactivateAdminUser,
   removeAdminUserAvatar,
   updateAdminUserDisplayName,
 } from "~/features/admin/api/admin-user-service";
@@ -123,5 +126,64 @@ describe("admin account client against the real API", () => {
       displayName: "Moderated Integration",
       avatarUrl: null,
     });
+
+    // Save owner cookies before deactivation to confirm they stay invalid after reactivation.
+    const preDeactivationCookies = new Map(cookies);
+    await logout();
+
+    await login(ADMIN_EMAIL, ADMIN_PASSWORD);
+    const adminMe = await getCurrentUser();
+    await expect(deactivateAdminUser(adminMe.id)).rejects.toMatchObject({
+      status: 409,
+    });
+
+    const deactivated = await deactivateAdminUser(created.id);
+    expect(deactivated.active).toBe(false);
+    expect(deactivated.activeExecution).toBeNull();
+    await expect(getAdminUser(created.id)).resolves.toMatchObject({
+      id: created.id,
+      active: false,
+      activeExecution: null,
+    });
+
+    const adminCookies = new Map(cookies);
+    restoreCookies(preDeactivationCookies);
+    await expect(getCurrentUser()).rejects.toMatchObject({ status: 401 });
+
+    clearCookies();
+    await expect(login(target.email, target.password)).rejects.toMatchObject({
+      status: 401,
+    });
+
+    restoreCookies(adminCookies);
+    const reactivated = await reactivateAdminUser(created.id);
+    expect(reactivated.active).toBe(true);
+    expect(reactivated.activeExecution).toBeNull();
+
+    restoreCookies(preDeactivationCookies);
+    await expect(getCurrentUser()).rejects.toMatchObject({ status: 401 });
+
+    clearCookies();
+    await login(target.email, target.password);
+    await expect(getCurrentUser()).resolves.toMatchObject({
+      id: created.id,
+      active: true,
+      displayName: "Moderated Integration",
+    });
   });
 });
+
+function clearCookies() {
+  cookies.clear();
+  document.cookie = "XSRF-TOKEN=; Max-Age=0; Path=/";
+}
+
+function restoreCookies(snapshot: Map<string, string>) {
+  clearCookies();
+  for (const [name, value] of snapshot) {
+    cookies.set(name, value);
+    if (name === "XSRF-TOKEN") {
+      document.cookie = `XSRF-TOKEN=${value}; Path=/`;
+    }
+  }
+}
