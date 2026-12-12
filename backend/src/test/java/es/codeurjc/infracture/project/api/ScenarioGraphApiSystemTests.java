@@ -8,6 +8,7 @@ import static org.hamcrest.Matchers.hasSize;
 
 import es.codeurjc.infracture.project.persistence.ProjectRepository;
 import es.codeurjc.infracture.project.persistence.ScenarioRepository;
+import es.codeurjc.infracture.shared.TestDatabase;
 import io.restassured.specification.RequestSpecification;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -21,19 +22,16 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @TestPropertySource("classpath:admin-test.properties")
-@Testcontainers
 class ScenarioGraphApiSystemTests {
 
     private static final String ORDERS = "3f0c8a1e-5b7d-4c2a-9f1e-2d6b8a4c7e10";
@@ -41,9 +39,12 @@ class ScenarioGraphApiSystemTests {
     private static final String CACHE = "0b9c8d7e-6f5a-4b3c-8d2e-1f0a9b8c7d6e";
     private static final String BROKER = "5c4b3a29-1807-4f6e-9d5c-4b3a29180700";
 
-    @Container
-    @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18.7-alpine");
+    static final TestDatabase testDatabase = TestDatabase.create();
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry registry) {
+        testDatabase.register(registry);
+    }
 
     @LocalServerPort
     private int port;

@@ -3,6 +3,7 @@ package es.codeurjc.infracture.execution.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import es.codeurjc.infracture.execution.domain.ExecutionPlan;
+import es.codeurjc.infracture.shared.TestDatabase;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -10,25 +11,20 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.json.JsonMapper;
 
 // Plans stored before V20 were Compose files. The reference files are what PlanCompiler wrote for the same
 // snapshot before and after the plan was typed, so a migrated row must read back as the plan it would get now.
-@Testcontainers
 class ExecutionPlanMigrationIntegrationTests {
 
-    @Container
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18.7-alpine");
+    static final TestDatabase testDatabase = TestDatabase.create();
 
     private final JsonMapper json = JsonMapper.builder().build();
 
     @Test
     void rewritesStoredComposePlansAsTypedPlansWithTheSameValues() throws IOException {
         var dataSource = new DriverManagerDataSource(
-                postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+                testDatabase.url(), testDatabase.username(), testDatabase.password());
         var jdbc = new JdbcTemplate(dataSource);
         Flyway.configure().dataSource(dataSource).target("19").load().migrate();
         jdbc.update("""

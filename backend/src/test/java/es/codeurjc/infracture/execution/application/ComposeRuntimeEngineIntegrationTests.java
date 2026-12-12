@@ -23,10 +23,14 @@ import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import tools.jackson.databind.json.JsonMapper;
 
 // Runs the real docker CLI against the Docker engine that Testcontainers also uses. A busybox node that
 // serves its health page with httpd stands in for the demo image, which CI does not build.
+// Each test names its containers after its own instance id, so they can run at once.
+@Execution(ExecutionMode.CONCURRENT)
 class ComposeRuntimeEngineIntegrationTests {
 
     private final String instance = "test-" + UUID.randomUUID().toString().replace("-", "");

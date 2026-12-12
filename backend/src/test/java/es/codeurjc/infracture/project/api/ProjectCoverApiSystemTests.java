@@ -19,6 +19,7 @@ import es.codeurjc.infracture.project.application.ProjectCoverService;
 import es.codeurjc.infracture.project.domain.Project;
 import es.codeurjc.infracture.project.persistence.ProjectRepository;
 import es.codeurjc.infracture.project.persistence.ScenarioRepository;
+import es.codeurjc.infracture.shared.TestDatabase;
 import es.codeurjc.infracture.shared.storage.ObjectStorage;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
@@ -31,7 +32,6 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -41,16 +41,18 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @TestPropertySource("classpath:admin-test.properties")
 @Testcontainers
 class ProjectCoverApiSystemTests {
 
-    @Container
-    @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18.7-alpine");
+    static final TestDatabase testDatabase = TestDatabase.create();
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry registry) {
+        testDatabase.register(registry);
+    }
 
     @Container
     static final GenericContainer<?> rustfs = new GenericContainer<>("rustfs/rustfs:1.0.6")
@@ -297,9 +299,9 @@ class ProjectCoverApiSystemTests {
         try (ConfigurableApplicationContext restarted = new SpringApplicationBuilder(InfractureBackendApplication.class)
                 .run(
                         "--server.port=0",
-                        "--spring.datasource.url=" + postgres.getJdbcUrl(),
-                        "--spring.datasource.username=" + postgres.getUsername(),
-                        "--spring.datasource.password=" + postgres.getPassword(),
+                        "--spring.datasource.url=" + testDatabase.url(),
+                        "--spring.datasource.username=" + testDatabase.username(),
+                        "--spring.datasource.password=" + testDatabase.password(),
                         "--infracture.storage.endpoint=http://%s:%d".formatted(rustfs.getHost(),
                                 rustfs.getMappedPort(9000)),
                         "--infracture.storage.access-key=cover-api-test",
