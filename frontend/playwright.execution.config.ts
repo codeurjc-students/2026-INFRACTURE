@@ -6,7 +6,9 @@ import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
   testDir: "./test/execution",
   forbidOnly: Boolean(process.env.CI),
+  // The platform runs one experiment at a time. CI shares the tests out between machines, each with its own.
   workers: 1,
+  fullyParallel: true,
   timeout: 300_000,
   reporter: [
     ["list"],

@@ -25,9 +25,6 @@ export INFRACTURE_ADMIN_USERNAME="e2e_admin"
 export INFRACTURE_ADMIN_EMAIL="e2e.admin@example.test"
 export INFRACTURE_ADMIN_DISPLAY_NAME="Test admin"
 export INFRACTURE_ADMIN_PASSWORD="A disposable e2e admin password 2026!"
-# Long enough for the failover test to restart a JVM on a slow runner and Stop, short enough to wait for
-# in the time limit test.
-export INFRACTURE_EXECUTION_MAX_DURATION="110s"
 
 COMPOSE=(docker compose -p "${PROJECT}" --project-directory "${REPOSITORY_ROOT}"
   -f "${REPOSITORY_ROOT}/compose.yaml" --profile app)
@@ -53,13 +50,35 @@ if curl --silent --output /dev/null --connect-timeout 1 "${BACKEND_URL}"; then
   fail "Port 8080 is already serving another process. Stop the development backend first."
 fi
 
-log "Building the demo, load and load-balancer images used by the experiment"
-docker build --quiet -t infracture/demo-app:0.1.0 "${REPOSITORY_ROOT}/demo-app" >/dev/null
-docker build --quiet -t infracture/load-generator:0.1.0 "${REPOSITORY_ROOT}/load-generator" >/dev/null
-docker build --quiet -t infracture/load-balancer:0.1.0 "${REPOSITORY_ROOT}/load-balancer" >/dev/null
+# Pulled here, so a slow or failed download never counts as the start of an experiment.
+pull() {
+  docker image inspect "$1" >/dev/null 2>&1 && return
+  for _ in 1 2 3; do
+    docker pull --quiet "$1" >/dev/null && return
+    sleep 5
+  done
+  fail "Could not pull $1."
+}
+
+log "Building the images and pulling the ones of the experiments"
+jobs=()
+for image in demo-app load-generator load-balancer; do
+  docker build --quiet -t "infracture/${image}:0.1.0" "${REPOSITORY_ROOT}/${image}" >/dev/null &
+  jobs+=($!)
+done
+"${COMPOSE[@]}" build --quiet &
+jobs+=($!)
+while read -r image; do
+  pull "${image}" &
+  jobs+=($!)
+done < <(grep -rhoE '"(postgres|redis|rabbitmq):[^"]+@sha256:[0-9a-f]+"' \
+  "${REPOSITORY_ROOT}/backend/src/main/java" | tr -d '"'; echo "busybox:1.37")
+for job in "${jobs[@]}"; do
+  wait "${job}" || fail "An image of the experiment test is missing."
+done
 
 log "Starting PostgreSQL, the image storage, docker-proxy and the backend in containers"
-"${COMPOSE[@]}" up -d --wait --build
+"${COMPOSE[@]}" up -d --wait
 
 log "Platform ready at ${BACKEND_URL}"
 # Playwright sends SIGTERM when the tests end; the trap then removes everything.

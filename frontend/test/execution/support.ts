@@ -1,0 +1,231 @@
+import { execFileSync } from "node:child_process";
+import { expect, test as base, type Page } from "@playwright/test";
+
+export const suffix = Date.now().toString(36);
+export const PASSWORD = "A secure browser password 2026!";
+// The instance id that scripts/test-execution-stack.sh gives the backend.
+export const INSTANCE_LABEL = "label=io.infracture.instance=e2e";
+export const DEMO_APP = "infracture/demo-app:0.1.0";
+
+// The platform runs one experiment at a time, so a failed test that left its own running would also fail
+// every test after it.
+export const test = base.extend<{ stopLeftover: void }>({
+  stopLeftover: [
+    async ({ page }, use, testInfo) => {
+      await use();
+      if (testInfo.status !== testInfo.expectedStatus) await stopLeftover(page);
+    },
+    { auto: true },
+  ],
+});
+
+async function stopLeftover(page: Page) {
+  const canvas = /\/projects\/\d+\/scenarios\/\d+/.exec(page.url())?.[0];
+  if (!canvas) return;
+  const executions = `/api/v1${canvas}/executions`;
+  const { request } = page.context();
+  const current = async () => {
+    const response = await request.get(`${executions}/current`);
+    return response.status() === 200 ? response.json() : null;
+  };
+  const execution = await current();
+  if (!execution || execution.phase === "RELEASED") return;
+  await request.post(`${executions}/${execution.id}/stop`, {
+    headers: { "X-XSRF-TOKEN": await xsrfToken(page) },
+  });
+  await expect
+    .poll(async () => (await current())?.phase, { timeout: 60_000 })
+    .toBe("RELEASED");
+}
+
+async function xsrfToken(page: Page) {
+  return (await page.context().cookies()).find(
+    (cookie) => cookie.name === "XSRF-TOKEN",
+  )!.value;
+}
+
+export async function register(page: Page, user = "runner") {
+  await page.goto("/register");
+  await page.getByLabel("Name", { exact: true }).fill("Experiment owner");
+  await page.getByLabel("Username", { exact: true }).fill(`${user}_${suffix}`);
+  await page
+    .getByLabel("Email", { exact: true })
+    .fill(`${user}.${suffix}@example.test`);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL("/");
+}
+
+export async function post(page: Page, path: string, name: string) {
+  const response = await page.request.post(path, {
+    data: { name, description: "" },
+    headers: { "X-XSRF-TOKEN": await xsrfToken(page) },
+  });
+  expect(response.status()).toBe(201);
+  return response.json();
+}
+
+export const status = (page: Page) => page.locator("header output[aria-live]");
+export const inspector = (page: Page) =>
+  page.getByRole("complementary", { name: "Inspector" });
+export const canvasNode = (page: Page, name: string) =>
+  page.locator(".react-flow__node").filter({ hasText: name });
+
+// Opens a component in the inspector. Run opens the metrics panel over the lower part of the canvas. A click on
+// a node under it can land on the empty canvas, because React Flow undoes the scroll that uncovers the node.
+export async function select(page: Page, name: string) {
+  const openMetrics = page.getByRole("button", {
+    name: "CPU and memory",
+    expanded: true,
+  });
+  if (await openMetrics.isVisible()) await openMetrics.click();
+  await canvasNode(page, name).click();
+  await expect(
+    inspector(page).getByRole("heading", { name, level: 2, exact: true }),
+  ).toBeVisible();
+}
+
+// Frames every node and waits until the canvas stops moving, so positions read afterwards stay valid.
+export async function fitView(page: Page) {
+  const viewport = page.locator(".react-flow__viewport");
+  await page.getByRole("button", { name: "Fit view" }).click();
+  const positions: (string | null)[] = [];
+  await expect
+    .poll(
+      async () => {
+        positions.push(await viewport.getAttribute("style"));
+        return (
+          positions.length > 2 && new Set(positions.slice(-3)).size === 1
+        );
+      },
+      { intervals: [50] },
+    )
+    .toBe(true);
+}
+
+// Drags a connection from a port of one component to another component.
+export async function connect(
+  page: Page,
+  from: string,
+  port: string,
+  label: string,
+  to: string,
+) {
+  const handle = await canvasNode(page, from)
+    .locator(`.react-flow__handle[data-handleid="${port}"]`)
+    .boundingBox();
+  const target = await canvasNode(page, to).boundingBox();
+  await page.mouse.move(
+    handle!.x + handle!.width / 2,
+    handle!.y + handle!.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    target!.x + target!.width / 2,
+    target!.y + target!.height / 2,
+    { steps: 10 },
+  );
+  await page.mouse.up();
+  await expect(
+    page.getByRole("group", { name: `${from} ${label} ${to}` }),
+  ).toBeVisible();
+}
+
+export function docker(...args: string[]) {
+  return execFileSync("docker", args, { encoding: "utf8" }).trim();
+}
+
+export function removeQuietly(kind: string, id: string) {
+  try {
+    execFileSync("docker", [kind, "rm", "-f", id], { stdio: "ignore" });
+  } catch {
+    // Nothing to remove.
+  }
+}
+
+// The running containers of this installation whose image reference starts with this one, such as the
+// demo-app or postgres. It reads the reference the plan gave Compose, because the postgres image runs by
+// digest and a local tag with the same name may point at another image.
+export function containers(image: string) {
+  return docker("container", "ls", "-q", "--filter", INSTANCE_LABEL)
+    .split("\n")
+    .filter(Boolean)
+    .filter((id) =>
+      docker(
+        "container",
+        "inspect",
+        "-f",
+        "{{.Config.Image}}",
+        id,
+      ).startsWith(image),
+    );
+}
+
+// The k6 containers of this test's installation, running or not.
+export function loadContainers() {
+  return docker(
+    "container",
+    "ls",
+    "-q",
+    "--all",
+    "--filter",
+    INSTANCE_LABEL,
+    "--filter",
+    "label=com.docker.compose.service=workload",
+  )
+    .split("\n")
+    .filter(Boolean);
+}
+
+// Everything Docker holds for this test's installation: containers, networks and volumes.
+export function experimentResources() {
+  return ["container", "network", "volume"].flatMap((kind) =>
+    docker(
+      kind,
+      "ls",
+      "-q",
+      "--filter",
+      INSTANCE_LABEL,
+      ...(kind === "container" ? ["--all"] : []),
+    )
+      .split("\n")
+      .filter(Boolean),
+  );
+}
+
+// Waits for real traffic by the service's own counter. A fixed pause sends nothing on a slow machine.
+export async function waitForRequests(atLeast: number) {
+  const [service] = containers(DEMO_APP);
+  await expect
+    .poll(
+      () => {
+        const metrics = docker(
+          "exec",
+          service,
+          "wget",
+          "-qO-",
+          "http://127.0.0.1:8080/metrics",
+        );
+        return Number(
+          /^infracture_requests_total ([\d.]+)/m.exec(metrics)?.[1] ?? 0,
+        );
+      },
+      { timeout: 60_000, intervals: [250] },
+    )
+    .toBeGreaterThanOrEqual(atLeast);
+}
+
+// One value from the platform's own PostgreSQL, where no experiment data may appear.
+export function platformSql(query: string) {
+  return docker(
+    "exec",
+    "infracture-e2e-platform-postgres-1",
+    "psql",
+    "-U",
+    "infracture",
+    "-d",
+    "infracture",
+    "-qtAc",
+    query,
+  );
+}
