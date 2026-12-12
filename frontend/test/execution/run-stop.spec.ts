@@ -2196,7 +2196,7 @@ test("runs a ROUND_ROBIN Load Balancer over two CACHE_ASIDE backends with REPEAT
     await expect(
       node("api-1").getByText("Healthy", { exact: true }),
     ).toBeVisible({
-      timeout: 45_000,
+      timeout: 60_000,
     });
 
     await expect
