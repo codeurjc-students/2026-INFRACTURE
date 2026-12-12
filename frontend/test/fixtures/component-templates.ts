@@ -1,9 +1,24 @@
 import type { ComponentTemplateDTO } from "~/features/component-catalogue/model/ComponentTemplateDTO";
 import type { ComponentTypeContractDTO } from "~/features/component-catalogue/model/ComponentTypeContractDTO";
-import type { TemplateContractDTO } from "~/features/component-catalogue/model/TemplateContractDTO";
+import type {
+  ParameterContractDTO,
+  TemplateContractDTO,
+} from "~/features/component-catalogue/model/TemplateContractDTO";
 import type { WorkloadProfileDTO } from "~/features/component-catalogue/model/WorkloadProfileDTO";
 
 type Profile = TemplateContractDTO["profiles"][number];
+
+function param(
+  name: string,
+  min: number,
+  max: number,
+  defaultValue: number,
+  label = name,
+  unit: string | null = null,
+  description = `${label} parameter.`,
+): ParameterContractDTO {
+  return { name, label, unit, description, min, max, defaultValue };
+}
 
 export function template(
   key: string,
@@ -15,6 +30,9 @@ export function template(
     min: number;
     max: number;
     initial: number;
+    label?: string;
+    unit?: string | null;
+    description?: string;
   }[] = [],
   capabilities: string[] = [],
   otherProfiles: Profile[] = [],
@@ -28,11 +46,10 @@ export function template(
       profiles: [
         {
           name: profile,
-          parameters: parameters.map(({ name, min, max }) => ({
-            name,
-            min,
-            max,
-          })),
+          parameters: parameters.map(
+            ({ name, min, max, initial, label, unit, description }) =>
+              param(name, min, max, initial, label, unit ?? null, description),
+          ),
           ports: [],
           capabilities,
         },
@@ -51,15 +68,42 @@ export function template(
 // Same ports and capabilities as the backend contract.
 export const cacheAside: Profile = {
   name: "CACHE_ASIDE",
-  parameters: [{ name: "responseDelayMs", min: 0, max: 5000 }],
+  parameters: [
+    param(
+      "responseDelayMs",
+      0,
+      5000,
+      0,
+      "Response delay",
+      "ms",
+      "Fixed wait added to every request before responding.",
+    ),
+    param(
+      "cacheTtlSeconds",
+      1,
+      600,
+      60,
+      "Cache TTL",
+      "s",
+      "Seconds a cached item stays in Redis before expiring.",
+    ),
+  ],
   ports: [
-    { name: "cache", label: "Cache", accepts: ["KEY_VALUE"], min: 1, max: 1 },
+    {
+      name: "cache",
+      label: "Cache",
+      accepts: ["KEY_VALUE"],
+      min: 1,
+      max: 1,
+      forwardsCapabilities: false,
+    },
     {
       name: "database",
       label: "Database",
       accepts: ["SQL_DATABASE"],
       min: 1,
       max: 1,
+      forwardsCapabilities: false,
     },
   ],
   capabilities: ["HTTP", "RESOURCE_READ", "RESOURCE_WRITE"],
@@ -67,7 +111,17 @@ export const cacheAside: Profile = {
 
 export const queueProducer: Profile = {
   name: "QUEUE_PRODUCER",
-  parameters: [{ name: "responseDelayMs", min: 0, max: 5000 }],
+  parameters: [
+    param(
+      "responseDelayMs",
+      0,
+      5000,
+      0,
+      "Response delay",
+      "ms",
+      "Fixed wait added to every request before responding.",
+    ),
+  ],
   ports: [
     {
       name: "queue",
@@ -75,9 +129,45 @@ export const queueProducer: Profile = {
       accepts: ["MESSAGE_BROKER"],
       min: 1,
       max: 1,
+      forwardsCapabilities: false,
     },
   ],
   capabilities: ["HTTP", "TASK_CREATE"],
+};
+
+export const downstreamHttp: Profile = {
+  name: "DOWNSTREAM_HTTP",
+  parameters: [
+    param(
+      "responseDelayMs",
+      0,
+      5000,
+      0,
+      "Response delay",
+      "ms",
+      "Fixed wait added to every request before responding.",
+    ),
+    param(
+      "downstreamTimeoutMs",
+      100,
+      9000,
+      3000,
+      "Downstream timeout",
+      "ms",
+      "Maximum wait for the downstream service before returning 504.",
+    ),
+  ],
+  ports: [
+    {
+      name: "downstream",
+      label: "Calls",
+      accepts: ["HTTP"],
+      min: 1,
+      max: 1,
+      forwardsCapabilities: true,
+    },
+  ],
+  capabilities: ["HTTP"],
 };
 
 export const httpService = template(
@@ -85,9 +175,19 @@ export const httpService = template(
   "HTTP Service",
   "HTTP_SERVICE",
   "STATELESS",
-  [{ name: "responseDelayMs", min: 0, max: 5000, initial: 0 }],
+  [
+    {
+      name: "responseDelayMs",
+      label: "Response delay",
+      unit: "ms",
+      description: "Fixed wait added to every request before responding.",
+      min: 0,
+      max: 5000,
+      initial: 0,
+    },
+  ],
   ["HTTP"],
-  [cacheAside, queueProducer],
+  [cacheAside, queueProducer, downstreamHttp],
 );
 
 export const redis = template(
@@ -122,14 +222,47 @@ export const worker: ComponentTemplateDTO = {
   name: "Worker",
   type: "WORKER",
   contract: {
-    version: 2,
+    version: 3,
     profiles: [
       {
         name: "CONSUMER",
         parameters: [
-          { name: "processingMs", min: 0, max: 5000 },
-          { name: "failurePercent", min: 0, max: 100 },
-          { name: "maxAttempts", min: 1, max: 5 },
+          param(
+            "processingMs",
+            0,
+            5000,
+            100,
+            "Processing time",
+            "ms",
+            "Simulated duration to process each task before acknowledging it.",
+          ),
+          param(
+            "concurrency",
+            1,
+            20,
+            1,
+            "Concurrency",
+            null,
+            "Number of tasks this worker processes in parallel.",
+          ),
+          param(
+            "failurePercent",
+            0,
+            100,
+            0,
+            "Failure rate",
+            "%",
+            "Percentage of task attempts that fail and trigger retries.",
+          ),
+          param(
+            "maxAttempts",
+            1,
+            5,
+            3,
+            "Max attempts",
+            null,
+            "Total attempts per task before routing it to the failed queue.",
+          ),
         ],
         ports: [
           {
@@ -138,6 +271,7 @@ export const worker: ComponentTemplateDTO = {
             accepts: ["MESSAGE_BROKER"],
             min: 1,
             max: 1,
+            forwardsCapabilities: false,
           },
           {
             name: "result",
@@ -145,6 +279,7 @@ export const worker: ComponentTemplateDTO = {
             accepts: ["SQL_DATABASE", "KEY_VALUE"],
             min: 0,
             max: 1,
+            forwardsCapabilities: false,
           },
         ],
         capabilities: [],
@@ -155,6 +290,7 @@ export const worker: ComponentTemplateDTO = {
     profile: "CONSUMER",
     parameters: {
       processingMs: 100,
+      concurrency: 1,
       failurePercent: 0,
       maxAttempts: 3,
     },
@@ -171,9 +307,33 @@ export const loadBalancer: ComponentTemplateDTO = {
       {
         name: "ROUND_ROBIN",
         parameters: [
-          { name: "healthCheckIntervalMs", min: 500, max: 30000 },
-          { name: "unhealthyThreshold", min: 1, max: 10 },
-          { name: "healthyThreshold", min: 1, max: 10 },
+          param(
+            "healthCheckIntervalMs",
+            500,
+            30000,
+            2000,
+            "Health check interval",
+            "ms",
+            "Milliseconds between active health probes to each backend.",
+          ),
+          param(
+            "unhealthyThreshold",
+            1,
+            10,
+            2,
+            "Unhealthy threshold",
+            null,
+            "Consecutive failed checks before removing a backend from rotation.",
+          ),
+          param(
+            "healthyThreshold",
+            1,
+            10,
+            2,
+            "Healthy threshold",
+            null,
+            "Consecutive successful checks before returning a backend to rotation.",
+          ),
         ],
         ports: [
           {
@@ -182,6 +342,7 @@ export const loadBalancer: ComponentTemplateDTO = {
             accepts: ["HTTP"],
             min: 1,
             max: 10,
+            forwardsCapabilities: true,
           },
         ],
         capabilities: ["HTTP"],
@@ -189,9 +350,33 @@ export const loadBalancer: ComponentTemplateDTO = {
       {
         name: "LEAST_CONNECTIONS",
         parameters: [
-          { name: "healthCheckIntervalMs", min: 500, max: 30000 },
-          { name: "unhealthyThreshold", min: 1, max: 10 },
-          { name: "healthyThreshold", min: 1, max: 10 },
+          param(
+            "healthCheckIntervalMs",
+            500,
+            30000,
+            2000,
+            "Health check interval",
+            "ms",
+            "Milliseconds between active health probes to each backend.",
+          ),
+          param(
+            "unhealthyThreshold",
+            1,
+            10,
+            2,
+            "Unhealthy threshold",
+            null,
+            "Consecutive failed checks before removing a backend from rotation.",
+          ),
+          param(
+            "healthyThreshold",
+            1,
+            10,
+            2,
+            "Healthy threshold",
+            null,
+            "Consecutive successful checks before returning a backend to rotation.",
+          ),
         ],
         ports: [
           {
@@ -200,6 +385,7 @@ export const loadBalancer: ComponentTemplateDTO = {
             accepts: ["HTTP"],
             min: 1,
             max: 10,
+            forwardsCapabilities: true,
           },
         ],
         capabilities: ["HTTP"],
@@ -235,16 +421,50 @@ export const componentContracts: ComponentTypeContractDTO[] = [
   loadBalancer,
 ].map(toContract);
 
+const workloadSeed = param(
+  "seed",
+  0,
+  2147483647,
+  0,
+  "Random seed",
+  null,
+  "Fixed number that reproduces the same request sequence.",
+);
+
 // Load profiles, as GET /workload-profiles returns them.
 export const constantHttp: WorkloadProfileDTO = {
   name: "CONSTANT_HTTP",
   version: 1,
   parameters: [
-    { name: "requestsPerSecond", min: 1, max: 50 },
-    { name: "virtualUsers", min: 1, max: 20 },
-    { name: "durationSeconds", min: 10, max: 600 },
+    param(
+      "requestsPerSecond",
+      1,
+      50,
+      5,
+      "Requests per second",
+      "req/s",
+      "Target arrival rate of HTTP requests sent to the target node.",
+    ),
+    param(
+      "virtualUsers",
+      1,
+      20,
+      2,
+      "Virtual users",
+      "VUs",
+      "Maximum requests kept in flight at the same time.",
+    ),
+    param(
+      "durationSeconds",
+      10,
+      600,
+      60,
+      "Duration",
+      "s",
+      "Total time the load generator sends traffic.",
+    ),
   ],
-  seed: { name: "seed", min: 0, max: 2147483647 },
+  seed: workloadSeed,
   requires: ["HTTP"],
   initialParameters: {
     requestsPerSecond: 5,
@@ -256,14 +476,20 @@ export const constantHttp: WorkloadProfileDTO = {
 
 export const repeatedRead: WorkloadProfileDTO = {
   name: "REPEATED_READ",
-  version: 1,
+  version: 2,
   parameters: [
-    { name: "requestsPerSecond", min: 1, max: 50 },
-    { name: "virtualUsers", min: 1, max: 20 },
-    { name: "durationSeconds", min: 10, max: 600 },
-    { name: "datasetSize", min: 1, max: 100 },
+    ...constantHttp.parameters,
+    param(
+      "datasetSize",
+      1,
+      1000,
+      10,
+      "Dataset size",
+      "items",
+      "Number of seeded items (1..N) targeted by repeated reads.",
+    ),
   ],
-  seed: { name: "seed", min: 0, max: 2147483647 },
+  seed: workloadSeed,
   requires: ["HTTP", "RESOURCE_READ"],
   initialParameters: {
     requestsPerSecond: 5,
@@ -276,17 +502,38 @@ export const repeatedRead: WorkloadProfileDTO = {
 
 export const weightedCrud: WorkloadProfileDTO = {
   name: "WEIGHTED_CRUD",
-  version: 1,
+  version: 2,
   parameters: [
-    { name: "requestsPerSecond", min: 1, max: 50 },
-    { name: "virtualUsers", min: 1, max: 20 },
-    { name: "durationSeconds", min: 10, max: 600 },
-    { name: "datasetSize", min: 1, max: 100 },
-    { name: "readWeight", min: 0, max: 100 },
-    { name: "createWeight", min: 0, max: 100 },
-    { name: "updateWeight", min: 0, max: 100 },
+    ...repeatedRead.parameters,
+    param(
+      "readWeight",
+      0,
+      100,
+      60,
+      "Read weight",
+      "%",
+      "Share of GET /items/{id} requests (weights must sum to 100).",
+    ),
+    param(
+      "createWeight",
+      0,
+      100,
+      20,
+      "Create weight",
+      "%",
+      "Share of POST /items requests (weights must sum to 100).",
+    ),
+    param(
+      "updateWeight",
+      0,
+      100,
+      20,
+      "Update weight",
+      "%",
+      "Share of PUT /items/{id} requests (weights must sum to 100).",
+    ),
   ],
-  seed: { name: "seed", min: 0, max: 2147483647 },
+  seed: workloadSeed,
   requires: ["HTTP", "RESOURCE_READ", "RESOURCE_WRITE"],
   initialParameters: {
     requestsPerSecond: 5,
@@ -305,12 +552,8 @@ export const weightedCrud: WorkloadProfileDTO = {
 export const taskProducer: WorkloadProfileDTO = {
   name: "TASK_PRODUCER",
   version: 1,
-  parameters: [
-    { name: "requestsPerSecond", min: 1, max: 50 },
-    { name: "virtualUsers", min: 1, max: 20 },
-    { name: "durationSeconds", min: 10, max: 600 },
-  ],
-  seed: { name: "seed", min: 0, max: 2147483647 },
+  parameters: [...constantHttp.parameters],
+  seed: workloadSeed,
   requires: ["HTTP", "TASK_CREATE"],
   initialParameters: {
     requestsPerSecond: 5,

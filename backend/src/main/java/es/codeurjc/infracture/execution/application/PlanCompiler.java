@@ -34,8 +34,8 @@ public class PlanCompiler {
     public static final String INSTANCE_LABEL = "io.infracture.instance";
     public static final String EXECUTION_LABEL = "io.infracture.execution";
     public static final String COMPONENT_LABEL = "io.infracture.component";
-    // Every service, node or load, gets the same limits for now (#107 measures them).
-    private static final Limits LIMITS = new Limits(0.5, 384L << 20, 200);
+    // Measured k6 peaks: 67 MiB and 8 PIDs at 50 req/s and 20 VUs.
+    static final Limits LOAD_LIMITS = new Limits(0.5, 256L << 20, 100);
     // Compose accepts lowercase letters, digits, "-" and "_" in project names.
     private static final Pattern INSTANCE_ID = Pattern.compile("[a-z0-9][a-z0-9_-]{0,39}");
 
@@ -108,7 +108,7 @@ public class PlanCompiler {
                 .toList();
         return new Node(component.getKey(), host, service.container(),
                 new Wiring(service.environment(), service.secrets(), targets), service.health(), driver.evidence(host),
-                driver.counters(host, component, dependencies), LIMITS);
+                driver.counters(host, component, dependencies), driver.limits());
     }
 
     // The validator already checked that every connection reaches a node that offers what the port needs.
@@ -127,7 +127,7 @@ public class PlanCompiler {
                     throw new IllegalStateException(target.getType() + " cannot be connected to");
                 }
                 grouped.computeIfAbsent(connection.port(), _ -> new ArrayList<>())
-                        .add(new Dependency(target.getKey(), target.getName(), address));
+                        .add(new Dependency(target.getKey(), target.getName(), address, target.getParameters()));
             }
         }
         Map<String, List<Dependency>> dependencies = new TreeMap<>();
@@ -152,7 +152,7 @@ public class PlanCompiler {
         new TreeMap<>(workload.getParameters())
                 .forEach((name, value) -> environment.put(environmentName(name), String.valueOf(value)));
         environment.put("RANDOM_SEED", String.valueOf(workload.getSeed()));
-        return new Load(loadImage, null, environment, target.getKey(), LIMITS);
+        return new Load(loadImage, null, environment, target.getKey(), LOAD_LIMITS);
     }
 
     private static ExecutedComponent component(Execution execution, UUID key) {

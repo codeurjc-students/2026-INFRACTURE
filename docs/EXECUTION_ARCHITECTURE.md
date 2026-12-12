@@ -144,40 +144,43 @@ Es como un portátil: cada puerto tiene nombre y forma, y acepta cualquier apara
 | Capacidad | Significado | La ofrecen |
 | --- | --- | --- |
 | `HTTP` | Acepta peticiones HTTP. | Todos los perfiles del HTTP Service y el Load Balancer. |
-| `RESOURCE_READ` | Permite leer recursos (`GET /items/{id}`). | `DATABASE_CRUD`, `CACHE_ASIDE`. |
-| `RESOURCE_WRITE` | Permite crear y modificar recursos (`POST`, `PUT`). | `DATABASE_CRUD`, `CACHE_ASIDE`. |
-| `TASK_CREATE` | Permite crear tareas asíncronas (`POST /tasks`). | `QUEUE_PRODUCER`. |
+| `RESOURCE_READ` | Permite leer recursos (`GET /items/{id}`). | `DATABASE_CRUD`, `CACHE_ASIDE`, y cualquier `DOWNSTREAM_HTTP` o `LOAD_BALANCER` cuyos destinos la ofrezcan todos. |
+| `RESOURCE_WRITE` | Permite crear y modificar recursos (`POST`, `PUT`). | `DATABASE_CRUD`, `CACHE_ASIDE`, y cualquier `DOWNSTREAM_HTTP` o `LOAD_BALANCER` cuyos destinos la ofrezcan todos. |
+| `TASK_CREATE` | Permite crear tareas asíncronas (`POST /tasks`). | `QUEUE_PRODUCER`, y cualquier `DOWNSTREAM_HTTP` o `LOAD_BALANCER` cuyos destinos la ofrezcan todos. |
 | `SQL_DATABASE` | Base de datos relacional. | PostgreSQL. |
 | `KEY_VALUE` | Almacén clave-valor. | Redis. |
 | `MESSAGE_BROKER` | Cola de mensajes. | RabbitMQ. |
 
-### 5.3 Perfiles por tipo
+### 5.3 Matriz completa de contratos de los seis tipos (#107)
 
-**HTTP Service.** Una única imagen de demostración que cambia de comportamiento según el perfil.
+Todo parámetro del catálogo tiene nombre, etiqueta visible, unidad opcional, descripción breve de su efecto, rango entero cerrado `[min, max]` y valor por defecto explícito (`ParameterContract`), publicados por `GET /api/v1/component-templates` y `GET /api/v1/component-contracts`. Un parámetro solo existe si cambia el comportamiento real de la imagen, se refleja en una evidencia observable y sirve para un experimento reproducible. Ningún contrato admite texto libre, comandos, imágenes, puertos ni secretos.
 
-| Perfil | Comportamiento | Puertos (capacidad · cardinalidad) | Ofrece |
-| --- | --- | --- | --- |
-| `STATELESS` | Responde sin consultar nada. | Ninguno. | `HTTP` |
-| `DATABASE_CRUD` | Lee, crea y actualiza recursos en PostgreSQL. | `database` (`SQL_DATABASE` · 1) | `HTTP`, `RESOURCE_READ`, `RESOURCE_WRITE` |
-| `CACHE_ASIDE` | Lee primero de la caché; si falla, lee de la base de datos y rellena la caché. Al modificar, actualiza la base de datos e invalida la caché. | `cache` (`KEY_VALUE` · 1), `database` (`SQL_DATABASE` · 1) | `HTTP`, `RESOURCE_READ`, `RESOURCE_WRITE` |
-| `QUEUE_PRODUCER` | Convierte cada petición en una tarea y responde `202 Accepted`. | `queue` (`MESSAGE_BROKER` · 1), etiqueta «Publica en» | `HTTP`, `TASK_CREATE` |
-| `DOWNSTREAM_HTTP` | Llama a otro servicio HTTP y compone la respuesta. | `downstream` (`HTTP` · 1) | `HTTP` |
+**HTTP Service (contrato v2, migración V31).** Una única imagen de demostración (`infracture/demo-app`) cuyo comportamiento cambia según `APP_MODE`. Todos sus perfiles comparten cuatro parámetros de control HTTP (`responseDelayMs` 0–5000 ms [0], `responseJitterMs` 0–5000 ms [0], `maxConcurrentRequests` 1–20 [20, acotado al máximo de 20 VUs de k6] y `errorRatePercent` 0–100 % [0, tasa determinista mediante acumulador de Bresenham]), aplicados solo a `/`, `/items`, `/items/**` y `/tasks` (nunca a `/health` ni `/metrics`):
 
-**Worker.**
+| Perfil | Comportamiento y parámetros extra | Puertos (capacidad · cardinalidad) | Ofrece | Evidencias (`/metrics`) |
+| --- | --- | --- | --- | --- |
+| `STATELESS` | Responde sin consultar nada. Sin parámetros extra. | Ninguno. | `HTTP` | `requests`, `errors`, `requests_rejected` |
+| `DATABASE_CRUD` | Lee, crea y actualiza recursos sobre los 1.000 ítems iniciales de PostgreSQL (`INITIAL_ITEMS=1000`, pool Hikari de 22 conexiones para proteger `/health` bajo 20 VUs). | `database` (`SQL_DATABASE` · 1) | `HTTP`, `RESOURCE_READ`, `RESOURCE_WRITE` | `requests`, `errors`, `requests_rejected`, `database_queries` |
+| `CACHE_ASIDE` | Lee primero de Redis y, si falla, consulta PostgreSQL y rellena con `cacheTtlSeconds` (1–600 s [60], acotado a la duración máxima del `Workload`). Al modificar, invalida antes y después de PostgreSQL. | `cache` (`KEY_VALUE` · 1), `database` (`SQL_DATABASE` · 1) | `HTTP`, `RESOURCE_READ`, `RESOURCE_WRITE` | `requests`, `errors`, `requests_rejected`, `cache_hits`, `cache_misses`, `cache_errors`, `database_queries` |
+| `QUEUE_PRODUCER` | Convierte cada petición `POST /tasks` en una tarea persistente confirmada y responde `202 Accepted`. | `queue` (`MESSAGE_BROKER` · 1), etiqueta «Publica en» | `HTTP`, `TASK_CREATE` | `requests`, `errors`, `requests_rejected`, `tasks_published`, `tasks_publish_failed` |
+| `DOWNSTREAM_HTTP` | Llama a otro servicio HTTP con `downstreamTimeoutMs` (100–9000 ms [3000], siempre por debajo del timeout de 10 s de k6): compone `GET /` y reenvía una lista blanca fija de rutas (`GET /items/{id}`, `POST /items`, `PUT /items/{id}`, `POST /tasks`, cuerpo <= 16 KiB). | `downstream` (`HTTP` · 1, `forwardsCapabilities=true`) | `HTTP` + capacidades del destino | `requests`, `errors`, `requests_rejected`, `downstream_calls`, `downstream_failures`, `downstream_timeouts` |
 
-| Perfil | Comportamiento | Puertos | Ofrece |
-| --- | --- | --- | --- |
-| `CONSUMER` | Consume tareas de `infracture.tasks` con `prefetch=1`, duración simulada (`processingMs` 0–5000), fallo determinista por `hash(id) mod 100 < failurePercent` (0–100), persistencia opcional idempotente en PostgreSQL o Redis antes del ACK manual, y reintentos acotados con `x-attempt` hasta `maxAttempts` (1–5) enrutando agotadas a `infracture.tasks.failed` tras confirmación del broker. Apagado ordenado acotado (4 s de espera al trabajo en curso con cierre forzado del canal y respaldo de 10 s de Docker) sin confirmar ni contar trabajo inacabado; entrega *at-least-once*. Contrato v2 (valores iniciales `100 / 0 / 3`, migración V27). | `queue` (`MESSAGE_BROKER` · 1), etiqueta «Consume de»; `result` (`SQL_DATABASE` o `KEY_VALUE` · 0..1, cableado vía `RESULT_URL`, `RESULT_USER` solo para PostgreSQL, secreto HMAC `RESULT_PASSWORD` y `RESULT_TTL_SECONDS=1800` solo para Redis) | Nada |
+**Worker (contrato v3, migraciones V27 y V31).**
 
-**Dependencias.**
+| Perfil | Comportamiento y parámetros | Puertos | Ofrece | Evidencias (`/metrics`) |
+| --- | --- | --- | --- | --- |
+| `CONSUMER` | Consume tareas de `infracture.tasks` con `prefetch=1`, `concurrency` consumidores paralelos (1–20 [1]), duración simulada `processingMs` (0–5000 ms [100]), fallo determinista independiente por intento mediante hash de `(taskId, attempt)` contra `failurePercent` (0–100 % [0]; p. ej. ~12,5 % agotadas con 50 % y 3 intentos), persistencia opcional idempotente en PostgreSQL (pool `concurrency + 1`, propagando `queryDelayMs` vía `RESULT_QUERY_DELAY_MS` con `socketTimeout = ceil(queryDelayMs/1000) + 1 s`) o Redis antes del ACK manual, y reintentos acotados con `x-attempt` hasta `maxAttempts` (1–5 [3]) enrutando agotadas a `infracture.tasks.failed` tras confirmación del broker. Apagado ordenado acotado (4 s de espera + 10 s de respaldo Docker); entrega *at-least-once*. | `queue` (`MESSAGE_BROKER` · 1), etiqueta «Consume de»; `result` (`SQL_DATABASE` o `KEY_VALUE` · 0..1) | Nada | `tasks_completed`, `tasks_retried`, `tasks_failed`, `processing_time_avg_ms`; con `result`: `results_written`, `results_write_failed` |
 
-| Tipo | Perfil | Ofrece | Notas |
-| --- | --- | --- | --- |
-| PostgreSQL | `DEFAULT` | `SQL_DATABASE` | Datos iniciales controlados por Infracture. |
-| Redis | `DEFAULT` | `KEY_VALUE` | Sin persistencia (`--save '' --appendonly no`); límite `64mb` con `volatile-lru` y contraseña HMAC. |
-| RabbitMQ | `DEFAULT` | `MESSAGE_BROKER` | Imagen `rabbitmq:4-management-alpine` fijada por digest, usuario `100:101`, `/var/lib/rabbitmq` en `tmpfs`, marca de agua de memoria `288MiB`, credenciales HMAC y métricas Prometheus en `:15692/metrics`. |
+**Dependencias y balanceo.**
 
-Cada perfil declara también los nombres de sus **evidencias**, es decir, las métricas que producirá al ejecutarse ([sección 11](#11-observación-salud-métricas-y-eventos)). Los fallos que admite cada nodo no se declaran todavía, porque están fuera de la Fase 3.
+| Tipo (versión) | Perfil | Parámetros `[min–max]` (`default`) | Puertos | Ofrece | Evidencias / Notas |
+| --- | --- | --- | --- | --- | --- |
+| PostgreSQL (`v2`) | `DEFAULT` | `queryDelayMs` `0–1000 ms` (`0`) | Ninguno | `SQL_DATABASE` | Semilla determinista de 1.000 ítems (`PostgresqlDefinition.INITIAL_ITEMS`). `queryDelayMs` se aplica como `pg_sleep` dentro de la misma transacción/conexión de cada consulta (sin doble conteo en `database_queries`). |
+| Redis (`v1`) | `DEFAULT` | Ninguno | Ninguno | `KEY_VALUE` | Sin persistencia (`--save '' --appendonly no`); límite `64mb` con `volatile-lru` y contraseña HMAC. Evidencias en el cliente que lo usa. |
+| RabbitMQ (`v1`) | `DEFAULT` | Ninguno | Ninguno | `MESSAGE_BROKER` | Imagen `rabbitmq:4-management-alpine` por digest, usuario `100:101`, `/var/lib/rabbitmq` en `tmpfs`, marca de agua `288MiB`, credenciales HMAC y Prometheus en `:15692/metrics` (`messages_ready`, `messages_unacked`, `messages_published`, `messages_delivered`). |
+| Load Balancer (`v1`) | `ROUND_ROBIN`, `LEAST_CONNECTIONS` | `healthCheckIntervalMs` `500–30000 ms` (`2000`), `unhealthyThreshold` `1–10` (`2`), `healthyThreshold` `1–10` (`2`) | `backends` (`HTTP` · 1..10, `forwardsCapabilities=true`) | `HTTP` + intersección de backends | HAProxy generado sin texto libre; avisa `SINGLE_BACKEND` (`WARNING`) con 1 backend. Prometheus en `:8404/metrics` (`requests`, `active_backends`, `backend:<uuid>:requests`, `backend:<uuid>:up`). |
+
+Los fallos inyectados en caliente no se declaran todavía porque pertenecen a la evolución fuera de la Fase 3 ([sección 15](#15-evolución-fuera-de-la-fase-3)).
 
 ### 5.4 Qué significa una flecha
 
@@ -194,6 +197,31 @@ El grafo de dependencias completo debe ser **acíclico**. Si A depende de B y B 
 El orden topológico del grafo es además el **orden de arranque**: primero arrancan los nodos sin dependencias y después los que dependen de ellos.
 
 ![Orden de arranque](images/execution-architecture/07-orden-de-arranque.png)
+
+### 5.6 Cuotas y límites medidos (#107)
+
+Los límites de contenedores y la cuota ejecutable por escenario no son arbitrarios: se han medido sobre escenarios reales con los seis tipos y carga máxima en el equipo de referencia (**macOS arm64**, Docker Desktop `29.10.1`, 12 vCPU, 12 GiB asignados a Docker), ejecutando cuatro campañas desechables (línea base de 6 tipos + tres peores casos con `docker stats --no-stream` cada segundo y comprobación de `OOMKilled` y salud):
+
+| Escenario medido | Arranque (`up --wait`) | Resultado de carga | Consumo medido (picos) | Salud / OOM |
+| --- | --- | --- | --- | --- |
+| **Línea base (6 tipos + doble carga 50 req/s)** | 26 s | `WEIGHTED_CRUD` + `TASK_PRODUCER`, 0 errores, 0 descartadas | `HTTP CACHE_ASIDE` 275,8 MiB / 16,5 % CPU / 33 PIDs; `RabbitMQ` 201,9 MiB / 43,7 % CPU / 87 PIDs; `Worker` 161,7 MiB / 34 PIDs; `PostgreSQL` 149,5 MiB / 17 PIDs; `Redis` 35,3 MiB / 6 PIDs; `LB` 28,6 MiB / 1 PID; `k6` 66,4 MiB / 8 PIDs | 100 % `healthy`, 0 OOM |
+| **Peor caso A (`queryDelayMs=1000` + 20 VUs, `datasetSize=1000`)** | 22 s | `REPEATED_READ`: 381 req, 0 fallos, 20 iteraciones descartadas por saturación (esperado), media `1012,5 ms`, p95 `1015,8 ms` | `HTTP` 244,9 MiB / 23,6 % CPU / 27 PIDs; `PostgreSQL` 119,5 MiB / 10,4 % CPU / 30 PIDs; `k6` 66,8 MiB / 8 PIDs; suma picos `431,2 MiB` | 100 % `healthy` (el pool Hikari de 22 evita inanición de `/health`), 0 OOM |
+| **Peor caso B (`Worker concurrency=20`, `failurePercent=50`, `maxAttempts=3` + PG)** | 17 s | `TASK_PRODUCER`: 200 tareas, 0 fallos, 0 descartadas | `Worker` 168,5 MiB / 39,8 % CPU / 55 PIDs; `HTTP` 145,5 MiB / 29 PIDs; `RabbitMQ` 108,5 MiB / 42,8 % CPU / 45 PIDs; `PostgreSQL` 85,2 MiB / 14 PIDs; `k6` 19,5 MiB / 8 PIDs; suma picos `527,2 MiB` | 100 % `healthy`, 0 OOM |
+| **Peor caso C (12 componentes, 6 tipos, límites por tipo + `WEIGHTED_CRUD` 50 req/s / 20 VUs vía `LB → DOWNSTREAM_HTTP → CACHE_ASIDE`)** | 34 s | 1.000 req (570 `read`, 207 `create`, 223 `update`), **0 fallos**, **0 descartadas**, media `28,81 ms`, p95 `28,77 ms` (la media queda por encima del p95 por unas pocas peticiones lentas) | `HTTP CACHE_ASIDE` 201,5 MiB / 40,3 % CPU / 33 PIDs; `Worker Redis` 174,9 MiB / 38 PIDs; `RabbitMQ` 173,7 MiB / 44,6 % CPU / 87 PIDs; `HTTP GW` 159,2 MiB / 28 PIDs; `PostgreSQL` 104,0 MiB / 22 PIDs; `Redis` 63,6 MiB / 6 PIDs; `LB` 9,5 MiB / 1 PID; `k6` 21,4 MiB / 8 PIDs; suma picos **1.696,3 MiB** (~1,66 GiB) | 12/12 `healthy`, 0 OOM |
+
+A partir de estas mediciones se fijan dos cuotas coherentes:
+
+- **Límites por tipo de contenedor (`ComponentDriver.limits()` y `PlanCompiler`):**
+  - `HTTP_SERVICE`, `WORKER`, `POSTGRESQL` y `RABBITMQ`: **0,5 CPU, 384 MiB RAM, 200 PIDs** (margen ≥ 1,4× sobre picos de memoria y ≥ 2,3× sobre PIDs).
+  - `REDIS` y `LOAD_BALANCER`: **0,25 CPU, 128 MiB RAM, 64 PIDs** (margen ≥ 2× sobre memoria con Redis a `64mb` y ≥ 10× sobre PIDs).
+  - `Workload` (k6): **0,5 CPU, 256 MiB RAM, 100 PIDs** (margen ≥ 3,8× sobre pico medido de 66,8 MiB).
+- **Cuota de escenario ejecutable (`infracture.execution.max-components`, por defecto `12`):**
+  - El guardado estructural sigue permitiendo borradores de hasta **50 componentes** y **200 conexiones** (`Scenario.MAX_COMPONENTS` / `MAX_CONNECTIONS`) para no perder diseños grandes al editar.
+  - Si un escenario supera `12` componentes, `ScenarioValidator` emite `SCENARIO_COMPONENT_LIMIT_EXCEEDED` (`ERROR`, `Target(SCENARIO, null)`), bloqueando `Run` (`422`) sin crear contenedores.
+  - Con 12 componentes en el peor caso (todos pesados + k6), el techo teórico es `12 × 384 + 256 = 4.864 MiB` (~4,75 GiB) y el pico real medido en un escenario completo de 6 tipos es **1,66 GiB**, dejando margen holgado en un portátil de 8 GiB junto a la plataforma (`PostgreSQL`, `RustFS`, backend y frontend).
+  - Volumen acotado de evidencias con el plazo por defecto de 30 minutos (`max-duration` es configurable y escala estas cifras): una muestra por nodo cada 5 s, es decir, como máximo `12 × 360 = 4.320` filas de métricas. Cada fila lleva CPU, memoria y los contadores que declara el nodo (un Load Balancer añade series por backend). Se guardan además como máximo `12 × 1.000 = 12.000` líneas de log.
+  - Las respuestas reales de los nodos se sondean en paralelo por capas de dependencias, primero los destinos y después quienes los llaman, para que la sonda de un gateway no compita con la de su destino cuando `maxConcurrentRequests` es bajo.
+  - **Límite conocido:** PostgreSQL mantiene su `max_connections` por defecto (100). Cada HTTP Service abre hasta 22 conexiones y cada Worker con `result` hasta `concurrency + 1`, así que varios clientes intensivos sobre la misma base dentro de la cuota de 12 (por ejemplo, 5 Workers con `concurrency=20` y `queryDelayMs=1000`) pueden agotar las conexiones y fallar escrituras. No se ha medido ese caso con varios clientes; las mediciones cubren un cliente por base.
 
 ## 6. El escenario y su guardado
 
@@ -249,7 +277,7 @@ RANDOM_SEED=7
 
 `CONSTANT_HTTP` usa el executor `constant-arrival-rate` de k6: empieza `REQUESTS_PER_SECOND` peticiones `GET` por segundo, con como mucho `VIRTUAL_USERS` en vuelo a la vez. Si no bastan, k6 no empieza las que faltan y las cuenta en `dropped_iterations`, que es evidencia de saturación. k6 no tiene opción de semilla, así que los scripts que eligen datos usan una propia en `load-generator/scripts/lib/selection.js`; en `CONSTANT_HTTP` la petición es siempre la misma. Los límites de cada número y lo que fija Infracture están en el [ADR 0016](adr/0016-limites-de-la-carga-constant-http.md).
 
-`REPEATED_READ` exige un destino que ofrezca `HTTP` y `RESOURCE_READ` y añade el parámetro `datasetSize` (1 a 100, acotado por los 100 ítems iniciales de `ItemStore.INITIAL_ITEMS` en `demo-app`). En cada iteración *i* del test (`exec.scenario.iterationInTest`), calcula el identificador en `1..datasetSize` mediante un generador `mulberry32` con mezcla asimétrica de `(seed, i)` y lanza `GET /items/{id}` (solo HTTP `200` cuenta como éxito). Las iteraciones descartadas no consumen índice, de modo que dos ejecuciones con la misma semilla reproducen la secuencia de identificadores elegidos aunque el número total de peticiones varíe con la saturación.
+`REPEATED_READ` (contrato v2) exige un destino que ofrezca `HTTP` y `RESOURCE_READ` y añade el parámetro `datasetSize` (`1` a `1000`, acotado por los 1.000 ítems iniciales de `PostgresqlDefinition.INITIAL_ITEMS` inyectados como `INITIAL_ITEMS=1000` en `demo-app`). `WEIGHTED_CRUD` (contrato v2) comparte el mismo techo `1..1000` en `datasetSize`. En cada iteración *i* del test (`exec.scenario.iterationInTest`), `REPEATED_READ` calcula el identificador en `1..datasetSize` mediante un generador `mulberry32` con mezcla asimétrica de `(seed, i)` y lanza `GET /items/{id}` (solo HTTP `200` cuenta como éxito). Las iteraciones descartadas no consumen índice, de modo que dos ejecuciones con la misma semilla reproducen la secuencia de identificadores elegidos aunque el número total de peticiones varíe con la saturación.
 
 k6 agrega los resultados; Spring no envía las peticiones una a una. Al terminar, el script imprime una sola línea con el resumen y el backend la guarda en el snapshot de la ejecución (tabla `executed_workloads`):
 
@@ -277,8 +305,8 @@ La separación permite guardar un trabajo a medias sin perder nada, y a la vez i
 
 ### 8.2 Errores y advertencias
 
-- **ERROR.** Impide construir un plan ejecutable y bloquea `Run`. Por ejemplo, `CACHE_ASIDE` sin Redis o un ciclo de dependencias.
-- **WARNING.** Deja ejecutar, pero avisa de un efecto probable. Por ejemplo, un escenario sin `Workload` o un RabbitMQ con productores pero sin ningún puerto que lo consuma (hoy, la cola del Worker): acumular mensajes puede ser justo lo que se quiere estudiar.
+- **ERROR.** Impide construir un plan ejecutable y bloquea `Run`. Por ejemplo, `CACHE_ASIDE` sin Redis, un ciclo de dependencias o superar la cuota de componentes ejecutables (`SCENARIO_COMPONENT_LIMIT_EXCEEDED`).
+- **WARNING.** Deja ejecutar, pero avisa de un efecto probable. Por ejemplo, un escenario sin `Workload`, un RabbitMQ sin consumidores (`NO_CONSUMER`) o un puerto de balanceo con un solo destino (`SINGLE_BACKEND`).
 
 ### 8.3 Forma de una incidencia
 
@@ -306,11 +334,11 @@ Que un diseño sea válido significa que **se puede intentar** ejecutarlo. No ga
 
 ### 8.5 Resolución dinámica de capacidades (`offeredCapabilities`)
 
-Para la mayoría de los tipos, las capacidades que ofrece un nodo son estáticas y salen directamente de su `ProfileContract`. Con `LOAD_BALANCER` (#144) no basta: un balanceador solo reenvía tráfico HTTP, así que solo puede aceptar una carga como `REPEATED_READ` (`RESOURCE_READ`) o `WEIGHTED_CRUD` (`RESOURCE_READ` y `RESOURCE_WRITE`) cuando **todos** sus *backends* comparten esas capacidades. Si un balanceador apunta a un `CACHE_ASIDE` y a un `STATELESS`, el `STATELESS` fallaría las peticiones CRUD; por tanto, la capacidad efectiva del balanceador es `HTTP` más la **intersección** de las capacidades de todos sus *backends*:
+Para la mayoría de los tipos, las capacidades que ofrece un nodo son estáticas y salen directamente de su `ProfileContract`. En cambio, los puertos marcados con `forwardsCapabilities = true` —hoy `LOAD_BALANCER.backends` (#144) y `HTTP_SERVICE.DOWNSTREAM_HTTP.downstream` (#107)— reenvían tráfico HTTP hacia sus destinos, así que solo pueden aceptar cargas especializadas (`REPEATED_READ`, `WEIGHTED_CRUD`, `TASK_PRODUCER`) cuando **todos** sus destinos conectados comparten esas capacidades. Si un balanceador apunta a un `CACHE_ASIDE` y a un `STATELESS`, el `STATELESS` fallaría las peticiones CRUD; si un `DOWNSTREAM_HTTP` apunta a un `CACHE_ASIDE`, reenvía `/items` y hereda `RESOURCE_READ` y `RESOURCE_WRITE`. Por tanto, la capacidad efectiva de un nodo con puerto de reenvío es su base declarada (`HTTP`) más la **intersección** de las capacidades de todos sus destinos en ese puerto:
 
-$$\text{offered}(v) = \{\text{HTTP}\} \cup \bigcap_{b \in \text{backends}(v)} \text{offered}(b)$$
+$$\text{offered}(v) = \{\text{HTTP}\} \cup \bigcap_{b \in \text{forwarded}(v)} \text{offered}(b)$$
 
-`ScenarioValidator.offeredCapabilities` resuelve esta función mediante una búsqueda en profundidad (DFS) recursiva con **memoización por pasada de validación** (`Map<UUID, List<Capability>>` comprobado con `containsKey` para admitir `null`) y un conjunto de pila activa (`visiting`) para cortar ciclos:
+`ScenarioValidator.offeredCapabilities` resuelve esta función de forma dirigida por datos (`PortContract.forwardsCapabilities()`) mediante una búsqueda en profundidad (DFS) recursiva con **memoización por pasada de validación** (`Map<UUID, List<Capability>>` comprobado con `containsKey` para admitir `null`) y un conjunto de pila activa (`visiting`) para cortar ciclos:
 
 ![Resolución dinámica de capacidades](images/execution-architecture/19-resolucion-capacidades.png)
 
@@ -380,7 +408,7 @@ El plan describe el experimento con conceptos propios, no con los de Compose: un
     "image": "infracture/load-generator:0.1.0",
     "environment": { "WORKLOAD_PROFILE": "CONSTANT_HTTP", "TARGET_URL": "http://c-3f0c8a1e-…:8080/", "REQUESTS_PER_SECOND": "10" },
     "target": "3f0c8a1e-…",
-    "limits": { "cpus": 0.5, "memoryBytes": 402653184, "pids": 200 }
+    "limits": { "cpus": 0.5, "memoryBytes": 268435456, "pids": 100 }
   }
 }
 ```
@@ -701,18 +729,18 @@ Así lo hace hoy el motor (#86):
 
 - **Estado de cada nodo.** Mientras la ejecución está en `RUNNING`, cada vuelta del `ExecutionReconciler` lee `docker compose ps` y guarda para cada nodo `STARTING`, `HEALTHY`, `UNHEALTHY` o `EXITED`. La API lo devuelve en `components[]`.
 - **Arrancar no es funcionar.** Si un nodo pasa a `UNHEALTHY` o desaparece estando en marcha, se registra `FAILURE` con su nombre (`orders-api is unhealthy`) y se limpia como cualquier otro fallo, salvo cuando se trata de un backend detrás de un `Load Balancer` sin otros dependientes directos (ni el `Workload` ni nodos que no sean balanceadores) y cada balanceador que apunta a él sigue activo con al menos otro backend `HEALTHY` (D3): en ese caso el estado real (`EXITED` o `UNHEALTHY`) se registra igual en el diario y el experimento continúa en `RUNNING`.
-- **Respuesta real.** Al llegar a `RUNNING`, el backend se une a la red `exec` y pide `GET /` a cada HTTP Service. Guarda la respuesta como evidencia. Un `DATABASE_CRUD` responde además con el número de ítems que lee de su PostgreSQL, y su `/health` incluye la conexión: si la base de datos cae, el servicio pasa a `UNHEALTHY` aunque su proceso siga vivo. Solo funciona con el backend en contenedor; arrancado desde la máquina, la respuesta queda vacía.
+- **Respuesta real.** Al llegar a `RUNNING`, el backend se une a la red `exec` y pide `GET /` en paralelo (con hilos virtuales) a todos los nodos que declaran evidencia HTTP, guardando las respuestas en orden determinista del plan. Un `DATABASE_CRUD` responde además con el número de ítems que lee de su PostgreSQL, y su `/health` incluye la conexión: si la base de datos cae, el servicio pasa a `UNHEALTHY` aunque su proceso siga vivo. Solo funciona con el backend en contenedor; arrancado desde la máquina, la respuesta queda vacía.
 - **Tiempo límite.** A los 30 minutos desde `RUNNING`, la ejecución termina con la causa `TIME_LIMIT` ([sección 10.4](#104-tiempo-límite-y-esperas)).
 - **Guardado como eventos.** Desde #92, estado y respuesta se guardan como `ExecutionEvent` ([sección 11.3](#113-muestras-eventos-y-sse)). Sobreviven a un reinicio del backend y cualquier proceso del backend los puede servir.
 
 ### 11.2 Qué mide cada tipo
 
-Cada `ComponentDriver` declara su endpoint Prometheus y las series tipadas que lee (`ExecutionPlan.Counters` con `MetricSeries`: nombre de serie Prometheus, `MetricKind` `COUNTER`/`GAUGE` y unidad opcional; migración V26), y un único `TelemetryCollector` las recoge con el mismo bucle cada 5 s junto a la CPU y la memoria (#93, #97, #101). El HTTP Service publica `requests`, `errors`, `database_queries` en `DATABASE_CRUD`, `cache_hits`, `cache_misses`, `cache_errors` y `database_queries` en `CACHE_ASIDE` (#100), `tasks_published` y `tasks_publish_failed` (publicaciones no confirmadas por el broker; ante un *timeout*, el mensaje podría seguir entrando tras el `503`) en `QUEUE_PRODUCER` (#101), y `downstream_calls`, `downstream_failures` y `downstream_timeouts` en `DOWNSTREAM_HTTP` (#106) en `/metrics`; el Worker (`APP_ROLE=worker`, `CONSUMER`) publica en `/metrics` `tasks_completed`, `tasks_retried`, `tasks_failed` (solo tareas agotadas confirmadas en `infracture.tasks.failed`; los mensajes malformados descartados no se contabilizan aquí), el *gauge* `processing_time_avg_ms` (duración simulada de proceso excluyendo I/O del almacén de resultados, ausente hasta la primera tarea completada/fallida) (#103) y, únicamente cuando el puerto opcional `result` está conectado, `results_written` y `results_write_failed` (`COUNTER`, unidad `results`) (#104, #105); RabbitMQ publica en `:15692/metrics` los *gauges* `messages_ready` y `messages_unacked` y los contadores globales persistentes `messages_published` (`rabbitmq_global_messages_routed_total`) y `messages_delivered` (`rabbitmq_global_messages_delivered_total`, incluyendo entregas con ACK manual) (#101). Como `CounterScraper` suma las series de RabbitMQ sobre todas las colas del *vhost*, las tareas aparcadas en `infracture.tasks.failed` siguen contando dentro de `messages_ready` mientras `tasks_failed` del Worker explica la diferencia. PostgreSQL y Redis no tienen endpoint propio y sus evidencias las cuenta el servicio o Worker que los usa (`database_queries`, `cache_hits`, `cache_misses`, `cache_errors`, `results_written` y `results_write_failed`, donde `cache_errors` contabiliza cualquier operación fallida contra Redis: lectura, rellenado o invalidación). El resto de tipos añadirán sus fuentes con sus issues.
+Cada `ComponentDriver` declara su endpoint Prometheus y las series tipadas que lee (`ExecutionPlan.Counters` con `MetricSeries`: nombre de serie Prometheus, `MetricKind` `COUNTER`/`GAUGE` y unidad opcional; migración V26), y un único `TelemetryCollector` las recoge con el mismo bucle cada 5 s junto a la CPU y la memoria (#93, #97, #101). El HTTP Service publica `requests`, `errors` y `requests_rejected` (peticiones rechazadas con `503` por `maxConcurrentRequests`, #107), además de `database_queries` en `DATABASE_CRUD`, `cache_hits`, `cache_misses`, `cache_errors` y `database_queries` en `CACHE_ASIDE` (#100), `tasks_published` y `tasks_publish_failed` (publicaciones no confirmadas por el broker; ante un *timeout*, el mensaje podría seguir entrando tras el `503`) en `QUEUE_PRODUCER` (#101), y `downstream_calls`, `downstream_failures` y `downstream_timeouts` en `DOWNSTREAM_HTTP` (#106, #107, contando tanto `GET /` como las rutas reenviadas) en `/metrics`; el Worker (`APP_ROLE=worker`, `CONSUMER`) publica en `/metrics` `tasks_completed`, `tasks_retried`, `tasks_failed` (solo tareas agotadas confirmadas en `infracture.tasks.failed`; los mensajes malformados descartados no se contabilizan aquí), el *gauge* `processing_time_avg_ms` (duración simulada de proceso excluyendo I/O del almacén de resultados, ausente hasta la primera tarea completada/fallida) (#103) y, únicamente cuando el puerto opcional `result` está conectado, `results_written` y `results_write_failed` (`COUNTER`, unidad `results`) (#104, #105); RabbitMQ publica en `:15692/metrics` los *gauges* `messages_ready` y `messages_unacked` y los contadores globales persistentes `messages_published` (`rabbitmq_global_messages_routed_total`) y `messages_delivered` (`rabbitmq_global_messages_delivered_total`, incluyendo entregas con ACK manual) (#101). Como `CounterScraper` suma las series de RabbitMQ sobre todas las colas del *vhost*, las tareas aparcadas en `infracture.tasks.failed` siguen contando dentro de `messages_ready` mientras `tasks_failed` del Worker explica la diferencia. PostgreSQL y Redis no tienen endpoint propio y sus evidencias las cuenta el servicio o Worker que los usa (`database_queries`, `cache_hits`, `cache_misses`, `cache_errors`, `results_written` y `results_write_failed`, donde `cache_errors` contabiliza cualquier operación fallida contra Redis: lectura, rellenado o invalidación). El resto de tipos añadirán sus fuentes con sus issues.
 
 | Tipo | Salud | Métricas propias | Fuente |
 | --- | --- | --- | --- |
 | Todos | — | CPU (% de un núcleo) y memoria (bytes) | `docker stats --no-stream`, cada 5 s con la ejecución en `RUNNING`. |
-| HTTP Service | `GET /health` | `requests`, `errors`, `database_queries` (#97), `cache_hits`, `cache_misses`, `cache_errors` (#100), `tasks_published`, `tasks_publish_failed` (#101), `downstream_calls`, `downstream_failures`, `downstream_timeouts` (#106) | Endpoint `/metrics` (formato Prometheus) de la imagen de demostración. |
+| HTTP Service | `GET /health` | `requests`, `errors`, `requests_rejected` (#107), `database_queries` (#97), `cache_hits`, `cache_misses`, `cache_errors` (#100), `tasks_published`, `tasks_publish_failed` (#101), `downstream_calls`, `downstream_failures`, `downstream_timeouts` (#106) | Endpoint `/metrics` (formato Prometheus) de la imagen de demostración. |
 | Worker | `GET /health` comprobando conexión real a RabbitMQ (`rabbit`), consumidor AMQP activo (`workerConsumer`) y, si `result` está conectado, salud del destino (`db` o `redis`) (#103, #104, #105) | `tasks_completed` (`COUNTER`, `tasks`), `tasks_retried` (`COUNTER`, `tasks`), `tasks_failed` (`COUNTER`, `tasks`), `processing_time_avg_ms` (`GAUGE`, `ms`); con `result` conectado añade `results_written` (`COUNTER`, `results`) y `results_write_failed` (`COUNTER`, `results`) | `/metrics` de la imagen de demostración (`APP_ROLE=worker`). |
 | PostgreSQL | `pg_isready` por TCP (#97) | Las cuenta el servicio que la usa (`database_queries`) | `/metrics` del HTTP Service que la usa. |
 | Redis | `redis-cli ping` comprobando salida exacta `PONG` con `REDISCLI_AUTH` (#100) | Las cuenta el servicio que la usa (`cache_hits`, `cache_misses`, `cache_errors`) | `/metrics` del HTTP Service que la usa. |
@@ -786,7 +814,7 @@ Redis no se conecta a PostgreSQL. Es el servicio quien coordina los dos:
 
 ![Lectura con caché](images/execution-architecture/14-lectura-con-cache.png)
 
-Al leer un ítem (`GET /items/{id}`), el servicio consulta la clave `item:<host-bd>:<id>` en Redis (con espacio de nombres por base de datos para permitir compartir Redis entre bases de datos distintas): si acierta responde con `X-Cache: HIT` sin consultar PostgreSQL; si falla (`X-Cache: MISS`), consulta PostgreSQL y rellena Redis con TTL de 60 s (`CACHE_TTL_SECONDS`, fijado en el plan); si Redis falla o contiene JSON corrupto, cuenta `cache_errors` (nunca `cache_misses` ni `cache_hits`) y recurre a PostgreSQL (`X-Cache: BYPASS`). Al modificar un ítem (`PUT /items/{id}`), aplica borrar → escribir → borrar: invalida primero en Redis (si falla, responde `503` sin tocar PostgreSQL), actualiza PostgreSQL y vuelve a invalidar en Redis para cerrar lecturas concurrentes (manteniendo la carrera residual clásica de cache-aside acotada por el TTL). Las evidencias muestran cómo los `cache_misses` se estabilizan mientras suben los `cache_hits`.
+Al leer un ítem (`GET /items/{id}`), el servicio consulta la clave `item:<host-bd>:<id>` en Redis (con espacio de nombres por base de datos para permitir compartir Redis entre bases de datos distintas): si acierta responde con `X-Cache: HIT` sin consultar PostgreSQL; si falla (`X-Cache: MISS`), consulta PostgreSQL y rellena Redis con el TTL configurable del contrato (`cacheTtlSeconds`, 1–600 s, por defecto 60 s, pasado como `CACHE_TTL_SECONDS`); si Redis falla o contiene JSON corrupto, cuenta `cache_errors` (nunca `cache_misses` ni `cache_hits`) y recurre a PostgreSQL (`X-Cache: BYPASS`). Al modificar un ítem (`PUT /items/{id}`), aplica borrar → escribir → borrar: invalida primero en Redis (si falla, responde `503` sin tocar PostgreSQL), actualiza PostgreSQL y vuelve a invalidar en Redis para cerrar lecturas concurrentes (manteniendo la carrera residual clásica de cache-aside acotada por el TTL). Las evidencias muestran cómo los `cache_misses` se estabilizan mientras suben los `cache_hits`.
 
 ### 13.2 Tareas con RabbitMQ y almacenamiento opcional de resultados
 
@@ -804,7 +832,7 @@ Cuando el Worker conecta su puerto opcional `result` (`0..1`, rechazando dos des
 
 ![Cadena de servicios y acumulación de latencia](images/execution-architecture/15b-cadena-de-servicios.png)
 
-La carga solo conoce `gateway-api`. Este conoce `orders-api` por la variable que le genera Infracture, y `orders-api` conoce `orders-db`. Sirve para estudiar cómo se suma la latencia a lo largo de una cadena.
+La carga solo conoce `gateway-api` (`DOWNSTREAM_HTTP`). Este conoce `orders-api` por la variable `DOWNSTREAM_URL` que le genera Infracture y aplica su propio `downstreamTimeoutMs` (100–9000 ms, por defecto 3000 ms), mientras `orders-api` conoce `orders-db`. Además de componer `GET /`, `DOWNSTREAM_HTTP` hereda las capacidades de su destino (`forwardsCapabilities=true`) y reenvía una lista blanca fija de rutas (`GET /items/{id}`, `POST /items`, `PUT /items/{id}` y `POST /tasks`, con cuerpo acotado a 16 KiB y preservando solo `Content-Type`, `Location` y `X-Cache`), por lo que una cadena `Load Balancer → DOWNSTREAM_HTTP → CACHE_ASIDE → Redis + PostgreSQL` admite `REPEATED_READ` y `WEIGHTED_CRUD` y permite estudiar la acumulación de latencia y los timeouts (`504`) de extremo a extremo.
 
 ## 14. Load Balancer
 
@@ -825,7 +853,7 @@ El Load Balancer es el sexto `ComponentType` de 0.1.0 (#144). Se ejecuta con la 
 **Notas operativas y límites conocidos:**
 
 - **Parada de contenedor vs. fallo de `/health`.** Al detener un contenedor con `docker stop`, el DNS embebido de Docker deja de resolver su nombre y HAProxy lo marca `MAINT` (antes de agotar `unhealthyThreshold`), que el filtro `state="UP"` muestra como `DOWN` en la interfaz. `unhealthyThreshold` actúa sobre backends en marcha cuyo `/health` falla; al rearrancar el contenedor (`docker start`), `resolvers docker` re-resuelve su nueva IP y `healthyThreshold` (`rise`) controla su reincorporación a `UP`.
-- **Almacenes compartidos frente a separados.** Con varios backends `CACHE_ASIDE` o `DATABASE_CRUD`, `REPEATED_READ` funciona con bases de datos compartidas o separadas porque cada PostgreSQL se inicializa de forma idempotente con los 100 ítems fijos; en cambio, `WEIGHTED_CRUD` crea ítems nuevos que solo son visibles desde todos los backends si comparten el mismo PostgreSQL (y Redis, para evitar lecturas obsoletas tras un `PUT`).
+- **Almacenes compartidos frente a separados.** Con varios backends `CACHE_ASIDE` o `DATABASE_CRUD`, `REPEATED_READ` funciona con bases de datos compartidas o separadas porque cada PostgreSQL se inicializa de forma idempotente con los 1.000 ítems fijos (`PostgresqlDefinition.INITIAL_ITEMS`); en cambio, `WEIGHTED_CRUD` crea ítems nuevos que solo son visibles desde todos los backends si comparten el mismo PostgreSQL (y Redis, para evitar lecturas obsoletas tras un `PUT`).
 - **Parada de un backend individual.** Hasta que lleguen los fallos controlados de la [sección 15](#15-evolución-fuera-de-la-fase-3), detener o arrancar un backend durante un experimento se realiza con `docker stop`/`docker start` filtrando por las etiquetas de ejecución y componente.
 
 Con el modelo de capacidades, el Load Balancer no obliga a cambiar el HTTP Service ni el `Workload`. Basta con declarar su contrato y escribir su driver.
@@ -851,10 +879,10 @@ El backend es un monolito modular ([ADR 0018](adr/0018-monolito-modular-con-spri
 | Pieza | Módulo | Estado |
 | --- | --- | --- |
 | `ComponentTemplate`, lectura del catálogo | `catalog` | Implementado. |
-| `ContractCatalog`, `ProfileContract`, `ParameterContract` | `catalog` | Implementado (#79). |
+| `ContractCatalog`, `ProfileContract`, `ParameterContract` | `catalog` | Implementado para los seis tipos (#79, #107), con metadatos completos (`label`, `unit`, `description`, `defaultValue`), puertos con `forwardsCapabilities` y cuotas medidas. |
 | Guardado del grafo con revisión esperada | `project` | Implementado (#79). |
-| `Connection`, puertos y capacidades | `project`, `catalog` | Implementado (#80). |
-| `ScenarioValidator`, `ValidationIssue` | `project` | Implementado (#81). |
+| `Connection`, puertos y capacidades | `project`, `catalog` | Implementado (#80, #107). |
+| `ScenarioValidator`, `ValidationIssue` | `project` | Implementado (#81, #144, #107), incluida la cuota de componentes ejecutables (`SCENARIO_COMPONENT_LIMIT_EXCEEDED`), el aviso `SINGLE_BACKEND` y la resolución de capacidades por `forwardsCapabilities`. |
 | `Workload`, `WorkloadContract`, `ExecutedWorkload` | `project`, `catalog`, `execution` | Implementado para los cuatro perfiles (`CONSTANT_HTTP` #87, `REPEATED_READ` #98, `WEIGHTED_CRUD` #99 y `TASK_PRODUCER` #102), con su panel en el lienzo, suma declarativa de pesos, `GET /api/v1/workload-profiles`, versión de contrato congelada y resumen por operación. Cada perfil es un bean ordenado que registra `ContractCatalog`. |
 | Motor: `PlanCompiler`, drivers, `RuntimeEngine`, `ExecutionReconciler` | `execution` | Implementado para los seis tipos: HTTP Service (`STATELESS` #86, `DATABASE_CRUD` con PostgreSQL #97, `CACHE_ASIDE` con Redis #100, `QUEUE_PRODUCER` con RabbitMQ #101 y cadenas acíclicas `DOWNSTREAM_HTTP` #106), Worker `CONSUMER` (#103, con almacenamiento opcional de resultados en PostgreSQL #104 o Redis #105) y Load Balancer (`ROUND_ROBIN` y `LEAST_CONNECTIONS` con HAProxy #144 y tolerancia D3 ante caída de un backend redundante). Cada driver declara sus perfiles y puertos soportados (`ports()`) y `Run` pregunta al compilador. |
 | Eventos, logs y SSE: `ExecutionEvent`, `ExecutionJournal`, `ExecutionEventStream` | `execution` | Implementado (#92). |

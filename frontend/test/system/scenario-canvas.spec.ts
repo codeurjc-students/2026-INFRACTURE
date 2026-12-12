@@ -85,7 +85,7 @@ test("designs, saves and reopens a graph, and resolves a save from another tab",
   await test.step("Add nodes by click and by drag, and configure one", async () => {
     await page.getByRole("button", { name: "Add HTTP Service" }).click();
     await inspector(page).getByLabel("Name").fill("Orders API");
-    await inspector(page).getByLabel("responseDelayMs").fill("250");
+    await inspector(page).getByLabel("Response delay").fill("250");
 
     await page
       .getByRole("button", { name: "Add Redis" })
@@ -98,9 +98,7 @@ test("designs, saves and reopens a graph, and resolves a save from another tab",
     await expect(inspector(page).getByLabel("Name")).toHaveValue(
       "HTTP Service",
     );
-    await expect(inspector(page).getByLabel("responseDelayMs")).toHaveValue(
-      "0",
-    );
+    await expect(inspector(page).getByLabel("Response delay")).toHaveValue("0");
     await expect(page.getByText("Unsaved changes")).toBeVisible();
   });
 
@@ -114,15 +112,13 @@ test("designs, saves and reopens a graph, and resolves a save from another tab",
     await page.reload();
     await expect(page.locator(".react-flow__node")).toHaveCount(3);
     await node(page, "Orders API").click();
-    await expect(inspector(page).getByLabel("responseDelayMs")).toHaveValue(
+    await expect(inspector(page).getByLabel("Response delay")).toHaveValue(
       "250",
     );
     await node(page, "HTTP Service")
       .filter({ hasNotText: "Orders API" })
       .click();
-    await expect(inspector(page).getByLabel("responseDelayMs")).toHaveValue(
-      "0",
-    );
+    await expect(inspector(page).getByLabel("Response delay")).toHaveValue("0");
     await testInfo.attach("scenario-canvas.png", {
       body: await page.screenshot({ fullPage: true }),
       contentType: "image/png",
@@ -249,6 +245,8 @@ test("connects ports to compatible nodes, keeps arrows through a profile change 
     await chooseProfile(page, "CACHE_ASIDE");
     await page.getByRole("button", { name: "Add Redis" }).click();
     await page.getByRole("button", { name: "Add PostgreSQL" }).click();
+    await page.getByRole("button", { name: "Fit view" }).click();
+    await page.waitForTimeout(300);
   });
 
   await test.step("Only compatible targets accept an arrow", async () => {
@@ -343,6 +341,8 @@ test("finds errors in an invalid graph, corrects them and keeps only allowed war
       await chooseProfile(page, profile);
     }
     await page.getByRole("button", { name: "Add RabbitMQ" }).click();
+    await page.getByRole("button", { name: "Fit view" }).click();
+    await page.waitForTimeout(300);
     await connect(page, "Gateway", "downstream", "Edge");
     await connect(page, "Edge", "downstream", "Gateway");
     await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -372,6 +372,8 @@ test("finds errors in an invalid graph, corrects them and keeps only allowed war
     await inspector(page)
       .getByRole("button", { name: "Remove connection Calls → Gateway" })
       .click();
+    await page.getByRole("button", { name: "Fit view" }).click();
+    await page.waitForTimeout(300);
     await connect(page, "Edge", "downstream", "Tasks API");
     await connect(page, "Tasks API", "queue", "RabbitMQ");
 

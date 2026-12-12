@@ -2,10 +2,8 @@ package es.codeurjc.infracture.project.application;
 
 import es.codeurjc.infracture.catalog.application.ComponentTemplateService;
 import es.codeurjc.infracture.catalog.application.ContractCatalog;
-import es.codeurjc.infracture.catalog.application.LoadBalancerDefinition;
 import es.codeurjc.infracture.catalog.domain.Capability;
 import es.codeurjc.infracture.catalog.domain.ComponentTemplate;
-import es.codeurjc.infracture.catalog.domain.ComponentType;
 import es.codeurjc.infracture.catalog.domain.ContractViolation;
 import es.codeurjc.infracture.catalog.domain.ParameterContract;
 import es.codeurjc.infracture.catalog.domain.PortContract;
@@ -32,30 +30,44 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-// Checks a saved scenario against the contracts and template availability. It only reports issues; it never blocks saving.
+// Only reports issues. It never blocks saving, so drafts are kept.
 @Service
 public class ScenarioValidator {
 
+    public static final int DEFAULT_MAX_COMPONENTS = 12;
     private static final Target WORKLOAD = new Target(Kind.WORKLOAD, null);
+    private static final Target SCENARIO = new Target(Kind.SCENARIO, null);
 
     private final ContractCatalog contracts;
     private final Function<Collection<String>, Map<String, ComponentTemplate>> templatesByKey;
+    private final int maxComponents;
 
     @Autowired
-    public ScenarioValidator(ContractCatalog contracts, ComponentTemplateService templateService) {
-        this(contracts, templateService::getTemplatesByKey);
+    public ScenarioValidator(ContractCatalog contracts, ComponentTemplateService templateService,
+            @Value("${infracture.execution.max-components:" + DEFAULT_MAX_COMPONENTS + "}") int maxComponents) {
+        this(contracts, templateService::getTemplatesByKey, maxComponents);
     }
 
     public ScenarioValidator(ContractCatalog contracts) {
-        this(contracts, keys -> Map.of());
+        this(contracts, keys -> Map.of(), DEFAULT_MAX_COMPONENTS);
     }
 
     ScenarioValidator(ContractCatalog contracts,
             Function<Collection<String>, Map<String, ComponentTemplate>> templatesByKey) {
+        this(contracts, templatesByKey, DEFAULT_MAX_COMPONENTS);
+    }
+
+    ScenarioValidator(ContractCatalog contracts,
+            Function<Collection<String>, Map<String, ComponentTemplate>> templatesByKey, int maxComponents) {
+        if (maxComponents < 1) {
+            throw new IllegalArgumentException("infracture.execution.max-components must be at least 1");
+        }
         this.contracts = contracts;
         this.templatesByKey = templatesByKey;
+        this.maxComponents = maxComponents;
     }
 
     public List<ValidationIssue> validate(Scenario scenario) {
@@ -84,7 +96,12 @@ public class ScenarioValidator {
         findUnconsumedBrokers(scenario, nodes, capabilitiesCache, issues);
         if (nodes.isEmpty()) {
             issues.add(new ValidationIssue(Severity.ERROR, "EMPTY_SCENARIO",
-                    "Add at least one component to run the scenario", new Target(Kind.SCENARIO, null), null));
+                    "Add at least one component to run the scenario", SCENARIO, null));
+        } else if (nodes.size() > maxComponents) {
+            issues.add(new ValidationIssue(Severity.ERROR, "SCENARIO_COMPONENT_LIMIT_EXCEEDED",
+                    "A runnable scenario can have at most %d components (this scenario has %d)"
+                            .formatted(maxComponents, nodes.size()),
+                    SCENARIO, null));
         }
         checkWorkload(scenario, nodes, capabilitiesCache, issues);
         return issues;
@@ -138,6 +155,11 @@ public class ScenarioValidator {
                 issues.add(new ValidationIssue(Severity.ERROR, "TOO_MANY_CONNECTIONS",
                         "%s accepts at most %d connection on port %s".formatted(component.getName(), port.max(),
                                 port.name()),
+                        componentTarget(component), port.name()));
+            } else if (port.forwardsCapabilities() && port.max() > 1 && count == 1) {
+                issues.add(new ValidationIssue(Severity.WARNING, "SINGLE_BACKEND",
+                        "%s has only one backend on port %s, so traffic is not distributed and there is no failover"
+                                .formatted(component.getName(), port.name()),
                         componentTarget(component), port.name()));
             }
         }
@@ -292,9 +314,8 @@ public class ScenarioValidator {
         }
     }
 
-    // What the node offers to the ports and loads that reach it, or null when its profile (or any backend's
-    // profile) is unknown. A Load Balancer offers HTTP plus the capabilities shared by all its backends,
-    // memoized per validation pass so layered balancer DAGs stay linear while visiting guards cycles.
+    // What a node offers, or null when its profile or a forwarded target's is unknown. A node with forwarding ports
+    // also offers what all its targets share. visiting stops cycles.
     private List<Capability> offeredCapabilities(Component component, Scenario scenario, Map<UUID, Component> nodes,
             Map<UUID, List<Capability>> cache, Set<UUID> visiting) {
         if (cache.containsKey(component.getKey())) {
@@ -305,25 +326,31 @@ public class ScenarioValidator {
             cache.put(component.getKey(), null);
             return null;
         }
-        if (component.getType() != ComponentType.LOAD_BALANCER) {
+        Set<String> forwardingPorts = new HashSet<>();
+        for (PortContract port : profile.ports()) {
+            if (port.forwardsCapabilities()) {
+                forwardingPorts.add(port.name());
+            }
+        }
+        if (forwardingPorts.isEmpty()) {
             cache.put(component.getKey(), profile.capabilities());
             return profile.capabilities();
         }
-        List<Connection> backends = scenario.connectionsFrom(component.getKey()).stream()
-                .filter(connection -> LoadBalancerDefinition.BACKENDS_PORT.equals(connection.port()))
+        List<Connection> forwarded = scenario.connectionsFrom(component.getKey()).stream()
+                .filter(connection -> forwardingPorts.contains(connection.port()))
                 .toList();
-        if (backends.isEmpty()) {
+        if (forwarded.isEmpty()) {
             cache.put(component.getKey(), profile.capabilities());
             return profile.capabilities();
         }
         visiting.add(component.getKey());
         boolean cycleHit = false;
-        boolean unknownBackend = false;
+        boolean unknownTarget = false;
         EnumSet<Capability> shared = null;
-        for (Connection connection : backends) {
+        for (Connection connection : forwarded) {
             Component target = nodes.get(connection.targetKey());
             if (target == null) {
-                unknownBackend = true;
+                unknownTarget = true;
                 break;
             }
             if (visiting.contains(target.getKey())) {
@@ -333,7 +360,7 @@ public class ScenarioValidator {
             }
             List<Capability> targetOffered = offeredCapabilities(target, scenario, nodes, cache, visiting);
             if (targetOffered == null) {
-                unknownBackend = true;
+                unknownTarget = true;
                 break;
             }
             if (!targetOffered.contains(Capability.HTTP)) {
@@ -348,7 +375,7 @@ public class ScenarioValidator {
             }
         }
         visiting.remove(component.getKey());
-        if (unknownBackend) {
+        if (unknownTarget) {
             if (!cycleHit) {
                 cache.put(component.getKey(), null);
             }
@@ -359,8 +386,7 @@ public class ScenarioValidator {
             result.addAll(shared);
         }
         List<Capability> list = List.copyOf(result);
-        // Only the balancer that hit the cycle skips caching; ancestors are harmless because findCycles already
-        // reports DEPENDENCY_CYCLE for the graph.
+        // Partial result, so it is not cached. findCycles already reports the cycle.
         if (!cycleHit) {
             cache.put(component.getKey(), list);
         }

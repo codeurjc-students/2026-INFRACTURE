@@ -175,10 +175,11 @@ class ScenarioGraphApiSystemTests {
     void savesConnectionsAndKeepsTheOnesAProfileChangeMakesIncompatible() {
         ApiSession alice = ApiSession.signUp(port);
         String scenario = createScenario(alice);
-        String cacheAside = node(ORDERS, "http-service", "orders-api", "CACHE_ASIDE", "{\"responseDelayMs\":0}");
+        String cacheAside = node(ORDERS, "http-service", "orders-api", "CACHE_ASIDE",
+                "{\"responseDelayMs\":0,\"responseJitterMs\":0,\"maxConcurrentRequests\":20,\"errorRatePercent\":0,\"cacheTtlSeconds\":60}");
         String stateless = http(ORDERS, "orders-api", 0, 0, 0);
 
-        String database = node(USERS, "postgresql", "orders-db", "DEFAULT", "{}");
+        String database = node(USERS, "postgresql", "orders-db", "DEFAULT", "{\"queryDelayMs\":0}");
         alice.write().body(graph(1, List.of(cacheAside, redis(CACHE), database),
                 connection(ORDERS, "cache", CACHE), connection(ORDERS, "database", USERS)))
                 .put(scenario + "/graph").then().statusCode(200)
@@ -210,8 +211,10 @@ class ScenarioGraphApiSystemTests {
     void savesAGraphWithErrorsAndLeavesOnlyAnAllowedWarningOnceCorrected() {
         ApiSession alice = ApiSession.signUp(port);
         String scenario = createScenario(alice);
-        String gateway = node(ORDERS, "http-service", "gateway", "DOWNSTREAM_HTTP", "{\"responseDelayMs\":0}");
-        String producer = node(USERS, "http-service", "tasks-api", "QUEUE_PRODUCER", "{\"responseDelayMs\":0}");
+        String gateway = node(ORDERS, "http-service", "gateway", "DOWNSTREAM_HTTP",
+                "{\"responseDelayMs\":0,\"responseJitterMs\":0,\"maxConcurrentRequests\":20,\"errorRatePercent\":0,\"downstreamTimeoutMs\":3000}");
+        String producer = node(USERS, "http-service", "tasks-api", "QUEUE_PRODUCER",
+                "{\"responseDelayMs\":0,\"responseJitterMs\":0,\"maxConcurrentRequests\":20,\"errorRatePercent\":0}");
         String broker = node(BROKER, "rabbitmq", "tasks", "DEFAULT", "{}");
 
         alice.read().get(scenario + "/graph").then().statusCode(200)
@@ -393,7 +396,7 @@ class ScenarioGraphApiSystemTests {
     private static String http(String key, String name, double x, double y, int delay) {
         return """
                 {"key":"%s","templateKey":"http-service","name":"%s","position":{"x":%s,"y":%s},
-                 "profile":"STATELESS","parameters":{"responseDelayMs":%d}}
+                 "profile":"STATELESS","parameters":{"responseDelayMs":%d,"responseJitterMs":0,"maxConcurrentRequests":20,"errorRatePercent":0}}
                 """.formatted(key, name, x, y, delay);
     }
 

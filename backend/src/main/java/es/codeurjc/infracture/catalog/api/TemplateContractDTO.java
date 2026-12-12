@@ -9,9 +9,11 @@ public record TemplateContractDTO(int version, List<ProfileDTO> profiles) {
             List<Capability> capabilities) {
     }
 
-    public record ParameterDTO(String name, int min, int max) {
+    public record ParameterDTO(String name, String label, String unit, String description, int min, int max,
+            int defaultValue) {
     }
 
-    public record PortDTO(String name, String label, List<Capability> accepts, int min, int max) {
+    public record PortDTO(String name, String label, List<Capability> accepts, int min, int max,
+            boolean forwardsCapabilities) {
     }
 }

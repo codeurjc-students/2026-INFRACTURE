@@ -3,9 +3,6 @@ import type { ComponentTypeContractDTO } from "~/features/component-catalogue/mo
 import type { ComponentNode } from "./graph-reducer";
 import type { ConnectionDTO } from "./model/ConnectionDTO";
 
-const LOAD_BALANCER_TYPE = "LOAD_BALANCER";
-const BACKENDS_PORT = "backends";
-
 // The arrow id is the key the backend gives a connection in its issues, so both point to the same arrow.
 export function connectionId({ sourceKey, port, targetKey }: ConnectionDTO) {
   return `${sourceKey}:${port}:${targetKey}`;
@@ -40,22 +37,19 @@ export function profileOf(
     ?.profiles.find((profile) => profile.name === node.data.profile);
 }
 
-// Effective capabilities offered by every node in the graph, mirroring ScenarioValidator.offeredCapabilities:
-// a Load Balancer offers HTTP plus the capabilities shared by all its backends, memoized per pass so layered
-// balancer DAGs stay linear while visiting guards cycles. null means the node (or a backend) has an unknown profile.
+// What each node offers, mirroring ScenarioValidator.offeredCapabilities: a node with forwarding ports also
+// offers what all its targets share. null means an unknown profile. visiting stops cycles.
 export function offeredCapabilitiesMap(
   nodes: ComponentNode[],
   edges: Edge[],
   contractsByType: Map<string, ComponentTypeContractDTO>,
 ): Map<string, string[] | null> {
   const byId = new Map(nodes.map((node) => [node.id, node]));
-  const backendTargets = new Map<string, string[]>();
+  const edgesBySource = new Map<string, Edge[]>();
   for (const edge of edges) {
-    if (edge.sourceHandle === BACKENDS_PORT) {
-      const list = backendTargets.get(edge.source) ?? [];
-      list.push(edge.target);
-      backendTargets.set(edge.source, list);
-    }
+    const list = edgesBySource.get(edge.source) ?? [];
+    list.push(edge);
+    edgesBySource.set(edge.source, list);
   }
   const cache = new Map<string, string[] | null>();
 
@@ -70,22 +64,29 @@ export function offeredCapabilitiesMap(
       cache.set(id, null);
       return null;
     }
-    if (node.data.type !== LOAD_BALANCER_TYPE) {
+    const forwardingPorts = new Set(
+      profile.ports
+        .filter((port) => port.forwardsCapabilities)
+        .map((port) => port.name),
+    );
+    if (forwardingPorts.size === 0) {
       cache.set(id, profile.capabilities);
       return profile.capabilities;
     }
-    const targets = backendTargets.get(id) ?? [];
+    const targets = (edgesBySource.get(id) ?? [])
+      .filter((edge) => forwardingPorts.has(edge.sourceHandle ?? ""))
+      .map((edge) => edge.target);
     if (targets.length === 0) {
       cache.set(id, profile.capabilities);
       return profile.capabilities;
     }
     visiting.add(id);
     let cycleHit = false;
-    let unknownBackend = false;
+    let unknownTarget = false;
     let shared: Set<string> | null = null;
     for (const targetId of targets) {
       if (!byId.has(targetId)) {
-        unknownBackend = true;
+        unknownTarget = true;
         break;
       }
       if (visiting.has(targetId)) {
@@ -95,7 +96,7 @@ export function offeredCapabilitiesMap(
       }
       const targetOffered = resolve(targetId, visiting);
       if (targetOffered === null) {
-        unknownBackend = true;
+        unknownTarget = true;
         break;
       }
       if (!targetOffered.includes("HTTP")) {
@@ -110,7 +111,7 @@ export function offeredCapabilitiesMap(
       }
     }
     visiting.delete(id);
-    if (unknownBackend) {
+    if (unknownTarget) {
       if (!cycleHit) cache.set(id, null);
       return null;
     }

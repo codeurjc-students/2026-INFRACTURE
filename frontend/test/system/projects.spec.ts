@@ -534,7 +534,13 @@ test("visitor explores complete public scenario graphs read-only without a sessi
               name: "orders-api",
               position: { x: 100, y: 120 },
               profile: "CACHE_ASIDE",
-              parameters: { responseDelayMs: 30 },
+              parameters: {
+                responseDelayMs: 30,
+                responseJitterMs: 0,
+                maxConcurrentRequests: 20,
+                errorRatePercent: 0,
+                cacheTtlSeconds: 60,
+              },
             },
             {
               key: cacheKey,
@@ -550,7 +556,7 @@ test("visitor explores complete public scenario graphs read-only without a sessi
               name: "orders-db",
               position: { x: 440, y: 220 },
               profile: "DEFAULT",
-              parameters: {},
+              parameters: { queryDelayMs: 0 },
             },
           ],
           connections: [

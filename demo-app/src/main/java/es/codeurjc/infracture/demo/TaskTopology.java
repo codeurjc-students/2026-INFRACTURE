@@ -18,10 +18,14 @@ public final class TaskTopology {
     public static final int MAX_WORK_MS = 5000;
     public static final int MIN_PROCESSING_MS = 0;
     public static final int MAX_PROCESSING_MS = 5000;
+    public static final int MIN_CONCURRENCY = 1;
+    public static final int MAX_CONCURRENCY = 20;
     public static final int MIN_FAILURE_PERCENT = 0;
     public static final int MAX_FAILURE_PERCENT = 100;
     public static final int MIN_MAX_ATTEMPTS = 1;
     public static final int MAX_MAX_ATTEMPTS = 5;
+    public static final int MIN_QUERY_DELAY_MS = 0;
+    public static final int MAX_QUERY_DELAY_MS = 1000;
 
     private TaskTopology() {
     }

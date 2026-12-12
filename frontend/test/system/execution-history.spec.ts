@@ -70,7 +70,12 @@ test("browses own execution history with immutable snapshots, retention expirati
               name: "checkout-api",
               position: { x: 80, y: 120 },
               profile: "STATELESS",
-              parameters: { responseDelayMs: 25 },
+              parameters: {
+                responseDelayMs: 25,
+                responseJitterMs: 0,
+                maxConcurrentRequests: 20,
+                errorRatePercent: 0,
+              },
             },
           ],
           connections: [],

@@ -89,7 +89,7 @@ describe("graph reducer", () => {
       "HTTP Service",
       "HTTP Service 2",
     ]);
-    expect(second.position).toEqual({ x: 100, y: 260 });
+    expect(second.position).toEqual({ x: 100, y: 400 });
     expect([first.selected, second.selected]).toEqual([false, true]);
     expect(state.dirty).toBe(true);
   });
@@ -135,7 +135,7 @@ describe("graph reducer", () => {
         { ...savedGraph.components[0], position: { x: -50, y: 9000 } },
       ],
     });
-    expect(outside.nodes[0].position).toEqual({ x: 0, y: BOARD.height - 160 });
+    expect(outside.nodes[0].position).toEqual({ x: 0, y: BOARD.height - 300 });
 
     const added = graphReducer(empty, {
       type: "added",
@@ -172,15 +172,31 @@ describe("graph reducer", () => {
     expect(moved.nodes[0].position).toEqual({ x: 5, y: 6 });
   });
 
-  it("resets parameters to the new profile, keeping the shared ones", () => {
+  it("resets parameters to the new profile using contract defaults, keeping the shared ones", () => {
     const state = graphReducer(add(empty, "a"), {
       type: "profileChanged",
       key: "a",
       profile: {
         name: "SLOW",
         parameters: [
-          { name: "responseDelayMs", min: 0, max: 5000 },
-          { name: "errorRate", min: 0, max: 100 },
+          {
+            name: "responseDelayMs",
+            label: "Response delay",
+            unit: "ms",
+            description: "Fixed wait.",
+            min: 0,
+            max: 5000,
+            defaultValue: 0,
+          },
+          {
+            name: "maxConcurrentRequests",
+            label: "Max concurrent requests",
+            unit: null,
+            description: "In-flight cap.",
+            min: 1,
+            max: 20,
+            defaultValue: 20,
+          },
         ],
         ports: [],
         capabilities: [],
@@ -188,7 +204,7 @@ describe("graph reducer", () => {
     });
     expect(state.nodes[0].data).toMatchObject({
       profile: "SLOW",
-      parameters: { responseDelayMs: 0, errorRate: 0 },
+      parameters: { responseDelayMs: 0, maxConcurrentRequests: 20 },
     });
   });
 

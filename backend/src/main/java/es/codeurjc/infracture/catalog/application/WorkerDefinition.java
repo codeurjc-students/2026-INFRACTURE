@@ -14,11 +14,16 @@ import org.springframework.stereotype.Component;
 public class WorkerDefinition implements ComponentTypeDefinition {
 
     private static final List<ParameterContract> CONSUMER_PARAMETERS = List.of(
-            new ParameterContract("processingMs", 0, 5000),
-            new ParameterContract("failurePercent", 0, 100),
-            new ParameterContract("maxAttempts", 1, 5));
+            new ParameterContract("processingMs", "Processing time", "ms",
+                    "Simulated duration to process each task before acknowledging it.", 0, 5000, 100),
+            new ParameterContract("concurrency", "Concurrency", null,
+                    "Number of tasks this worker processes in parallel.", 1, 20, 1),
+            new ParameterContract("failurePercent", "Failure rate", "%",
+                    "Percentage of task attempts that fail and trigger retries.", 0, 100, 0),
+            new ParameterContract("maxAttempts", "Max attempts", null,
+                    "Total attempts per task before routing it to the failed queue.", 1, 5, 3));
 
-    private static final TemplateContract CONTRACT = new TemplateContract(ComponentType.WORKER, 2, List.of(
+    private static final TemplateContract CONTRACT = new TemplateContract(ComponentType.WORKER, 3, List.of(
             new ProfileContract("CONSUMER", CONSUMER_PARAMETERS, List.of(
                     new PortContract("queue", "Consumes from", List.of(Capability.MESSAGE_BROKER), 1, 1, true),
                     new PortContract("result", "Writes results to",

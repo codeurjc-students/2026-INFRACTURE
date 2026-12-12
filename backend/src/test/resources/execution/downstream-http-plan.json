@@ -20,9 +20,13 @@
           "APP_MODE": "DOWNSTREAM_HTTP",
           "COMPONENT_NAME": "gateway-api",
           "RESPONSE_DELAY_MS": "10",
+          "RESPONSE_JITTER_MS": "0",
+          "MAX_CONCURRENT_REQUESTS": "20",
+          "ERROR_RATE_PERCENT": "0",
           "DOWNSTREAM_URL": "http://c-3f0c8a1e-5b7d-4c2a-9f1e-2d6b8a4c7e10:8080/",
           "DOWNSTREAM_NAME": "orders-api",
-          "DOWNSTREAM_KEY": "3f0c8a1e-5b7d-4c2a-9f1e-2d6b8a4c7e10"
+          "DOWNSTREAM_KEY": "3f0c8a1e-5b7d-4c2a-9f1e-2d6b8a4c7e10",
+          "DOWNSTREAM_TIMEOUT_MS": "3000"
         },
         "secrets": {},
         "dependencies": [
@@ -48,6 +52,10 @@
           },
           "errors": {
             "metric": "infracture_request_errors_total",
+            "kind": "COUNTER"
+          },
+          "requests_rejected": {
+            "metric": "infracture_requests_rejected_total",
             "kind": "COUNTER"
           },
           "downstream_calls": {
@@ -85,9 +93,13 @@
           "APP_MODE": "DOWNSTREAM_HTTP",
           "COMPONENT_NAME": "edge-api",
           "RESPONSE_DELAY_MS": "0",
+          "RESPONSE_JITTER_MS": "0",
+          "MAX_CONCURRENT_REQUESTS": "20",
+          "ERROR_RATE_PERCENT": "0",
           "DOWNSTREAM_URL": "http://c-3f0c8a1e-5b7d-4c2a-9f1e-2d6b8a4c7e10:8080/",
           "DOWNSTREAM_NAME": "orders-api",
-          "DOWNSTREAM_KEY": "3f0c8a1e-5b7d-4c2a-9f1e-2d6b8a4c7e10"
+          "DOWNSTREAM_KEY": "3f0c8a1e-5b7d-4c2a-9f1e-2d6b8a4c7e10",
+          "DOWNSTREAM_TIMEOUT_MS": "3000"
         },
         "secrets": {},
         "dependencies": [
@@ -113,6 +125,10 @@
           },
           "errors": {
             "metric": "infracture_request_errors_total",
+            "kind": "COUNTER"
+          },
+          "requests_rejected": {
+            "metric": "infracture_requests_rejected_total",
             "kind": "COUNTER"
           },
           "downstream_calls": {
@@ -149,7 +165,10 @@
           "APP_ROLE": "http",
           "APP_MODE": "STATELESS",
           "COMPONENT_NAME": "orders-api",
-          "RESPONSE_DELAY_MS": "0"
+          "RESPONSE_DELAY_MS": "0",
+          "RESPONSE_JITTER_MS": "0",
+          "MAX_CONCURRENT_REQUESTS": "20",
+          "ERROR_RATE_PERCENT": "0"
         },
         "secrets": {},
         "dependencies": []
@@ -173,6 +192,10 @@
           },
           "errors": {
             "metric": "infracture_request_errors_total",
+            "kind": "COUNTER"
+          },
+          "requests_rejected": {
+            "metric": "infracture_requests_rejected_total",
             "kind": "COUNTER"
           }
         }

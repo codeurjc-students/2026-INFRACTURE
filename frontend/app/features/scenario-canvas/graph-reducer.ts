@@ -23,11 +23,11 @@ import type { WorkloadDTO } from "./model/WorkloadDTO";
 export const MAX_COMPONENTS = 50;
 const MAX_COMPONENT_NAME_LENGTH = 30;
 // Step used to move a new node down when its spot is taken.
-const NODE_SPACING = { x: 240, y: 160 };
+const NODE_SPACING = { x: 240, y: 300 };
 // The board a scenario is drawn on: nodes and the view never leave it.
 export const BOARD = { width: 4000, height: 3000 };
 // Approximate size of a drawn node, so the whole node stays on the board.
-const NODE_SIZE = { width: 224, height: 160 };
+const NODE_SIZE = { width: 224, height: 300 };
 
 // Moves a position inside the board. The API accepts any position, so saved ones are checked too.
 export function onBoard({ x, y }: PositionDTO): PositionDTO {
@@ -300,14 +300,14 @@ export function graphReducer(
         name: action.name,
       }));
     case "profileChanged":
-      // Keeps the values the new profile shares; new parameters start at their minimum.
+      // Keeps shared values; new parameters start at their default.
       return edit(state, action.key, (data) => ({
         ...data,
         profile: action.profile.name,
         parameters: Object.fromEntries(
           action.profile.parameters.map((parameter) => [
             parameter.name,
-            data.parameters[parameter.name] ?? parameter.min,
+            data.parameters[parameter.name] ?? parameter.defaultValue,
           ]),
         ),
       }));
@@ -345,16 +345,14 @@ export function graphReducer(
         },
       };
     case "workloadProfileChanged":
-      // Keeps the values the new profile shares; new parameters start at their initial value.
+      // Keeps shared values; new parameters start at their default.
       return editWorkload(state, (workload) => ({
         ...workload,
         profile: action.profile.name,
         parameters: Object.fromEntries(
           action.profile.parameters.map((parameter) => [
             parameter.name,
-            workload.parameters[parameter.name] ??
-              action.profile.initialParameters[parameter.name] ??
-              parameter.min,
+            workload.parameters[parameter.name] ?? parameter.defaultValue,
           ]),
         ),
       }));

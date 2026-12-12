@@ -1,5 +1,6 @@
 package es.codeurjc.infracture.execution.application;
 
+import es.codeurjc.infracture.catalog.application.PostgresqlDefinition;
 import es.codeurjc.infracture.catalog.domain.ComponentType;
 import es.codeurjc.infracture.execution.domain.ExecutedComponent;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Container;
@@ -24,7 +25,6 @@ class HttpServiceDriver implements ComponentDriver {
     private static final String CACHE_PORT = "cache";
     private static final String QUEUE_PORT = "queue";
     private static final String DOWNSTREAM_PORT = "downstream";
-    private static final int CACHE_TTL_SECONDS = 60;
     private static final String TASKS_UNIT = "tasks";
 
     private final String image;
@@ -50,22 +50,30 @@ class HttpServiceDriver implements ComponentDriver {
 
     @Override
     public Service service(ExecutedComponent component, Map<String, List<Dependency>> dependencies) {
+        Map<String, Integer> parameters = component.getParameters();
         Map<String, String> environment = new LinkedHashMap<>();
         environment.put("APP_ROLE", "http");
         environment.put("APP_MODE", component.getProfile());
         environment.put("COMPONENT_NAME", component.getName());
-        environment.put("RESPONSE_DELAY_MS", String.valueOf(component.getParameters().get("responseDelayMs")));
+        environment.put("RESPONSE_DELAY_MS", String.valueOf(parameters.getOrDefault("responseDelayMs", 0)));
+        environment.put("RESPONSE_JITTER_MS", String.valueOf(parameters.getOrDefault("responseJitterMs", 0)));
+        environment.put("MAX_CONCURRENT_REQUESTS",
+                String.valueOf(parameters.getOrDefault("maxConcurrentRequests", 20)));
+        environment.put("ERROR_RATE_PERCENT", String.valueOf(parameters.getOrDefault("errorRatePercent", 0)));
         Map<String, UUID> secrets = new LinkedHashMap<>();
         Dependency database = ComponentDriver.single(dependencies, DATABASE_PORT);
         if (database != null) {
             environment.put("DATABASE_URL", database.address().url().toString());
             environment.put("DATABASE_USER", database.address().user());
+            environment.put("INITIAL_ITEMS", String.valueOf(PostgresqlDefinition.INITIAL_ITEMS));
+            environment.put("DATABASE_QUERY_DELAY_MS",
+                    String.valueOf(database.parameters().getOrDefault("queryDelayMs", 0)));
             secrets.put("DATABASE_PASSWORD", database.key());
         }
         Dependency cache = ComponentDriver.single(dependencies, CACHE_PORT);
         if (cache != null) {
             environment.put("CACHE_URL", cache.address().url().toString());
-            environment.put("CACHE_TTL_SECONDS", String.valueOf(CACHE_TTL_SECONDS));
+            environment.put("CACHE_TTL_SECONDS", String.valueOf(parameters.getOrDefault("cacheTtlSeconds", 60)));
             secrets.put("CACHE_PASSWORD", cache.key());
         }
         Dependency queue = ComponentDriver.single(dependencies, QUEUE_PORT);
@@ -79,6 +87,8 @@ class HttpServiceDriver implements ComponentDriver {
             environment.put("DOWNSTREAM_URL", downstream.address().url().toString());
             environment.put("DOWNSTREAM_NAME", downstream.name());
             environment.put("DOWNSTREAM_KEY", downstream.key().toString());
+            environment.put("DOWNSTREAM_TIMEOUT_MS",
+                    String.valueOf(parameters.getOrDefault("downstreamTimeoutMs", 3000)));
         }
         return new Service(new Container(image, null, null, List.of()), environment, secrets,
                 new HttpProbe(PORT, "/health", 2, 2, 15, 60));
@@ -94,6 +104,7 @@ class HttpServiceDriver implements ComponentDriver {
         Map<String, MetricSeries> series = new LinkedHashMap<>();
         series.put("requests", MetricSeries.counter("infracture_requests_total"));
         series.put("errors", MetricSeries.counter("infracture_request_errors_total"));
+        series.put("requests_rejected", MetricSeries.counter("infracture_requests_rejected_total"));
         if ("DATABASE_CRUD".equals(component.getProfile())) {
             series.put("database_queries", MetricSeries.counter("infracture_database_queries_total"));
         } else if ("CACHE_ASIDE".equals(component.getProfile())) {

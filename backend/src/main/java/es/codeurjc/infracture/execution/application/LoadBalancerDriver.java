@@ -6,6 +6,7 @@ import es.codeurjc.infracture.execution.domain.ExecutedComponent;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Container;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Counters;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.HttpProbe;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.Limits;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.MetricSeries;
 import java.net.URI;
 import java.util.LinkedHashMap;
@@ -48,6 +49,13 @@ class LoadBalancerDriver implements ComponentDriver {
     @Override
     public Set<String> ports() {
         return Set.of(BACKENDS_PORT);
+    }
+
+    static final Limits LIMITS = new Limits(0.25, 128L << 20, 64);
+
+    @Override
+    public Limits limits() {
+        return LIMITS;
     }
 
     @Override

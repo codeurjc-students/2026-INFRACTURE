@@ -4,7 +4,34 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-public record ParameterContract(String name, int min, int max) {
+public record ParameterContract(
+        String name,
+        String label,
+        String unit,
+        String description,
+        int min,
+        int max,
+        int defaultValue) {
+
+    public ParameterContract {
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("Parameter name is required");
+        }
+        if (label == null || label.isBlank()) {
+            throw new IllegalArgumentException("Parameter label is required for " + name);
+        }
+        if (description == null || description.isBlank()) {
+            throw new IllegalArgumentException("Parameter description is required for " + name);
+        }
+        if (min > max) {
+            throw new IllegalArgumentException("Parameter %s min (%d) exceeds max (%d)".formatted(name, min, max));
+        }
+        if (defaultValue < min || defaultValue > max) {
+            throw new IllegalArgumentException("Parameter %s default (%d) must be between %d and %d"
+                    .formatted(name, defaultValue, min, max));
+        }
+        unit = unit == null || unit.isBlank() ? null : unit.strip();
+    }
 
     public static List<ContractViolation> check(List<ParameterContract> allowed, Map<String, Integer> parameters,
             String profile) {

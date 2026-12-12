@@ -23,6 +23,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -245,7 +246,7 @@ class ExecutionApiSystemTests {
                 .body("issues", equalTo(List.of()));
         long id = alice.write().body(run(3)).post(scenario + "/executions").then().statusCode(202)
                 .body("workload.profile", equalTo("WEIGHTED_CRUD"))
-                .body("workload.contractVersion", equalTo(1))
+                .body("workload.contractVersion", equalTo(2))
                 .body("plan.load.environment.WORKLOAD_PROFILE", equalTo("WEIGHTED_CRUD"))
                 .body("plan.load.environment.READ_WEIGHT", equalTo("60"))
                 .body("plan.load.environment.CREATE_WEIGHT", equalTo("20"))
@@ -264,7 +265,7 @@ class ExecutionApiSystemTests {
 
         alice.read().get(scenario + "/executions/current").then()
                 .body("phase", equalTo("RELEASED"))
-                .body("workload.contractVersion", equalTo(1))
+                .body("workload.contractVersion", equalTo(2))
                 .body("workload.summary.requests", equalTo(100))
                 .body("workload.summary.operations.read.requests", equalTo(60))
                 .body("workload.summary.operations.create.failedRequests", equalTo(1))
@@ -682,6 +683,7 @@ class ExecutionApiSystemTests {
                 .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment.APP_ROLE", equalTo("worker"))
                 .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment.APP_MODE", equalTo("CONSUMER"))
                 .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment.PROCESSING_MS", equalTo("100"))
+                .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment.CONCURRENCY", equalTo("1"))
                 .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment.FAILURE_PERCENT", equalTo("0"))
                 .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment.MAX_ATTEMPTS", equalTo("3"))
                 .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment.QUEUE_URL",
@@ -693,11 +695,11 @@ class ExecutionApiSystemTests {
         transactions.executeWithoutResult(_ -> assertThat(executions.findById(executionId))
                 .hasValueSatisfying(saved -> assertThat(saved.getComponents()).anySatisfy(component -> {
                     assertThat(component.getKey().toString()).isEqualTo(ORDERS);
-                    assertThat(component.getContractVersion()).isEqualTo(2);
+                    assertThat(component.getContractVersion()).isEqualTo(3);
                     assertThat(component.getProfile()).isEqualTo("CONSUMER");
                     assertThat(component.getParameters())
-                            .containsExactlyInAnyOrderEntriesOf(
-                                    Map.of("processingMs", 100, "failurePercent", 0, "maxAttempts", 3));
+                            .containsExactlyInAnyOrderEntriesOf(Map.of("processingMs", 100, "concurrency", 1,
+                                    "failurePercent", 0, "maxAttempts", 3));
                 })));
 
         alice.read().get(workerScenario + "/executions/" + executionId + "/metrics").then()
@@ -1281,6 +1283,75 @@ class ExecutionApiSystemTests {
                 + "]}";
     }
 
+    @Test
+    void rejectsManipulatedParametersAndOverQuotaScenariosWithoutStartingRuntime() {
+        ApiSession alice = ApiSession.signUp(port);
+
+        // Tampered parameters save as a draft but block Run.
+        String tampered = createScenario(alice);
+        String badHttp = """
+                {"key":"%s","templateKey":"http-service","name":"bad-api","position":{"x":0,"y":0},
+                 "profile":"STATELESS","parameters":{"responseDelayMs":0,"responseJitterMs":0,
+                 "maxConcurrentRequests":999,"errorRatePercent":0,"privileged":1}}
+                """.formatted(ORDERS);
+        alice.write().body(graph(1, badHttp)).put(tampered + "/graph").then().statusCode(200)
+                .body("revision", equalTo(2))
+                .body("components[0].parameters.maxConcurrentRequests", equalTo(999))
+                .body("issues.findAll { it.severity == 'ERROR' }.code",
+                        containsInAnyOrder("PARAMETER_OUT_OF_RANGE", "UNEXPECTED_PARAMETER"));
+        alice.write().body(run(2)).post(tampered + "/executions").then().statusCode(422)
+                .body("issues.code", hasItems("PARAMETER_OUT_OF_RANGE", "UNEXPECTED_PARAMETER"));
+
+        // So does a scenario over the component quota, without calling Docker.
+        String overQuota = createScenario(alice);
+        List<String> thirteenNodes = new ArrayList<>();
+        for (int i = 0; i < 13; i++) {
+            thirteenNodes.add(http(UUID.randomUUID().toString(), "svc-" + i, "STATELESS"));
+        }
+        alice.write().body(graph(1, String.join(",", thirteenNodes), "")).put(overQuota + "/graph")
+                .then().statusCode(200)
+                .body("revision", equalTo(2))
+                .body("components.size()", equalTo(13))
+                .body("issues.find { it.code == 'SCENARIO_COMPONENT_LIMIT_EXCEEDED' }.severity", equalTo("ERROR"))
+                .body("issues.find { it.code == 'SCENARIO_COMPONENT_LIMIT_EXCEEDED' }.target.kind",
+                        equalTo("SCENARIO"));
+        alice.write().body(run(2)).post(overQuota + "/executions").then().statusCode(422)
+                .body("issues.code", hasItem("SCENARIO_COMPONENT_LIMIT_EXCEEDED"));
+        assertThat(executions.count()).isZero();
+        verify(engine, never()).up(any(), any());
+
+        // A gateway accepts the loads its target can serve.
+        String gatewayCrud = createScenario(alice);
+        String weightedCrud = """
+                {"targetKey":"%s","profile":"WEIGHTED_CRUD","seed":42,
+                 "parameters":{"requestsPerSecond":5,"virtualUsers":2,"durationSeconds":30,"datasetSize":1000,
+                 "readWeight":60,"createWeight":20,"updateWeight":20}}
+                """.formatted(GATEWAY);
+        String slowDb = """
+                {"key":"%s","templateKey":"postgresql","name":"slow-db","position":{"x":0,"y":0},
+                 "profile":"DEFAULT","parameters":{"queryDelayMs":150}}
+                """.formatted(DATABASE);
+        alice.write().body("{\"revision\":1,\"components\":["
+                + http(GATEWAY, "gateway", "DOWNSTREAM_HTTP") + ","
+                + http(ORDERS, "items-api", "CACHE_ASIDE") + ","
+                + redis(CACHE) + "," + slowDb + "],\"connections\":["
+                + connection(GATEWAY, "downstream", ORDERS) + ","
+                + connection(ORDERS, "cache", CACHE) + ","
+                + connection(ORDERS, "database", DATABASE) + "],\"workload\":" + weightedCrud + "}")
+                .put(gatewayCrud + "/graph").then().statusCode(200)
+                .body("issues", empty());
+        alice.write().body(run(2)).post(gatewayCrud + "/executions").then().statusCode(202)
+                .body("plan.nodes.find { it.key == '" + GATEWAY + "' }.wiring.environment.DOWNSTREAM_TIMEOUT_MS",
+                        equalTo("3000"))
+                .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment.DATABASE_QUERY_DELAY_MS",
+                        equalTo("150"))
+                .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment.INITIAL_ITEMS",
+                        equalTo("1000"))
+                .body("plan.nodes.find { it.key == '" + CACHE + "' }.limits.memoryBytes",
+                        equalTo(134_217_728))
+                .body("plan.load.environment.DATASET_SIZE", equalTo("1000"));
+    }
+
     private static String http(String key) {
         return http(key, "STATELESS");
     }
@@ -1290,16 +1361,24 @@ class ExecutionApiSystemTests {
     }
 
     private static String http(String key, String name, String profile) {
+        String parameters = switch (profile) {
+            case "CACHE_ASIDE" ->
+                "{\"responseDelayMs\":0,\"responseJitterMs\":0,\"maxConcurrentRequests\":20,\"errorRatePercent\":0,\"cacheTtlSeconds\":60}";
+            case "DOWNSTREAM_HTTP" ->
+                "{\"responseDelayMs\":0,\"responseJitterMs\":0,\"maxConcurrentRequests\":20,\"errorRatePercent\":0,\"downstreamTimeoutMs\":3000}";
+            default ->
+                "{\"responseDelayMs\":0,\"responseJitterMs\":0,\"maxConcurrentRequests\":20,\"errorRatePercent\":0}";
+        };
         return """
                 {"key":"%s","templateKey":"http-service","name":"%s","position":{"x":0,"y":0},
-                 "profile":"%s","parameters":{"responseDelayMs":0}}
-                """.formatted(key, name, profile);
+                 "profile":"%s","parameters":%s}
+                """.formatted(key, name, profile, parameters);
     }
 
     private static String postgresql(String key) {
         return """
                 {"key":"%s","templateKey":"postgresql","name":"orders-db","position":{"x":0,"y":0},
-                 "profile":"DEFAULT","parameters":{}}
+                 "profile":"DEFAULT","parameters":{"queryDelayMs":0}}
                 """.formatted(key);
     }
 
@@ -1324,7 +1403,7 @@ class ExecutionApiSystemTests {
     private static String worker(String key) {
         return """
                 {"key":"%s","templateKey":"worker","name":"orders-worker","position":{"x":0,"y":0},
-                 "profile":"CONSUMER","parameters":{"processingMs":100,"failurePercent":0,"maxAttempts":3}}
+                 "profile":"CONSUMER","parameters":{"processingMs":100,"concurrency":1,"failurePercent":0,"maxAttempts":3}}
                 """.formatted(key);
     }
 

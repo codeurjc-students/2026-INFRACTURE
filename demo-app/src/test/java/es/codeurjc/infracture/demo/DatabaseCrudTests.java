@@ -65,6 +65,7 @@ class DatabaseCrudTests {
                 .andExpect(jsonPath("$.version").value(1))
                 .andExpect(jsonPath("$.updatedAt").isString());
         mvc.perform(get("/items/100")).andExpect(jsonPath("$.name").value("item-100"));
+        mvc.perform(get("/items/1000")).andExpect(jsonPath("$.name").value("item-1000"));
     }
 
     @Test
@@ -149,8 +150,8 @@ class DatabaseCrudTests {
             }
         }
 
-        assertThat(jdbc.sql("SELECT count(*) FROM items WHERE id <= 100").query(Long.class).single())
-                .isEqualTo(ItemStore.INITIAL_ITEMS);
+        assertThat(jdbc.sql("SELECT count(*) FROM items WHERE id <= ?").param(ItemStore.INITIAL_ITEMS)
+                .query(Long.class).single()).isEqualTo(ItemStore.INITIAL_ITEMS);
         assertThat(store.find(5)).hasValueSatisfying(item -> assertThat(item.name()).isEqualTo("renamed"));
     }
 

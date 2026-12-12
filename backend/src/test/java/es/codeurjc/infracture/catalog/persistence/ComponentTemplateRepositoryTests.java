@@ -67,13 +67,19 @@ class ComponentTemplateRepositoryTests {
     @Test
     void readsTheInitialConfigurationThatEachTemplateGivesToNewNodes() {
         Map<String, ComponentConfiguration> initial = new java.util.HashMap<>();
-        repository.findAllByKeyIn(List.of("http-service", "worker", "redis", "load-generator"))
+        repository.findAllByKeyIn(List.of("http-service", "worker", "postgresql", "redis", "load-generator"))
                 .forEach(template -> initial.put(template.getKey(), template.getInitialConfiguration()));
 
         assertThat(initial.get("http-service"))
-                .isEqualTo(new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0)));
+                .isEqualTo(new ComponentConfiguration("STATELESS", Map.of(
+                        "responseDelayMs", 0,
+                        "responseJitterMs", 0,
+                        "maxConcurrentRequests", 20,
+                        "errorRatePercent", 0)));
         assertThat(initial.get("worker")).isEqualTo(new ComponentConfiguration("CONSUMER",
-                Map.of("processingMs", 100, "failurePercent", 0, "maxAttempts", 3)));
+                Map.of("processingMs", 100, "concurrency", 1, "failurePercent", 0, "maxAttempts", 3)));
+        assertThat(initial.get("postgresql"))
+                .isEqualTo(new ComponentConfiguration("DEFAULT", Map.of("queryDelayMs", 0)));
         assertThat(initial.get("redis")).isEqualTo(new ComponentConfiguration("DEFAULT", Map.of()));
         assertThat(initial).doesNotContainKey("load-generator");
     }

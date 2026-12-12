@@ -17,11 +17,14 @@ public class LoadBalancerDefinition implements ComponentTypeDefinition {
     public static final int MAX_BACKENDS = 10;
 
     private static final List<ParameterContract> PARAMETERS = List.of(
-            new ParameterContract("healthCheckIntervalMs", 500, 30000),
-            new ParameterContract("unhealthyThreshold", 1, 10),
-            new ParameterContract("healthyThreshold", 1, 10));
+            new ParameterContract("healthCheckIntervalMs", "Health check interval", "ms",
+                    "Milliseconds between active health probes to each backend.", 500, 30000, 2000),
+            new ParameterContract("unhealthyThreshold", "Unhealthy threshold", null,
+                    "Consecutive failed checks before removing a backend from rotation.", 1, 10, 2),
+            new ParameterContract("healthyThreshold", "Healthy threshold", null,
+                    "Consecutive successful checks before returning a backend to rotation.", 1, 10, 2));
     private static final List<PortContract> PORTS = List.of(
-            new PortContract(BACKENDS_PORT, "Backends", List.of(Capability.HTTP), 1, MAX_BACKENDS));
+            new PortContract(BACKENDS_PORT, "Backends", List.of(Capability.HTTP), 1, MAX_BACKENDS, false, true));
     private static final List<Capability> CAPABILITIES = List.of(Capability.HTTP);
 
     private static final TemplateContract CONTRACT = new TemplateContract(ComponentType.LOAD_BALANCER, 1, List.of(

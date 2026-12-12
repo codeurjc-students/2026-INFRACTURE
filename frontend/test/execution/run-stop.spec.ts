@@ -231,11 +231,11 @@ test("runs an HTTP DATABASE_CRUD service on its own temporary PostgreSQL and rem
     await page.getByRole("option", { name: "REPEATED_READ" }).click();
     await inspector(page).getByLabel("Target").click();
     await page.getByRole("option", { name: "orders-api" }).click();
-    await inspector(page).getByLabel("requestsPerSecond").fill("5");
-    await inspector(page).getByLabel("virtualUsers").fill("2");
-    await inspector(page).getByLabel("durationSeconds").fill("120");
-    await inspector(page).getByLabel("datasetSize").fill("5");
-    await inspector(page).getByLabel("seed").fill("42");
+    await inspector(page).getByLabel("Requests per second").fill("5");
+    await inspector(page).getByLabel("Virtual users").fill("2");
+    await inspector(page).getByLabel("Duration").fill("120");
+    await inspector(page).getByLabel("Dataset size").fill("5");
+    await inspector(page).getByLabel("Random seed").fill("42");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(
       page.getByRole("button", { name: "Saved", exact: true }),
@@ -376,9 +376,9 @@ test("sends real traffic with a constant load, stops it first and keeps its summ
     await inspector(page).getByRole("button", { name: "Add load" }).click();
     await inspector(page).getByLabel("Target").click();
     await page.getByRole("option", { name: "orders-api" }).click();
-    await inspector(page).getByLabel("requestsPerSecond").fill("5");
-    await inspector(page).getByLabel("virtualUsers").fill("2");
-    await inspector(page).getByLabel("durationSeconds").fill("120");
+    await inspector(page).getByLabel("Requests per second").fill("5");
+    await inspector(page).getByLabel("Virtual users").fill("2");
+    await inspector(page).getByLabel("Duration").fill("120");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(
       page.getByRole("button", { name: "Saved", exact: true }),
@@ -916,7 +916,7 @@ test("runs WEIGHTED_CRUD against DATABASE_CRUD, rejects invalid weights, and sho
     await page.getByRole("option", { name: "WEIGHTED_CRUD" }).click();
     await inspector(page).getByLabel("Target").click();
     await page.getByRole("option", { name: "orders-api" }).click();
-    await inspector(page).getByLabel("readWeight").fill("50");
+    await inspector(page).getByLabel("Read weight").fill("50");
     await expect(inspector(page).getByText("Total: 90 / 100")).toBeVisible();
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(
@@ -924,15 +924,15 @@ test("runs WEIGHTED_CRUD against DATABASE_CRUD, rejects invalid weights, and sho
     ).toBeVisible();
     await expect(page.getByRole("button", { name: "Run" })).toBeDisabled();
 
-    await inspector(page).getByLabel("readWeight").fill("50");
-    await inspector(page).getByLabel("createWeight").fill("25");
-    await inspector(page).getByLabel("updateWeight").fill("25");
+    await inspector(page).getByLabel("Read weight").fill("50");
+    await inspector(page).getByLabel("Create weight").fill("25");
+    await inspector(page).getByLabel("Update weight").fill("25");
     await expect(inspector(page).getByText("Total: 100 / 100")).toBeVisible();
-    await inspector(page).getByLabel("requestsPerSecond").fill("5");
-    await inspector(page).getByLabel("virtualUsers").fill("2");
-    await inspector(page).getByLabel("durationSeconds").fill("120");
-    await inspector(page).getByLabel("datasetSize").fill("10");
-    await inspector(page).getByLabel("seed").fill("42");
+    await inspector(page).getByLabel("Requests per second").fill("5");
+    await inspector(page).getByLabel("Virtual users").fill("2");
+    await inspector(page).getByLabel("Duration").fill("120");
+    await inspector(page).getByLabel("Dataset size").fill("10");
+    await inspector(page).getByLabel("Random seed").fill("42");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(
       page.getByRole("button", { name: "Saved", exact: true }),
@@ -1018,11 +1018,11 @@ test("runs REPEATED_READ against CACHE_ASIDE with Redis and PostgreSQL, shows ca
     await page.getByRole("option", { name: "REPEATED_READ" }).click();
     await inspector(page).getByLabel("Target").click();
     await page.getByRole("option", { name: "orders-api" }).click();
-    await inspector(page).getByLabel("requestsPerSecond").fill("5");
-    await inspector(page).getByLabel("virtualUsers").fill("2");
-    await inspector(page).getByLabel("durationSeconds").fill("120");
-    await inspector(page).getByLabel("datasetSize").fill("5");
-    await inspector(page).getByLabel("seed").fill("42");
+    await inspector(page).getByLabel("Requests per second").fill("5");
+    await inspector(page).getByLabel("Virtual users").fill("2");
+    await inspector(page).getByLabel("Duration").fill("120");
+    await inspector(page).getByLabel("Dataset size").fill("5");
+    await inspector(page).getByLabel("Random seed").fill("42");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(
       page.getByRole("button", { name: "Saved", exact: true }),
@@ -1260,7 +1260,7 @@ test("runs TASK_PRODUCER against QUEUE_PRODUCER and RabbitMQ, accumulates real t
     await inspector(page).getByLabel("Profile").click();
     await page.getByRole("option", { name: "TASK_PRODUCER" }).click();
     await expect(
-      inspector(page).getByLabel("datasetSize"),
+      inspector(page).getByLabel("Dataset size"),
     ).not.toBeVisible();
 
     // Only QUEUE_PRODUCER is offered as a compatible target; RabbitMQ is excluded.
@@ -1270,10 +1270,10 @@ test("runs TASK_PRODUCER against QUEUE_PRODUCER and RabbitMQ, accumulates real t
     ).toHaveCount(0);
     await page.getByRole("option", { name: "tasks-api" }).click();
 
-    await inspector(page).getByLabel("requestsPerSecond").fill("2");
-    await inspector(page).getByLabel("virtualUsers").fill("2");
-    await inspector(page).getByLabel("durationSeconds").fill("30");
-    await inspector(page).getByLabel("seed").fill("42");
+    await inspector(page).getByLabel("Requests per second").fill("2");
+    await inspector(page).getByLabel("Virtual users").fill("2");
+    await inspector(page).getByLabel("Duration").fill("30");
+    await inspector(page).getByLabel("Random seed").fill("42");
 
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(
@@ -1425,9 +1425,9 @@ test("runs TASK_PRODUCER -> QUEUE_PRODUCER -> RabbitMQ <- Worker with bounded re
     // Add Worker with controlled processingMs=50, failurePercent=50, maxAttempts=3 and connect to RabbitMQ.
     await page.getByRole("button", { name: "Add Worker" }).click();
     await inspector(page).getByLabel("Name").fill("tasks-worker");
-    await inspector(page).getByLabel("processingMs").fill("50");
-    await inspector(page).getByLabel("failurePercent").fill("50");
-    await inspector(page).getByLabel("maxAttempts").fill("3");
+    await inspector(page).getByLabel("Processing time").fill("50");
+    await inspector(page).getByLabel("Failure rate").fill("50");
+    await inspector(page).getByLabel("Max attempts").fill("3");
     await page.getByRole("button", { name: "Fit view" }).click();
     await page.waitForTimeout(300);
 
@@ -1460,10 +1460,10 @@ test("runs TASK_PRODUCER -> QUEUE_PRODUCER -> RabbitMQ <- Worker with bounded re
       page.getByRole("option", { name: "tasks-worker" }),
     ).toHaveCount(0);
     await page.getByRole("option", { name: "tasks-api" }).click();
-    await inspector(page).getByLabel("requestsPerSecond").fill("6");
-    await inspector(page).getByLabel("virtualUsers").fill("2");
-    await inspector(page).getByLabel("durationSeconds").fill("30");
-    await inspector(page).getByLabel("seed").fill("42");
+    await inspector(page).getByLabel("Requests per second").fill("6");
+    await inspector(page).getByLabel("Virtual users").fill("2");
+    await inspector(page).getByLabel("Duration").fill("30");
+    await inspector(page).getByLabel("Random seed").fill("42");
 
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(
@@ -1614,9 +1614,9 @@ test("runs Worker -> PostgreSQL result store, rejects dual destinations, verifie
       .getByRole("button", { name: "Add Worker", exact: true })
       .dragTo(pane, { targetPosition: { x: 80, y: 280 } });
     await inspector(page).getByLabel("Name").fill("tasks-worker");
-    await inspector(page).getByLabel("processingMs").fill("25");
-    await inspector(page).getByLabel("failurePercent").fill("0");
-    await inspector(page).getByLabel("maxAttempts").fill("3");
+    await inspector(page).getByLabel("Processing time").fill("25");
+    await inspector(page).getByLabel("Failure rate").fill("0");
+    await inspector(page).getByLabel("Max attempts").fill("3");
     await page
       .getByRole("button", { name: "Add PostgreSQL" })
       .dragTo(pane, { targetPosition: { x: 380, y: 260 } });
@@ -1662,10 +1662,10 @@ test("runs Worker -> PostgreSQL result store, rejects dual destinations, verifie
     await page.getByRole("option", { name: "TASK_PRODUCER" }).click();
     await inspector(page).getByLabel("Target").click();
     await page.getByRole("option", { name: "tasks-api" }).click();
-    await inspector(page).getByLabel("requestsPerSecond").fill("5");
-    await inspector(page).getByLabel("virtualUsers").fill("2");
-    await inspector(page).getByLabel("durationSeconds").fill("30");
-    await inspector(page).getByLabel("seed").fill("42");
+    await inspector(page).getByLabel("Requests per second").fill("5");
+    await inspector(page).getByLabel("Virtual users").fill("2");
+    await inspector(page).getByLabel("Duration").fill("30");
+    await inspector(page).getByLabel("Random seed").fill("42");
 
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(
@@ -1820,9 +1820,9 @@ test("runs Worker -> Redis result store, verifies real result:* keys with TTL, s
       .getByRole("button", { name: "Add Worker", exact: true })
       .dragTo(pane, { targetPosition: { x: 80, y: 280 } });
     await inspector(page).getByLabel("Name").fill("tasks-worker");
-    await inspector(page).getByLabel("processingMs").fill("25");
-    await inspector(page).getByLabel("failurePercent").fill("0");
-    await inspector(page).getByLabel("maxAttempts").fill("3");
+    await inspector(page).getByLabel("Processing time").fill("25");
+    await inspector(page).getByLabel("Failure rate").fill("0");
+    await inspector(page).getByLabel("Max attempts").fill("3");
     await page
       .getByRole("button", { name: "Add Redis" })
       .dragTo(pane, { targetPosition: { x: 380, y: 280 } });
@@ -1850,10 +1850,10 @@ test("runs Worker -> Redis result store, verifies real result:* keys with TTL, s
     await page.getByRole("option", { name: "TASK_PRODUCER" }).click();
     await inspector(page).getByLabel("Target").click();
     await page.getByRole("option", { name: "tasks-api" }).click();
-    await inspector(page).getByLabel("requestsPerSecond").fill("5");
-    await inspector(page).getByLabel("virtualUsers").fill("2");
-    await inspector(page).getByLabel("durationSeconds").fill("30");
-    await inspector(page).getByLabel("seed").fill("42");
+    await inspector(page).getByLabel("Requests per second").fill("5");
+    await inspector(page).getByLabel("Virtual users").fill("2");
+    await inspector(page).getByLabel("Duration").fill("30");
+    await inspector(page).getByLabel("Random seed").fill("42");
 
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(
@@ -1988,13 +1988,13 @@ test("runs a ROUND_ROBIN Load Balancer over two CACHE_ASIDE backends with REPEAT
       .dragTo(pane, { targetPosition: { x: 70, y: 180 } });
     await inspector(page).getByLabel("Name").fill("edge-lb");
     await inspector(page)
-      .getByLabel("healthCheckIntervalMs", { exact: true })
+      .getByLabel("Health check interval", { exact: true })
       .fill("1000");
     await inspector(page)
-      .getByLabel("unhealthyThreshold", { exact: true })
+      .getByLabel("Unhealthy threshold", { exact: true })
       .fill("2");
     await inspector(page)
-      .getByLabel("healthyThreshold", { exact: true })
+      .getByLabel("Healthy threshold", { exact: true })
       .fill("2");
 
     await page
@@ -2034,11 +2034,11 @@ test("runs a ROUND_ROBIN Load Balancer over two CACHE_ASIDE backends with REPEAT
     await page.getByRole("option", { name: "REPEATED_READ" }).click();
     await inspector(page).getByLabel("Target").click();
     await page.getByRole("option", { name: "edge-lb" }).click();
-    await inspector(page).getByLabel("requestsPerSecond").fill("6");
-    await inspector(page).getByLabel("virtualUsers").fill("2");
-    await inspector(page).getByLabel("durationSeconds").fill("120");
-    await inspector(page).getByLabel("datasetSize").fill("10");
-    await inspector(page).getByLabel("seed").fill("7");
+    await inspector(page).getByLabel("Requests per second").fill("6");
+    await inspector(page).getByLabel("Virtual users").fill("2");
+    await inspector(page).getByLabel("Duration").fill("120");
+    await inspector(page).getByLabel("Dataset size").fill("10");
+    await inspector(page).getByLabel("Random seed").fill("7");
 
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(

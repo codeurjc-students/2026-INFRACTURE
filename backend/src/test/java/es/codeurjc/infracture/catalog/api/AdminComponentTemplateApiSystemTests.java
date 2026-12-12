@@ -182,7 +182,7 @@ class AdminComponentTemplateApiSystemTests {
                     "name": "Orders API",
                     "position": {"x": 120, "y": 140},
                     "profile": "STATELESS",
-                    "parameters": {"responseDelayMs": 50}
+                    "parameters": {"responseDelayMs": 50, "responseJitterMs": 0, "maxConcurrentRequests": 20, "errorRatePercent": 0}
                   }],
                   "connections": [],
                   "workload": null
@@ -219,7 +219,7 @@ class AdminComponentTemplateApiSystemTests {
                           "name": "Orders API",
                           "position": {"x": 120, "y": 140},
                           "profile": "STATELESS",
-                          "parameters": {"responseDelayMs": 50}
+                          "parameters": {"responseDelayMs": 50, "responseJitterMs": 0, "maxConcurrentRequests": 20, "errorRatePercent": 0}
                         },
                         {
                           "key": "%s",
@@ -227,7 +227,7 @@ class AdminComponentTemplateApiSystemTests {
                           "name": "Second API",
                           "position": {"x": 360, "y": 140},
                           "profile": "STATELESS",
-                          "parameters": {"responseDelayMs": 0}
+                          "parameters": {"responseDelayMs": 0, "responseJitterMs": 0, "maxConcurrentRequests": 20, "errorRatePercent": 0}
                         }
                       ],
                       "connections": [],
@@ -247,7 +247,7 @@ class AdminComponentTemplateApiSystemTests {
                         "name": "Orders API",
                         "position": {"x": 120, "y": 140},
                         "profile": "STATELESS",
-                        "parameters": {"responseDelayMs": 120}
+                        "parameters": {"responseDelayMs": 120, "responseJitterMs": 0, "maxConcurrentRequests": 20, "errorRatePercent": 0}
                       }],
                       "connections": [],
                       "workload": null
@@ -307,7 +307,7 @@ class AdminComponentTemplateApiSystemTests {
                           "name": "Orders API",
                           "position": {"x": 120, "y": 140},
                           "profile": "STATELESS",
-                          "parameters": {"responseDelayMs": 120}
+                          "parameters": {"responseDelayMs": 120, "responseJitterMs": 0, "maxConcurrentRequests": 20, "errorRatePercent": 0}
                         },
                         {
                           "key": "%s",
@@ -315,7 +315,7 @@ class AdminComponentTemplateApiSystemTests {
                           "name": "Second API",
                           "position": {"x": 360, "y": 140},
                           "profile": "STATELESS",
-                          "parameters": {"responseDelayMs": 0}
+                          "parameters": {"responseDelayMs": 0, "responseJitterMs": 0, "maxConcurrentRequests": 20, "errorRatePercent": 0}
                         }
                       ],
                       "connections": [],
@@ -357,7 +357,7 @@ class AdminComponentTemplateApiSystemTests {
                     "name": "Checkout API",
                     "position": {"x": 100, "y": 100},
                     "profile": "STATELESS",
-                    "parameters": {"responseDelayMs": 50}
+                    "parameters": {"responseDelayMs": 50, "responseJitterMs": 0, "maxConcurrentRequests": 20, "errorRatePercent": 0}
                   }],
                   "connections": [],
                   "workload": null
@@ -386,7 +386,7 @@ class AdminComponentTemplateApiSystemTests {
                         "name": "Checkout API",
                         "position": {"x": 100, "y": 100},
                         "profile": "STATELESS",
-                        "parameters": {"responseDelayMs": 9999}
+                        "parameters": {"responseDelayMs": 9999, "responseJitterMs": 0, "maxConcurrentRequests": 20, "errorRatePercent": 0}
                       }],
                       "connections": [],
                       "workload": null
@@ -416,7 +416,7 @@ class AdminComponentTemplateApiSystemTests {
                         "name": "Checkout API",
                         "position": {"x": 100, "y": 100},
                         "profile": "STATELESS",
-                        "parameters": {"responseDelayMs": 100}
+                        "parameters": {"responseDelayMs": 100, "responseJitterMs": 0, "maxConcurrentRequests": 20, "errorRatePercent": 0}
                       }],
                       "connections": [],
                       "workload": null

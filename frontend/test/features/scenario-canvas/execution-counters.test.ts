@@ -98,6 +98,7 @@ describe("execution counters", () => {
         at: T10,
       },
     ]);
+    expect(counterLabel("requests_rejected")).toBe("Rejected (503)");
     expect(readings.map(formatCounter)).toEqual([
       "200 · 10/s",
       "0 · 0/s",

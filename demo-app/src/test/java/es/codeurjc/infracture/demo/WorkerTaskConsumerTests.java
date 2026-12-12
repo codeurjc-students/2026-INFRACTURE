@@ -444,6 +444,24 @@ class WorkerTaskConsumerTests {
         boolean first = WorkerTaskConsumer.shouldFail("polygenelubricants", 50);
         assertThat(WorkerTaskConsumer.shouldFail("polygenelubricants", 50)).isEqualTo(first);
 
+        // 0.5^3 = 12.5% of tasks fail all three attempts.
+        int exhausted = 0;
+        int total = 400;
+        for (int i = 0; i < total; i++) {
+            String id = "task-" + i;
+            boolean failedAll = true;
+            for (int attempt = 1; attempt <= 3; attempt++) {
+                if (!WorkerTaskConsumer.shouldFail(id, attempt, 50)) {
+                    failedAll = false;
+                    break;
+                }
+            }
+            if (failedAll) {
+                exhausted++;
+            }
+        }
+        assertThat(exhausted).isBetween(25, 80);
+
         MessageProperties missing = new MessageProperties();
         assertThat(WorkerTaskConsumer.readAttempt(missing)).isEqualTo(1);
 

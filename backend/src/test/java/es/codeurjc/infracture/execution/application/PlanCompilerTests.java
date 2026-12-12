@@ -132,6 +132,8 @@ class PlanCompilerTests {
         assertThat(orders.counters().series())
                 .containsEntry("requests", ExecutionPlan.MetricSeries.counter("infracture_requests_total"))
                 .containsEntry("errors", ExecutionPlan.MetricSeries.counter("infracture_request_errors_total"))
+                .containsEntry("requests_rejected",
+                        ExecutionPlan.MetricSeries.counter("infracture_requests_rejected_total"))
                 .containsEntry("cache_hits", ExecutionPlan.MetricSeries.counter("infracture_cache_hits_total"))
                 .containsEntry("cache_misses", ExecutionPlan.MetricSeries.counter("infracture_cache_misses_total"))
                 .containsEntry("cache_errors", ExecutionPlan.MetricSeries.counter("infracture_cache_errors_total"))
@@ -145,6 +147,8 @@ class PlanCompilerTests {
         assertThat(redis.wiring().secrets()).containsExactlyEntriesOf(Map.of("REDISCLI_AUTH", CACHE));
         assertThat(redis.counters()).isNull();
         assertThat(redis.evidence()).isNull();
+        assertThat(redis.limits()).isEqualTo(RedisDriver.LIMITS);
+        assertThat(orders.limits()).isEqualTo(ComponentDriver.DEFAULT_LIMITS);
     }
 
     @Test
@@ -215,6 +219,7 @@ class PlanCompilerTests {
                 .containsEntry("APP_MODE", "CONSUMER")
                 .containsEntry("COMPONENT_NAME", "tasks-worker")
                 .containsEntry("PROCESSING_MS", "250")
+                .containsEntry("CONCURRENCY", "1")
                 .containsEntry("FAILURE_PERCENT", "25")
                 .containsEntry("MAX_ATTEMPTS", "4")
                 .containsEntry("QUEUE_URL", "amqp://c-" + BROKER + ":5672")
@@ -384,6 +389,8 @@ class PlanCompilerTests {
                 .contains("check inter 1000ms fall 3 rise 2");
         assertThat(config.indexOf("server c-" + GATEWAY)).isLessThan(config.indexOf("server c-" + ORDERS));
         assertThat(lb.evidence()).isEqualTo(URI.create("http://c-" + EDGE + ":8080/"));
+        assertThat(lb.limits()).isEqualTo(LoadBalancerDriver.LIMITS);
+        assertThat(plan.load().limits()).isEqualTo(PlanCompiler.LOAD_LIMITS);
         assertThat(lb.counters().endpoint())
                 .isEqualTo(URI.create("http://c-" + EDGE + ":8404/metrics?scope=backend&scope=server"));
         assertThat(lb.counters().series()).containsKeys(
@@ -392,6 +399,95 @@ class PlanCompilerTests {
                 "backend:" + ORDERS + ":requests", "backend:" + ORDERS + ":up");
         assertThat(plan.load().target()).isEqualTo(EDGE);
         assertThat(plan.load().environment()).containsEntry("TARGET_URL", "http://c-" + EDGE + ":8080/");
+    }
+
+    @Test
+    void declaresTheCompleteDocumentedEvidenceMatrixAcrossAllSixTypesAndProfiles() {
+        assertThat(compiler.compile(execution(12L)).node(ORDERS).counters().series().keySet())
+                .containsExactly("requests", "errors", "requests_rejected");
+        assertThat(compiler.compile(databaseExecution(12L)).node(ORDERS).counters().series().keySet())
+                .containsExactly("requests", "errors", "requests_rejected", "database_queries");
+        assertThat(compiler.compile(databaseExecution(12L)).node(DATABASE).counters()).isNull();
+        assertThat(compiler.compile(cacheAsideExecution(12L)).node(ORDERS).counters().series().keySet())
+                .containsExactly("requests", "errors", "requests_rejected", "cache_hits", "cache_misses",
+                        "cache_errors", "database_queries");
+        assertThat(compiler.compile(cacheAsideExecution(12L)).node(CACHE).counters()).isNull();
+        assertThat(compiler.compile(queueProducerExecution(12L)).node(ORDERS).counters().series().keySet())
+                .containsExactly("requests", "errors", "requests_rejected", "tasks_published", "tasks_publish_failed");
+        assertThat(compiler.compile(queueProducerExecution(12L)).node(BROKER).counters().series().keySet())
+                .containsExactly("messages_ready", "messages_unacked", "messages_published", "messages_delivered");
+        assertThat(compiler.compile(downstreamExecution(12L)).node(GATEWAY).counters().series().keySet())
+                .containsExactly("requests", "errors", "requests_rejected", "downstream_calls",
+                        "downstream_failures", "downstream_timeouts");
+        assertThat(compiler.compile(workerExecution(12L, null, null)).node(WORKER).counters().series().keySet())
+                .containsExactly("tasks_completed", "tasks_retried", "tasks_failed", "processing_time_avg_ms");
+        assertThat(compiler.compile(workerExecution(12L, ComponentType.POSTGRESQL, null)).node(WORKER).counters()
+                .series().keySet())
+                .containsExactly("tasks_completed", "tasks_retried", "tasks_failed", "results_written",
+                        "results_write_failed", "processing_time_avg_ms");
+        assertThat(compiler.compile(workerExecution(12L, ComponentType.REDIS, null)).node(WORKER).counters()
+                .series().keySet())
+                .containsExactly("tasks_completed", "tasks_retried", "tasks_failed", "results_written",
+                        "results_write_failed", "processing_time_avg_ms");
+    }
+
+    @Test
+    void propagatesPostgresqlQueryDelayAndNewHttpWorkerParametersIntoContainerEnvironments() {
+        Map<String, ComponentTemplate> templates = Map.of(
+                "http-service", new ComponentTemplate("http-service", "HTTP Service", ComponentType.HTTP_SERVICE, true,
+                        new ComponentConfiguration("STATELESS", Map.of())),
+                "worker", new ComponentTemplate("worker", "Worker", ComponentType.WORKER, true,
+                        new ComponentConfiguration("CONSUMER", Map.of())),
+                "postgresql", new ComponentTemplate("postgresql", "PostgreSQL", ComponentType.POSTGRESQL, true,
+                        new ComponentConfiguration("DEFAULT", Map.of())),
+                "redis", new ComponentTemplate("redis", "Redis", ComponentType.REDIS, true,
+                        new ComponentConfiguration("DEFAULT", Map.of())),
+                "rabbitmq", new ComponentTemplate("rabbitmq", "RabbitMQ", ComponentType.RABBITMQ, true,
+                        new ComponentConfiguration("DEFAULT", Map.of())));
+        Scenario scenario = new Scenario(new Project(
+                new User("alice", "hash", "alice@example.com", "Alice", UserRole.USER), "Lab", null), "Params", null);
+        scenario.replaceGraph(1, List.of(
+                new ComponentDraft(GATEWAY, "http-service", "gateway", 0, 0, new ComponentConfiguration(
+                        "DOWNSTREAM_HTTP", Map.of("responseDelayMs", 15, "responseJitterMs", 25,
+                                "maxConcurrentRequests", 8, "errorRatePercent", 10, "downstreamTimeoutMs", 1500))),
+                new ComponentDraft(ORDERS, "http-service", "orders", 0, 0, new ComponentConfiguration(
+                        "CACHE_ASIDE", Map.of("responseDelayMs", 0, "responseJitterMs", 0,
+                                "maxConcurrentRequests", 12, "errorRatePercent", 0, "cacheTtlSeconds", 120))),
+                new ComponentDraft(WORKER, "worker", "worker", 0, 0, new ComponentConfiguration(
+                        "CONSUMER", Map.of("processingMs", 50, "concurrency", 4, "failurePercent", 20,
+                                "maxAttempts", 3))),
+                new ComponentDraft(DATABASE, "postgresql", "db", 0, 0,
+                        new ComponentConfiguration("DEFAULT", Map.of("queryDelayMs", 250))),
+                new ComponentDraft(CACHE, "redis", "cache", 0, 0, new ComponentConfiguration("DEFAULT", Map.of())),
+                new ComponentDraft(BROKER, "rabbitmq", "broker", 0, 0,
+                        new ComponentConfiguration("DEFAULT", Map.of()))),
+                List.of(
+                        new Connection(GATEWAY, "downstream", ORDERS),
+                        new Connection(ORDERS, "database", DATABASE),
+                        new Connection(ORDERS, "cache", CACHE),
+                        new Connection(WORKER, "queue", BROKER),
+                        new Connection(WORKER, "result", DATABASE)),
+                null, templates);
+        Execution execution = new Execution(scenario, Map.of(
+                ComponentType.HTTP_SERVICE, 2, ComponentType.WORKER, 3, ComponentType.POSTGRESQL, 2,
+                ComponentType.REDIS, 1, ComponentType.RABBITMQ, 1), null);
+        ReflectionTestUtils.setField(execution, "id", 99L);
+
+        ExecutionPlan plan = compiler.compile(execution);
+
+        assertThat(plan.node(GATEWAY).wiring().environment())
+                .containsEntry("RESPONSE_DELAY_MS", "15")
+                .containsEntry("RESPONSE_JITTER_MS", "25")
+                .containsEntry("MAX_CONCURRENT_REQUESTS", "8")
+                .containsEntry("ERROR_RATE_PERCENT", "10")
+                .containsEntry("DOWNSTREAM_TIMEOUT_MS", "1500");
+        assertThat(plan.node(ORDERS).wiring().environment())
+                .containsEntry("CACHE_TTL_SECONDS", "120")
+                .containsEntry("INITIAL_ITEMS", "1000")
+                .containsEntry("DATABASE_QUERY_DELAY_MS", "250");
+        assertThat(plan.node(WORKER).wiring().environment())
+                .containsEntry("CONCURRENCY", "4")
+                .containsEntry("RESULT_QUERY_DELAY_MS", "250");
     }
 
     @Test

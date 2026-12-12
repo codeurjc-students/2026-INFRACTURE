@@ -28,6 +28,18 @@ const nodeFetch = globalThis.fetch;
 const cookies = new Map<string, string>();
 const suffix = Date.now().toString(36);
 
+const HTTP_COMMON: Record<string, number> = {
+  responseDelayMs: 0,
+  responseJitterMs: 0,
+  maxConcurrentRequests: 20,
+  errorRatePercent: 0,
+};
+const CACHE_PARAMS: Record<string, number> = {
+  ...HTTP_COMMON,
+  cacheTtlSeconds: 60,
+};
+const PG_PARAMS: Record<string, number> = { queryDelayMs: 0 };
+
 function account(name: string) {
   return {
     username: `${name}_${suffix}`,
@@ -169,7 +181,7 @@ describe("execution client against the real API", () => {
           name: "orders-api",
           position: { x: 0, y: 0 },
           profile: "STATELESS",
-          parameters: { responseDelayMs: 0 },
+          parameters: HTTP_COMMON,
         },
       ],
       connections: [],
@@ -305,7 +317,7 @@ describe("execution client against the real API", () => {
           name: "orders-api",
           position: { x: 0, y: 0 },
           profile: "DATABASE_CRUD",
-          parameters: { responseDelayMs: 0 },
+          parameters: HTTP_COMMON,
         },
         {
           key: databaseKey,
@@ -313,7 +325,7 @@ describe("execution client against the real API", () => {
           name: "orders-db",
           position: { x: 300, y: 0 },
           profile: "DEFAULT",
-          parameters: {},
+          parameters: PG_PARAMS,
         },
       ],
       connections: [
@@ -386,7 +398,7 @@ describe("execution client against the real API", () => {
         name: "orders-api",
         position: { x: 0, y: 0 },
         profile: "DATABASE_CRUD",
-        parameters: { responseDelayMs: 0 } as Record<string, number>,
+        parameters: HTTP_COMMON,
       },
       {
         key: databaseKey,
@@ -394,7 +406,7 @@ describe("execution client against the real API", () => {
         name: "orders-db",
         position: { x: 300, y: 0 },
         profile: "DEFAULT",
-        parameters: {} as Record<string, number>,
+        parameters: PG_PARAMS,
       },
     ];
     const connections = [
@@ -460,7 +472,7 @@ describe("execution client against the real API", () => {
     expect(current.workload).toMatchObject({
       targetKey: ordersKey,
       profile: "WEIGHTED_CRUD",
-      contractVersion: 1,
+      contractVersion: 2,
       parameters: {
         readWeight: 60,
         createWeight: 20,
@@ -494,7 +506,7 @@ describe("execution client against the real API", () => {
           name: "orders-api",
           position: { x: 0, y: 0 },
           profile: "CACHE_ASIDE",
-          parameters: { responseDelayMs: 0 },
+          parameters: CACHE_PARAMS,
         },
         {
           key: cacheKey,
@@ -510,7 +522,7 @@ describe("execution client against the real API", () => {
           name: "orders-db",
           position: { x: 250, y: 80 },
           profile: "DEFAULT",
-          parameters: {},
+          parameters: PG_PARAMS,
         },
       ],
       connections: [
@@ -584,7 +596,7 @@ describe("execution client against the real API", () => {
           name: "orders-producer",
           position: { x: 0, y: 0 },
           profile: "QUEUE_PRODUCER",
-          parameters: { responseDelayMs: 0 },
+          parameters: HTTP_COMMON,
         },
         {
           key: brokerKey,
@@ -658,7 +670,7 @@ describe("execution client against the real API", () => {
         name: "tasks-api",
         position: { x: 0, y: 0 },
         profile: "QUEUE_PRODUCER",
-        parameters: { responseDelayMs: 0 } as Record<string, number>,
+        parameters: HTTP_COMMON,
       },
       {
         key: brokerKey,
@@ -775,6 +787,7 @@ describe("execution client against the real API", () => {
       profile: "CONSUMER",
       parameters: {
         processingMs: 120,
+        concurrency: 1,
         failurePercent: 25,
         maxAttempts: 3,
       },
@@ -786,7 +799,7 @@ describe("execution client against the real API", () => {
         name: "tasks-api",
         position: { x: 0, y: 0 },
         profile: "QUEUE_PRODUCER",
-        parameters: { responseDelayMs: 0 } as Record<string, number>,
+        parameters: HTTP_COMMON,
       },
       {
         key: brokerKey,
@@ -804,7 +817,7 @@ describe("execution client against the real API", () => {
       name: "results-db",
       position: { x: 700, y: -80 },
       profile: "DEFAULT",
-      parameters: {} as Record<string, number>,
+      parameters: PG_PARAMS,
     };
     const cacheComponent = {
       key: cacheKey,
@@ -1013,7 +1026,7 @@ describe("execution client against the real API", () => {
           name: "api-1",
           position: { x: 260, y: -80 },
           profile: "CACHE_ASIDE",
-          parameters: { responseDelayMs: 0 },
+          parameters: CACHE_PARAMS,
         },
         {
           key: api2Key,
@@ -1021,7 +1034,7 @@ describe("execution client against the real API", () => {
           name: "api-2",
           position: { x: 260, y: 80 },
           profile: "STATELESS",
-          parameters: { responseDelayMs: 0 },
+          parameters: HTTP_COMMON,
         },
         {
           key: dbKey,
@@ -1029,7 +1042,7 @@ describe("execution client against the real API", () => {
           name: "shared-db",
           position: { x: 520, y: -80 },
           profile: "DEFAULT",
-          parameters: {},
+          parameters: PG_PARAMS,
         },
         {
           key: cacheKey,
@@ -1077,7 +1090,7 @@ describe("execution client against the real API", () => {
           name: "api-1",
           position: { x: 260, y: -80 },
           profile: "CACHE_ASIDE",
-          parameters: { responseDelayMs: 0 },
+          parameters: CACHE_PARAMS,
         },
         {
           key: api2Key,
@@ -1085,7 +1098,7 @@ describe("execution client against the real API", () => {
           name: "api-2",
           position: { x: 260, y: 80 },
           profile: "CACHE_ASIDE",
-          parameters: { responseDelayMs: 0 },
+          parameters: CACHE_PARAMS,
         },
         {
           key: dbKey,
@@ -1093,7 +1106,7 @@ describe("execution client against the real API", () => {
           name: "shared-db",
           position: { x: 520, y: -80 },
           profile: "DEFAULT",
-          parameters: {},
+          parameters: PG_PARAMS,
         },
         {
           key: cacheKey,
@@ -1181,7 +1194,7 @@ describe("execution client against the real API", () => {
           name: "frozen-api",
           position: { x: 0, y: 0 },
           profile: "STATELESS",
-          parameters: { responseDelayMs: 15 },
+          parameters: { ...HTTP_COMMON, responseDelayMs: 15 },
         },
       ],
       connections: [],
@@ -1229,7 +1242,7 @@ describe("execution client against the real API", () => {
           key: apiKey,
           name: "frozen-api",
           profile: "STATELESS",
-          parameters: { responseDelayMs: 15 },
+          parameters: { ...HTTP_COMMON, responseDelayMs: 15 },
         }),
       ],
       evidence: {

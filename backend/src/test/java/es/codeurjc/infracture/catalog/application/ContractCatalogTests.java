@@ -22,13 +22,38 @@ class ContractCatalogTests {
     private final ContractCatalog catalog = ContractCatalogs.standard();
 
     @ParameterizedTest
-    @CsvSource({ "HTTP_SERVICE, STATELESS, 1", "WORKER, CONSUMER, 2", "POSTGRESQL, DEFAULT, 1", "REDIS, DEFAULT, 1",
+    @CsvSource({ "HTTP_SERVICE, STATELESS, 2", "WORKER, CONSUMER, 3", "POSTGRESQL, DEFAULT, 2", "REDIS, DEFAULT, 1",
             "RABBITMQ, DEFAULT, 1", "LOAD_BALANCER, ROUND_ROBIN, 1", "LOAD_BALANCER, LEAST_CONNECTIONS, 1" })
     void givesEveryNodeTypeAtLeastOneProfile(ComponentType type, String profile, int version) {
         TemplateContract contract = catalog.find(type).orElseThrow();
 
         assertThat(contract.version()).isEqualTo(version);
         assertThat(contract.profiles()).extracting(ProfileContract::name).contains(profile);
+    }
+
+    @Test
+    void givesEveryParameterHonestMetadataAndADefaultWithinBounds() {
+        for (TemplateContract contract : catalog.contracts()) {
+            for (ProfileContract profile : contract.profiles()) {
+                assertThat(profile.parameters()).allSatisfy(parameter -> {
+                    assertThat(parameter.label()).isNotBlank();
+                    assertThat(parameter.description()).isNotBlank();
+                    assertThat(parameter.defaultValue()).isBetween(parameter.min(), parameter.max());
+                });
+            }
+        }
+        for (WorkloadContract workload : catalog.workloads()) {
+            assertThat(workload.parameters()).allSatisfy(parameter -> {
+                assertThat(parameter.label()).isNotBlank();
+                assertThat(parameter.description()).isNotBlank();
+                assertThat(parameter.defaultValue()).isBetween(parameter.min(), parameter.max());
+                assertThat(workload.initialParameters()).containsEntry(parameter.name(), parameter.defaultValue());
+            });
+        }
+        assertThat(port(ComponentType.LOAD_BALANCER, "ROUND_ROBIN", "backends").forwardsCapabilities()).isTrue();
+        assertThat(port(ComponentType.LOAD_BALANCER, "LEAST_CONNECTIONS", "backends").forwardsCapabilities()).isTrue();
+        assertThat(port(ComponentType.HTTP_SERVICE, "DOWNSTREAM_HTTP", "downstream").forwardsCapabilities()).isTrue();
+        assertThat(port(ComponentType.HTTP_SERVICE, "DATABASE_CRUD", "database").forwardsCapabilities()).isFalse();
     }
 
     @ParameterizedTest
@@ -93,21 +118,21 @@ class ContractCatalogTests {
             assertThat(contract.parameterSums()).isEmpty();
         });
         assertThat(catalog.workload("REPEATED_READ")).hasValueSatisfying(contract -> {
-            assertThat(contract.version()).isEqualTo(1);
+            assertThat(contract.version()).isEqualTo(2);
             assertThat(contract.requires()).containsExactly(Capability.HTTP, Capability.RESOURCE_READ);
             assertThat(contract.parameters()).extracting(p -> p.name() + ":" + p.min() + ".." + p.max())
                     .containsExactly("requestsPerSecond:1..50", "virtualUsers:1..20", "durationSeconds:10..600",
-                            "datasetSize:1..100");
+                            "datasetSize:1..1000");
             assertThat(contract.initialParameters()).containsEntry("datasetSize", 10);
             assertThat(contract.parameterSums()).isEmpty();
         });
         assertThat(catalog.workload("WEIGHTED_CRUD")).hasValueSatisfying(contract -> {
-            assertThat(contract.version()).isEqualTo(1);
+            assertThat(contract.version()).isEqualTo(2);
             assertThat(contract.requires()).containsExactly(Capability.HTTP, Capability.RESOURCE_READ,
                     Capability.RESOURCE_WRITE);
             assertThat(contract.parameters()).extracting(p -> p.name() + ":" + p.min() + ".." + p.max())
                     .containsExactly("requestsPerSecond:1..50", "virtualUsers:1..20", "durationSeconds:10..600",
-                            "datasetSize:1..100", "readWeight:0..100", "createWeight:0..100", "updateWeight:0..100");
+                            "datasetSize:1..1000", "readWeight:0..100", "createWeight:0..100", "updateWeight:0..100");
             assertThat(contract.initialParameters())
                     .containsEntry("datasetSize", 10)
                     .containsEntry("readWeight", 60)
@@ -144,17 +169,30 @@ class ContractCatalogTests {
 
     @Test
     void acceptsConfigurationsInsideTheLimits() {
-        assertThat(check(ComponentType.HTTP_SERVICE, "STATELESS", Map.of("responseDelayMs", 0))).isEmpty();
-        assertThat(check(ComponentType.HTTP_SERVICE, "STATELESS", Map.of("responseDelayMs", 5000))).isEmpty();
+        assertThat(check(ComponentType.HTTP_SERVICE, "STATELESS", Map.of(
+                "responseDelayMs", 0, "responseJitterMs", 0, "maxConcurrentRequests", 1, "errorRatePercent", 0)))
+                .isEmpty();
+        assertThat(check(ComponentType.HTTP_SERVICE, "STATELESS", Map.of(
+                "responseDelayMs", 5000, "responseJitterMs", 5000, "maxConcurrentRequests", 20,
+                "errorRatePercent", 100))).isEmpty();
+        assertThat(check(ComponentType.HTTP_SERVICE, "CACHE_ASIDE", Map.of(
+                "responseDelayMs", 0, "responseJitterMs", 0, "maxConcurrentRequests", 20, "errorRatePercent", 0,
+                "cacheTtlSeconds", 600))).isEmpty();
+        assertThat(check(ComponentType.HTTP_SERVICE, "DOWNSTREAM_HTTP", Map.of(
+                "responseDelayMs", 0, "responseJitterMs", 0, "maxConcurrentRequests", 20, "errorRatePercent", 0,
+                "downstreamTimeoutMs", 9000))).isEmpty();
         assertThat(check(ComponentType.WORKER, "CONSUMER",
-                Map.of("processingMs", 0, "failurePercent", 0, "maxAttempts", 1))).isEmpty();
+                Map.of("processingMs", 0, "concurrency", 1, "failurePercent", 0, "maxAttempts", 1))).isEmpty();
         assertThat(check(ComponentType.WORKER, "CONSUMER",
-                Map.of("processingMs", 5000, "failurePercent", 100, "maxAttempts", 5))).isEmpty();
+                Map.of("processingMs", 5000, "concurrency", 20, "failurePercent", 100, "maxAttempts", 5))).isEmpty();
+        assertThat(check(ComponentType.POSTGRESQL, "DEFAULT", Map.of("queryDelayMs", 0))).isEmpty();
+        assertThat(check(ComponentType.POSTGRESQL, "DEFAULT", Map.of("queryDelayMs", 1000))).isEmpty();
         assertThat(check(ComponentType.LOAD_BALANCER, "ROUND_ROBIN",
                 Map.of("healthCheckIntervalMs", 500, "unhealthyThreshold", 1, "healthyThreshold", 1))).isEmpty();
         assertThat(check(ComponentType.LOAD_BALANCER, "LEAST_CONNECTIONS",
                 Map.of("healthCheckIntervalMs", 30000, "unhealthyThreshold", 10, "healthyThreshold", 10))).isEmpty();
         assertThat(check(ComponentType.REDIS, "DEFAULT", Map.of())).isEmpty();
+        assertThat(check(ComponentType.RABBITMQ, "DEFAULT", Map.of())).isEmpty();
     }
 
     @Test
@@ -185,34 +223,44 @@ class ContractCatalogTests {
     void enforcesWorkerConsumerParameterPresenceAndBounds() {
         ProfileContract consumer = catalog.find(ComponentType.WORKER).orElseThrow().profile("CONSUMER").orElseThrow();
         assertThat(consumer.parameters()).extracting(p -> p.name() + ":" + p.min() + ".." + p.max())
-                .containsExactly("processingMs:0..5000", "failurePercent:0..100", "maxAttempts:1..5");
+                .containsExactly("processingMs:0..5000", "concurrency:1..20", "failurePercent:0..100",
+                        "maxAttempts:1..5");
 
         assertThat(check(ComponentType.WORKER, "CONSUMER", Map.of()))
                 .extracting(ContractViolation::code, ContractViolation::field)
                 .containsExactly(
                         org.assertj.core.groups.Tuple.tuple("MISSING_PARAMETER", "processingMs"),
+                        org.assertj.core.groups.Tuple.tuple("MISSING_PARAMETER", "concurrency"),
                         org.assertj.core.groups.Tuple.tuple("MISSING_PARAMETER", "failurePercent"),
                         org.assertj.core.groups.Tuple.tuple("MISSING_PARAMETER", "maxAttempts"));
 
         assertThat(check(ComponentType.WORKER, "CONSUMER",
-                Map.of("processingMs", 5001, "failurePercent", 101, "maxAttempts", 0)))
+                Map.of("processingMs", 5001, "concurrency", 21, "failurePercent", 101, "maxAttempts", 0)))
                 .extracting(ContractViolation::code, ContractViolation::field)
                 .containsExactly(
                         org.assertj.core.groups.Tuple.tuple("PARAMETER_OUT_OF_RANGE", "processingMs"),
+                        org.assertj.core.groups.Tuple.tuple("PARAMETER_OUT_OF_RANGE", "concurrency"),
                         org.assertj.core.groups.Tuple.tuple("PARAMETER_OUT_OF_RANGE", "failurePercent"),
                         org.assertj.core.groups.Tuple.tuple("PARAMETER_OUT_OF_RANGE", "maxAttempts"));
     }
 
     @Test
     void reportsEachProblemWithACodeAndTheFieldItConcerns() {
-        assertThat(check(ComponentType.HTTP_SERVICE, "STATELESS", Map.of("responseDelayMs", 5001)))
+        assertThat(check(ComponentType.HTTP_SERVICE, "STATELESS", Map.of(
+                "responseDelayMs", 5001, "responseJitterMs", 0, "maxConcurrentRequests", 20, "errorRatePercent", 0)))
                 .containsExactly(new ContractViolation("PARAMETER_OUT_OF_RANGE", "responseDelayMs",
                         "responseDelayMs must be between 0 and 5000"));
         assertThat(check(ComponentType.HTTP_SERVICE, "STATELESS", Map.of("image", 1)))
                 .extracting(ContractViolation::code, ContractViolation::field)
                 .containsExactly(
                         org.assertj.core.groups.Tuple.tuple("MISSING_PARAMETER", "responseDelayMs"),
+                        org.assertj.core.groups.Tuple.tuple("MISSING_PARAMETER", "responseJitterMs"),
+                        org.assertj.core.groups.Tuple.tuple("MISSING_PARAMETER", "maxConcurrentRequests"),
+                        org.assertj.core.groups.Tuple.tuple("MISSING_PARAMETER", "errorRatePercent"),
                         org.assertj.core.groups.Tuple.tuple("UNEXPECTED_PARAMETER", "image"));
+        assertThat(check(ComponentType.POSTGRESQL, "DEFAULT", Map.of("queryDelayMs", 1001)))
+                .containsExactly(new ContractViolation("PARAMETER_OUT_OF_RANGE", "queryDelayMs",
+                        "queryDelayMs must be between 0 and 1000"));
         assertThat(check(ComponentType.REDIS, "CACHE_ASIDE", Map.of()))
                 .extracting(ContractViolation::code).containsExactly("UNKNOWN_PROFILE");
         assertThat(check(ComponentType.REDIS, null, Map.of()))

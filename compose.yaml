@@ -86,6 +86,7 @@ services:
       INFRACTURE_EXECUTION_BACKEND_CONTAINER: infracture-backend
       # The server ends every experiment this long after all its nodes are healthy.
       INFRACTURE_EXECUTION_MAX_DURATION: ${INFRACTURE_EXECUTION_MAX_DURATION:-30m}
+      INFRACTURE_EXECUTION_MAX_COMPONENTS: ${INFRACTURE_EXECUTION_MAX_COMPONENTS:-12}
       # Keeps the experiments of two installations on the same Docker apart (labels and names).
       INFRACTURE_INSTANCE_ID: ${INFRACTURE_INSTANCE_ID:-local}
     ports:

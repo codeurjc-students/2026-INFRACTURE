@@ -12,25 +12,29 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.ErrorResponseException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-// Calls the configured downstream HTTP service for DOWNSTREAM_HTTP. Only GET DOWNSTREAM_URL is issued,
-// with fixed connect/request timeouts, no redirects and a bounded response body.
+// Calls the target of a DOWNSTREAM_HTTP service with bounded time and body size, and no redirects.
 @Component
 @ConditionalOnProperty(name = "APP_MODE", havingValue = "DOWNSTREAM_HTTP")
 public class DownstreamClient {
 
     static final int MAX_BODY_BYTES = 16_384;
+    private static final long MAX_CONNECT_TIMEOUT_MS = 1_000;
 
-    private final URI uri;
+    private final URI baseUri;
     private final String downstreamName;
     private final String downstreamKey;
     private final Duration requestTimeout;
@@ -40,15 +44,34 @@ public class DownstreamClient {
     private final Counter failures;
     private final Counter timeouts;
 
+    @Autowired
     public DownstreamClient(
             @Value("${DOWNSTREAM_URL}") String url,
             @Value("${DOWNSTREAM_NAME:downstream}") String downstreamName,
             @Value("${DOWNSTREAM_KEY:}") String downstreamKey,
-            @Value("${infracture.downstream.connect-timeout:1s}") Duration connectTimeout,
-            @Value("${infracture.downstream.request-timeout:3s}") Duration requestTimeout,
+            @Value("${DOWNSTREAM_TIMEOUT_MS:3000}") long requestTimeoutMs,
             JsonMapper jsonMapper,
             MeterRegistry registry) {
-        this.uri = parseUri(url);
+        this(url, downstreamName, downstreamKey,
+                Duration.ofMillis(Math.min(MAX_CONNECT_TIMEOUT_MS, requirePositiveTimeout(requestTimeoutMs))),
+                Duration.ofMillis(requestTimeoutMs), jsonMapper, registry);
+    }
+
+    DownstreamClient(
+            String url,
+            String downstreamName,
+            String downstreamKey,
+            Duration connectTimeout,
+            Duration requestTimeout,
+            JsonMapper jsonMapper,
+            MeterRegistry registry) {
+        if (connectTimeout == null || connectTimeout.isZero() || connectTimeout.isNegative()) {
+            throw new IllegalStateException("Downstream connect timeout must be positive");
+        }
+        if (requestTimeout == null || requestTimeout.isZero() || requestTimeout.isNegative()) {
+            throw new IllegalStateException("DOWNSTREAM_TIMEOUT_MS must be positive");
+        }
+        this.baseUri = parseUri(url);
         this.downstreamName = downstreamName.isBlank() ? "downstream" : downstreamName;
         this.downstreamKey = downstreamKey == null ? "" : downstreamKey.strip();
         this.requestTimeout = requestTimeout;
@@ -69,22 +92,8 @@ public class DownstreamClient {
 
     public JsonNode call() {
         calls.increment();
-        HttpRequest request = HttpRequest.newBuilder(uri).timeout(requestTimeout).GET().build();
-        HttpResponse<InputStream> response;
-        try {
-            response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
-        } catch (HttpTimeoutException ex) {
-            timeouts.increment();
-            throw timeoutProblem(null, ex);
-        } catch (IOException ex) {
-            failures.increment();
-            throw failureProblem("Downstream service %s could not be reached".formatted(downstreamName), null, ex);
-        } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
-            failures.increment();
-            throw failureProblem("Downstream service %s call was interrupted".formatted(downstreamName), null, ex);
-        }
-
+        HttpRequest request = HttpRequest.newBuilder(baseUri).timeout(requestTimeout).GET().build();
+        HttpResponse<InputStream> response = send(request);
         byte[] bytes = readBounded(response);
         int status = response.statusCode();
         if (status == HttpStatus.GATEWAY_TIMEOUT.value()) {
@@ -107,6 +116,54 @@ public class DownstreamClient {
             failures.increment();
             throw failureProblem("Downstream service %s returned an invalid JSON response".formatted(downstreamName),
                     null, ex);
+        }
+    }
+
+    // Keeps the target's status and headers, so its 503s and cache hits stay visible.
+    public ResponseEntity<byte[]> forward(String method, String path, byte[] body) {
+        calls.increment();
+        URI target = baseUri.resolve(path);
+        HttpRequest.Builder builder = HttpRequest.newBuilder(target).timeout(requestTimeout);
+        if ("GET".equals(method)) {
+            builder.GET();
+        } else {
+            byte[] payload = body == null ? new byte[0] : body;
+            builder.method(method, HttpRequest.BodyPublishers.ofByteArray(payload));
+            if (payload.length > 0) {
+                builder.header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
+            }
+        }
+        HttpResponse<InputStream> response = send(builder.build());
+        byte[] bytes = readBounded(response);
+        int status = response.statusCode();
+        if (status == HttpStatus.GATEWAY_TIMEOUT.value()) {
+            timeouts.increment();
+        } else if (status >= 500) {
+            failures.increment();
+        }
+        HttpHeaders headers = new HttpHeaders();
+        response.headers().firstValue(HttpHeaders.CONTENT_TYPE)
+                .ifPresent(value -> headers.set(HttpHeaders.CONTENT_TYPE, value));
+        response.headers().firstValue(HttpHeaders.LOCATION)
+                .ifPresent(value -> headers.set(HttpHeaders.LOCATION, value));
+        response.headers().firstValue(ItemController.CACHE_HEADER)
+                .ifPresent(value -> headers.set(ItemController.CACHE_HEADER, value));
+        return ResponseEntity.status(status).headers(headers).body(bytes);
+    }
+
+    private HttpResponse<InputStream> send(HttpRequest request) {
+        try {
+            return client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+        } catch (HttpTimeoutException ex) {
+            timeouts.increment();
+            throw timeoutProblem(null, ex);
+        } catch (IOException ex) {
+            failures.increment();
+            throw failureProblem("Downstream service %s could not be reached".formatted(downstreamName), null, ex);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            failures.increment();
+            throw failureProblem("Downstream service %s call was interrupted".formatted(downstreamName), null, ex);
         }
     }
 
@@ -160,6 +217,13 @@ public class DownstreamClient {
             problem.setProperty("cause", cause);
         }
         return new ErrorResponseException(status, problem, exception);
+    }
+
+    private static long requirePositiveTimeout(long requestTimeoutMs) {
+        if (requestTimeoutMs <= 0) {
+            throw new IllegalStateException("DOWNSTREAM_TIMEOUT_MS must be positive");
+        }
+        return requestTimeoutMs;
     }
 
     private static URI parseUri(String url) {

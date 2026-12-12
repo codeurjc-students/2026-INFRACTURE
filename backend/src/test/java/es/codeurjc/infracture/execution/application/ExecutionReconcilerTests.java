@@ -30,6 +30,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -319,6 +320,88 @@ class ExecutionReconcilerTests {
 
         assertThat(journal.nodes(12L)).containsEntry(ORDERS,
                 new Node(ComponentStatus.HEALTHY, "{\"component\":\"orders-api\"}"));
+    }
+
+    @Test
+    void probesMultipleHttpNodesInParallelAndRecordsResponsesInPlanOrder() {
+        User owner = new User("alice", "hash", "alice@example.com", "Alice", UserRole.USER);
+        Scenario scenario = new Scenario(new Project(owner, "Parallel", null), "Probe", null);
+        ComponentTemplate http = new ComponentTemplate("http-service", "HTTP Service", ComponentType.HTTP_SERVICE,
+                true, new ComponentConfiguration("STATELESS", Map.of(
+                        "responseDelayMs", 0, "responseJitterMs", 0, "maxConcurrentRequests", 20,
+                        "errorRatePercent", 0)));
+        List<ComponentDraft> drafts = List.of(
+                new ComponentDraft(ORDERS, "http-service", "api-1", 0, 0, http.getInitialConfiguration()),
+                new ComponentDraft(BACKEND_TWO, "http-service", "api-2", 0, 0, http.getInitialConfiguration()),
+                new ComponentDraft(GATEWAY, "http-service", "api-3", 0, 0, http.getInitialConfiguration()));
+        scenario.replaceGraph(1, drafts, List.of(), null, Map.of("http-service", http));
+        execution = new Execution(scenario, Map.of(ComponentType.HTTP_SERVICE, 2), null);
+        ReflectionTestUtils.setField(execution, "id", 12L);
+        ReflectionTestUtils.setField(execution, "createdAt", STARTED);
+        execution.attachPlan(planCompiler.compile(execution));
+        when(repository.findForUpdateById(12L)).thenReturn(Optional.of(execution));
+        engine.status = new RuntimeStatus(Map.of(
+                ORDERS, ComponentStatus.HEALTHY,
+                BACKEND_TWO, ComponentStatus.HEALTHY,
+                GATEWAY, ComponentStatus.HEALTHY), null);
+
+        java.util.concurrent.CountDownLatch allStarted = new java.util.concurrent.CountDownLatch(3);
+        when(probe.get(org.mockito.ArgumentMatchers.any())).thenAnswer(invocation -> {
+            URI uri = invocation.getArgument(0);
+            allStarted.countDown();
+            boolean parallel = allStarted.await(5, java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(parallel).as("Expected all 3 node probes to run concurrently").isTrue();
+            return "{\"uri\":\"" + uri + "\"}";
+        });
+
+        reconciler.reconcile();
+        reconciler.reconcile();
+
+        assertThat(events.of(12L, Kind.STATE)).extracting(ExecutionEvent::getComponentKey)
+                .containsExactly(ORDERS, BACKEND_TWO, GATEWAY);
+        assertThat(journal.nodes(12L).get(ORDERS).response()).isEqualTo("{\"uri\":\"http://c-" + ORDERS + ":8080/\"}");
+        assertThat(journal.nodes(12L).get(BACKEND_TWO).response())
+                .isEqualTo("{\"uri\":\"http://c-" + BACKEND_TWO + ":8080/\"}");
+        assertThat(journal.nodes(12L).get(GATEWAY).response())
+                .isEqualTo("{\"uri\":\"http://c-" + GATEWAY + ":8080/\"}");
+    }
+
+    @Test
+    void probesADownstreamTargetBeforeTheGatewayThatCallsIt() {
+        User owner = new User("alice", "hash", "alice@example.com", "Alice", UserRole.USER);
+        Scenario scenario = new Scenario(new Project(owner, "Layers", null), "Probe", null);
+        Map<String, Integer> common = Map.of("responseDelayMs", 0, "responseJitterMs", 0,
+                "maxConcurrentRequests", 1, "errorRatePercent", 0);
+        Map<String, Integer> gatewayParameters = new HashMap<>(common);
+        gatewayParameters.put("downstreamTimeoutMs", 3000);
+        ComponentTemplate http = new ComponentTemplate("http-service", "HTTP Service", ComponentType.HTTP_SERVICE,
+                true, new ComponentConfiguration("STATELESS", common));
+        scenario.replaceGraph(1, List.of(
+                new ComponentDraft(GATEWAY, "http-service", "gateway", 0, 0,
+                        new ComponentConfiguration("DOWNSTREAM_HTTP", gatewayParameters)),
+                new ComponentDraft(ORDERS, "http-service", "orders-api", 0, 0, http.getInitialConfiguration())),
+                List.of(new Connection(GATEWAY, "downstream", ORDERS)), null, Map.of("http-service", http));
+        execution = new Execution(scenario, Map.of(ComponentType.HTTP_SERVICE, 2), null);
+        ReflectionTestUtils.setField(execution, "id", 12L);
+        ReflectionTestUtils.setField(execution, "createdAt", STARTED);
+        execution.attachPlan(planCompiler.compile(execution));
+        when(repository.findForUpdateById(12L)).thenReturn(Optional.of(execution));
+        engine.status = new RuntimeStatus(Map.of(
+                GATEWAY, ComponentStatus.HEALTHY,
+                ORDERS, ComponentStatus.HEALTHY), null);
+        List<String> probes = java.util.Collections.synchronizedList(new ArrayList<>());
+        when(probe.get(org.mockito.ArgumentMatchers.any())).thenAnswer(invocation -> {
+            String host = ((URI) invocation.getArgument(0)).getHost();
+            probes.add("start " + host);
+            probes.add("end " + host);
+            return "{}";
+        });
+
+        reconciler.reconcile();
+        reconciler.reconcile();
+
+        assertThat(probes).containsExactly("start c-" + ORDERS, "end c-" + ORDERS,
+                "start c-" + GATEWAY, "end c-" + GATEWAY);
     }
 
     @Test

@@ -132,7 +132,7 @@ class ExecutionHistoryAndRetentionApiSystemTests {
                       "name": "orders-api",
                       "position": {"x": 80, "y": 120},
                       "profile": "DATABASE_CRUD",
-                      "parameters": {"responseDelayMs": 15}
+                      "parameters": {"responseDelayMs": 15, "responseJitterMs": 0, "maxConcurrentRequests": 20, "errorRatePercent": 0}
                     },
                     {
                       "key": "%s",
@@ -140,7 +140,7 @@ class ExecutionHistoryAndRetentionApiSystemTests {
                       "name": "orders-db",
                       "position": {"x": 360, "y": 120},
                       "profile": "DEFAULT",
-                      "parameters": {}
+                      "parameters": {"queryDelayMs": 0}
                     }
                   ],
                   "connections": [
@@ -209,7 +209,7 @@ class ExecutionHistoryAndRetentionApiSystemTests {
                     .body("components", hasSize(2))
                     .body("components.find { it.name == 'orders-api' }.profile", equalTo("DATABASE_CRUD"))
                     .body("components.find { it.name == 'orders-api' }.parameters.responseDelayMs", equalTo(15))
-                    .body("components.find { it.name == 'orders-api' }.contractVersion", equalTo(1))
+                    .body("components.find { it.name == 'orders-api' }.contractVersion", equalTo(2))
                     .body("connections", hasSize(1))
                     .body("connections[0].port", equalTo("database"))
                     .body("evidence.logs.retentionDays", equalTo(7))
@@ -343,7 +343,7 @@ class ExecutionHistoryAndRetentionApiSystemTests {
                       "name": "orders-api",
                       "position": {"x": 0, "y": 0},
                       "profile": "DATABASE_CRUD",
-                      "parameters": {"responseDelayMs": 5}
+                      "parameters": {"responseDelayMs": 5, "responseJitterMs": 0, "maxConcurrentRequests": 20, "errorRatePercent": 0}
                     },
                     {
                       "key": "%s",
@@ -351,7 +351,7 @@ class ExecutionHistoryAndRetentionApiSystemTests {
                       "name": "orders-db",
                       "position": {"x": 200, "y": 0},
                       "profile": "DEFAULT",
-                      "parameters": {}
+                      "parameters": {"queryDelayMs": 0}
                     }
                   ],
                   "connections": [

@@ -11,9 +11,7 @@ import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-// Configures the Worker's single-consumer RabbitMQ listener with prefetch=1, manual ACK, and bounded shutdown.
-// Declares both shared queues before starting consumption and exposes a health indicator verifying the consumer
-// is actually active, not only that the broker responds.
+// Declares both queues before consuming. Healthy means a consumer is active, not only that the broker responds.
 @Configuration
 @ConditionalOnExpression("!'${QUEUE_URL:}'.isEmpty() && '${APP_ROLE:}' == 'worker'")
 public class WorkerConfiguration {
@@ -23,15 +21,20 @@ public class WorkerConfiguration {
             CachingConnectionFactory connectionFactory,
             RabbitAdmin admin,
             WorkerTaskConsumer consumer,
+            @Value("${CONCURRENCY:1}") int concurrency,
             @Value("${infracture.worker.shutdown-timeout-ms:4000}") long shutdownTimeoutMs) {
+        if (concurrency < TaskTopology.MIN_CONCURRENCY || concurrency > TaskTopology.MAX_CONCURRENCY) {
+            throw new IllegalStateException("CONCURRENCY must be between %d and %d"
+                    .formatted(TaskTopology.MIN_CONCURRENCY, TaskTopology.MAX_CONCURRENCY));
+        }
         TaskTopology.declareQueues(admin);
 
         SimpleMessageListenerContainer container = new SimpleMessageListenerContainer(connectionFactory);
         container.setQueueNames(TaskTopology.TASKS_QUEUE);
         container.setAcknowledgeMode(AcknowledgeMode.MANUAL);
         container.setPrefetchCount(1);
-        container.setConcurrentConsumers(1);
-        container.setMaxConcurrentConsumers(1);
+        container.setConcurrentConsumers(concurrency);
+        container.setMaxConcurrentConsumers(concurrency);
         container.setShutdownTimeout(shutdownTimeoutMs);
         container.setForceCloseChannel(true);
         consumer.setRunningSupplier(container::isRunning);
