@@ -16,6 +16,9 @@ export function executionView(execution: ExecutionDTO): StatusView {
   if (execution.phase === "RELEASED") {
     if (execution.outcome === "FAILED")
       return { label: "Failed", tone: "failed" };
+    if (execution.stopCause === "ACCOUNT_DEACTIVATED") {
+      return { label: "Interrupted by account deactivation", tone: "degraded" };
+    }
     if (execution.outcome === "INTERRUPTED") {
       return { label: "Interrupted", tone: "degraded" };
     }
@@ -37,6 +40,9 @@ export function executionView(execution: ExecutionDTO): StatusView {
   }
   if (execution.stopCause === "INTERRUPTION") {
     return { label: "Interrupted, cleaning up", tone: "degraded" };
+  }
+  if (execution.stopCause === "ACCOUNT_DEACTIVATED") {
+    return { label: "Account deactivated, stopping", tone: "degraded" };
   }
   if (execution.stopCause === "STOP_REQUESTED") {
     return { label: "Stopping", tone: "paused" };

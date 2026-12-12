@@ -12,7 +12,12 @@ export interface ExecutionEventDTO {
   // EVENT: which lifecycle step it records.
   type?: "PHASE" | "STOP" | "CLEANUP_FAILED" | "RESPONSE" | "LOGS_OMITTED";
   phase?: "RESERVED" | "STARTING" | "RUNNING" | "STOPPING" | "RELEASED";
-  cause?: "STOP_REQUESTED" | "TIME_LIMIT" | "FAILURE" | "INTERRUPTION";
+  cause?:
+    | "STOP_REQUESTED"
+    | "TIME_LIMIT"
+    | "ACCOUNT_DEACTIVATED"
+    | "FAILURE"
+    | "INTERRUPTION";
   reason?: string;
   error?: string;
   attempt?: number;

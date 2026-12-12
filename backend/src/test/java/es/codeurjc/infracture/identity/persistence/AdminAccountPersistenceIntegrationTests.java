@@ -127,4 +127,32 @@ class AdminAccountPersistenceIntegrationTests {
         assertThat(reloadedBob.getDisplayName()).isEqualTo("Bob");
         assertThat(reloadedBob.getAvatarKey()).isEqualTo("avatars/2/b.png");
     }
+
+    @Test
+    void persistsDeactivationTokenRevocationAndReactivationWithoutTokenRevival() {
+        User alice = new User("alice_deact", "encoded-alice", "alice.deact@example.com", "Alice", UserRole.USER);
+        entityManager.persist(alice);
+        entityManager.flush();
+        entityManager.clear();
+
+        User locked = repository.findWithLockById(alice.getId()).orElseThrow();
+        locked.deactivate();
+        repository.saveAndFlush(locked);
+        entityManager.clear();
+
+        assertThat(repository.existsByIdAndActiveTrueAndTokenVersion(alice.getId(), 0)).isFalse();
+        assertThat(repository.existsByIdAndActiveTrueAndTokenVersion(alice.getId(), 1)).isFalse();
+        assertThat(repository.findByUsernameIgnoreCaseAndActiveTrue("alice_deact")).isEmpty();
+
+        User inactive = repository.findWithLockById(alice.getId()).orElseThrow();
+        inactive.reactivate();
+        repository.saveAndFlush(inactive);
+        entityManager.clear();
+
+        User reloaded = repository.findById(alice.getId()).orElseThrow();
+        assertThat(reloaded.isActive()).isTrue();
+        assertThat(reloaded.getTokenVersion()).isEqualTo(1);
+        assertThat(repository.existsByIdAndActiveTrueAndTokenVersion(alice.getId(), 0)).isFalse();
+        assertThat(repository.existsByIdAndActiveTrueAndTokenVersion(alice.getId(), 1)).isTrue();
+    }
 }

@@ -1,6 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
+  deactivateAdminUser,
+  getAdminUser,
+  reactivateAdminUser,
+} from "~/features/admin/api/admin-user-service";
+import { getCurrentUser, login } from "~/features/auth/api/auth-service";
+import {
   getExecutionDetail,
   getExecutionEventPage,
   getExecutionHistory,
@@ -1289,4 +1295,95 @@ describe("execution client against the real API", () => {
     expect(expiredEvents.items).toEqual([]);
     expect(expiredEvents.expiredAt).not.toBeNull();
   }, 240_000);
+
+  it("stops the active execution of a deactivated account and records the administrative cause", async () => {
+    await signUp("deactivated");
+    const owner = await getCurrentUser();
+    projectId = await create("Deactivation lab");
+    scenarioId = await createScenario(projectId, "Running when deactivated");
+    const saved = await saveGraph(projectId, scenarioId, {
+      revision: 1,
+      components: [
+        {
+          key: crypto.randomUUID(),
+          templateKey: "http-service",
+          name: "orders-api",
+          position: { x: 0, y: 0 },
+          profile: "STATELESS",
+          parameters: HTTP_COMMON,
+        },
+      ],
+      connections: [],
+      workload: null,
+    });
+    current = await runScenario(projectId, scenarioId, saved.revision);
+    const runId = current.id;
+    const ownerCookies = new Map(cookies);
+
+    clearCookies();
+    await login("admin@example.com", "A secure initial admin 2026!");
+    const deactivated = await deactivateAdminUser(owner.id);
+    expect(deactivated).toMatchObject({
+      active: false,
+      activeExecution: {
+        stopCause: "ACCOUNT_DEACTIVATED",
+        cleanupRetryNeeded: false,
+      },
+    });
+    const adminCookies = new Map(cookies);
+
+    restoreCookies(ownerCookies);
+    await expect(
+      getCurrentExecution(projectId, scenarioId),
+    ).rejects.toMatchObject({ status: 401 });
+    await expect(
+      stopExecution(projectId, scenarioId, runId),
+    ).rejects.toMatchObject({ status: 401 });
+
+    restoreCookies(adminCookies);
+    let cleaned = deactivated;
+    for (
+      let attempt = 0;
+      attempt < 90 && cleaned.activeExecution !== null;
+      attempt++
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      cleaned = await getAdminUser(owner.id);
+    }
+    expect(cleaned).toMatchObject({ active: false, activeExecution: null });
+    await reactivateAdminUser(owner.id);
+
+    clearCookies();
+    await login(account("deactivated").email, account("deactivated").password);
+    current = await getExecutionDetail(projectId, scenarioId, runId);
+    expect(current).toMatchObject({
+      phase: "RELEASED",
+      stopCause: "ACCOUNT_DEACTIVATED",
+      outcome: "INTERRUPTED",
+    });
+    const history = await getExecutionHistory({
+      scenarioId: Number(scenarioId),
+      sort: "recent",
+    });
+    expect(history.content[0]).toMatchObject({
+      id: runId,
+      stopCause: "ACCOUNT_DEACTIVATED",
+      outcome: "INTERRUPTED",
+    });
+  }, 240_000);
 });
+
+function clearCookies() {
+  cookies.clear();
+  document.cookie = "XSRF-TOKEN=; Max-Age=0; Path=/";
+}
+
+function restoreCookies(snapshot: Map<string, string>) {
+  clearCookies();
+  for (const [name, value] of snapshot) {
+    cookies.set(name, value);
+    if (name === "XSRF-TOKEN") {
+      document.cookie = `XSRF-TOKEN=${value}; Path=/`;
+    }
+  }
+}

@@ -1,4 +1,4 @@
-import type { UserDTO } from "~/features/auth/model/UserDTO";
+import type { AdminUserDTO } from "~/features/admin/model/AdminUserDTO";
 import { apiFetch } from "~/shared/api/api-fetch";
 import type { PageDTO } from "~/shared/model/PageDTO";
 
@@ -13,7 +13,7 @@ export function getAdminUsers(options: {
   role?: AdminUserRoleFilter;
   status?: AdminUserStatusFilter;
   sort?: AdminUserSort;
-} = {}): Promise<PageDTO<UserDTO>> {
+} = {}): Promise<PageDTO<AdminUserDTO>> {
   const params = new URLSearchParams({
     page: String(options.page ?? 0),
     size: String(options.size ?? 10),
@@ -33,21 +33,37 @@ export function getAdminUsers(options: {
   if (options.sort && options.sort !== "recent") {
     params.set("sort", options.sort);
   }
-  return apiFetch<PageDTO<UserDTO>>(`/api/v1/admin/users?${params}`);
+  return apiFetch<PageDTO<AdminUserDTO>>(`/api/v1/admin/users?${params}`);
+}
+
+export function getAdminUser(userId: number): Promise<AdminUserDTO> {
+  return apiFetch<AdminUserDTO>(`/api/v1/admin/users/${userId}`);
 }
 
 export function updateAdminUserDisplayName(
   userId: number,
   displayName: string,
-): Promise<UserDTO> {
-  return apiFetch<UserDTO>(`/api/v1/admin/users/${userId}`, {
+): Promise<AdminUserDTO> {
+  return apiFetch<AdminUserDTO>(`/api/v1/admin/users/${userId}`, {
     method: "PATCH",
     body: JSON.stringify({ displayName }),
   });
 }
 
-export function removeAdminUserAvatar(userId: number): Promise<UserDTO> {
-  return apiFetch<UserDTO>(`/api/v1/admin/users/${userId}/avatar`, {
+export function removeAdminUserAvatar(userId: number): Promise<AdminUserDTO> {
+  return apiFetch<AdminUserDTO>(`/api/v1/admin/users/${userId}/avatar`, {
     method: "DELETE",
+  });
+}
+
+export function deactivateAdminUser(userId: number): Promise<AdminUserDTO> {
+  return apiFetch<AdminUserDTO>(`/api/v1/admin/users/${userId}/deactivate`, {
+    method: "POST",
+  });
+}
+
+export function reactivateAdminUser(userId: number): Promise<AdminUserDTO> {
+  return apiFetch<AdminUserDTO>(`/api/v1/admin/users/${userId}/reactivate`, {
+    method: "POST",
   });
 }

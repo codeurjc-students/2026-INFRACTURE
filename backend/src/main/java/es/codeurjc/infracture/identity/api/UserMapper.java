@@ -5,6 +5,7 @@ import org.mapstruct.Mapping;
 import org.mapstruct.MappingConstants;
 import org.mapstruct.Named;
 
+import es.codeurjc.infracture.identity.application.AccountExecutionState;
 import es.codeurjc.infracture.identity.application.AvatarService;
 import es.codeurjc.infracture.identity.domain.User;
 
@@ -14,10 +15,20 @@ public interface UserMapper {
     @Mapping(target = "avatarUrl", source = "avatarKey", qualifiedByName = "avatarUrl")
     UserDTO toDTO(User user);
 
-    default UserDTO toAdminDTO(User user) {
+    default AdminUserDTO toAdminDTO(User user, AccountExecutionState activeExecution) {
         String avatarUrl = avatarPath("/api/v1/admin/users/" + user.getId() + "/avatar", user.getAvatarKey());
-        return new UserDTO(user.getId(), user.getUsername(), user.getDisplayName(), user.getEmail(),
-                user.getRole(), user.isActive(), avatarUrl, user.getCreatedAt(), user.getUpdatedAt());
+        AdminActiveExecutionDTO pendingCleanup = (!user.isActive()
+                && activeExecution != null
+                && user.getId().equals(activeExecution.ownerId()))
+                        ? new AdminActiveExecutionDTO(
+                                activeExecution.phase(),
+                                activeExecution.stopCause(),
+                                activeExecution.cleanupFailures(),
+                                activeExecution.cleanupError(),
+                                activeExecution.cleanupRetryNeeded())
+                        : null;
+        return new AdminUserDTO(user.getId(), user.getUsername(), user.getDisplayName(), user.getEmail(),
+                user.getRole(), user.isActive(), avatarUrl, user.getCreatedAt(), user.getUpdatedAt(), pendingCleanup);
     }
 
     default PublicProfileDTO toPublicProfileDTO(User user) {

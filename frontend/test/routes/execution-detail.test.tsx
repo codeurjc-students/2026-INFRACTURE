@@ -282,6 +282,44 @@ describe("ExecutionDetailRoute", () => {
     expect(screen.getByText("Frozen orders scenario")).toBeInTheDocument();
   });
 
+  it("labels a run stopped by account deactivation without a restart notice", async () => {
+    getExecutionDetail.mockResolvedValueOnce(
+      detail({
+        stopCause: "ACCOUNT_DEACTIVATED",
+        interruptedAt: null,
+        interruptedPhase: null,
+        workload: null,
+      }),
+    );
+    getExecutionEventPage.mockResolvedValue({
+      items: [],
+      hasMore: false,
+      nextAfter: 0,
+      expiredAt: null,
+      retentionDays: 30,
+    });
+    getExecutionMetrics.mockResolvedValueOnce({
+      source: "DOCKER_STATS",
+      cpuUnit: "PERCENT_OF_ONE_CORE",
+      memoryUnit: "BYTES",
+      intervalSeconds: 5,
+      capturing: false,
+      hasMore: false,
+      nextAfter: 0,
+      components: [],
+      samples: [],
+    });
+
+    renderDetail();
+
+    expect(
+      await screen.findByText("Interrupted by account deactivation"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Interrupted by a backend restart/),
+    ).not.toBeInTheDocument();
+  });
+
   it("offers a Try again button when metrics fail to load and recovers on retry", async () => {
     getExecutionDetail.mockResolvedValueOnce(
       detail({

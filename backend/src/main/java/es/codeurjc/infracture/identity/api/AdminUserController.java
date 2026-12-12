@@ -1,9 +1,12 @@
 package es.codeurjc.infracture.identity.api;
 
+import es.codeurjc.infracture.identity.application.AccountExecutionControl;
+import es.codeurjc.infracture.identity.application.AccountExecutionState;
 import es.codeurjc.infracture.identity.application.AdminUserSort;
 import es.codeurjc.infracture.identity.application.AvatarService;
 import es.codeurjc.infracture.identity.application.AvatarService.Avatar;
 import es.codeurjc.infracture.identity.application.UserService;
+import es.codeurjc.infracture.identity.application.UserService.AccountDeactivationResult;
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.identity.domain.UserRole;
 import es.codeurjc.infracture.shared.InvalidDataException;
@@ -20,6 +23,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -32,42 +36,62 @@ public class AdminUserController {
     private final UserService userService;
     private final UserMapper userMapper;
     private final AvatarService avatarService;
+    private final AccountExecutionControl executionControl;
 
-    public AdminUserController(UserService userService, UserMapper userMapper, AvatarService avatarService) {
+    public AdminUserController(UserService userService, UserMapper userMapper, AvatarService avatarService,
+            AccountExecutionControl executionControl) {
         this.userService = userService;
         this.userMapper = userMapper;
         this.avatarService = avatarService;
+        this.executionControl = executionControl;
     }
 
     @GetMapping
-    public Page<UserDTO> listUsers(
+    public Page<AdminUserDTO> listUsers(
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size,
             @RequestParam(required = false) String q,
             @RequestParam(required = false) UserRole role,
             @RequestParam(required = false) Boolean active,
             @RequestParam(defaultValue = "recent") String sort) {
-        return userService
-                .searchAccounts(q, role, active, AdminUserSort.fromValue(sort), PageRequest.of(page, size))
-                .map(userMapper::toAdminDTO);
+        Page<User> accounts = userService
+                .searchAccounts(q, role, active, AdminUserSort.fromValue(sort), PageRequest.of(page, size));
+        AccountExecutionState activeExecution = accounts.getContent().stream().anyMatch(user -> !user.isActive())
+                ? executionControl.activeExecution().orElse(null)
+                : null;
+        return accounts.map(user -> userMapper.toAdminDTO(user, activeExecution));
     }
 
     @GetMapping("/{id}")
-    public UserDTO getUser(@PathVariable Long id) {
-        return userMapper.toAdminDTO(userService.getUserById(id));
+    public AdminUserDTO getUser(@PathVariable Long id) {
+        User user = userService.getUserById(id);
+        return userMapper.toAdminDTO(user, activeFor(user));
     }
 
     @PatchMapping("/{id}")
-    public UserDTO updateUser(@PathVariable Long id, @RequestBody AdminUpdateUserDTO update) {
+    public AdminUserDTO updateUser(@PathVariable Long id, @RequestBody AdminUpdateUserDTO update) {
         if (update == null || update.displayName() == null) {
             throw new InvalidDataException("Display name is required");
         }
-        return userMapper.toAdminDTO(userService.updateProfile(id, update.displayName(), null));
+        User updated = userService.updateProfile(id, update.displayName(), null);
+        return userMapper.toAdminDTO(updated, activeFor(updated));
     }
 
     @DeleteMapping("/{id}/avatar")
-    public UserDTO removeAvatar(@PathVariable Long id) {
-        return userMapper.toAdminDTO(avatarService.remove(id));
+    public AdminUserDTO removeAvatar(@PathVariable Long id) {
+        User updated = avatarService.remove(id);
+        return userMapper.toAdminDTO(updated, activeFor(updated));
+    }
+
+    @PostMapping("/{id}/deactivate")
+    public AdminUserDTO deactivateUser(@PathVariable Long id) {
+        AccountDeactivationResult result = userService.deactivateAccount(id);
+        return userMapper.toAdminDTO(result.user(), result.activeExecution());
+    }
+
+    @PostMapping("/{id}/reactivate")
+    public AdminUserDTO reactivateUser(@PathVariable Long id) {
+        return userMapper.toAdminDTO(userService.reactivateAccount(id), null);
     }
 
     @GetMapping("/{id}/avatar")
@@ -82,5 +106,9 @@ public class AdminUserController {
         return ResponseEntity.ok().cacheControl(cache)
                 .contentType(MediaType.parseMediaType(avatar.image().contentType()))
                 .body(avatar.image().content());
+    }
+
+    private AccountExecutionState activeFor(User user) {
+        return user.isActive() ? null : executionControl.activeExecution().orElse(null);
     }
 }

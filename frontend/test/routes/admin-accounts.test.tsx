@@ -1,17 +1,21 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import {
   createMemoryRouter,
   Outlet,
   RouterProvider,
   useLoaderData,
 } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import {
+  deactivateAdminUser,
+  getAdminUser,
   getAdminUsers,
+  reactivateAdminUser,
   removeAdminUserAvatar,
   updateAdminUserDisplayName,
 } from "~/features/admin/api/admin-user-service";
+import type { AdminUserDTO } from "~/features/admin/model/AdminUserDTO";
 import { getCurrentUser } from "~/features/auth/api/auth-service";
 import type { UserDTO } from "~/features/auth/model/UserDTO";
 import AdminAccountsRoute, {
@@ -28,7 +32,7 @@ import type { PageDTO } from "~/shared/model/PageDTO";
 vi.mock("~/features/admin/api/admin-user-service");
 vi.mock("~/features/auth/api/auth-service");
 
-const adminUser: UserDTO = {
+const adminUser: AdminUserDTO = {
   id: 1,
   username: "infracture_admin",
   displayName: "Platform Admin",
@@ -38,9 +42,10 @@ const adminUser: UserDTO = {
   avatarUrl: null,
   createdAt: "2026-10-01T10:00:00Z",
   updatedAt: "2026-10-01T10:00:00Z",
+  activeExecution: null,
 };
 
-const ordinaryUser: UserDTO = {
+const ordinaryUser: AdminUserDTO = {
   id: 2,
   username: "alice",
   displayName: "Alice",
@@ -50,9 +55,10 @@ const ordinaryUser: UserDTO = {
   avatarUrl: "/api/v1/admin/users/2/avatar?v=v1",
   createdAt: "2026-10-02T10:00:00Z",
   updatedAt: "2026-10-02T10:00:00Z",
+  activeExecution: null,
 };
 
-function account(id: number): UserDTO {
+function account(id: number): AdminUserDTO {
   return {
     id,
     username: `member_${id}`,
@@ -63,14 +69,15 @@ function account(id: number): UserDTO {
     avatarUrl: id === 10 ? `/api/v1/admin/users/${id}/avatar?v=v10` : null,
     createdAt: "2026-10-10T10:00:00Z",
     updatedAt: "2026-10-10T10:00:00Z",
+    activeExecution: null,
   };
 }
 
 function pageOf(
-  users: UserDTO[],
+  users: AdminUserDTO[],
   number: number,
   totalElements: number,
-): PageDTO<UserDTO> {
+): PageDTO<AdminUserDTO> {
   return {
     content: users,
     page: {
@@ -181,7 +188,7 @@ describe("admin accounts route", () => {
     expect(screen.getByText("Showing 12 of 12")).toBeInTheDocument();
   });
 
-  it("edits only display name inline without exposing forbidden fields or fake deactivation controls", async () => {
+  it("edits only display name inline without exposing forbidden fields or account deletion controls", async () => {
     vi.mocked(getAdminUsers).mockResolvedValue(pageOf([ordinaryUser], 0, 1));
     vi.mocked(updateAdminUserDisplayName).mockResolvedValue({
       ...ordinaryUser,
@@ -192,7 +199,7 @@ describe("admin accounts route", () => {
 
     const row = await screen.findByRole("article", { name: "Account alice" });
     expect(
-      within(row).queryByRole("button", { name: /deactivate|delete/i }),
+      within(row).queryByRole("button", { name: /delete/i }),
     ).not.toBeInTheDocument();
 
     fireEvent.click(
@@ -478,5 +485,224 @@ describe("admin accounts route", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
     expect(await screen.findByText("@alice")).toBeInTheDocument();
+  });
+
+  it("rejects sole-admin deactivation inline by policy without calling the API", async () => {
+    vi.mocked(getAdminUsers).mockResolvedValue(pageOf([adminUser], 0, 1));
+
+    renderAdminAccounts({ user: adminUser });
+
+    const row = await screen.findByRole("article", {
+      name: "Account infracture_admin",
+    });
+    const deactivateButton = within(row).getByRole("button", {
+      name: "Deactivate infracture_admin",
+    });
+    expect(deactivateButton).toHaveAttribute("aria-disabled", "true");
+
+    fireEvent.click(deactivateButton);
+
+    expect(await within(row).findByRole("alert")).toHaveTextContent(
+      "The sole administrator account cannot be deactivated.",
+    );
+    expect(deactivateAdminUser).not.toHaveBeenCalled();
+  });
+
+  it("keeps an unsaved display name edit when the sole-admin Deactivate button is clicked", async () => {
+    vi.mocked(getAdminUsers).mockResolvedValue(pageOf([adminUser], 0, 1));
+
+    renderAdminAccounts({ user: adminUser });
+
+    const row = await screen.findByRole("article", {
+      name: "Account infracture_admin",
+    });
+    fireEvent.click(
+      within(row).getByRole("button", { name: "Edit display name" }),
+    );
+    fireEvent.change(
+      within(row).getByRole("textbox", { name: "Display name" }),
+      {
+        target: { value: "Draft name" },
+      },
+    );
+
+    fireEvent.click(
+      within(row).getByRole("button", { name: "Deactivate infracture_admin" }),
+    );
+
+    expect(
+      within(row).getByRole("textbox", { name: "Display name" }),
+    ).toHaveValue("Draft name");
+    expect(within(row).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("confirms deactivation, shows deactivated status, and reactivates with new-login guidance", async () => {
+    vi.mocked(getAdminUsers).mockResolvedValue(pageOf([ordinaryUser], 0, 1));
+    vi.mocked(deactivateAdminUser).mockResolvedValue({
+      ...ordinaryUser,
+      active: false,
+      activeExecution: null,
+    });
+    vi.mocked(reactivateAdminUser).mockResolvedValue({
+      ...ordinaryUser,
+      active: true,
+      activeExecution: null,
+    });
+
+    renderAdminAccounts({ user: adminUser });
+
+    const row = await screen.findByRole("article", { name: "Account alice" });
+    fireEvent.click(
+      within(row).getByRole("button", { name: "Deactivate alice" }),
+    );
+    expect(
+      within(row).getByText(/Active sessions and live streams will end/i),
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(
+      within(row).getByRole("group", {
+        name: "Confirm deactivation for alice",
+      }),
+      { key: "Escape" },
+    );
+    expect(deactivateAdminUser).not.toHaveBeenCalled();
+
+    fireEvent.click(
+      within(row).getByRole("button", { name: "Deactivate alice" }),
+    );
+    fireEvent.click(
+      within(row).getByRole("button", { name: "Confirm deactivation" }),
+    );
+
+    expect(deactivateAdminUser).toHaveBeenCalledWith(ordinaryUser.id);
+    expect(await within(row).findByText("Inactive")).toBeInTheDocument();
+    expect(within(row).getByText("Account deactivated.")).toBeInTheDocument();
+
+    fireEvent.click(
+      within(row).getByRole("button", { name: "Reactivate alice" }),
+    );
+    expect(reactivateAdminUser).toHaveBeenCalledWith(ordinaryUser.id);
+    expect(
+      await within(row).findByText(
+        "Account reactivated. The user must sign in again.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(row).getByText("Active")).toBeInTheDocument();
+  });
+
+  it("shows pending cleanup progress, polls until cleaned, and offers retry when automatic attempts fail", async () => {
+    vi.mocked(getAdminUsers).mockResolvedValue(pageOf([ordinaryUser], 0, 1));
+    vi.mocked(deactivateAdminUser)
+      .mockResolvedValueOnce({
+        ...ordinaryUser,
+        active: false,
+        activeExecution: {
+          phase: "STOPPING",
+          stopCause: "ACCOUNT_DEACTIVATED",
+          cleanupFailures: 3,
+          cleanupError: "docker compose down failed",
+          cleanupRetryNeeded: true,
+        },
+      })
+      .mockResolvedValueOnce({
+        ...ordinaryUser,
+        active: false,
+        activeExecution: {
+          phase: "STOPPING",
+          stopCause: "ACCOUNT_DEACTIVATED",
+          cleanupFailures: 0,
+          cleanupError: "docker compose down failed",
+          cleanupRetryNeeded: false,
+        },
+      });
+    vi.mocked(getAdminUser)
+      .mockResolvedValueOnce({
+        ...ordinaryUser,
+        active: false,
+        activeExecution: {
+          phase: "STOPPING",
+          stopCause: "ACCOUNT_DEACTIVATED",
+          cleanupFailures: 1,
+          cleanupError: "docker compose down failed",
+          cleanupRetryNeeded: false,
+        },
+      })
+      .mockResolvedValueOnce({
+        ...ordinaryUser,
+        active: false,
+        activeExecution: null,
+      });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+
+    renderAdminAccounts({ user: adminUser });
+
+    const row = await screen.findByRole("article", { name: "Account alice" });
+    fireEvent.click(
+      within(row).getByRole("button", { name: "Deactivate alice" }),
+    );
+    fireEvent.click(
+      within(row).getByRole("button", { name: "Confirm deactivation" }),
+    );
+
+    expect(
+      await within(row).findByText(
+        /active execution cleanup failed after 3 attempts: docker compose down failed/i,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(row).queryByText("Account deactivated."),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(within(row).getByRole("button", { name: "Retry cleanup" }));
+    expect(
+      await within(row).findByText(/Removing active execution containers/i),
+    ).toBeInTheDocument();
+
+    expect(getAdminUser).not.toHaveBeenCalled();
+
+    // Each poll waits two seconds; an automatic failed attempt keeps polling.
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(
+      within(row).getByText(
+        /Cleanup failed \(attempt 1\): docker compose down failed\. Retrying automatically/i,
+      ),
+    ).toBeInTheDocument();
+
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(
+      within(row).getByText("Active execution stopped and cleaned up."),
+    ).toBeInTheDocument();
+    expect(getAdminUser).toHaveBeenCalledTimes(2);
+    expect(getAdminUser).toHaveBeenCalledWith(ordinaryUser.id);
+
+    await act(() => vi.advanceTimersByTimeAsync(4000));
+    expect(getAdminUser).toHaveBeenCalledTimes(2);
+  });
+
+  it("displays 409 conflict detail returned by the server on deactivation failure", async () => {
+    vi.mocked(getAdminUsers).mockResolvedValue(pageOf([ordinaryUser], 0, 1));
+    vi.mocked(deactivateAdminUser).mockRejectedValue(
+      new HttpError(409, "The administrator cannot be deactivated or deleted"),
+    );
+
+    renderAdminAccounts({ user: adminUser });
+
+    const row = await screen.findByRole("article", { name: "Account alice" });
+    fireEvent.click(
+      within(row).getByRole("button", { name: "Deactivate alice" }),
+    );
+    fireEvent.click(
+      within(row).getByRole("button", { name: "Confirm deactivation" }),
+    );
+
+    expect(await within(row).findByRole("alert")).toHaveTextContent(
+      "The administrator cannot be deactivated or deleted",
+    );
+    expect(
+      within(row).getByRole("button", { name: "Deactivate alice" }),
+    ).toHaveFocus();
   });
 });

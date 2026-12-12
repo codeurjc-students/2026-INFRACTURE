@@ -16,6 +16,7 @@ const PHASES: Record<NonNullable<ExecutionEventDTO["phase"]>, string> = {
 const CAUSES: Record<NonNullable<ExecutionEventDTO["cause"]>, string> = {
   STOP_REQUESTED: "Stop requested",
   TIME_LIMIT: "Time limit reached",
+  ACCOUNT_DEACTIVATED: "Account deactivated",
   FAILURE: "Failed",
   INTERRUPTION: "Interrupted by a backend restart",
 };

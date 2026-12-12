@@ -145,7 +145,7 @@ function AdminAccountsPage({
   return (
     <AdminPage
       title="Account administration"
-      description="Review registered accounts. Select a display name to edit it, or a profile photo to remove it. Email, username, password and role remain protected."
+      description="Review registered accounts. Edit display names, remove profile photos, or deactivate and reactivate accounts. Email, username, password and role remain protected."
       showNav={showNav}
     >
       {children}
@@ -402,11 +402,12 @@ export default function AdminAccountsRoute({
         <div>
           <div
             aria-hidden="true"
-            className="hidden items-center gap-4 rounded-t-xl border border-b-0 bg-muted/40 px-5 py-2.5 type-caption font-medium text-muted-foreground md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_11rem]"
+            className="hidden items-center gap-4 rounded-t-xl border border-b-0 bg-muted/40 px-5 py-2.5 type-caption font-medium text-muted-foreground md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_10rem_8.5rem]"
           >
             <span>Account</span>
             <span>Email</span>
             <span>Role &amp; status</span>
+            <span className="justify-self-end">Actions</span>
           </div>
           <PagedList
             key={`${q}|${role}|${status}|${sort}`}

@@ -113,6 +113,22 @@ describe("execution history helpers", () => {
     ).toBe("Interrupted by restart");
     expect(
       executionOutcomeView({
+        phase: "RELEASED",
+        outcome: "INTERRUPTED",
+        stopCause: "ACCOUNT_DEACTIVATED",
+        interruptedPhase: null,
+      }).label,
+    ).toBe("Interrupted by account deactivation");
+    expect(
+      executionOutcomeView({
+        phase: "STOPPING",
+        outcome: null,
+        stopCause: "ACCOUNT_DEACTIVATED",
+        interruptedPhase: null,
+      }).label,
+    ).toBe("Account deactivated, stopping");
+    expect(
+      executionOutcomeView({
         phase: "STOPPING",
         outcome: null,
         stopCause: "FAILURE",

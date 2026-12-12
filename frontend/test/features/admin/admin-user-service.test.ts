@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  deactivateAdminUser,
+  getAdminUser,
   getAdminUsers,
+  reactivateAdminUser,
   removeAdminUserAvatar,
   updateAdminUserDisplayName,
 } from "~/features/admin/api/admin-user-service";
@@ -45,6 +48,13 @@ describe("admin user service", () => {
     );
   });
 
+  it("loads a single account with getAdminUser", async () => {
+    vi.mocked(apiFetch).mockResolvedValue({ id: 7, active: false });
+
+    await getAdminUser(7);
+    expect(apiFetch).toHaveBeenCalledWith("/api/v1/admin/users/7");
+  });
+
   it("sends PATCH with displayName for updateAdminUserDisplayName", async () => {
     vi.mocked(apiFetch).mockResolvedValue({ id: 7, displayName: "Alice" });
 
@@ -62,5 +72,21 @@ describe("admin user service", () => {
     expect(apiFetch).toHaveBeenCalledWith("/api/v1/admin/users/7/avatar", {
       method: "DELETE",
     });
+  });
+
+  it("sends POST for deactivateAdminUser and reactivateAdminUser", async () => {
+    vi.mocked(apiFetch).mockResolvedValue({ id: 7, active: false });
+
+    await deactivateAdminUser(7);
+    expect(apiFetch).toHaveBeenLastCalledWith(
+      "/api/v1/admin/users/7/deactivate",
+      { method: "POST" },
+    );
+
+    await reactivateAdminUser(7);
+    expect(apiFetch).toHaveBeenLastCalledWith(
+      "/api/v1/admin/users/7/reactivate",
+      { method: "POST" },
+    );
   });
 });

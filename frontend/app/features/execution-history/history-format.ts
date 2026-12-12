@@ -13,6 +13,9 @@ export function executionOutcomeView(exec: ExecutionStateFields): StatusView {
     if (exec.outcome === "FAILED") {
       return { label: "Failed", tone: "failed" };
     }
+    if (exec.stopCause === "ACCOUNT_DEACTIVATED") {
+      return { label: "Interrupted by account deactivation", tone: "degraded" };
+    }
     if (exec.outcome === "INTERRUPTED") {
       return { label: "Interrupted by restart", tone: "degraded" };
     }
@@ -26,6 +29,9 @@ export function executionOutcomeView(exec: ExecutionStateFields): StatusView {
   }
   if (exec.stopCause === "INTERRUPTION") {
     return { label: "Interrupted, cleaning up", tone: "degraded" };
+  }
+  if (exec.stopCause === "ACCOUNT_DEACTIVATED") {
+    return { label: "Account deactivated, stopping", tone: "degraded" };
   }
   if (exec.stopCause === "STOP_REQUESTED") {
     return { label: "Stopping", tone: "paused" };

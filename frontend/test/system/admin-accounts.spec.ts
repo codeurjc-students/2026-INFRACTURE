@@ -136,3 +136,244 @@ test("admin modifies an account's display name and removes its avatar while ordi
     ).toBeVisible();
   });
 });
+
+test("admin deactivates and reactivates a published, executing account with revocation, hiding, Stop and sole-admin protection", async ({
+  browser,
+  page,
+}, testInfo) => {
+  const suffix = Date.now().toString(36);
+  const member = {
+    displayName: "Published Author",
+    username: `deact_ui_${suffix}`,
+    email: `deact.ui.${suffix}@example.test`,
+    password: "A secure browser password 2026!",
+  };
+
+  let publicProjectId = 0;
+  let privateProjectId = 0;
+
+  const csrf = async () => {
+    await page.request.get("/api/v1/auth/csrf");
+    const token = (await page.context().cookies()).find(
+      (cookie) => cookie.name === "XSRF-TOKEN",
+    )?.value;
+    expect(token).toBeTruthy();
+    return token!;
+  };
+
+  await test.step("Register user, create one public and one private project, and run a scenario", async () => {
+    await page.goto("/register");
+    await page.getByLabel("Name", { exact: true }).fill(member.displayName);
+    await page.getByLabel("Username", { exact: true }).fill(member.username);
+    await page.getByLabel("Email", { exact: true }).fill(member.email);
+    await page.getByLabel("Password", { exact: true }).fill(member.password);
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page).toHaveURL("/");
+
+    const pubResp = await page.request.post("/api/v1/projects", {
+      headers: { "X-XSRF-TOKEN": await csrf() },
+      data: { name: `Public-${suffix}`, description: "Published before deactivation" },
+    });
+    expect(pubResp.status()).toBe(201);
+    publicProjectId = ((await pubResp.json()) as { id: number }).id;
+
+    const visResp = await page.request.put(
+      `/api/v1/projects/${publicProjectId}/visibility`,
+      {
+        headers: { "X-XSRF-TOKEN": await csrf() },
+        data: { visibility: "PUBLIC" },
+      },
+    );
+    expect(visResp.status()).toBe(200);
+
+    const privResp = await page.request.post("/api/v1/projects", {
+      headers: { "X-XSRF-TOKEN": await csrf() },
+      data: { name: `Private-${suffix}`, description: "Stays private after reactivation" },
+    });
+    expect(privResp.status()).toBe(201);
+    privateProjectId = ((await privResp.json()) as { id: number }).id;
+
+    const scenarioResp = await page.request.post(
+      `/api/v1/projects/${privateProjectId}/scenarios`,
+      {
+        headers: { "X-XSRF-TOKEN": await csrf() },
+        data: { name: `Running-${suffix}`, description: "" },
+      },
+    );
+    expect(scenarioResp.status()).toBe(201);
+    const scenarioId = ((await scenarioResp.json()) as { id: number }).id;
+    const graphResp = await page.request.put(
+      `/api/v1/projects/${privateProjectId}/scenarios/${scenarioId}/graph`,
+      {
+        headers: { "X-XSRF-TOKEN": await csrf() },
+        data: {
+          revision: 1,
+          components: [
+            {
+              key: crypto.randomUUID(),
+              templateKey: "http-service",
+              name: "orders-api",
+              position: { x: 80, y: 120 },
+              profile: "STATELESS",
+              parameters: {
+                responseDelayMs: 0,
+                responseJitterMs: 0,
+                maxConcurrentRequests: 20,
+                errorRatePercent: 0,
+              },
+            },
+          ],
+          connections: [],
+          workload: null,
+        },
+      },
+    );
+    expect(graphResp.status()).toBe(200);
+    const runResp = await page.request.post(
+      `/api/v1/projects/${privateProjectId}/scenarios/${scenarioId}/executions`,
+      {
+        headers: { "X-XSRF-TOKEN": await csrf() },
+        data: { revision: 2 },
+      },
+    );
+    expect(runResp.status()).toBe(202);
+
+    await page.goto(`/users/${member.username}`);
+    await expect(page.getByText(`Public-${suffix}`)).toBeVisible();
+  });
+
+  const preDeactivationCookies = await page.context().cookies();
+
+  const adminContext = await browser.newContext();
+  const adminPage = await adminContext.newPage();
+
+  try {
+    await test.step("Sole admin cannot be deactivated via UI or direct API", async () => {
+      await signIn(adminPage, ADMIN_EMAIL, ADMIN_PASSWORD);
+      await adminPage.goto("/admin/accounts");
+      await expect(
+        adminPage.getByRole("heading", { name: "Account administration" }),
+      ).toBeVisible();
+
+      const adminRow = adminPage.getByRole("article", {
+        name: "Account infracture_admin",
+      });
+      await expect(adminRow).toBeVisible();
+      const soleAdminDeactivate = adminRow.getByRole("button", {
+        name: "Deactivate infracture_admin",
+      });
+      await expect(soleAdminDeactivate).toHaveAttribute("aria-disabled", "true");
+      await soleAdminDeactivate.click({ force: true });
+      await expect(adminRow.getByRole("alert")).toContainText(
+        "The sole administrator account cannot be deactivated.",
+      );
+
+      const adminMe = (await (
+        await adminPage.request.get("/api/v1/users/me")
+      ).json()) as { id: number };
+      await adminPage.request.get("/api/v1/auth/csrf");
+      const adminXsrf = (await adminPage.context().cookies()).find(
+        (cookie) => cookie.name === "XSRF-TOKEN",
+      )?.value;
+      const directAdminDeact = await adminPage.request.post(
+        `/api/v1/admin/users/${adminMe.id}/deactivate`,
+        { headers: { "X-XSRF-TOKEN": adminXsrf! } },
+      );
+      expect(directAdminDeact.status()).toBe(409);
+    });
+
+    await test.step("Admin deactivates ordinary user; the active execution stops and sessions, login and public pages are invalidated", async () => {
+      await adminPage.getByLabel("Search accounts").fill(member.username);
+      const row = adminPage.getByRole("article", {
+        name: `Account ${member.username}`,
+      });
+      await expect(row).toBeVisible();
+
+      await row
+        .getByRole("button", { name: `Deactivate ${member.username}` })
+        .click();
+      await row.getByRole("button", { name: "Confirm deactivation" }).click();
+      await expect(row.getByText("Inactive", { exact: true })).toBeVisible();
+      await expect(
+        row.getByText(/Account deactivated\. .*Cleanup is still in progress/),
+      ).toBeVisible();
+      await expect(row.getByText("Account deactivated.", { exact: true })).toHaveCount(0);
+
+      await testInfo.attach("admin-account-deactivation-cleanup.png", {
+        body: await adminPage.screenshot({ fullPage: true }),
+        contentType: "image/png",
+      });
+      await expect(
+        row.getByText("Active execution stopped and cleaned up."),
+      ).toBeVisible({ timeout: 30_000 });
+      await expect(row.getByText(/Cleanup is still in progress/)).toHaveCount(0);
+
+      expect((await page.request.get("/api/v1/users/me")).status()).toBe(401);
+      expect(
+        (await page.request.get(`/api/v1/public/users/${member.username}`)).status(),
+      ).toBe(404);
+      expect(
+        (await page.request.get(`/api/v1/public/projects/${publicProjectId}`)).status(),
+      ).toBe(404);
+
+      await page.goto("/login");
+      await page.getByLabel("Email", { exact: true }).fill(member.email);
+      await page.getByLabel("Password", { exact: true }).fill(member.password);
+      await page.getByRole("button", { name: "Sign in" }).click();
+      await expect(page.getByRole("alert")).toBeVisible();
+    });
+
+    await test.step("Admin reactivates user; old tokens stay dead, fresh login works, private project stays private", async () => {
+      const row = adminPage.getByRole("article", {
+        name: `Account ${member.username}`,
+      });
+      await row
+        .getByRole("button", { name: `Reactivate ${member.username}` })
+        .click();
+      await expect(row.getByText("Active", { exact: true })).toBeVisible();
+      await expect(
+        row.getByText("Account reactivated. The user must sign in again."),
+      ).toBeVisible();
+
+      const replayContext = await browser.newContext();
+      try {
+        await replayContext.addCookies(preDeactivationCookies);
+        expect(
+          (await replayContext.request.get("/api/v1/users/me")).status(),
+        ).toBe(401);
+      } finally {
+        await replayContext.close();
+      }
+
+      expect(
+        (await page.request.get(`/api/v1/public/projects/${publicProjectId}`)).status(),
+      ).toBe(200);
+      expect(
+        (await page.request.get(`/api/v1/public/projects/${privateProjectId}`)).status(),
+      ).toBe(404);
+
+      await signIn(page, member.email, member.password);
+      await page.goto("/projects");
+      await expect(page.getByText(`Public-${suffix}`)).toBeVisible();
+      await expect(page.getByText(`Private-${suffix}`)).toBeVisible();
+
+      await page.goto("/history");
+      await expect(page.getByText(`Running-${suffix}`)).toBeVisible();
+      await expect(
+        page.getByText("Interrupted by account deactivation"),
+      ).toBeVisible();
+
+      // The other specs share this database and count every published project.
+      const withdrawn = await page.request.put(
+        `/api/v1/projects/${publicProjectId}/visibility`,
+        {
+          headers: { "X-XSRF-TOKEN": await csrf() },
+          data: { visibility: "PRIVATE" },
+        },
+      );
+      expect(withdrawn.status()).toBe(200);
+    });
+  } finally {
+    await adminContext.close();
+  }
+});

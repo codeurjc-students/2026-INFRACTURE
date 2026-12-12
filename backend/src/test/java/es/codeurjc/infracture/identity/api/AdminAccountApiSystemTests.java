@@ -5,7 +5,9 @@ import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.startsWith;
 
@@ -95,6 +97,10 @@ class AdminAccountApiSystemTests {
         csrf(ordinary.cookies).delete("/api/v1/admin/users/" + ordinary.id + "/avatar")
                 .then().spec(problem(403, "You do not have permission to perform this action."));
         given().port(port).filter(ordinary.cookies).get("/api/v1/admin/users/" + ordinary.id + "/avatar")
+                .then().spec(problem(403, "You do not have permission to perform this action."));
+        csrf(ordinary.cookies).post("/api/v1/admin/users/" + ordinary.id + "/deactivate")
+                .then().spec(problem(403, "You do not have permission to perform this action."));
+        csrf(ordinary.cookies).post("/api/v1/admin/users/" + ordinary.id + "/reactivate")
                 .then().spec(problem(403, "You do not have permission to perform this action."));
     }
 
@@ -301,6 +307,166 @@ class AdminAccountApiSystemTests {
                 .then().spec(problem(404, "User not found"));
         given().port(port).filter(admin).get("/api/v1/admin/users/999999/avatar")
                 .then().spec(problem(404, "User not found"));
+        csrf(admin).post("/api/v1/admin/users/999999/deactivate")
+                .then().spec(problem(404, "User not found"));
+        csrf(admin).post("/api/v1/admin/users/999999/reactivate")
+                .then().spec(problem(404, "User not found"));
+    }
+
+    @Test
+    void rejectsDeactivatingSoleAdministratorByPolicyAndKeepsAccountAndSessionIntact() {
+        CookieFilter admin = login(ADMIN_EMAIL, ADMIN_PASSWORD);
+        User adminEntity = repository.findByEmailIgnoreCase(ADMIN_EMAIL).orElseThrow();
+        int initialTokenVersion = adminEntity.getTokenVersion();
+
+        csrf(admin).post("/api/v1/admin/users/" + adminEntity.getId() + "/deactivate")
+                .then().spec(problem(409, "The administrator cannot be deactivated or deleted"));
+
+        User reloaded = repository.findById(adminEntity.getId()).orElseThrow();
+        assertThat(reloaded.isActive()).isTrue();
+        assertThat(reloaded.getTokenVersion()).isEqualTo(initialTokenVersion);
+        given().port(port).filter(admin).get("/api/v1/users/me")
+                .then().statusCode(200)
+                .body("role", equalTo("ADMIN"))
+                .body("active", equalTo(true));
+    }
+
+    @Test
+    void deactivatesAccountRevokesSessionsHidesPublicSurfaceAndReactivatesWithoutTokenRevival() {
+        CookieFilter admin = login(ADMIN_EMAIL, ADMIN_PASSWORD);
+        Account target = register("Published Author");
+
+        csrf(target.cookies).multiPart("file", "avatar", TestImages.png(200, 200), "image/png")
+                .put("/api/v1/users/me/avatar").then().statusCode(200);
+        long publicProjectId = write(target.cookies).body("""
+                {"name":"Public Lab","description":"Visible before deactivation"}
+                """).post("/api/v1/projects").then().statusCode(201).extract().jsonPath().getLong("id");
+        long publicScenarioId = write(target.cookies).body("""
+                {"name":"Main Scenario","description":"Graph inside public project"}
+                """).post("/api/v1/projects/" + publicProjectId + "/scenarios").then().statusCode(201)
+                .extract().jsonPath().getLong("id");
+        write(target.cookies).body("""
+                {
+                  "revision": 1,
+                  "components": [{
+                    "key": "3f0c8a1e-5b7d-4c2a-9f1e-2d6b8a4c7e10",
+                    "templateKey": "http-service",
+                    "name": "orders-api",
+                    "position": {"x": 120, "y": 80},
+                    "profile": "STATELESS",
+                    "parameters": {"responseDelayMs": 0}
+                  }],
+                  "connections": []
+                }
+                """).put("/api/v1/projects/" + publicProjectId + "/scenarios/" + publicScenarioId + "/graph")
+                .then().statusCode(200);
+        write(target.cookies).body("""
+                {"visibility":"PUBLIC"}
+                """).put("/api/v1/projects/" + publicProjectId + "/visibility").then().statusCode(200);
+
+        long privateProjectId = write(target.cookies).body("""
+                {"name":"Private Draft","description":"Must stay private"}
+                """).post("/api/v1/projects").then().statusCode(201).extract().jsonPath().getLong("id");
+
+        // Save a copy of the pre-deactivation cookies to prove they never revive after reactivation.
+        String oldCookieHeader = cookieHeader(target.cookies);
+
+        given().port(port).get("/api/v1/public/users/" + target.username).then().statusCode(200);
+        given().port(port).get("/api/v1/public/users/" + target.username + "/avatar").then().statusCode(200);
+        given().port(port).get("/api/v1/public/projects/" + publicProjectId).then().statusCode(200);
+        given().port(port).get("/api/v1/public/projects/" + publicProjectId + "/cover").then().statusCode(200);
+        given().port(port)
+                .get("/api/v1/public/projects/" + publicProjectId + "/scenarios/" + publicScenarioId + "/graph")
+                .then().statusCode(200);
+
+        csrf(admin).post("/api/v1/admin/users/" + target.id + "/deactivate")
+                .then().statusCode(200)
+                .body("id", equalTo(target.id.intValue()))
+                .body("active", equalTo(false))
+                .body("activeExecution", nullValue());
+
+        int versionAfterDeactivation = repository.findById(target.id).orElseThrow().getTokenVersion();
+        assertThat(versionAfterDeactivation).isEqualTo(1);
+
+        csrf(admin).post("/api/v1/admin/users/" + target.id + "/deactivate")
+                .then().statusCode(200)
+                .body("active", equalTo(false))
+                .body("activeExecution", nullValue());
+        assertThat(repository.findById(target.id).orElseThrow().getTokenVersion()).isEqualTo(1);
+
+        CookieFilter failedLogin = new CookieFilter();
+        write(failedLogin).body("""
+                {"email":"%s","password":"%s"}
+                """.formatted(target.email, USER_PASSWORD))
+                .post("/api/v1/auth/login").then().statusCode(401);
+
+        given().port(port).header("Cookie", oldCookieHeader).get("/api/v1/users/me").then().statusCode(401);
+        given().port(port).header("Cookie", oldCookieHeader).get("/api/v1/projects").then().statusCode(401);
+        given().port(port).header("Cookie", oldCookieHeader).get("/api/v1/executions").then().statusCode(401);
+        given().port(port).filter(target.cookies).get("/api/v1/auth/csrf").then().statusCode(204);
+        String csrfForRefresh = target.cookies.getCookieStore().getCookies().stream()
+                .filter(cookie -> cookie.getName().equals("XSRF-TOKEN")).findFirst().orElseThrow().getValue();
+        given().port(port).header("Cookie", oldCookieHeader + "; XSRF-TOKEN=" + csrfForRefresh)
+                .header("X-XSRF-TOKEN", csrfForRefresh)
+                .post("/api/v1/auth/refresh").then().statusCode(401);
+
+        given().port(port).get("/api/v1/public/users/" + target.username).then().statusCode(404);
+        given().port(port).get("/api/v1/public/users/" + target.username + "/avatar").then().statusCode(404);
+        given().port(port).queryParam("author", target.username).get("/api/v1/public/projects")
+                .then().statusCode(200).body("content", hasSize(0));
+        given().port(port).queryParam("q", "Public Lab").get("/api/v1/public/projects")
+                .then().statusCode(200).body("content.id", not(hasItem((int) publicProjectId)));
+        given().port(port).get("/api/v1/public/projects/" + publicProjectId).then().statusCode(404);
+        given().port(port).get("/api/v1/public/projects/" + publicProjectId + "/cover").then().statusCode(404);
+        given().port(port).get("/api/v1/public/projects/" + publicProjectId + "/scenarios").then().statusCode(404);
+        given().port(port).get("/api/v1/public/projects/" + publicProjectId + "/scenarios/" + publicScenarioId)
+                .then().statusCode(404);
+        given().port(port)
+                .get("/api/v1/public/projects/" + publicProjectId + "/scenarios/" + publicScenarioId + "/graph")
+                .then().statusCode(404);
+
+        write(admin).body("""
+                {"displayName":"Inactive Moderated"}
+                """).patch("/api/v1/admin/users/" + target.id)
+                .then().statusCode(200)
+                .body("displayName", equalTo("Inactive Moderated"))
+                .body("active", equalTo(false));
+
+        csrf(admin).post("/api/v1/admin/users/" + target.id + "/reactivate")
+                .then().statusCode(200)
+                .body("active", equalTo(true))
+                .body("activeExecution", nullValue());
+
+        given().port(port).header("Cookie", oldCookieHeader).get("/api/v1/users/me").then().statusCode(401);
+        given().port(port).header("Cookie", oldCookieHeader + "; XSRF-TOKEN=" + csrfForRefresh)
+                .header("X-XSRF-TOKEN", csrfForRefresh)
+                .post("/api/v1/auth/refresh").then().statusCode(401);
+
+        CookieFilter freshSession = login(target.email, USER_PASSWORD);
+        given().port(port).filter(freshSession).get("/api/v1/users/me")
+                .then().statusCode(200)
+                .body("displayName", equalTo("Inactive Moderated"))
+                .body("active", equalTo(true));
+        given().port(port).filter(freshSession).get("/api/v1/projects/" + publicProjectId)
+                .then().statusCode(200).body("visibility", equalTo("PUBLIC"));
+        given().port(port).filter(freshSession).get("/api/v1/projects/" + privateProjectId)
+                .then().statusCode(200).body("visibility", equalTo("PRIVATE"));
+
+        given().port(port).get("/api/v1/public/users/" + target.username).then().statusCode(200);
+        given().port(port).get("/api/v1/public/users/" + target.username + "/avatar").then().statusCode(200);
+        given().port(port).get("/api/v1/public/projects/" + publicProjectId).then().statusCode(200);
+        given().port(port).get("/api/v1/public/projects/" + publicProjectId + "/cover").then().statusCode(200);
+        given().port(port)
+                .get("/api/v1/public/projects/" + publicProjectId + "/scenarios/" + publicScenarioId + "/graph")
+                .then().statusCode(200);
+        given().port(port).get("/api/v1/public/projects/" + privateProjectId).then().statusCode(404);
+    }
+
+    private static String cookieHeader(CookieFilter filter) {
+        return filter.getCookieStore().getCookies().stream()
+                .map(cookie -> cookie.getName() + "=" + cookie.getValue())
+                .reduce((a, b) -> a + "; " + b)
+                .orElse("");
     }
 
     private Account register(String displayName) {

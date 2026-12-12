@@ -619,6 +619,7 @@ Stop, el tiempo límite, un fallo y una interrupción no cambian la fase: solo r
 | --- | --- | --- |
 | `STOP_REQUESTED` | El usuario pulsa Stop. | `COMPLETED` |
 | `TIME_LIMIT`, igual de grave que Stop | El servidor alcanza el plazo de la [sección 10.4](#104-tiempo-límite-y-esperas) (#89). | `COMPLETED` |
+| `ACCOUNT_DEACTIVATED`, igual de grave que Stop | El administrador desactiva la cuenta propietaria (#113). | `INTERRUPTED` |
 | `FAILURE` | Falla la descarga, el arranque, la salud o un nodo en marcha. Se guarda el primer motivo. | `FAILED` |
 | `INTERRUPTION` | El backend se reinicia con la ejecución abierta (#90). | `INTERRUPTED` |
 

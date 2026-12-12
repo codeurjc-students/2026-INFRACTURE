@@ -7,6 +7,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import es.codeurjc.infracture.identity.application.AccountExecutionControl;
+import es.codeurjc.infracture.identity.application.AccountExecutionState;
 import es.codeurjc.infracture.identity.application.AdminUserSort;
 import es.codeurjc.infracture.identity.application.AvatarService;
 import es.codeurjc.infracture.identity.application.UserService;
@@ -15,6 +17,7 @@ import es.codeurjc.infracture.identity.domain.UserRole;
 import es.codeurjc.infracture.shared.InvalidDataException;
 import es.codeurjc.infracture.shared.NotFoundException;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -29,7 +32,9 @@ class AdminUserControllerTests {
     private final UserService userService = mock(UserService.class);
     private final UserMapper userMapper = Mappers.getMapper(UserMapper.class);
     private final AvatarService avatarService = mock(AvatarService.class);
-    private final AdminUserController controller = new AdminUserController(userService, userMapper, avatarService);
+    private final AccountExecutionControl executionControl = mock(AccountExecutionControl.class);
+    private final AdminUserController controller =
+            new AdminUserController(userService, userMapper, avatarService, executionControl);
 
     @Test
     void listsUsersWithAdminAvatarUrlAndDefaults() {
@@ -38,12 +43,61 @@ class AdminUserControllerTests {
                 eq(PageRequest.of(0, 10))))
                 .thenReturn(new PageImpl<>(List.of(alice), PageRequest.of(0, 10), 1));
 
-        Page<UserDTO> page = controller.listUsers(0, 10, "ali", UserRole.USER, true, "name");
+        Page<AdminUserDTO> page = controller.listUsers(0, 10, "ali", UserRole.USER, true, "name");
 
         assertThat(page.getContent()).hasSize(1);
-        UserDTO dto = page.getContent().getFirst();
+        AdminUserDTO dto = page.getContent().getFirst();
         assertThat(dto.id()).isEqualTo(42L);
         assertThat(dto.avatarUrl()).isEqualTo("/api/v1/admin/users/42/avatar?v=v1");
+        assertThat(dto.activeExecution()).isNull();
+    }
+
+    @Test
+    void attachesActiveExecutionOnlyToMatchingInactiveAccount() {
+        User activeOwner = user(42L, "alice", "Alice", "alice@example.com", UserRole.USER, null);
+        User inactiveOwner = user(43L, "bob", "Bob", "bob@example.com", UserRole.USER, null);
+        inactiveOwner.deactivate();
+        AccountExecutionState bobStopping = new AccountExecutionState(43L, "STOPPING", "ACCOUNT_DEACTIVATED", 1,
+                "docker down failed", false);
+        when(userService.searchAccounts(eq(null), eq(null), eq(null), eq(AdminUserSort.RECENT),
+                eq(PageRequest.of(0, 10))))
+                .thenReturn(new PageImpl<>(List.of(activeOwner, inactiveOwner), PageRequest.of(0, 10), 2));
+        when(executionControl.activeExecution()).thenReturn(Optional.of(bobStopping));
+
+        Page<AdminUserDTO> page = controller.listUsers(0, 10, null, null, null, "recent");
+
+        assertThat(page.getContent().get(0).activeExecution()).isNull();
+        assertThat(page.getContent().get(1).activeExecution())
+                .isEqualTo(new AdminActiveExecutionDTO("STOPPING", "ACCOUNT_DEACTIVATED", 1, "docker down failed",
+                        false));
+
+        AccountExecutionState aliceRunning = new AccountExecutionState(42L, "RUNNING", null, 0, null, false);
+        when(executionControl.activeExecution()).thenReturn(Optional.of(aliceRunning));
+        Page<AdminUserDTO> withActiveOwnerRunning = controller.listUsers(0, 10, null, null, null, "recent");
+        assertThat(withActiveOwnerRunning.getContent().get(0).activeExecution()).isNull();
+        assertThat(withActiveOwnerRunning.getContent().get(1).activeExecution()).isNull();
+    }
+
+    @Test
+    void deactivatesAndReactivatesUserThroughService() {
+        User bob = user(43L, "bob", "Bob", "bob@example.com", UserRole.USER, null);
+        bob.deactivate();
+        AccountExecutionState stopping = new AccountExecutionState(43L, "RUNNING", "ACCOUNT_DEACTIVATED", 0, null,
+                false);
+        when(userService.deactivateAccount(43L))
+                .thenReturn(new UserService.AccountDeactivationResult(bob, stopping));
+
+        AdminUserDTO deactivated = controller.deactivateUser(43L);
+        assertThat(deactivated.active()).isFalse();
+        assertThat(deactivated.activeExecution())
+                .isEqualTo(new AdminActiveExecutionDTO("RUNNING", "ACCOUNT_DEACTIVATED", 0, null, false));
+
+        User reactivatedUser = user(43L, "bob", "Bob", "bob@example.com", UserRole.USER, null);
+        when(userService.reactivateAccount(43L)).thenReturn(reactivatedUser);
+
+        AdminUserDTO reactivated = controller.reactivateUser(43L);
+        assertThat(reactivated.active()).isTrue();
+        assertThat(reactivated.activeExecution()).isNull();
     }
 
     @Test
@@ -51,7 +105,7 @@ class AdminUserControllerTests {
         User updated = user(7L, "bob", "Robert", "bob@example.com", UserRole.USER, null);
         when(userService.updateProfile(7L, "Robert", null)).thenReturn(updated);
 
-        UserDTO dto = controller.updateUser(7L, new AdminUpdateUserDTO("Robert"));
+        AdminUserDTO dto = controller.updateUser(7L, new AdminUpdateUserDTO("Robert"));
 
         verify(userService).updateProfile(7L, "Robert", null);
         assertThat(dto.displayName()).isEqualTo("Robert");

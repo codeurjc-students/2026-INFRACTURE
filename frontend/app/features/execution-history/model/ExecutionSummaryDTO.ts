@@ -21,6 +21,7 @@ export interface ExecutionSummaryDTO {
   stopCause:
     | "STOP_REQUESTED"
     | "TIME_LIMIT"
+    | "ACCOUNT_DEACTIVATED"
     | "FAILURE"
     | "INTERRUPTION"
     | null;
