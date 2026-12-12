@@ -1,73 +1,26 @@
-import { execFileSync } from "node:child_process";
-import { expect, test, type Page } from "@playwright/test";
-
-const suffix = Date.now().toString(36);
-const PASSWORD = "A secure browser password 2026!";
-// The instance id that scripts/test-execution-stack.sh gives the backend.
-const INSTANCE_LABEL = "label=io.infracture.instance=e2e";
-
-async function register(page: Page, user = "runner") {
-  await page.goto("/register");
-  await page.getByLabel("Name", { exact: true }).fill("Experiment owner");
-  await page.getByLabel("Username", { exact: true }).fill(`${user}_${suffix}`);
-  await page
-    .getByLabel("Email", { exact: true })
-    .fill(`${user}.${suffix}@example.test`);
-  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
-  await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page).toHaveURL("/");
-}
-
-async function post(page: Page, path: string, name: string) {
-  const token = (await page.context().cookies()).find(
-    (cookie) => cookie.name === "XSRF-TOKEN",
-  )!.value;
-  const response = await page.request.post(path, {
-    data: { name, description: "" },
-    headers: { "X-XSRF-TOKEN": token },
-  });
-  expect(response.status()).toBe(201);
-  return response.json();
-}
-
-// The k6 containers of this test's installation, running or not.
-function loadContainers() {
-  return execFileSync(
-    "docker",
-    [
-      "container",
-      "ls",
-      "-q",
-      "--all",
-      "--filter",
-      INSTANCE_LABEL,
-      "--filter",
-      "label=com.docker.compose.service=workload",
-    ],
-    { encoding: "utf8" },
-  )
-    .split("\n")
-    .filter(Boolean);
-}
-
-// Everything Docker holds for this test's installation: containers, networks and volumes.
-function experimentResources() {
-  const ids: string[] = [];
-  for (const kind of ["container", "network", "volume"]) {
-    const args = [kind, "ls", "-q", "--filter", INSTANCE_LABEL];
-    if (kind === "container") args.push("--all");
-    ids.push(
-      ...execFileSync("docker", args, { encoding: "utf8" })
-        .split("\n")
-        .filter(Boolean),
-    );
-  }
-  return ids;
-}
-
-const status = (page: Page) => page.locator("header output[aria-live]");
-const inspector = (page: Page) =>
-  page.getByRole("complementary", { name: "Inspector" });
+import { expect, type Page } from "@playwright/test";
+import {
+  canvasNode,
+  connect,
+  containers,
+  DEMO_APP,
+  docker,
+  experimentResources,
+  fitView,
+  inspector,
+  INSTANCE_LABEL,
+  loadContainers,
+  PASSWORD,
+  platformSql,
+  post,
+  register,
+  removeQuietly,
+  select,
+  status,
+  suffix,
+  test,
+  waitForRequests,
+} from "./support";
 
 test("runs an HTTP Service from the canvas, watches it and stops it", async ({
   page,
@@ -172,24 +125,7 @@ test("runs an HTTP DATABASE_CRUD service on its own temporary PostgreSQL and rem
       path: testInfo.outputPath(`database-${name}.png`),
       fullPage: true,
     });
-  const node = (name: string) =>
-    page.locator(".react-flow__node").filter({ hasText: name });
-  // The running containers of this installation whose image reference starts with this one, such as the
-  // demo-app or postgres. It reads the reference the plan gave Compose, because the postgres image runs by
-  // digest and a local tag with the same name may point at another image.
-  const container = (image: string) =>
-    docker("container", "ls", "-q", "--filter", INSTANCE_LABEL)
-      .split("\n")
-      .filter(Boolean)
-      .filter((id) =>
-        docker(
-          "container",
-          "inspect",
-          "-f",
-          "{{.Config.Image}}",
-          id,
-        ).startsWith(image),
-      );
+  const node = (name: string) => canvasNode(page, name);
 
   await test.step("Save a DATABASE_CRUD service connected to a PostgreSQL", async () => {
     await register(page, "database");
@@ -205,37 +141,18 @@ test("runs an HTTP DATABASE_CRUD service on its own temporary PostgreSQL and rem
     await inspector(page).getByLabel("Profile").click();
     await page.getByRole("option", { name: "DATABASE_CRUD" }).click();
     await page.getByRole("button", { name: "Add PostgreSQL" }).click();
-    const handle = await node("orders-api")
-      .locator('.react-flow__handle[data-handleid="database"]')
-      .boundingBox();
-    const target = await node("PostgreSQL").boundingBox();
-    await page.mouse.move(
-      handle!.x + handle!.width / 2,
-      handle!.y + handle!.height / 2,
-    );
-    await page.mouse.down();
-    await page.mouse.move(
-      target!.x + target!.width / 2,
-      target!.y + target!.height / 2,
-      {
-        steps: 10,
-      },
-    );
-    await page.mouse.up();
-    await expect(
-      page.getByLabel("orders-api Database PostgreSQL"),
-    ).toBeVisible();
+    await connect(page, "orders-api", "database", "Database", "PostgreSQL");
     await page.getByRole("button", { name: "Load", exact: true }).click();
     await inspector(page).getByRole("button", { name: "Add load" }).click();
     await inspector(page).getByLabel("Profile").click();
     await page.getByRole("option", { name: "REPEATED_READ" }).click();
     await inspector(page).getByLabel("Target").click();
     await page.getByRole("option", { name: "orders-api" }).click();
-    await inspector(page).getByLabel("requestsPerSecond").fill("5");
-    await inspector(page).getByLabel("virtualUsers").fill("2");
-    await inspector(page).getByLabel("durationSeconds").fill("120");
-    await inspector(page).getByLabel("datasetSize").fill("5");
-    await inspector(page).getByLabel("seed").fill("42");
+    await inspector(page).getByLabel("Requests per second").fill("5");
+    await inspector(page).getByLabel("Virtual users").fill("2");
+    await inspector(page).getByLabel("Duration").fill("120");
+    await inspector(page).getByLabel("Dataset size").fill("5");
+    await inspector(page).getByLabel("Random seed").fill("42");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(
       page.getByRole("button", { name: "Saved", exact: true }),
@@ -248,7 +165,7 @@ test("runs an HTTP DATABASE_CRUD service on its own temporary PostgreSQL and rem
     await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
     await expect(node("PostgreSQL").getByText("Healthy")).toBeVisible();
     await expect(node("orders-api").getByText("Healthy")).toBeVisible();
-    await node("orders-api").getByText("orders-api").click();
+    await select(page, "orders-api");
     const response = inspector(page).getByRole("figure", { name: "Response" });
     await expect(response).toContainText('"mode":"DATABASE_CRUD"', {
       timeout: 30_000,
@@ -258,8 +175,8 @@ test("runs an HTTP DATABASE_CRUD service on its own temporary PostgreSQL and rem
   });
 
   await test.step("Read and create items through the service; the data lives only in the experiment", async () => {
-    const [service] = container("infracture/demo-app:0.1.0");
-    const [database] = container("postgres:18.7-alpine");
+    const [service] = containers(DEMO_APP);
+    const [database] = containers("postgres:18.7-alpine");
     expect(
       docker("exec", service, "wget", "-qO-", "http://127.0.0.1:8080/items/7"),
     ).toContain('"name":"item-007"');
@@ -291,17 +208,7 @@ test("runs an HTTP DATABASE_CRUD service on its own temporary PostgreSQL and rem
       docker("container", "inspect", "-f", "{{len .Mounts}}", database),
     ).toBe("0");
     expect(
-      docker(
-        "exec",
-        "infracture-e2e-platform-postgres-1",
-        "psql",
-        "-U",
-        "infracture",
-        "-d",
-        "infracture",
-        "-tAc",
-        "select to_regclass('items') is null",
-      ),
+      platformSql("select to_regclass('items') is null"),
     ).toBe("t");
   });
 
@@ -376,9 +283,9 @@ test("sends real traffic with a constant load, stops it first and keeps its summ
     await inspector(page).getByRole("button", { name: "Add load" }).click();
     await inspector(page).getByLabel("Target").click();
     await page.getByRole("option", { name: "orders-api" }).click();
-    await inspector(page).getByLabel("requestsPerSecond").fill("5");
-    await inspector(page).getByLabel("virtualUsers").fill("2");
-    await inspector(page).getByLabel("durationSeconds").fill("120");
+    await inspector(page).getByLabel("Requests per second").fill("5");
+    await inspector(page).getByLabel("Virtual users").fill("2");
+    await inspector(page).getByLabel("Duration").fill("120");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(
       page.getByRole("button", { name: "Saved", exact: true }),
@@ -394,8 +301,8 @@ test("sends real traffic with a constant load, stops it first and keeps its summ
     await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
     await expect(inspector(page).getByText("Sending traffic")).toBeVisible();
     expect(loadContainers()).toHaveLength(1);
-    // A few seconds of real requests before Stop.
-    await page.waitForTimeout(5_000);
+    // k6's own requests, beyond the one the platform sends to show the response.
+    await waitForRequests(10);
     await shot("2-sending");
   });
 
@@ -524,18 +431,6 @@ async function savedStatelessScenario(page: Page, user: string) {
     page.getByRole("button", { name: "Saved", exact: true }),
   ).toBeVisible();
   return path;
-}
-
-function docker(...args: string[]) {
-  return execFileSync("docker", args, { encoding: "utf8" }).trim();
-}
-
-function removeQuietly(kind: string, id: string) {
-  try {
-    execFileSync("docker", [kind, "rm", "-f", id], { stdio: "ignore" });
-  } catch {
-    // Nothing to remove.
-  }
 }
 
 test("stops an experiment that is still starting and leaves nothing behind", async ({
@@ -696,7 +591,8 @@ test("keeps Run blocked while a cleanup fails and finishes it with Retry cleanup
   }
 });
 
-// scripts/test-execution-stack.sh cuts the limit to 60 s, so the test reaches it without waiting 30 minutes.
+// The server fixes the deadline of 30 minutes and then only reads it from its row, so the test brings the
+// stored deadline forward instead of waiting for it.
 test("ends the experiment at its time limit with the tab closed and shows why on return", async ({
   context,
   page,
@@ -714,7 +610,13 @@ test("ends the experiment at its time limit with the tab closed and shows why on
     await page.getByRole("button", { name: "Run" }).click();
     await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
     await expect(page.getByRole("timer", { name: "Time left" })).toHaveText(
-      /^[01]:\d\d left$/,
+      /^(30:00|29:\d\d) left$/,
+    );
+    const { id } = await (
+      await page.request.get(`${scenario}/executions/current`)
+    ).json();
+    platformSql(
+      `UPDATE executions SET deadline_at = now() + interval '15 seconds' WHERE id = ${id}`,
     );
     const current = await page.request.get(`${scenario}/executions/current`);
     ({ deadlineAt: deadline } = await current.json());
@@ -741,7 +643,7 @@ test("ends the experiment at its time limit with the tab closed and shows why on
               await context.request.get(`${scenario}/executions/current`)
             ).json()
           ).phase,
-        { timeout: 150_000, intervals: [2_000] },
+        { timeout: 90_000, intervals: [500] },
       )
       .toBe("RELEASED");
   });
@@ -878,8 +780,6 @@ test("runs WEIGHTED_CRUD against DATABASE_CRUD, rejects invalid weights, and sho
       path: testInfo.outputPath(`weighted-crud-${name}.png`),
       fullPage: true,
     });
-  const node = (name: string) =>
-    page.locator(".react-flow__node").filter({ hasText: name });
 
   await test.step("Configure DATABASE_CRUD + PostgreSQL with WEIGHTED_CRUD and reject bad weight sum", async () => {
     await register(page, "weighted");
@@ -895,28 +795,14 @@ test("runs WEIGHTED_CRUD against DATABASE_CRUD, rejects invalid weights, and sho
     await inspector(page).getByLabel("Profile").click();
     await page.getByRole("option", { name: "DATABASE_CRUD" }).click();
     await page.getByRole("button", { name: "Add PostgreSQL" }).click();
-    const handle = await node("orders-api")
-      .locator('.react-flow__handle[data-handleid="database"]')
-      .boundingBox();
-    const target = await node("PostgreSQL").boundingBox();
-    await page.mouse.move(
-      handle!.x + handle!.width / 2,
-      handle!.y + handle!.height / 2,
-    );
-    await page.mouse.down();
-    await page.mouse.move(
-      target!.x + target!.width / 2,
-      target!.y + target!.height / 2,
-      { steps: 10 },
-    );
-    await page.mouse.up();
+    await connect(page, "orders-api", "database", "Database", "PostgreSQL");
     await page.getByRole("button", { name: "Load", exact: true }).click();
     await inspector(page).getByRole("button", { name: "Add load" }).click();
     await inspector(page).getByLabel("Profile").click();
     await page.getByRole("option", { name: "WEIGHTED_CRUD" }).click();
     await inspector(page).getByLabel("Target").click();
     await page.getByRole("option", { name: "orders-api" }).click();
-    await inspector(page).getByLabel("readWeight").fill("50");
+    await inspector(page).getByLabel("Read weight").fill("50");
     await expect(inspector(page).getByText("Total: 90 / 100")).toBeVisible();
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(
@@ -924,15 +810,15 @@ test("runs WEIGHTED_CRUD against DATABASE_CRUD, rejects invalid weights, and sho
     ).toBeVisible();
     await expect(page.getByRole("button", { name: "Run" })).toBeDisabled();
 
-    await inspector(page).getByLabel("readWeight").fill("50");
-    await inspector(page).getByLabel("createWeight").fill("25");
-    await inspector(page).getByLabel("updateWeight").fill("25");
+    await inspector(page).getByLabel("Read weight").fill("50");
+    await inspector(page).getByLabel("Create weight").fill("25");
+    await inspector(page).getByLabel("Update weight").fill("25");
     await expect(inspector(page).getByText("Total: 100 / 100")).toBeVisible();
-    await inspector(page).getByLabel("requestsPerSecond").fill("5");
-    await inspector(page).getByLabel("virtualUsers").fill("2");
-    await inspector(page).getByLabel("durationSeconds").fill("120");
-    await inspector(page).getByLabel("datasetSize").fill("10");
-    await inspector(page).getByLabel("seed").fill("42");
+    await inspector(page).getByLabel("Requests per second").fill("5");
+    await inspector(page).getByLabel("Virtual users").fill("2");
+    await inspector(page).getByLabel("Duration").fill("120");
+    await inspector(page).getByLabel("Dataset size").fill("10");
+    await inspector(page).getByLabel("Random seed").fill("42");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(
       page.getByRole("button", { name: "Saved", exact: true }),
@@ -942,7 +828,8 @@ test("runs WEIGHTED_CRUD against DATABASE_CRUD, rejects invalid weights, and sho
   await test.step("Run, wait for mixed CRUD traffic, Stop, and inspect per-operation summary", async () => {
     await page.getByRole("button", { name: "Run" }).click();
     await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
-    await page.waitForTimeout(4_000);
+    // Enough for the fixed seed to send every operation.
+    await waitForRequests(25);
     await page.getByRole("button", { name: "Stop" }).click();
     await expect(status(page)).toHaveText("Completed", { timeout: 120_000 });
     const ops = inspector(page).getByRole("table", {
@@ -968,8 +855,6 @@ test("runs REPEATED_READ against CACHE_ASIDE with Redis and PostgreSQL, shows ca
       path: testInfo.outputPath(`cache-aside-${name}.png`),
       fullPage: true,
     });
-  const node = (name: string) =>
-    page.locator(".react-flow__node").filter({ hasText: name });
 
   await test.step("Configure CACHE_ASIDE connected to Redis and PostgreSQL with REPEATED_READ", async () => {
     await register(page, "cacheaside");
@@ -986,31 +871,10 @@ test("runs REPEATED_READ against CACHE_ASIDE with Redis and PostgreSQL, shows ca
     await page.getByRole("option", { name: "CACHE_ASIDE" }).click();
     await page.getByRole("button", { name: "Add Redis" }).click();
     await page.getByRole("button", { name: "Add PostgreSQL" }).click();
-    await page.getByRole("button", { name: "Fit view" }).click();
-    await page.waitForTimeout(300);
+    await fitView(page);
 
-    const connect = async (port: string, label: string, targetName: string) => {
-      const handle = await node("orders-api")
-        .locator(`.react-flow__handle[data-handleid="${port}"]`)
-        .boundingBox();
-      const target = await node(targetName).boundingBox();
-      await page.mouse.move(
-        handle!.x + handle!.width / 2,
-        handle!.y + handle!.height / 2,
-      );
-      await page.mouse.down();
-      await page.mouse.move(
-        target!.x + target!.width / 2,
-        target!.y + target!.height / 2,
-        { steps: 10 },
-      );
-      await page.mouse.up();
-      await expect(
-        page.getByRole("group", { name: `orders-api ${label} ${targetName}` }),
-      ).toBeVisible();
-    };
-    await connect("cache", "Cache", "Redis");
-    await connect("database", "Database", "PostgreSQL");
+    await connect(page, "orders-api", "cache", "Cache", "Redis");
+    await connect(page, "orders-api", "database", "Database", "PostgreSQL");
 
     await page.getByRole("button", { name: "Load", exact: true }).click();
     await inspector(page).getByRole("button", { name: "Add load" }).click();
@@ -1018,11 +882,11 @@ test("runs REPEATED_READ against CACHE_ASIDE with Redis and PostgreSQL, shows ca
     await page.getByRole("option", { name: "REPEATED_READ" }).click();
     await inspector(page).getByLabel("Target").click();
     await page.getByRole("option", { name: "orders-api" }).click();
-    await inspector(page).getByLabel("requestsPerSecond").fill("5");
-    await inspector(page).getByLabel("virtualUsers").fill("2");
-    await inspector(page).getByLabel("durationSeconds").fill("120");
-    await inspector(page).getByLabel("datasetSize").fill("5");
-    await inspector(page).getByLabel("seed").fill("42");
+    await inspector(page).getByLabel("Requests per second").fill("5");
+    await inspector(page).getByLabel("Virtual users").fill("2");
+    await inspector(page).getByLabel("Duration").fill("120");
+    await inspector(page).getByLabel("Dataset size").fill("5");
+    await inspector(page).getByLabel("Random seed").fill("42");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(
       page.getByRole("button", { name: "Saved", exact: true }),
@@ -1034,7 +898,7 @@ test("runs REPEATED_READ against CACHE_ASIDE with Redis and PostgreSQL, shows ca
     await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
 
     // Wait for at least one metrics scrape after repeated reads warm the cache.
-    await node("orders-api").click();
+    await select(page, "orders-api");
     const counters = inspector(page).getByRole("figure", { name: "Counters" });
     await expect(counters).toBeVisible({ timeout: 30_000 });
     await expect(counters).toContainText(/Cache hits[1-9]\d*/, {
@@ -1046,7 +910,7 @@ test("runs REPEATED_READ against CACHE_ASIDE with Redis and PostgreSQL, shows ca
     await shot("1-running-counters");
 
     // Redis declares no Prometheus counters of its own and must not fabricate zeros.
-    await node("Redis").click();
+    await select(page, "Redis");
     await expect(
       inspector(page).getByRole("figure", { name: "Counters" }),
     ).not.toBeVisible();
@@ -1065,17 +929,7 @@ test("runs QUEUE_PRODUCER with temporary RabbitMQ without Worker, warns, accumul
       path: testInfo.outputPath(`queue-producer-${name}.png`),
       fullPage: true,
     });
-  const node = (name: string) =>
-    page.locator(".react-flow__node").filter({ hasText: name });
-  const container = (image: string) =>
-    docker("container", "ls", "-q", "--filter", INSTANCE_LABEL)
-      .split("\n")
-      .filter(Boolean)
-      .filter((id) =>
-        docker("container", "inspect", "-f", "{{.Config.Image}}", id).startsWith(
-          image,
-        ),
-      );
+  const node = (name: string) => canvasNode(page, name);
 
   await test.step("Configure QUEUE_PRODUCER connected to RabbitMQ without Worker and observe NO_CONSUMER warning", async () => {
     await register(page, "queueprod");
@@ -1091,34 +945,16 @@ test("runs QUEUE_PRODUCER with temporary RabbitMQ without Worker, warns, accumul
     await inspector(page).getByLabel("Profile").click();
     await page.getByRole("option", { name: "QUEUE_PRODUCER" }).click();
     await page.getByRole("button", { name: "Add RabbitMQ" }).click();
-    await page.getByRole("button", { name: "Fit view" }).click();
-    await page.waitForTimeout(300);
+    await fitView(page);
 
-    const handle = await node("orders-api")
-      .locator('.react-flow__handle[data-handleid="queue"]')
-      .boundingBox();
-    const target = await node("RabbitMQ").boundingBox();
-    await page.mouse.move(
-      handle!.x + handle!.width / 2,
-      handle!.y + handle!.height / 2,
-    );
-    await page.mouse.down();
-    await page.mouse.move(
-      target!.x + target!.width / 2,
-      target!.y + target!.height / 2,
-      { steps: 10 },
-    );
-    await page.mouse.up();
-    await expect(
-      page.getByRole("group", { name: "orders-api Publishes to RabbitMQ" }),
-    ).toBeVisible();
+    await connect(page, "orders-api", "queue", "Publishes to", "RabbitMQ");
 
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(
       page.getByRole("button", { name: "Saved", exact: true }),
     ).toBeVisible();
 
-    await node("RabbitMQ").click();
+    await select(page, "RabbitMQ");
     await expect(
       inspector(page).getByText(
         "Tasks published to RabbitMQ accumulate because no Worker consumes them",
@@ -1133,7 +969,7 @@ test("runs QUEUE_PRODUCER with temporary RabbitMQ without Worker, warns, accumul
     await expect(node("RabbitMQ").getByText("Healthy")).toBeVisible();
     await expect(node("orders-api").getByText("Healthy")).toBeVisible();
 
-    await node("orders-api").click();
+    await select(page, "orders-api");
     const response = inspector(page).getByRole("figure", { name: "Response" });
     await expect(response).toContainText('"mode":"QUEUE_PRODUCER"', {
       timeout: 30_000,
@@ -1141,8 +977,8 @@ test("runs QUEUE_PRODUCER with temporary RabbitMQ without Worker, warns, accumul
     await expect(response).toContainText('"queue":"infracture.tasks"');
 
     // Publish 3 real tasks through the producer HTTP API and verify real accumulation in RabbitMQ.
-    const [service] = container("infracture/demo-app:0.1.0");
-    const [broker] = container("rabbitmq:4-management-alpine");
+    const [service] = containers(DEMO_APP);
+    const [broker] = containers("rabbitmq:4-management-alpine");
     for (let seq = 1; seq <= 3; seq++) {
       const reply = docker(
         "exec",
@@ -1177,7 +1013,7 @@ test("runs QUEUE_PRODUCER with temporary RabbitMQ without Worker, warns, accumul
     await expect(producerCounters).toContainText(/Publish failures0 tasks/);
 
     // RabbitMQ inspector shows gauges without /s rate, units, and latest reading timestamp.
-    await node("RabbitMQ").click();
+    await select(page, "RabbitMQ");
     await expect(inspector(page)).not.toContainText("No response yet");
     const brokerCounters = inspector(page).getByRole("figure", {
       name: "Counters",
@@ -1207,17 +1043,7 @@ test("runs TASK_PRODUCER against QUEUE_PRODUCER and RabbitMQ, accumulates real t
       path: testInfo.outputPath(`task-producer-${name}.png`),
       fullPage: true,
     });
-  const node = (name: string) =>
-    page.locator(".react-flow__node").filter({ hasText: name });
-  const container = (image: string) =>
-    docker("container", "ls", "-q", "--filter", INSTANCE_LABEL)
-      .split("\n")
-      .filter(Boolean)
-      .filter((id) =>
-        docker("container", "inspect", "-f", "{{.Config.Image}}", id).startsWith(
-          image,
-        ),
-      );
+  const node = (name: string) => canvasNode(page, name);
 
   await test.step("Configure TASK_PRODUCER aimed at QUEUE_PRODUCER -> RabbitMQ without Worker", async () => {
     await register(page, "taskload");
@@ -1233,34 +1059,16 @@ test("runs TASK_PRODUCER against QUEUE_PRODUCER and RabbitMQ, accumulates real t
     await inspector(page).getByLabel("Profile").click();
     await page.getByRole("option", { name: "QUEUE_PRODUCER" }).click();
     await page.getByRole("button", { name: "Add RabbitMQ" }).click();
-    await page.getByRole("button", { name: "Fit view" }).click();
-    await page.waitForTimeout(300);
+    await fitView(page);
 
-    const handle = await node("tasks-api")
-      .locator('.react-flow__handle[data-handleid="queue"]')
-      .boundingBox();
-    const target = await node("RabbitMQ").boundingBox();
-    await page.mouse.move(
-      handle!.x + handle!.width / 2,
-      handle!.y + handle!.height / 2,
-    );
-    await page.mouse.down();
-    await page.mouse.move(
-      target!.x + target!.width / 2,
-      target!.y + target!.height / 2,
-      { steps: 10 },
-    );
-    await page.mouse.up();
-    await expect(
-      page.getByRole("group", { name: "tasks-api Publishes to RabbitMQ" }),
-    ).toBeVisible();
+    await connect(page, "tasks-api", "queue", "Publishes to", "RabbitMQ");
 
     await page.getByRole("button", { name: "Load", exact: true }).click();
     await inspector(page).getByRole("button", { name: "Add load" }).click();
     await inspector(page).getByLabel("Profile").click();
     await page.getByRole("option", { name: "TASK_PRODUCER" }).click();
     await expect(
-      inspector(page).getByLabel("datasetSize"),
+      inspector(page).getByLabel("Dataset size"),
     ).not.toBeVisible();
 
     // Only QUEUE_PRODUCER is offered as a compatible target; RabbitMQ is excluded.
@@ -1270,16 +1078,16 @@ test("runs TASK_PRODUCER against QUEUE_PRODUCER and RabbitMQ, accumulates real t
     ).toHaveCount(0);
     await page.getByRole("option", { name: "tasks-api" }).click();
 
-    await inspector(page).getByLabel("requestsPerSecond").fill("2");
-    await inspector(page).getByLabel("virtualUsers").fill("2");
-    await inspector(page).getByLabel("durationSeconds").fill("30");
-    await inspector(page).getByLabel("seed").fill("42");
+    await inspector(page).getByLabel("Requests per second").fill("2");
+    await inspector(page).getByLabel("Virtual users").fill("2");
+    await inspector(page).getByLabel("Duration").fill("30");
+    await inspector(page).getByLabel("Random seed").fill("42");
 
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(
       page.getByRole("button", { name: "Saved", exact: true }),
     ).toBeVisible();
-    await node("RabbitMQ").click();
+    await select(page, "RabbitMQ");
     await expect(
       inspector(page).getByText(
         "Tasks published to RabbitMQ accumulate because no Worker consumes them",
@@ -1295,7 +1103,7 @@ test("runs TASK_PRODUCER against QUEUE_PRODUCER and RabbitMQ, accumulates real t
     await expect(node("tasks-api").getByText("Healthy")).toBeVisible();
 
     // k6 receives only the HTTP target URL and numbers, never direct RabbitMQ credentials or URL.
-    const [loadContainer] = container("infracture/load-generator:0.1.0");
+    const [loadContainer] = containers("infracture/load-generator:0.1.0");
     expect(loadContainer).toBeTruthy();
     const loadEnv = docker(
       "container",
@@ -1309,7 +1117,7 @@ test("runs TASK_PRODUCER against QUEUE_PRODUCER and RabbitMQ, accumulates real t
     expect(loadEnv).not.toContain("QUEUE_PASSWORD=");
 
     // Wait for k6 to send tasks and for RabbitMQ gauges/producer counters to reflect real accumulation.
-    await node("tasks-api").click();
+    await select(page, "tasks-api");
     const producerCounters = inspector(page).getByRole("figure", {
       name: "Counters",
     });
@@ -1318,12 +1126,12 @@ test("runs TASK_PRODUCER against QUEUE_PRODUCER and RabbitMQ, accumulates real t
     });
     await expect(producerCounters).toContainText(/Publish failures0 tasks/);
 
-    const [broker] = container("rabbitmq:4-management-alpine");
+    const [broker] = containers("rabbitmq:4-management-alpine");
     expect(
       docker("exec", broker, "rabbitmqctl", "list_queues", "-q", "name", "messages_ready"),
     ).toMatch(/infracture\.tasks\s+[1-9]\d*/);
 
-    await node("RabbitMQ").click();
+    await select(page, "RabbitMQ");
     const brokerCounters = inspector(page).getByRole("figure", {
       name: "Counters",
     });
@@ -1361,17 +1169,7 @@ test("runs TASK_PRODUCER -> QUEUE_PRODUCER -> RabbitMQ <- Worker with bounded re
       path: testInfo.outputPath(`worker-${name}.png`),
       fullPage: true,
     });
-  const node = (name: string) =>
-    page.locator(".react-flow__node").filter({ hasText: name });
-  const container = (image: string) =>
-    docker("container", "ls", "-q", "--filter", INSTANCE_LABEL)
-      .split("\n")
-      .filter(Boolean)
-      .filter((id) =>
-        docker("container", "inspect", "-f", "{{.Config.Image}}", id).startsWith(
-          image,
-        ),
-      );
+  const node = (name: string) => canvasNode(page, name);
 
   await test.step("Build TASK_PRODUCER -> QUEUE_PRODUCER -> RabbitMQ <- Worker and verify NO_CONSUMER clears", async () => {
     await register(page, "worker");
@@ -1389,33 +1187,15 @@ test("runs TASK_PRODUCER -> QUEUE_PRODUCER -> RabbitMQ <- Worker with bounded re
     await inspector(page).getByLabel("Profile").click();
     await page.getByRole("option", { name: "QUEUE_PRODUCER" }).click();
     await page.getByRole("button", { name: "Add RabbitMQ" }).click();
-    await page.getByRole("button", { name: "Fit view" }).click();
-    await page.waitForTimeout(300);
+    await fitView(page);
 
-    const producerHandle = await node("tasks-api")
-      .locator('.react-flow__handle[data-handleid="queue"]')
-      .boundingBox();
-    const brokerBox = await node("RabbitMQ").boundingBox();
-    await page.mouse.move(
-      producerHandle!.x + producerHandle!.width / 2,
-      producerHandle!.y + producerHandle!.height / 2,
-    );
-    await page.mouse.down();
-    await page.mouse.move(
-      brokerBox!.x + brokerBox!.width / 2,
-      brokerBox!.y + brokerBox!.height / 2,
-      { steps: 10 },
-    );
-    await page.mouse.up();
-    await expect(
-      page.getByRole("group", { name: "tasks-api Publishes to RabbitMQ" }),
-    ).toBeVisible();
+    await connect(page, "tasks-api", "queue", "Publishes to", "RabbitMQ");
 
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(
       page.getByRole("button", { name: "Saved", exact: true }),
     ).toBeVisible();
-    await node("RabbitMQ").click();
+    await select(page, "RabbitMQ");
     await expect(
       inspector(page).getByText(
         "Tasks published to RabbitMQ accumulate because no Worker consumes them",
@@ -1425,30 +1205,12 @@ test("runs TASK_PRODUCER -> QUEUE_PRODUCER -> RabbitMQ <- Worker with bounded re
     // Add Worker with controlled processingMs=50, failurePercent=50, maxAttempts=3 and connect to RabbitMQ.
     await page.getByRole("button", { name: "Add Worker" }).click();
     await inspector(page).getByLabel("Name").fill("tasks-worker");
-    await inspector(page).getByLabel("processingMs").fill("50");
-    await inspector(page).getByLabel("failurePercent").fill("50");
-    await inspector(page).getByLabel("maxAttempts").fill("3");
-    await page.getByRole("button", { name: "Fit view" }).click();
-    await page.waitForTimeout(300);
+    await inspector(page).getByLabel("Processing time").fill("50");
+    await inspector(page).getByLabel("Failure rate").fill("50");
+    await inspector(page).getByLabel("Max attempts").fill("3");
+    await fitView(page);
 
-    const workerHandle = await node("tasks-worker")
-      .locator('.react-flow__handle[data-handleid="queue"]')
-      .boundingBox();
-    const brokerTarget = await node("RabbitMQ").boundingBox();
-    await page.mouse.move(
-      workerHandle!.x + workerHandle!.width / 2,
-      workerHandle!.y + workerHandle!.height / 2,
-    );
-    await page.mouse.down();
-    await page.mouse.move(
-      brokerTarget!.x + brokerTarget!.width / 2,
-      brokerTarget!.y + brokerTarget!.height / 2,
-      { steps: 10 },
-    );
-    await page.mouse.up();
-    await expect(
-      page.getByRole("group", { name: "tasks-worker Consumes from RabbitMQ" }),
-    ).toBeVisible();
+    await connect(page, "tasks-worker", "queue", "Consumes from", "RabbitMQ");
 
     // Configure TASK_PRODUCER aimed at tasks-api; Worker is never offered as a target.
     await page.getByRole("button", { name: "Load", exact: true }).click();
@@ -1460,10 +1222,10 @@ test("runs TASK_PRODUCER -> QUEUE_PRODUCER -> RabbitMQ <- Worker with bounded re
       page.getByRole("option", { name: "tasks-worker" }),
     ).toHaveCount(0);
     await page.getByRole("option", { name: "tasks-api" }).click();
-    await inspector(page).getByLabel("requestsPerSecond").fill("6");
-    await inspector(page).getByLabel("virtualUsers").fill("2");
-    await inspector(page).getByLabel("durationSeconds").fill("30");
-    await inspector(page).getByLabel("seed").fill("42");
+    await inspector(page).getByLabel("Requests per second").fill("6");
+    await inspector(page).getByLabel("Virtual users").fill("2");
+    await inspector(page).getByLabel("Duration").fill("30");
+    await inspector(page).getByLabel("Random seed").fill("42");
 
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(
@@ -1471,7 +1233,7 @@ test("runs TASK_PRODUCER -> QUEUE_PRODUCER -> RabbitMQ <- Worker with bounded re
     ).toBeVisible();
 
     // Connecting Worker removed the NO_CONSUMER warning from RabbitMQ.
-    await node("RabbitMQ").click();
+    await select(page, "RabbitMQ");
     await expect(
       inspector(page).getByText(
         "Tasks published to RabbitMQ accumulate because no Worker consumes them",
@@ -1488,7 +1250,7 @@ test("runs TASK_PRODUCER -> QUEUE_PRODUCER -> RabbitMQ <- Worker with bounded re
     await expect(node("tasks-worker").getByText("Healthy")).toBeVisible();
 
     // Inspect Worker: real completed/retried/failed counters, avg processing time gauge, no HTTP response or per-worker stop control.
-    await node("tasks-worker").click();
+    await select(page, "tasks-worker");
     await expect(inspector(page)).not.toContainText("No response yet");
     await expect(
       inspector(page).getByRole("button", { name: /stop|restart|pause/i }),
@@ -1516,7 +1278,7 @@ test("runs TASK_PRODUCER -> QUEUE_PRODUCER -> RabbitMQ <- Worker with bounded re
     await shot("2-worker-counters");
 
     // Verify in RabbitMQ that exhausted tasks reached infracture.tasks.failed and real deliveries occurred.
-    const [broker] = container("rabbitmq:4-management-alpine");
+    const [broker] = containers("rabbitmq:4-management-alpine");
     expect(
       docker(
         "exec",
@@ -1529,7 +1291,7 @@ test("runs TASK_PRODUCER -> QUEUE_PRODUCER -> RabbitMQ <- Worker with bounded re
       ),
     ).toMatch(/infracture\.tasks\.failed\s+[1-9]\d*/);
 
-    await node("RabbitMQ").click();
+    await select(page, "RabbitMQ");
     const brokerCounters = inspector(page).getByRole("figure", {
       name: "Counters",
     });
@@ -1553,42 +1315,7 @@ test("runs Worker -> PostgreSQL result store, rejects dual destinations, verifie
       path: testInfo.outputPath(`worker-postgres-${name}.png`),
       fullPage: true,
     });
-  const node = (name: string) =>
-    page.locator(".react-flow__node").filter({ hasText: name });
-  const container = (image: string) =>
-    docker("container", "ls", "-q", "--filter", INSTANCE_LABEL)
-      .split("\n")
-      .filter(Boolean)
-      .filter((id) =>
-        docker("container", "inspect", "-f", "{{.Config.Image}}", id).startsWith(
-          image,
-        ),
-      );
-  const connect = async (
-    from: string,
-    port: string,
-    label: string,
-    to: string,
-  ) => {
-    const handle = await node(from)
-      .locator(`.react-flow__handle[data-handleid="${port}"]`)
-      .boundingBox();
-    const target = await node(to).boundingBox();
-    await page.mouse.move(
-      handle!.x + handle!.width / 2,
-      handle!.y + handle!.height / 2,
-    );
-    await page.mouse.down();
-    await page.mouse.move(
-      target!.x + target!.width / 2,
-      target!.y + target!.height / 2,
-      { steps: 10 },
-    );
-    await page.mouse.up();
-    await expect(
-      page.getByRole("group", { name: `${from} ${label} ${to}` }),
-    ).toBeVisible();
-  };
+  const node = (name: string) => canvasNode(page, name);
 
   await test.step("Build TASK_PRODUCER -> QUEUE_PRODUCER -> RabbitMQ <- Worker -> PostgreSQL and verify dual-destination rejection", async () => {
     await register(page, "workerpg");
@@ -1614,9 +1341,9 @@ test("runs Worker -> PostgreSQL result store, rejects dual destinations, verifie
       .getByRole("button", { name: "Add Worker", exact: true })
       .dragTo(pane, { targetPosition: { x: 80, y: 280 } });
     await inspector(page).getByLabel("Name").fill("tasks-worker");
-    await inspector(page).getByLabel("processingMs").fill("25");
-    await inspector(page).getByLabel("failurePercent").fill("0");
-    await inspector(page).getByLabel("maxAttempts").fill("3");
+    await inspector(page).getByLabel("Processing time").fill("25");
+    await inspector(page).getByLabel("Failure rate").fill("0");
+    await inspector(page).getByLabel("Max attempts").fill("3");
     await page
       .getByRole("button", { name: "Add PostgreSQL" })
       .dragTo(pane, { targetPosition: { x: 380, y: 260 } });
@@ -1625,20 +1352,19 @@ test("runs Worker -> PostgreSQL result store, rejects dual destinations, verifie
       .getByRole("button", { name: "Add Redis" })
       .dragTo(pane, { targetPosition: { x: 380, y: 420 } });
     await inspector(page).getByLabel("Name").fill("extra-cache");
-    await page.getByRole("button", { name: "Fit view" }).click();
-    await page.waitForTimeout(300);
+    await fitView(page);
 
-    await connect("tasks-api", "queue", "Publishes to", "RabbitMQ");
-    await connect("tasks-worker", "queue", "Consumes from", "RabbitMQ");
-    await connect("tasks-worker", "result", "Writes results to", "results-db");
-    await connect("tasks-worker", "result", "Writes results to", "extra-cache");
+    await connect(page, "tasks-api", "queue", "Publishes to", "RabbitMQ");
+    await connect(page, "tasks-worker", "queue", "Consumes from", "RabbitMQ");
+    await connect(page, "tasks-worker", "result", "Writes results to", "results-db");
+    await connect(page, "tasks-worker", "result", "Writes results to", "extra-cache");
 
     // Two destinations on Worker.result must fail validation and block Run while preserving the draft.
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(
       page.getByRole("button", { name: "Saved", exact: true }),
     ).toBeVisible();
-    await node("tasks-worker").click();
+    await select(page, "tasks-worker");
     await expect(
       inspector(page).getByText(
         "tasks-worker accepts at most 1 connection on port result",
@@ -1647,11 +1373,11 @@ test("runs Worker -> PostgreSQL result store, rejects dual destinations, verifie
     await expect(page.getByRole("button", { name: "Run" })).toBeDisabled();
 
     // Remove the extra Redis destination and configure TASK_PRODUCER load.
-    await node("extra-cache").click();
+    await select(page, "extra-cache");
     await inspector(page)
       .getByRole("button", { name: "Delete component" })
       .click();
-    await node("tasks-worker").click();
+    await select(page, "tasks-worker");
     await expect(
       inspector(page).getByText("Writes results to → results-db"),
     ).toBeVisible();
@@ -1662,10 +1388,10 @@ test("runs Worker -> PostgreSQL result store, rejects dual destinations, verifie
     await page.getByRole("option", { name: "TASK_PRODUCER" }).click();
     await inspector(page).getByLabel("Target").click();
     await page.getByRole("option", { name: "tasks-api" }).click();
-    await inspector(page).getByLabel("requestsPerSecond").fill("5");
-    await inspector(page).getByLabel("virtualUsers").fill("2");
-    await inspector(page).getByLabel("durationSeconds").fill("30");
-    await inspector(page).getByLabel("seed").fill("42");
+    await inspector(page).getByLabel("Requests per second").fill("5");
+    await inspector(page).getByLabel("Virtual users").fill("2");
+    await inspector(page).getByLabel("Duration").fill("30");
+    await inspector(page).getByLabel("Random seed").fill("42");
 
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(
@@ -1682,7 +1408,7 @@ test("runs Worker -> PostgreSQL result store, rejects dual destinations, verifie
     await expect(node("tasks-api").getByText("Healthy")).toBeVisible();
     await expect(node("tasks-worker").getByText("Healthy")).toBeVisible();
 
-    await node("tasks-worker").click();
+    await select(page, "tasks-worker");
     const workerCounters = inspector(page).getByRole("figure", {
       name: "Counters",
     });
@@ -1699,7 +1425,7 @@ test("runs Worker -> PostgreSQL result store, rejects dual destinations, verifie
     await shot("1-worker-counters");
 
     // Verify real rows in temporary PostgreSQL (D1 tmpfs, zero mounts) and isolation from platform PostgreSQL.
-    const [expPostgres] = container("postgres:18.7-alpine");
+    const [expPostgres] = containers("postgres:18.7-alpine");
     expect(expPostgres).toBeTruthy();
     expect(
       docker("container", "inspect", "-f", "{{len .Mounts}}", expPostgres),
@@ -1715,31 +1441,10 @@ test("runs Worker -> PostgreSQL result store, rejects dual destinations, verifie
     );
     expect(rowCount).toBeGreaterThan(0);
 
-    const platformPostgres = docker(
-      "container",
-      "ls",
-      "-q",
-      "--filter",
-      "label=com.docker.compose.project=infracture-e2e",
-      "--filter",
-      "label=com.docker.compose.service=platform-postgres",
-    );
-    expect(platformPostgres).toBeTruthy();
-    const platformTable = docker(
-      "exec",
-      platformPostgres,
-      "psql",
-      "-U",
-      "infracture",
-      "-d",
-      "infracture",
-      "-tAc",
-      "SELECT to_regclass('public.task_results')",
-    );
-    expect(platformTable).toBe("");
+    expect(platformSql("SELECT to_regclass('public.task_results')")).toBe("");
 
     // PostgreSQL inspector does not fabricate counters of its own.
-    await node("results-db").click();
+    await select(page, "results-db");
     await expect(
       inspector(page).getByRole("figure", { name: "Counters" }),
     ).not.toBeVisible();
@@ -1759,42 +1464,7 @@ test("runs Worker -> Redis result store, verifies real result:* keys with TTL, s
       path: testInfo.outputPath(`worker-redis-${name}.png`),
       fullPage: true,
     });
-  const node = (name: string) =>
-    page.locator(".react-flow__node").filter({ hasText: name });
-  const container = (image: string) =>
-    docker("container", "ls", "-q", "--filter", INSTANCE_LABEL)
-      .split("\n")
-      .filter(Boolean)
-      .filter((id) =>
-        docker("container", "inspect", "-f", "{{.Config.Image}}", id).startsWith(
-          image,
-        ),
-      );
-  const connect = async (
-    from: string,
-    port: string,
-    label: string,
-    to: string,
-  ) => {
-    const handle = await node(from)
-      .locator(`.react-flow__handle[data-handleid="${port}"]`)
-      .boundingBox();
-    const target = await node(to).boundingBox();
-    await page.mouse.move(
-      handle!.x + handle!.width / 2,
-      handle!.y + handle!.height / 2,
-    );
-    await page.mouse.down();
-    await page.mouse.move(
-      target!.x + target!.width / 2,
-      target!.y + target!.height / 2,
-      { steps: 10 },
-    );
-    await page.mouse.up();
-    await expect(
-      page.getByRole("group", { name: `${from} ${label} ${to}` }),
-    ).toBeVisible();
-  };
+  const node = (name: string) => canvasNode(page, name);
 
   await test.step("Build TASK_PRODUCER -> QUEUE_PRODUCER -> RabbitMQ <- Worker -> Redis", async () => {
     await register(page, "workerredis");
@@ -1820,26 +1490,25 @@ test("runs Worker -> Redis result store, verifies real result:* keys with TTL, s
       .getByRole("button", { name: "Add Worker", exact: true })
       .dragTo(pane, { targetPosition: { x: 80, y: 280 } });
     await inspector(page).getByLabel("Name").fill("tasks-worker");
-    await inspector(page).getByLabel("processingMs").fill("25");
-    await inspector(page).getByLabel("failurePercent").fill("0");
-    await inspector(page).getByLabel("maxAttempts").fill("3");
+    await inspector(page).getByLabel("Processing time").fill("25");
+    await inspector(page).getByLabel("Failure rate").fill("0");
+    await inspector(page).getByLabel("Max attempts").fill("3");
     await page
       .getByRole("button", { name: "Add Redis" })
       .dragTo(pane, { targetPosition: { x: 380, y: 280 } });
     await inspector(page).getByLabel("Name").fill("results-cache");
-    await page.getByRole("button", { name: "Fit view" }).click();
-    await page.waitForTimeout(300);
+    await fitView(page);
 
-    await connect("tasks-api", "queue", "Publishes to", "RabbitMQ");
-    await connect("tasks-worker", "queue", "Consumes from", "RabbitMQ");
+    await connect(page, "tasks-api", "queue", "Publishes to", "RabbitMQ");
+    await connect(page, "tasks-worker", "queue", "Consumes from", "RabbitMQ");
     await connect(
-      "tasks-worker",
+      page, "tasks-worker",
       "result",
       "Writes results to",
       "results-cache",
     );
 
-    await node("tasks-worker").click();
+    await select(page, "tasks-worker");
     await expect(
       inspector(page).getByText("Writes results to → results-cache"),
     ).toBeVisible();
@@ -1850,10 +1519,10 @@ test("runs Worker -> Redis result store, verifies real result:* keys with TTL, s
     await page.getByRole("option", { name: "TASK_PRODUCER" }).click();
     await inspector(page).getByLabel("Target").click();
     await page.getByRole("option", { name: "tasks-api" }).click();
-    await inspector(page).getByLabel("requestsPerSecond").fill("5");
-    await inspector(page).getByLabel("virtualUsers").fill("2");
-    await inspector(page).getByLabel("durationSeconds").fill("30");
-    await inspector(page).getByLabel("seed").fill("42");
+    await inspector(page).getByLabel("Requests per second").fill("5");
+    await inspector(page).getByLabel("Virtual users").fill("2");
+    await inspector(page).getByLabel("Duration").fill("30");
+    await inspector(page).getByLabel("Random seed").fill("42");
 
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(
@@ -1870,7 +1539,7 @@ test("runs Worker -> Redis result store, verifies real result:* keys with TTL, s
     await expect(node("tasks-api").getByText("Healthy")).toBeVisible();
     await expect(node("tasks-worker").getByText("Healthy")).toBeVisible();
 
-    await node("tasks-worker").click();
+    await select(page, "tasks-worker");
     const workerCounters = inspector(page).getByRole("figure", {
       name: "Counters",
     });
@@ -1887,7 +1556,7 @@ test("runs Worker -> Redis result store, verifies real result:* keys with TTL, s
     await shot("1-worker-counters");
 
     // Verify real result:* keys, valid JSON payload, positive TTL <= 1800s, and D1 zero mounts in temporary Redis.
-    const [expRedis] = container("redis:8-alpine");
+    const [expRedis] = containers("redis:8-alpine");
     expect(expRedis).toBeTruthy();
     expect(
       docker("container", "inspect", "-f", "{{len .Mounts}}", expRedis),
@@ -1921,7 +1590,7 @@ test("runs Worker -> Redis result store, verifies real result:* keys with TTL, s
     expect(typeof payload.processedAt).toBe("string");
 
     // Redis inspector does not fabricate counters of its own.
-    await node("results-cache").click();
+    await select(page, "results-cache");
     await expect(
       inspector(page).getByRole("figure", { name: "Counters" }),
     ).not.toBeVisible();
@@ -1941,33 +1610,7 @@ test("runs a ROUND_ROBIN Load Balancer over two CACHE_ASIDE backends with REPEAT
       path: testInfo.outputPath(`load-balancer-${name}.png`),
       fullPage: true,
     });
-  const node = (name: string) =>
-    page.locator(".react-flow__node").filter({ hasText: name });
-  const connect = async (
-    from: string,
-    port: string,
-    label: string,
-    to: string,
-  ) => {
-    const handle = await node(from)
-      .locator(`.react-flow__handle[data-handleid="${port}"]`)
-      .boundingBox();
-    const target = await node(to).boundingBox();
-    await page.mouse.move(
-      handle!.x + handle!.width / 2,
-      handle!.y + handle!.height / 2,
-    );
-    await page.mouse.down();
-    await page.mouse.move(
-      target!.x + target!.width / 2,
-      target!.y + target!.height / 2,
-      { steps: 10 },
-    );
-    await page.mouse.up();
-    await expect(
-      page.getByRole("group", { name: `${from} ${label} ${to}` }),
-    ).toBeVisible();
-  };
+  const node = (name: string) => canvasNode(page, name);
 
   let scenarioPath = "";
 
@@ -1988,13 +1631,13 @@ test("runs a ROUND_ROBIN Load Balancer over two CACHE_ASIDE backends with REPEAT
       .dragTo(pane, { targetPosition: { x: 70, y: 180 } });
     await inspector(page).getByLabel("Name").fill("edge-lb");
     await inspector(page)
-      .getByLabel("healthCheckIntervalMs", { exact: true })
+      .getByLabel("Health check interval", { exact: true })
       .fill("1000");
     await inspector(page)
-      .getByLabel("unhealthyThreshold", { exact: true })
+      .getByLabel("Unhealthy threshold", { exact: true })
       .fill("2");
     await inspector(page)
-      .getByLabel("healthyThreshold", { exact: true })
+      .getByLabel("Healthy threshold", { exact: true })
       .fill("2");
 
     await page
@@ -2018,15 +1661,14 @@ test("runs a ROUND_ROBIN Load Balancer over two CACHE_ASIDE backends with REPEAT
       .getByRole("button", { name: "Add Redis" })
       .dragTo(pane, { targetPosition: { x: 590, y: 290 } });
 
-    await page.getByRole("button", { name: "Fit view" }).click();
-    await page.waitForTimeout(300);
+    await fitView(page);
 
-    await connect("edge-lb", "backends", "Backends", "api-1");
-    await connect("edge-lb", "backends", "Backends", "api-2");
-    await connect("api-1", "database", "Database", "PostgreSQL");
-    await connect("api-1", "cache", "Cache", "Redis");
-    await connect("api-2", "database", "Database", "PostgreSQL");
-    await connect("api-2", "cache", "Cache", "Redis");
+    await connect(page, "edge-lb", "backends", "Backends", "api-1");
+    await connect(page, "edge-lb", "backends", "Backends", "api-2");
+    await connect(page, "api-1", "database", "Database", "PostgreSQL");
+    await connect(page, "api-1", "cache", "Cache", "Redis");
+    await connect(page, "api-2", "database", "Database", "PostgreSQL");
+    await connect(page, "api-2", "cache", "Cache", "Redis");
 
     await page.getByRole("button", { name: "Load", exact: true }).click();
     await inspector(page).getByRole("button", { name: "Add load" }).click();
@@ -2034,11 +1676,11 @@ test("runs a ROUND_ROBIN Load Balancer over two CACHE_ASIDE backends with REPEAT
     await page.getByRole("option", { name: "REPEATED_READ" }).click();
     await inspector(page).getByLabel("Target").click();
     await page.getByRole("option", { name: "edge-lb" }).click();
-    await inspector(page).getByLabel("requestsPerSecond").fill("6");
-    await inspector(page).getByLabel("virtualUsers").fill("2");
-    await inspector(page).getByLabel("durationSeconds").fill("120");
-    await inspector(page).getByLabel("datasetSize").fill("10");
-    await inspector(page).getByLabel("seed").fill("7");
+    await inspector(page).getByLabel("Requests per second").fill("6");
+    await inspector(page).getByLabel("Virtual users").fill("2");
+    await inspector(page).getByLabel("Duration").fill("120");
+    await inspector(page).getByLabel("Dataset size").fill("10");
+    await inspector(page).getByLabel("Random seed").fill("7");
 
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(
@@ -2114,7 +1756,7 @@ test("runs a ROUND_ROBIN Load Balancer over two CACHE_ASIDE backends with REPEAT
       )
       .toBe(true);
 
-    await node("edge-lb").click();
+    await select(page, "edge-lb");
     const lbCounters = inspector(page).getByRole("figure", {
       name: "Counters",
     });
@@ -2128,7 +1770,7 @@ test("runs a ROUND_ROBIN Load Balancer over two CACHE_ASIDE backends with REPEAT
   });
 
   await test.step("Stop api-1 container: execution stays Running while api-2 is healthy, api-1 becomes DOWN, and api-2 absorbs all traffic", async () => {
-    const containers = docker(
+    const backends = docker(
       "container",
       "ls",
       "-q",
@@ -2139,8 +1781,8 @@ test("runs a ROUND_ROBIN Load Balancer over two CACHE_ASIDE backends with REPEAT
     )
       .split("\n")
       .filter(Boolean);
-    expect(containers).toHaveLength(1);
-    api1Container = containers[0];
+    expect(backends).toHaveLength(1);
+    api1Container = backends[0];
     docker("stop", api1Container);
 
     await expect(
@@ -2196,7 +1838,7 @@ test("runs a ROUND_ROBIN Load Balancer over two CACHE_ASIDE backends with REPEAT
     await expect(
       node("api-1").getByText("Healthy", { exact: true }),
     ).toBeVisible({
-      timeout: 45_000,
+      timeout: 60_000,
     });
 
     await expect

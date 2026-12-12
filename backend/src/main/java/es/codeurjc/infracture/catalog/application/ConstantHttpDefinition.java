@@ -5,7 +5,6 @@ import es.codeurjc.infracture.catalog.domain.ParameterContract;
 import es.codeurjc.infracture.catalog.domain.WorkloadContract;
 import es.codeurjc.infracture.catalog.domain.WorkloadProfileDefinition;
 import java.util.List;
-import java.util.Map;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
@@ -14,10 +13,13 @@ import org.springframework.stereotype.Component;
 public class ConstantHttpDefinition implements WorkloadProfileDefinition {
 
     private static final WorkloadContract CONTRACT = new WorkloadContract("CONSTANT_HTTP", 1, List.of(
-            new ParameterContract("requestsPerSecond", 1, 50),
-            new ParameterContract("virtualUsers", 1, 20),
-            new ParameterContract("durationSeconds", 10, 600)), List.of(Capability.HTTP),
-            Map.of("requestsPerSecond", 5, "virtualUsers", 2, "durationSeconds", 60), List.of());
+            new ParameterContract("requestsPerSecond", "Requests per second", "req/s",
+                    "Target arrival rate of HTTP requests sent to the target node.", 1, 50, 5),
+            new ParameterContract("virtualUsers", "Virtual users", "VUs",
+                    "Maximum requests kept in flight at the same time.", 1, 20, 2),
+            new ParameterContract("durationSeconds", "Duration", "s",
+                    "Total time the load generator sends traffic.", 10, 600, 60)),
+            List.of(Capability.HTTP), List.of());
 
     @Override
     public WorkloadContract contract() {

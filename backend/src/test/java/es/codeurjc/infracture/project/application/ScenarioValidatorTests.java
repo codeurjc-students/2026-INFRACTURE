@@ -52,16 +52,16 @@ class ScenarioValidatorTests {
             "Cold cache", null);
     private final Map<String, ComponentTemplate> templates = Map.of(
             "http-service", new ComponentTemplate("http-service", "HTTP Service", ComponentType.HTTP_SERVICE, true,
-                    new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0))),
+                    new ComponentConfiguration("STATELESS", httpParams(0))),
             "redis",
             new ComponentTemplate("redis", "Redis", ComponentType.REDIS, true,
                     new ComponentConfiguration("DEFAULT", Map.of())),
             "postgresql", new ComponentTemplate("postgresql", "PostgreSQL", ComponentType.POSTGRESQL, true,
-                    new ComponentConfiguration("DEFAULT", Map.of())),
+                    new ComponentConfiguration("DEFAULT", pgParams())),
             "rabbitmq", new ComponentTemplate("rabbitmq", "RabbitMQ", ComponentType.RABBITMQ, true,
                     new ComponentConfiguration("DEFAULT", Map.of())),
             "worker", new ComponentTemplate("worker", "Worker", ComponentType.WORKER, true,
-                    new ComponentConfiguration("CONSUMER", Map.of())),
+                    new ComponentConfiguration("CONSUMER", workerParams())),
             "load-balancer", new ComponentTemplate("load-balancer", "Load Balancer", ComponentType.LOAD_BALANCER, true,
                     new ComponentConfiguration("ROUND_ROBIN",
                             Map.of("healthCheckIntervalMs", 2000, "unhealthyThreshold", 2, "healthyThreshold", 2))));
@@ -69,7 +69,7 @@ class ScenarioValidatorTests {
     @Test
     void findsNoIssuesInAGraphThatFollowsItsContracts() {
         scenario.replaceGraph(1, List.of(
-                node(ORDERS, "http-service", "orders-api", "STATELESS", Map.of("responseDelayMs", 250)),
+                node(ORDERS, "http-service", "orders-api", "STATELESS", httpParams(250)),
                 node(CACHE, "redis", "cache", "DEFAULT", Map.of())), List.of(), null, templates);
 
         assertThat(withoutLoad(validator.validate(scenario))).isEmpty();
@@ -78,7 +78,7 @@ class ScenarioValidatorTests {
     @Test
     void reportsContractProblemsAsErrorsOnTheNodeAndField() {
         scenario.replaceGraph(1, List.of(
-                node(ORDERS, "http-service", "orders-api", "STATELESS", Map.of("responseDelayMs", 9000)),
+                node(ORDERS, "http-service", "orders-api", "STATELESS", httpParams(9000)),
                 node(CACHE, "redis", "cache", "CACHE_ASIDE", Map.of())), List.of(), null, templates);
 
         assertThat(withoutLoad(validator.validate(scenario))).containsExactly(
@@ -92,9 +92,9 @@ class ScenarioValidatorTests {
     @Test
     void acceptsConnectionsWhoseTargetOffersWhatThePortNeeds() {
         scenario.replaceGraph(1, List.of(
-                node(ORDERS, "http-service", "orders-api", "CACHE_ASIDE", Map.of("responseDelayMs", 0)),
+                node(ORDERS, "http-service", "orders-api", "CACHE_ASIDE", cacheAsideParams()),
                 node(CACHE, "redis", "cache", "DEFAULT", Map.of()),
-                node(DATABASE, "postgresql", "orders-db", "DEFAULT", Map.of()),
+                node(DATABASE, "postgresql", "orders-db", "DEFAULT", pgParams()),
                 node(BROKER, "rabbitmq", "tasks", "DEFAULT", Map.of()),
                 node(WORKER, "worker", "worker", "CONSUMER", workerParams())),
                 List.of(
@@ -110,7 +110,7 @@ class ScenarioValidatorTests {
     @Test
     void reportsConnectionsThatTheirProfileNoLongerAllowsAsErrors() {
         scenario.replaceGraph(1, List.of(
-                node(ORDERS, "http-service", "orders-api", "STATELESS", Map.of("responseDelayMs", 0)),
+                node(ORDERS, "http-service", "orders-api", "STATELESS", httpParams(0)),
                 node(WORKER, "worker", "worker", "CONSUMER", workerParams()),
                 node(CACHE, "redis", "cache", "DEFAULT", Map.of())),
                 List.of(
@@ -144,7 +144,7 @@ class ScenarioValidatorTests {
     @Test
     void reportsPortsWithFewerConnectionsThanTheirMinimumOnTheNode() {
         scenario.replaceGraph(1, List.of(
-                node(ORDERS, "http-service", "orders-api", "DATABASE_CRUD", Map.of("responseDelayMs", 0)),
+                node(ORDERS, "http-service", "orders-api", "DATABASE_CRUD", httpParams(0)),
                 node(WORKER, "worker", "worker", "CONSUMER", workerParams())), List.of(), null, templates);
 
         assertThat(withoutLoad(validator.validate(scenario))).containsExactly(
@@ -161,7 +161,7 @@ class ScenarioValidatorTests {
         scenario.replaceGraph(1, List.of(
                 node(WORKER, "worker", "worker", "CONSUMER", workerParams()),
                 node(BROKER, "rabbitmq", "tasks", "DEFAULT", Map.of()),
-                node(DATABASE, "postgresql", "orders-db", "DEFAULT", Map.of()),
+                node(DATABASE, "postgresql", "orders-db", "DEFAULT", pgParams()),
                 node(CACHE, "redis", "cache", "DEFAULT", Map.of())),
                 List.of(
                         new Connection(WORKER, "queue", BROKER),
@@ -178,9 +178,9 @@ class ScenarioValidatorTests {
     @Test
     void reportsTheConnectionThatClosesEachCycleIncludingSelfCalls() {
         scenario.replaceGraph(1, List.of(
-                node(GATEWAY, "http-service", "gateway", "DOWNSTREAM_HTTP", Map.of("responseDelayMs", 0)),
-                node(ORDERS, "http-service", "orders-api", "DOWNSTREAM_HTTP", Map.of("responseDelayMs", 0)),
-                node(CACHE, "http-service", "echo", "DOWNSTREAM_HTTP", Map.of("responseDelayMs", 0))),
+                node(GATEWAY, "http-service", "gateway", "DOWNSTREAM_HTTP", downstreamParams()),
+                node(ORDERS, "http-service", "orders-api", "DOWNSTREAM_HTTP", downstreamParams()),
+                node(CACHE, "http-service", "echo", "DOWNSTREAM_HTTP", downstreamParams())),
                 List.of(
                         new Connection(GATEWAY, "downstream", ORDERS),
                         new Connection(ORDERS, "downstream", GATEWAY),
@@ -198,11 +198,11 @@ class ScenarioValidatorTests {
     @Test
     void acceptsAcyclicChainsAndSharedDependencies() {
         scenario.replaceGraph(1, List.of(
-                node(GATEWAY, "http-service", "gateway", "DOWNSTREAM_HTTP", Map.of("responseDelayMs", 0)),
-                node(ORDERS, "http-service", "orders-api", "CACHE_ASIDE", Map.of("responseDelayMs", 0)),
+                node(GATEWAY, "http-service", "gateway", "DOWNSTREAM_HTTP", downstreamParams()),
+                node(ORDERS, "http-service", "orders-api", "CACHE_ASIDE", cacheAsideParams()),
                 node(CACHE, "redis", "cache", "DEFAULT", Map.of()),
-                node(DATABASE, "postgresql", "orders-db", "DEFAULT", Map.of()),
-                node(PRODUCER, "http-service", "tasks-api", "QUEUE_PRODUCER", Map.of("responseDelayMs", 0)),
+                node(DATABASE, "postgresql", "orders-db", "DEFAULT", pgParams()),
+                node(PRODUCER, "http-service", "tasks-api", "QUEUE_PRODUCER", httpParams(0)),
                 node(BROKER, "rabbitmq", "tasks", "DEFAULT", Map.of()),
                 node(WORKER, "worker", "worker", "CONSUMER", workerParams())),
                 List.of(
@@ -227,7 +227,7 @@ class ScenarioValidatorTests {
     @Test
     void warnsWhenTasksReachABrokerThatNoWorkerConsumes() {
         scenario.replaceGraph(1, List.of(
-                node(PRODUCER, "http-service", "tasks-api", "QUEUE_PRODUCER", Map.of("responseDelayMs", 0)),
+                node(PRODUCER, "http-service", "tasks-api", "QUEUE_PRODUCER", httpParams(0)),
                 node(BROKER, "rabbitmq", "tasks", "DEFAULT", Map.of())),
                 List.of(
                         new Connection(PRODUCER, "queue", BROKER)),
@@ -377,9 +377,8 @@ class ScenarioValidatorTests {
     @Test
     void acceptsRepeatedReadOnADatabaseCrudServiceAndRejectsIncompatibleTargetOrDatasetSize() {
         UUID database = UUID.randomUUID();
-        ComponentDraft crud = node(ORDERS, "http-service", "orders-api", "DATABASE_CRUD",
-                Map.of("responseDelayMs", 0));
-        ComponentDraft pg = node(database, "postgresql", "orders-db", "DEFAULT", Map.of());
+        ComponentDraft crud = node(ORDERS, "http-service", "orders-api", "DATABASE_CRUD", httpParams(0));
+        ComponentDraft pg = node(database, "postgresql", "orders-db", "DEFAULT", pgParams());
         Map<String, Integer> repeated = Map.of("requestsPerSecond", 10, "virtualUsers", 4, "durationSeconds", 60,
                 "datasetSize", 10);
 
@@ -401,24 +400,23 @@ class ScenarioValidatorTests {
                 templates);
         assertThat(validator.validate(scenario)).containsExactly(
                 new ValidationIssue(Severity.ERROR, "PARAMETER_OUT_OF_RANGE",
-                        "datasetSize must be between 1 and 100", LOAD, "datasetSize"));
+                        "datasetSize must be between 1 and 1000", LOAD, "datasetSize"));
 
         scenario.replaceGraph(4, List.of(crud, pg), List.of(new Connection(ORDERS, "database", database)),
                 load(ORDERS, "REPEATED_READ",
-                        Map.of("requestsPerSecond", 10, "virtualUsers", 4, "durationSeconds", 60, "datasetSize", 101),
+                        Map.of("requestsPerSecond", 10, "virtualUsers", 4, "durationSeconds", 60, "datasetSize", 1001),
                         42),
                 templates);
         assertThat(validator.validate(scenario)).containsExactly(
                 new ValidationIssue(Severity.ERROR, "PARAMETER_OUT_OF_RANGE",
-                        "datasetSize must be between 1 and 100", LOAD, "datasetSize"));
+                        "datasetSize must be between 1 and 1000", LOAD, "datasetSize"));
     }
 
     @Test
     void acceptsWeightedCrudWithValidWeightsAndRejectsBadSumsOrIncompatibleTargets() {
         UUID database = UUID.randomUUID();
-        ComponentDraft crud = node(ORDERS, "http-service", "orders-api", "DATABASE_CRUD",
-                Map.of("responseDelayMs", 0));
-        ComponentDraft pg = node(database, "postgresql", "orders-db", "DEFAULT", Map.of());
+        ComponentDraft crud = node(ORDERS, "http-service", "orders-api", "DATABASE_CRUD", httpParams(0));
+        ComponentDraft pg = node(database, "postgresql", "orders-db", "DEFAULT", pgParams());
         Map<String, Integer> valid = Map.of("requestsPerSecond", 10, "virtualUsers", 4, "durationSeconds", 60,
                 "datasetSize", 10, "readWeight", 60, "createWeight", 20, "updateWeight", 20);
 
@@ -462,8 +460,7 @@ class ScenarioValidatorTests {
 
     @Test
     void acceptsTaskProducerOnlyOnQueueProducerAndRejectsBrokerWorkerOrOtherHttpTargets() {
-        ComponentDraft producer = node(PRODUCER, "http-service", "tasks-api", "QUEUE_PRODUCER",
-                Map.of("responseDelayMs", 0));
+        ComponentDraft producer = node(PRODUCER, "http-service", "tasks-api", "QUEUE_PRODUCER", httpParams(0));
         ComponentDraft broker = node(BROKER, "rabbitmq", "tasks-broker", "DEFAULT", Map.of());
         ComponentDraft worker = node(WORKER, "worker", "tasks-worker", "CONSUMER", workerParams());
         Map<String, Integer> valid = constantHttp(5, 2, 60);
@@ -530,7 +527,7 @@ class ScenarioValidatorTests {
     void validatesWorkerConsumerParametersAndBounds() {
         scenario.replaceGraph(1, List.of(
                 node(WORKER, "worker", "tasks-worker", "CONSUMER",
-                        Map.of("processingMs", -1, "failurePercent", 101, "maxAttempts", 6)),
+                        Map.of("processingMs", -1, "concurrency", 21, "failurePercent", 101, "maxAttempts", 6)),
                 node(BROKER, "rabbitmq", "tasks-broker", "DEFAULT", Map.of())),
                 List.of(new Connection(WORKER, "queue", BROKER)), null, templates);
 
@@ -538,6 +535,9 @@ class ScenarioValidatorTests {
                 new ValidationIssue(Severity.ERROR, "PARAMETER_OUT_OF_RANGE",
                         "processingMs must be between 0 and 5000",
                         new Target(Kind.COMPONENT, WORKER.toString()), "processingMs"),
+                new ValidationIssue(Severity.ERROR, "PARAMETER_OUT_OF_RANGE",
+                        "concurrency must be between 1 and 20",
+                        new Target(Kind.COMPONENT, WORKER.toString()), "concurrency"),
                 new ValidationIssue(Severity.ERROR, "PARAMETER_OUT_OF_RANGE",
                         "failurePercent must be between 0 and 100",
                         new Target(Kind.COMPONENT, WORKER.toString()), "failurePercent"),
@@ -552,8 +552,8 @@ class ScenarioValidatorTests {
         UUID secondCache = UUID.randomUUID();
         ComponentDraft worker = node(WORKER, "worker", "tasks-worker", "CONSUMER", workerParams());
         ComponentDraft broker = node(BROKER, "rabbitmq", "tasks-broker", "DEFAULT", Map.of());
-        ComponentDraft db1 = node(DATABASE, "postgresql", "results-db-1", "DEFAULT", Map.of());
-        ComponentDraft db2 = node(secondDb, "postgresql", "results-db-2", "DEFAULT", Map.of());
+        ComponentDraft db1 = node(DATABASE, "postgresql", "results-db-1", "DEFAULT", pgParams());
+        ComponentDraft db2 = node(secondDb, "postgresql", "results-db-2", "DEFAULT", pgParams());
         ComponentDraft cache1 = node(CACHE, "redis", "results-cache-1", "DEFAULT", Map.of());
         ComponentDraft cache2 = node(secondCache, "redis", "results-cache-2", "DEFAULT", Map.of());
 
@@ -620,10 +620,9 @@ class ScenarioValidatorTests {
     @Test
     void computesLoadBalancerCapabilitiesAsHttpPlusIntersectionOfBackends() {
         ComponentDraft lb = loadBalancer(BALANCER, "edge-lb", "ROUND_ROBIN");
-        ComponentDraft cacheApi1 = node(ORDERS, "http-service", "api-1", "CACHE_ASIDE", Map.of("responseDelayMs", 0));
-        ComponentDraft cacheApi2 = node(BACKEND_TWO, "http-service", "api-2", "CACHE_ASIDE",
-                Map.of("responseDelayMs", 0));
-        ComponentDraft db = node(DATABASE, "postgresql", "orders-db", "DEFAULT", Map.of());
+        ComponentDraft cacheApi1 = node(ORDERS, "http-service", "api-1", "CACHE_ASIDE", cacheAsideParams());
+        ComponentDraft cacheApi2 = node(BACKEND_TWO, "http-service", "api-2", "CACHE_ASIDE", cacheAsideParams());
+        ComponentDraft db = node(DATABASE, "postgresql", "orders-db", "DEFAULT", pgParams());
         ComponentDraft cache = node(CACHE, "redis", "orders-cache", "DEFAULT", Map.of());
         Workload repeatedRead = load(BALANCER, "REPEATED_READ",
                 Map.of("requestsPerSecond", 5, "virtualUsers", 2, "durationSeconds", 30, "datasetSize", 10), 7);
@@ -650,8 +649,7 @@ class ScenarioValidatorTests {
         assertThat(validator.validate(scenario)).isEmpty();
 
         // Mixed CACHE_ASIDE + STATELESS -> intersection is only HTTP; REPEATED_READ fails.
-        ComponentDraft stateless2 = node(BACKEND_TWO, "http-service", "api-2", "STATELESS",
-                Map.of("responseDelayMs", 0));
+        ComponentDraft stateless2 = node(BACKEND_TWO, "http-service", "api-2", "STATELESS", httpParams(0));
         scenario.replaceGraph(3, List.of(lb, cacheApi1, stateless2, db, cache), List.of(
                 new Connection(BALANCER, "backends", ORDERS),
                 new Connection(BALANCER, "backends", BACKEND_TWO),
@@ -663,9 +661,8 @@ class ScenarioValidatorTests {
                 LOAD, "targetKey"));
 
         // Two QUEUE_PRODUCER backends -> LB offers HTTP + TASK_CREATE; TASK_PRODUCER succeeds.
-        ComponentDraft prod1 = node(ORDERS, "http-service", "prod-1", "QUEUE_PRODUCER", Map.of("responseDelayMs", 0));
-        ComponentDraft prod2 = node(BACKEND_TWO, "http-service", "prod-2", "QUEUE_PRODUCER",
-                Map.of("responseDelayMs", 0));
+        ComponentDraft prod1 = node(ORDERS, "http-service", "prod-1", "QUEUE_PRODUCER", httpParams(0));
+        ComponentDraft prod2 = node(BACKEND_TWO, "http-service", "prod-2", "QUEUE_PRODUCER", httpParams(0));
         ComponentDraft broker = node(BROKER, "rabbitmq", "tasks-broker", "DEFAULT", Map.of());
         ComponentDraft worker = node(WORKER, "worker", "tasks-worker", "CONSUMER", workerParams());
         Workload taskLoad = load(BALANCER, "TASK_PRODUCER", constantHttp(5, 2, 30), 7);
@@ -691,13 +688,13 @@ class ScenarioValidatorTests {
                 "MISSING_CONNECTION", "edge-lb needs at least 1 connection on port backends",
                 new Target(Kind.COMPONENT, BALANCER.toString()), "backends"));
 
-        // 11 backends exceed max cardinality 10.
+        // 11 backends exceed the maximum of 10, while 12 nodes still fit the quota.
         java.util.List<ComponentDraft> tooManyNodes = new java.util.ArrayList<>();
         java.util.List<Connection> tooManyConnections = new java.util.ArrayList<>();
         tooManyNodes.add(lb);
         for (int i = 0; i < 11; i++) {
             UUID id = UUID.randomUUID();
-            tooManyNodes.add(node(id, "http-service", "api-" + i, "STATELESS", Map.of("responseDelayMs", 0)));
+            tooManyNodes.add(node(id, "http-service", "api-" + i, "STATELESS", httpParams(0)));
             tooManyConnections.add(new Connection(BALANCER, "backends", id));
         }
         scenario.replaceGraph(2, tooManyNodes, tooManyConnections, constantLoad, templates);
@@ -706,46 +703,227 @@ class ScenarioValidatorTests {
                 new Target(Kind.COMPONENT, BALANCER.toString()), "backends"));
 
         // Non-HTTP backend (PostgreSQL) reports CAPABILITY_MISMATCH and never leaks SQL_DATABASE through LB.
-        ComponentDraft db = node(DATABASE, "postgresql", "orders-db", "DEFAULT", Map.of());
-        ComponentDraft crud = node(ORDERS, "http-service", "crud-api", "DATABASE_CRUD", Map.of("responseDelayMs", 0));
+        ComponentDraft db = node(DATABASE, "postgresql", "orders-db", "DEFAULT", pgParams());
+        ComponentDraft crud = node(ORDERS, "http-service", "crud-api", "DATABASE_CRUD", httpParams(0));
         scenario.replaceGraph(3, List.of(lb, db, crud), List.of(
                 new Connection(BALANCER, "backends", DATABASE),
                 new Connection(ORDERS, "database", BALANCER)), null, templates);
         assertThat(withoutLoad(validator.validate(scenario)))
-                .extracting(ValidationIssue::code)
-                .containsExactly("CAPABILITY_MISMATCH", "CAPABILITY_MISMATCH");
+                .extracting(ValidationIssue::severity, ValidationIssue::code)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(Severity.WARNING, "SINGLE_BACKEND"),
+                        org.assertj.core.groups.Tuple.tuple(Severity.ERROR, "CAPABILITY_MISMATCH"),
+                        org.assertj.core.groups.Tuple.tuple(Severity.ERROR, "CAPABILITY_MISMATCH"));
 
         // Unknown backend profile returns null from offeredCapabilities so workload gets no misleading mismatch.
         ComponentDraft unknownBackend = node(ORDERS, "http-service", "broken-api", "NON_EXISTENT", Map.of());
         scenario.replaceGraph(4, List.of(lb, unknownBackend), List.of(new Connection(BALANCER, "backends", ORDERS)),
                 repeatedRead, templates);
         assertThat(validator.validate(scenario))
-                .extracting(ValidationIssue::code)
-                .containsExactly("UNKNOWN_PROFILE");
+                .extracting(ValidationIssue::severity, ValidationIssue::code)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(Severity.WARNING, "SINGLE_BACKEND"),
+                        org.assertj.core.groups.Tuple.tuple(Severity.ERROR, "UNKNOWN_PROFILE"));
 
         // Cycle through Load Balancer (LB -> DOWNSTREAM_HTTP -> LB) is rejected cleanly without infinite recursion.
-        ComponentDraft downstream = node(GATEWAY, "http-service", "gateway-api", "DOWNSTREAM_HTTP",
-                Map.of("responseDelayMs", 0));
+        ComponentDraft downstream = node(GATEWAY, "http-service", "gateway-api", "DOWNSTREAM_HTTP", downstreamParams());
         scenario.replaceGraph(5, List.of(lb, downstream), List.of(
                 new Connection(BALANCER, "backends", GATEWAY),
                 new Connection(GATEWAY, "downstream", BALANCER)), constantLoad, templates);
         assertThat(validator.validate(scenario))
-                .extracting(ValidationIssue::code)
-                .containsExactly("DEPENDENCY_CYCLE");
+                .extracting(ValidationIssue::severity, ValidationIssue::code)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(Severity.WARNING, "SINGLE_BACKEND"),
+                        org.assertj.core.groups.Tuple.tuple(Severity.ERROR, "DEPENDENCY_CYCLE"));
+    }
+
+    @Test
+    void warnsOnSingleBackendLoadBalancerWithoutBlockingRun() {
+        ComponentDraft lb = loadBalancer(BALANCER, "edge-lb", "ROUND_ROBIN");
+        ComponentDraft api = stateless(ORDERS);
+        Workload load = load(BALANCER, "CONSTANT_HTTP", constantHttp(5, 2, 30), 7);
+        scenario.replaceGraph(1, List.of(lb, api), List.of(new Connection(BALANCER, "backends", ORDERS)), load,
+                templates);
+
+        assertThat(validator.validate(scenario)).containsExactly(new ValidationIssue(Severity.WARNING,
+                "SINGLE_BACKEND",
+                "edge-lb has only one backend on port backends, so traffic is not distributed and there is no failover",
+                new Target(Kind.COMPONENT, BALANCER.toString()), "backends"));
+    }
+
+    @Test
+    void forwardsCapabilitiesThroughDownstreamHttpAndStackedGatewaysWithLoadBalancers() {
+        ComponentDraft gateway = node(GATEWAY, "http-service", "gateway-api", "DOWNSTREAM_HTTP", downstreamParams());
+        ComponentDraft lb = loadBalancer(BALANCER, "edge-lb", "ROUND_ROBIN");
+        ComponentDraft api1 = node(ORDERS, "http-service", "api-1", "CACHE_ASIDE", cacheAsideParams());
+        ComponentDraft api2 = node(BACKEND_TWO, "http-service", "api-2", "CACHE_ASIDE", cacheAsideParams());
+        ComponentDraft db = node(DATABASE, "postgresql", "orders-db", "DEFAULT", pgParams());
+        ComponentDraft cache = node(CACHE, "redis", "orders-cache", "DEFAULT", Map.of());
+        Workload weightedCrud = load(GATEWAY, "WEIGHTED_CRUD", Map.of("requestsPerSecond", 5, "virtualUsers", 2,
+                "durationSeconds", 30, "datasetSize", 10, "readWeight", 60, "createWeight", 20, "updateWeight", 20), 7);
+
+        // Gateway -> LB -> 2x CACHE_ASIDE
+        scenario.replaceGraph(1, List.of(gateway, lb, api1, api2, db, cache), List.of(
+                new Connection(GATEWAY, "downstream", BALANCER),
+                new Connection(BALANCER, "backends", ORDERS),
+                new Connection(BALANCER, "backends", BACKEND_TWO),
+                new Connection(ORDERS, "database", DATABASE),
+                new Connection(ORDERS, "cache", CACHE),
+                new Connection(BACKEND_TWO, "database", DATABASE),
+                new Connection(BACKEND_TWO, "cache", CACHE)), weightedCrud, templates);
+        assertThat(validator.validate(scenario)).isEmpty();
+
+        ComponentDraft producer = node(PRODUCER, "http-service", "tasks-api", "QUEUE_PRODUCER", httpParams(0));
+        ComponentDraft broker = node(BROKER, "rabbitmq", "tasks-broker", "DEFAULT", Map.of());
+        ComponentDraft worker = node(WORKER, "worker", "tasks-worker", "CONSUMER", workerParams());
+        Workload taskLoad = load(GATEWAY, "TASK_PRODUCER", constantHttp(5, 2, 30), 7);
+        scenario.replaceGraph(2, List.of(gateway, producer, broker, worker), List.of(
+                new Connection(GATEWAY, "downstream", PRODUCER),
+                new Connection(PRODUCER, "queue", BROKER),
+                new Connection(WORKER, "queue", BROKER)), taskLoad, templates);
+        assertThat(validator.validate(scenario)).isEmpty();
+    }
+
+    @Test
+    void rejectsLoadsThatTheForwardedDownstreamCannotServe() {
+        ComponentDraft gateway = node(GATEWAY, "http-service", "gateway-api", "DOWNSTREAM_HTTP", downstreamParams());
+        Map<String, Integer> repeated = Map.of("requestsPerSecond", 5, "virtualUsers", 2, "durationSeconds", 30,
+                "datasetSize", 10);
+        Map<String, Integer> weighted = Map.of("requestsPerSecond", 5, "virtualUsers", 2, "durationSeconds", 30,
+                "datasetSize", 10, "readWeight", 60, "createWeight", 20, "updateWeight", 20);
+
+        scenario.replaceGraph(1, List.of(gateway, stateless(ORDERS)),
+                List.of(new Connection(GATEWAY, "downstream", ORDERS)),
+                load(GATEWAY, "REPEATED_READ", repeated, 7), templates);
+        assertThat(validator.validate(scenario)).containsExactly(new ValidationIssue(Severity.ERROR,
+                "CAPABILITY_MISMATCH",
+                "The load REPEATED_READ needs HTTP and RESOURCE_READ, which gateway-api does not offer", LOAD,
+                "targetKey"));
+
+        ComponentDraft producer = node(PRODUCER, "http-service", "tasks-api", "QUEUE_PRODUCER", httpParams(0));
+        ComponentDraft broker = node(BROKER, "rabbitmq", "tasks-broker", "DEFAULT", Map.of());
+        ComponentDraft worker = node(WORKER, "worker", "tasks-worker", "CONSUMER", workerParams());
+        scenario.replaceGraph(2, List.of(gateway, producer, broker, worker), List.of(
+                new Connection(GATEWAY, "downstream", PRODUCER),
+                new Connection(PRODUCER, "queue", BROKER),
+                new Connection(WORKER, "queue", BROKER)), load(GATEWAY, "WEIGHTED_CRUD", weighted, 7), templates);
+        assertThat(validator.validate(scenario)).containsExactly(new ValidationIssue(Severity.ERROR,
+                "CAPABILITY_MISMATCH",
+                "The load WEIGHTED_CRUD needs HTTP and RESOURCE_READ and RESOURCE_WRITE, which gateway-api does not offer",
+                LOAD, "targetKey"));
+
+        // LB -> {gateway -> CACHE_ASIDE, STATELESS} offers only what both share.
+        ComponentDraft lb = loadBalancer(BALANCER, "edge-lb", "ROUND_ROBIN");
+        ComponentDraft cacheAside = node(ORDERS, "http-service", "api-1", "CACHE_ASIDE", cacheAsideParams());
+        ComponentDraft db = node(DATABASE, "postgresql", "orders-db", "DEFAULT", pgParams());
+        ComponentDraft cache = node(CACHE, "redis", "orders-cache", "DEFAULT", Map.of());
+        scenario.replaceGraph(3, List.of(lb, gateway, cacheAside, db, cache, stateless(BACKEND_TWO)), List.of(
+                new Connection(BALANCER, "backends", GATEWAY),
+                new Connection(BALANCER, "backends", BACKEND_TWO),
+                new Connection(GATEWAY, "downstream", ORDERS),
+                new Connection(ORDERS, "database", DATABASE),
+                new Connection(ORDERS, "cache", CACHE)), load(BALANCER, "REPEATED_READ", repeated, 7), templates);
+        assertThat(validator.validate(scenario)).containsExactly(new ValidationIssue(Severity.ERROR,
+                "CAPABILITY_MISMATCH",
+                "The load REPEATED_READ needs HTTP and RESOURCE_READ, which edge-lb does not offer", LOAD,
+                "targetKey"));
+    }
+
+    @Test
+    void enforcesScenarioComponentQuotaAsAnErrorWhileKeepingTheDraft() {
+        java.util.List<ComponentDraft> thirteenNodes = new java.util.ArrayList<>();
+        for (int i = 0; i < ScenarioValidator.DEFAULT_MAX_COMPONENTS + 1; i++) {
+            thirteenNodes.add(node(UUID.randomUUID(), "http-service", "api-" + i, "STATELESS", httpParams(0)));
+        }
+        scenario.replaceGraph(1, thirteenNodes, List.of(), null, templates);
+
+        assertThat(withoutLoad(validator.validate(scenario))).containsExactly(new ValidationIssue(
+                Severity.ERROR, "SCENARIO_COMPONENT_LIMIT_EXCEEDED",
+                "A runnable scenario can have at most 12 components (this scenario has 13)",
+                new Target(Kind.SCENARIO, null), null));
+    }
+
+    // Written by hand: deriving it from ContractCatalog would hide catalog mistakes.
+    @Test
+    void enforcesTheCompleteSixTypePortCapabilityMatrixIndependently() {
+        record TargetSpec(String template, String profile, Map<String, Integer> params, String key) {
+        }
+        List<TargetSpec> targets = List.of(
+                new TargetSpec("http-service", "STATELESS", httpParams(0), "HTTP:STATELESS"),
+                new TargetSpec("http-service", "DATABASE_CRUD", httpParams(0), "HTTP:DATABASE_CRUD"),
+                new TargetSpec("http-service", "CACHE_ASIDE", cacheAsideParams(), "HTTP:CACHE_ASIDE"),
+                new TargetSpec("http-service", "QUEUE_PRODUCER", httpParams(0), "HTTP:QUEUE_PRODUCER"),
+                new TargetSpec("http-service", "DOWNSTREAM_HTTP", downstreamParams(), "HTTP:DOWNSTREAM_HTTP"),
+                new TargetSpec("worker", "CONSUMER", workerParams(), "WORKER:CONSUMER"),
+                new TargetSpec("postgresql", "DEFAULT", pgParams(), "POSTGRESQL:DEFAULT"),
+                new TargetSpec("redis", "DEFAULT", Map.of(), "REDIS:DEFAULT"),
+                new TargetSpec("rabbitmq", "DEFAULT", Map.of(), "RABBITMQ:DEFAULT"),
+                new TargetSpec("load-balancer", "ROUND_ROBIN",
+                        Map.of("healthCheckIntervalMs", 2000, "unhealthyThreshold", 2, "healthyThreshold", 2),
+                        "LB:ROUND_ROBIN"));
+
+        Map<String, java.util.Set<String>> expectedAccepted = Map.of(
+                "DATABASE_CRUD.database", java.util.Set.of("POSTGRESQL:DEFAULT"),
+                "CACHE_ASIDE.cache", java.util.Set.of("REDIS:DEFAULT"),
+                "CACHE_ASIDE.database", java.util.Set.of("POSTGRESQL:DEFAULT"),
+                "QUEUE_PRODUCER.queue", java.util.Set.of("RABBITMQ:DEFAULT"),
+                "DOWNSTREAM_HTTP.downstream", java.util.Set.of(
+                        "HTTP:STATELESS", "HTTP:DATABASE_CRUD", "HTTP:CACHE_ASIDE", "HTTP:QUEUE_PRODUCER",
+                        "HTTP:DOWNSTREAM_HTTP", "LB:ROUND_ROBIN"),
+                "WORKER.queue", java.util.Set.of("RABBITMQ:DEFAULT"),
+                "WORKER.result", java.util.Set.of("POSTGRESQL:DEFAULT", "REDIS:DEFAULT"),
+                "ROUND_ROBIN.backends", java.util.Set.of(
+                        "HTTP:STATELESS", "HTTP:DATABASE_CRUD", "HTTP:CACHE_ASIDE", "HTTP:QUEUE_PRODUCER",
+                        "HTTP:DOWNSTREAM_HTTP", "LB:ROUND_ROBIN"));
+
+        record SourceSpec(String template, String profile, Map<String, Integer> params, String port, String matrixKey) {
+        }
+        List<SourceSpec> sources = List.of(
+                new SourceSpec("http-service", "DATABASE_CRUD", httpParams(0), "database", "DATABASE_CRUD.database"),
+                new SourceSpec("http-service", "CACHE_ASIDE", cacheAsideParams(), "cache", "CACHE_ASIDE.cache"),
+                new SourceSpec("http-service", "CACHE_ASIDE", cacheAsideParams(), "database", "CACHE_ASIDE.database"),
+                new SourceSpec("http-service", "QUEUE_PRODUCER", httpParams(0), "queue", "QUEUE_PRODUCER.queue"),
+                new SourceSpec("http-service", "DOWNSTREAM_HTTP", downstreamParams(), "downstream",
+                        "DOWNSTREAM_HTTP.downstream"),
+                new SourceSpec("worker", "CONSUMER", workerParams(), "queue", "WORKER.queue"),
+                new SourceSpec("worker", "CONSUMER", workerParams(), "result", "WORKER.result"),
+                new SourceSpec("load-balancer", "ROUND_ROBIN",
+                        Map.of("healthCheckIntervalMs", 2000, "unhealthyThreshold", 2, "healthyThreshold", 2),
+                        "backends", "ROUND_ROBIN.backends"));
+
+        int rev = 1;
+        for (SourceSpec source : sources) {
+            for (TargetSpec target : targets) {
+                UUID sourceId = UUID.randomUUID();
+                UUID targetId = UUID.randomUUID();
+                scenario.replaceGraph(rev++, List.of(
+                        node(sourceId, source.template(), "src", source.profile(), source.params()),
+                        node(targetId, target.template(), "dst", target.profile(), target.params())),
+                        List.of(new Connection(sourceId, source.port(), targetId)), null, templates);
+                boolean mismatch = validator.validate(scenario).stream()
+                        .anyMatch(issue -> "CAPABILITY_MISMATCH".equals(issue.code())
+                                && issue.target().kind() == Kind.CONNECTION);
+                boolean shouldAccept = expectedAccepted.get(source.matrixKey()).contains(target.key());
+                assertThat(mismatch)
+                        .as("%s -> %s should %s", source.matrixKey(), target.key(), shouldAccept ? "accept" : "reject")
+                        .isEqualTo(!shouldAccept);
+            }
+        }
     }
 
     @Test
     void memoizesLayeredLoadBalancerDagWithoutExponentialBlowup() {
         // 15 layers of 2 LBs each (30 LBs + 2 leaf DATABASE_CRUD + 1 DB = 33 nodes, ~60 edges).
         // Without memoization this triggers > 2^15 recursive lookups per check; with memoization it is linear.
+        ScenarioValidator highQuotaValidator = new ScenarioValidator(ContractCatalogs.standard(), keys -> Map.of(), 50);
         java.util.List<ComponentDraft> nodes = new java.util.ArrayList<>();
         java.util.List<Connection> connections = new java.util.ArrayList<>();
         UUID dbId = UUID.randomUUID();
         UUID leaf1 = UUID.randomUUID();
         UUID leaf2 = UUID.randomUUID();
-        nodes.add(node(dbId, "postgresql", "shared-db", "DEFAULT", Map.of()));
-        nodes.add(node(leaf1, "http-service", "leaf-1", "DATABASE_CRUD", Map.of("responseDelayMs", 0)));
-        nodes.add(node(leaf2, "http-service", "leaf-2", "DATABASE_CRUD", Map.of("responseDelayMs", 0)));
+        nodes.add(node(dbId, "postgresql", "shared-db", "DEFAULT", pgParams()));
+        nodes.add(node(leaf1, "http-service", "leaf-1", "DATABASE_CRUD", httpParams(0)));
+        nodes.add(node(leaf2, "http-service", "leaf-2", "DATABASE_CRUD", httpParams(0)));
         connections.add(new Connection(leaf1, "database", dbId));
         connections.add(new Connection(leaf2, "database", dbId));
         UUID prevLeft = leaf1;
@@ -766,7 +944,7 @@ class ScenarioValidatorTests {
                 Map.of("requestsPerSecond", 5, "virtualUsers", 2, "durationSeconds", 30, "datasetSize", 10), 7);
         scenario.replaceGraph(1, nodes, connections, repeatedRead, templates);
 
-        assertThat(validator.validate(scenario)).isEmpty();
+        assertThat(highQuotaValidator.validate(scenario)).isEmpty();
     }
 
     private static ComponentDraft loadBalancer(UUID key, String name, String profile) {
@@ -779,8 +957,27 @@ class ScenarioValidatorTests {
         return issues.stream().filter(issue -> issue.target().kind() != Kind.WORKLOAD).toList();
     }
 
+    private static Map<String, Integer> httpParams(int responseDelayMs) {
+        return Map.of("responseDelayMs", responseDelayMs, "responseJitterMs", 0, "maxConcurrentRequests", 20,
+                "errorRatePercent", 0);
+    }
+
+    private static Map<String, Integer> cacheAsideParams() {
+        return Map.of("responseDelayMs", 0, "responseJitterMs", 0, "maxConcurrentRequests", 20, "errorRatePercent", 0,
+                "cacheTtlSeconds", 60);
+    }
+
+    private static Map<String, Integer> downstreamParams() {
+        return Map.of("responseDelayMs", 0, "responseJitterMs", 0, "maxConcurrentRequests", 20, "errorRatePercent", 0,
+                "downstreamTimeoutMs", 3000);
+    }
+
+    private static Map<String, Integer> pgParams() {
+        return Map.of("queryDelayMs", 0);
+    }
+
     private static Map<String, Integer> workerParams() {
-        return Map.of("processingMs", 100, "failurePercent", 0, "maxAttempts", 3);
+        return Map.of("processingMs", 100, "concurrency", 1, "failurePercent", 0, "maxAttempts", 3);
     }
 
     private static ComponentTypeDefinition definition(TemplateContract contract) {
@@ -798,7 +995,7 @@ class ScenarioValidatorTests {
     }
 
     private static ComponentDraft stateless(UUID key) {
-        return node(key, "http-service", "orders-api", "STATELESS", Map.of("responseDelayMs", 0));
+        return node(key, "http-service", "orders-api", "STATELESS", httpParams(0));
     }
 
     private static Workload load(UUID target, String profile, Map<String, Integer> parameters, int seed) {

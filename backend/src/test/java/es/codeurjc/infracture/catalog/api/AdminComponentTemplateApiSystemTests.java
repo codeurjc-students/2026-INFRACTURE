@@ -11,6 +11,7 @@ import static org.hamcrest.Matchers.not;
 
 import es.codeurjc.infracture.execution.application.RuntimeEngine;
 import es.codeurjc.infracture.execution.application.ServiceProbe;
+import es.codeurjc.infracture.shared.TestDatabase;
 import io.restassured.filter.cookie.CookieFilter;
 import io.restassured.http.ContentType;
 import io.restassured.specification.RequestSpecification;
@@ -23,20 +24,17 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @TestPropertySource(locations = "classpath:admin-test.properties", properties = {
         "infracture.execution.reconciler.enabled=false",
         "infracture.execution.cleanup-retry-pause=0s",
         "infracture.execution.events.poll-interval=1h" })
-@Testcontainers
 class AdminComponentTemplateApiSystemTests {
 
     private static final String ADMIN_EMAIL = "admin@example.com";
@@ -44,9 +42,12 @@ class AdminComponentTemplateApiSystemTests {
     private static final String USER_PASSWORD = "A secure integration password 2026!";
     private static final AtomicInteger ACCOUNTS = new AtomicInteger();
 
-    @Container
-    @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18.7-alpine");
+    static final TestDatabase testDatabase = TestDatabase.create();
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry registry) {
+        testDatabase.register(registry);
+    }
 
     @LocalServerPort
     private int port;
@@ -182,7 +183,7 @@ class AdminComponentTemplateApiSystemTests {
                     "name": "Orders API",
                     "position": {"x": 120, "y": 140},
                     "profile": "STATELESS",
-                    "parameters": {"responseDelayMs": 50}
+                    "parameters": {"responseDelayMs": 50, "responseJitterMs": 0, "maxConcurrentRequests": 20, "errorRatePercent": 0}
                   }],
                   "connections": [],
                   "workload": null
@@ -219,7 +220,7 @@ class AdminComponentTemplateApiSystemTests {
                           "name": "Orders API",
                           "position": {"x": 120, "y": 140},
                           "profile": "STATELESS",
-                          "parameters": {"responseDelayMs": 50}
+                          "parameters": {"responseDelayMs": 50, "responseJitterMs": 0, "maxConcurrentRequests": 20, "errorRatePercent": 0}
                         },
                         {
                           "key": "%s",
@@ -227,7 +228,7 @@ class AdminComponentTemplateApiSystemTests {
                           "name": "Second API",
                           "position": {"x": 360, "y": 140},
                           "profile": "STATELESS",
-                          "parameters": {"responseDelayMs": 0}
+                          "parameters": {"responseDelayMs": 0, "responseJitterMs": 0, "maxConcurrentRequests": 20, "errorRatePercent": 0}
                         }
                       ],
                       "connections": [],
@@ -247,7 +248,7 @@ class AdminComponentTemplateApiSystemTests {
                         "name": "Orders API",
                         "position": {"x": 120, "y": 140},
                         "profile": "STATELESS",
-                        "parameters": {"responseDelayMs": 120}
+                        "parameters": {"responseDelayMs": 120, "responseJitterMs": 0, "maxConcurrentRequests": 20, "errorRatePercent": 0}
                       }],
                       "connections": [],
                       "workload": null
@@ -307,7 +308,7 @@ class AdminComponentTemplateApiSystemTests {
                           "name": "Orders API",
                           "position": {"x": 120, "y": 140},
                           "profile": "STATELESS",
-                          "parameters": {"responseDelayMs": 120}
+                          "parameters": {"responseDelayMs": 120, "responseJitterMs": 0, "maxConcurrentRequests": 20, "errorRatePercent": 0}
                         },
                         {
                           "key": "%s",
@@ -315,7 +316,7 @@ class AdminComponentTemplateApiSystemTests {
                           "name": "Second API",
                           "position": {"x": 360, "y": 140},
                           "profile": "STATELESS",
-                          "parameters": {"responseDelayMs": 0}
+                          "parameters": {"responseDelayMs": 0, "responseJitterMs": 0, "maxConcurrentRequests": 20, "errorRatePercent": 0}
                         }
                       ],
                       "connections": [],
@@ -357,7 +358,7 @@ class AdminComponentTemplateApiSystemTests {
                     "name": "Checkout API",
                     "position": {"x": 100, "y": 100},
                     "profile": "STATELESS",
-                    "parameters": {"responseDelayMs": 50}
+                    "parameters": {"responseDelayMs": 50, "responseJitterMs": 0, "maxConcurrentRequests": 20, "errorRatePercent": 0}
                   }],
                   "connections": [],
                   "workload": null
@@ -386,7 +387,7 @@ class AdminComponentTemplateApiSystemTests {
                         "name": "Checkout API",
                         "position": {"x": 100, "y": 100},
                         "profile": "STATELESS",
-                        "parameters": {"responseDelayMs": 9999}
+                        "parameters": {"responseDelayMs": 9999, "responseJitterMs": 0, "maxConcurrentRequests": 20, "errorRatePercent": 0}
                       }],
                       "connections": [],
                       "workload": null
@@ -416,7 +417,7 @@ class AdminComponentTemplateApiSystemTests {
                         "name": "Checkout API",
                         "position": {"x": 100, "y": 100},
                         "profile": "STATELESS",
-                        "parameters": {"responseDelayMs": 100}
+                        "parameters": {"responseDelayMs": 100, "responseJitterMs": 0, "maxConcurrentRequests": 20, "errorRatePercent": 0}
                       }],
                       "connections": [],
                       "workload": null

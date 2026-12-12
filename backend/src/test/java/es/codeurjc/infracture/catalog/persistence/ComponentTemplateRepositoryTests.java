@@ -15,6 +15,7 @@ import es.codeurjc.infracture.project.domain.Project;
 import es.codeurjc.infracture.project.domain.Scenario;
 import es.codeurjc.infracture.project.persistence.ProjectRepository;
 import es.codeurjc.infracture.project.persistence.ScenarioRepository;
+import es.codeurjc.infracture.shared.TestDatabase;
 import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.Map;
@@ -22,24 +23,24 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @SpringBootTest
 @TestPropertySource("classpath:admin-test.properties")
-@Testcontainers
 @Transactional
 class ComponentTemplateRepositoryTests {
 
-    @Container
-    @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18.7-alpine");
+    static final TestDatabase testDatabase = TestDatabase.create();
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry registry) {
+        testDatabase.register(registry);
+    }
 
     private final ComponentTemplateRepository repository;
     private final ComponentTemplateService service;
@@ -67,13 +68,19 @@ class ComponentTemplateRepositoryTests {
     @Test
     void readsTheInitialConfigurationThatEachTemplateGivesToNewNodes() {
         Map<String, ComponentConfiguration> initial = new java.util.HashMap<>();
-        repository.findAllByKeyIn(List.of("http-service", "worker", "redis", "load-generator"))
+        repository.findAllByKeyIn(List.of("http-service", "worker", "postgresql", "redis", "load-generator"))
                 .forEach(template -> initial.put(template.getKey(), template.getInitialConfiguration()));
 
         assertThat(initial.get("http-service"))
-                .isEqualTo(new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0)));
+                .isEqualTo(new ComponentConfiguration("STATELESS", Map.of(
+                        "responseDelayMs", 0,
+                        "responseJitterMs", 0,
+                        "maxConcurrentRequests", 20,
+                        "errorRatePercent", 0)));
         assertThat(initial.get("worker")).isEqualTo(new ComponentConfiguration("CONSUMER",
-                Map.of("processingMs", 100, "failurePercent", 0, "maxAttempts", 3)));
+                Map.of("processingMs", 100, "concurrency", 1, "failurePercent", 0, "maxAttempts", 3)));
+        assertThat(initial.get("postgresql"))
+                .isEqualTo(new ComponentConfiguration("DEFAULT", Map.of("queryDelayMs", 0)));
         assertThat(initial.get("redis")).isEqualTo(new ComponentConfiguration("DEFAULT", Map.of()));
         assertThat(initial).doesNotContainKey("load-generator");
     }

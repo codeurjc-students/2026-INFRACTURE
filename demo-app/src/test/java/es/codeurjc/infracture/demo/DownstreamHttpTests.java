@@ -3,7 +3,10 @@ package es.codeurjc.infracture.demo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -37,8 +40,7 @@ import tools.jackson.databind.json.JsonMapper;
         "RESPONSE_DELAY_MS=0",
         "DOWNSTREAM_NAME=orders-api",
         "DOWNSTREAM_KEY=3f0c8a1e-5b7d-4c2a-9f1e-2d6b8a4c7e10",
-        "infracture.downstream.connect-timeout=200ms",
-        "infracture.downstream.request-timeout=250ms" })
+        "DOWNSTREAM_TIMEOUT_MS=250" })
 @AutoConfigureMockMvc
 @AutoConfigureMetrics
 class DownstreamHttpTests {
@@ -100,7 +102,75 @@ class DownstreamHttpTests {
 
         assertThat(seenUri.get()).isEqualTo("/");
         assertThat(seenHeader.get()).isNull();
-        mvc.perform(get("/items/1")).andExpect(status().isNotFound());
+        mvc.perform(get("/other")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void forwardsAllowListedApiRoutesPreservingStatusAndControlledHeaders() throws Exception {
+        AtomicReference<String> seenMethod = new AtomicReference<>();
+        AtomicReference<String> seenPath = new AtomicReference<>();
+        AtomicReference<String> seenBody = new AtomicReference<>();
+        AtomicReference<String> seenCustomHeader = new AtomicReference<>();
+        behavior.set(exchange -> {
+            seenMethod.set(exchange.getRequestMethod());
+            seenPath.set(exchange.getRequestURI().toString());
+            seenBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            seenCustomHeader.set(exchange.getRequestHeaders().getFirst("X-Custom"));
+            if ("GET".equals(exchange.getRequestMethod()) && "/items/7".equals(exchange.getRequestURI().toString())) {
+                exchange.getResponseHeaders().set("X-Cache", "HIT");
+                exchange.getResponseHeaders().set("X-Internal", "strip-me");
+                write(exchange, 200, "application/json", "{\"id\":7,\"name\":\"item-007\"}");
+            } else if ("POST".equals(exchange.getRequestMethod())
+                    && "/items".equals(exchange.getRequestURI().toString())) {
+                exchange.getResponseHeaders().set("Location", "/items/1001");
+                write(exchange, 201, "application/json", "{\"id\":1001,\"name\":\"box\"}");
+            } else if ("PUT".equals(exchange.getRequestMethod())
+                    && "/items/7".equals(exchange.getRequestURI().toString())) {
+                write(exchange, 503, "application/problem+json", "{\"status\":503,\"detail\":\"saturated\"}");
+            } else if ("POST".equals(exchange.getRequestMethod())
+                    && "/tasks".equals(exchange.getRequestURI().toString())) {
+                write(exchange, 202, "application/json", "{\"id\":\"t-1\",\"status\":\"QUEUED\"}");
+            } else {
+                write(exchange, 404, "application/problem+json", "{\"status\":404}");
+            }
+        });
+
+        String before = scrape();
+        double callsBefore = PrometheusText.counter(before, "infracture_downstream_calls_total").orElseThrow();
+        double failuresBefore = PrometheusText.counter(before, "infracture_downstream_failures_total").orElseThrow();
+        double timeoutsBefore = PrometheusText.counter(before, "infracture_downstream_timeouts_total").orElseThrow();
+
+        mvc.perform(get("/items/7").header("X-Custom", "secret"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Cache", "HIT"))
+                .andExpect(header().doesNotExist("X-Internal"))
+                .andExpect(jsonPath("$.name").value("item-007"));
+        assertThat(seenCustomHeader.get()).isNull();
+
+        mvc.perform(post("/items").contentType("application/json").content("{\"name\":\"box\",\"quantity\":1}"))
+                .andExpect(status().isCreated())
+                .andExpect(header().string("Location", "/items/1001"))
+                .andExpect(jsonPath("$.id").value(1001));
+        assertThat(seenMethod.get()).isEqualTo("POST");
+        assertThat(seenPath.get()).isEqualTo("/items");
+        assertThat(seenBody.get()).isEqualTo("{\"name\":\"box\",\"quantity\":1}");
+
+        mvc.perform(put("/items/7").contentType("application/json").content("{\"name\":\"box\",\"quantity\":2}"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.detail").value("saturated"));
+
+        mvc.perform(post("/tasks").contentType("application/json").content("{\"sequence\":1}"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.status").value("QUEUED"));
+
+        mvc.perform(get("/items/9999")).andExpect(status().isNotFound());
+
+        String after = scrape();
+        assertThat(PrometheusText.counter(after, "infracture_downstream_calls_total")).hasValue(callsBefore + 5.0);
+        // The 404 does not count: the downstream is healthy.
+        assertThat(PrometheusText.counter(after, "infracture_downstream_failures_total"))
+                .hasValue(failuresBefore + 1.0);
+        assertThat(PrometheusText.counter(after, "infracture_downstream_timeouts_total")).hasValue(timeoutsBefore);
     }
 
     @Test

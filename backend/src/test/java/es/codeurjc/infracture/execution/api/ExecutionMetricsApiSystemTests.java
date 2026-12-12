@@ -31,34 +31,35 @@ import es.codeurjc.infracture.execution.persistence.ExecutionRepository;
 import es.codeurjc.infracture.project.api.ApiSession;
 import es.codeurjc.infracture.project.persistence.ProjectRepository;
 import es.codeurjc.infracture.project.persistence.ScenarioRepository;
+import es.codeurjc.infracture.shared.TestDatabase;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @TestPropertySource(locations = "classpath:admin-test.properties", properties = {
         "infracture.execution.reconciler.enabled=false",
         "infracture.execution.cleanup-retry-pause=0s",
         "infracture.execution.events.poll-interval=1h" })
-@Testcontainers
 class ExecutionMetricsApiSystemTests {
 
-    @Container
-    @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18.7-alpine");
+    static final TestDatabase testDatabase = TestDatabase.create();
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry registry) {
+        testDatabase.register(registry);
+    }
 
     @LocalServerPort
     private int port;
@@ -128,7 +129,7 @@ class ExecutionMetricsApiSystemTests {
                 .body("components[0].name", equalTo("orders-api"))
                 .body("components[0].cpuLimitPercent", equalTo(50.0f))
                 .body("components[0].memoryLimitBytes", equalTo(402_653_184))
-                .body("components[0].counters.name", containsInAnyOrder("requests", "errors"))
+                .body("components[0].counters.name", containsInAnyOrder("requests", "errors", "requests_rejected"))
                 .body("samples", hasSize(1))
                 .body("samples[0].id", notNullValue())
                 .body("samples[0].componentKey", equalTo(ORDERS))
@@ -228,7 +229,7 @@ class ExecutionMetricsApiSystemTests {
         alice.write().body("""
                 {"revision":1,"components":[
                   {"key":"%s","templateKey":"http-service","name":"orders-api","position":{"x":0,"y":0},
-                   "profile":"QUEUE_PRODUCER","parameters":{"responseDelayMs":0}},
+                   "profile":"QUEUE_PRODUCER","parameters":{"responseDelayMs":0,"responseJitterMs":0,"maxConcurrentRequests":20,"errorRatePercent":0}},
                   {"key":"%s","templateKey":"rabbitmq","name":"tasks-broker","position":{"x":200,"y":0},
                    "profile":"DEFAULT","parameters":{}}
                 ],"connections":[{"sourceKey":"%s","port":"queue","targetKey":"%s"}]}

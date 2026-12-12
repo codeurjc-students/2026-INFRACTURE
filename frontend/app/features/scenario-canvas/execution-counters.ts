@@ -8,6 +8,7 @@ import type {
 const LABELS: Record<string, string> = {
   requests: "Requests",
   errors: "Errors",
+  requests_rejected: "Rejected (503)",
   active_backends: "Active backends",
   tasks_published: "Tasks published",
   tasks_publish_failed: "Publish failures",
@@ -33,6 +34,7 @@ const LABELS: Record<string, string> = {
 const ORDER = [
   "requests",
   "errors",
+  "requests_rejected",
   "active_backends",
   "tasks_published",
   "tasks_publish_failed",

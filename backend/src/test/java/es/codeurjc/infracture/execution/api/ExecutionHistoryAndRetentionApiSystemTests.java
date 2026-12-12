@@ -28,6 +28,7 @@ import es.codeurjc.infracture.execution.application.TelemetryCollector;
 import es.codeurjc.infracture.execution.domain.Execution;
 import es.codeurjc.infracture.execution.persistence.ExecutionRepository;
 import es.codeurjc.infracture.project.api.ApiSession;
+import es.codeurjc.infracture.shared.TestDatabase;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -40,28 +41,28 @@ import org.springframework.beans.factory.config.AutowireCapableBeanFactory;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.ApplicationContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @TestPropertySource(locations = "classpath:admin-test.properties", properties = {
         "infracture.execution.reconciler.enabled=false",
         "infracture.execution.cleanup-retry-pause=0s",
         "infracture.execution.events.poll-interval=1h" })
-@Testcontainers
 class ExecutionHistoryAndRetentionApiSystemTests {
 
     private static final String DATABASE = "7c2e4a6b-8d0f-4b1c-9e3a-5f7b9d1c3e5a";
     private static final UUID DATABASE_KEY = UUID.fromString(DATABASE);
 
-    @Container
-    @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18.7-alpine");
+    static final TestDatabase testDatabase = TestDatabase.create();
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry registry) {
+        testDatabase.register(registry);
+    }
 
     @LocalServerPort
     private int port;
@@ -132,7 +133,7 @@ class ExecutionHistoryAndRetentionApiSystemTests {
                       "name": "orders-api",
                       "position": {"x": 80, "y": 120},
                       "profile": "DATABASE_CRUD",
-                      "parameters": {"responseDelayMs": 15}
+                      "parameters": {"responseDelayMs": 15, "responseJitterMs": 0, "maxConcurrentRequests": 20, "errorRatePercent": 0}
                     },
                     {
                       "key": "%s",
@@ -140,7 +141,7 @@ class ExecutionHistoryAndRetentionApiSystemTests {
                       "name": "orders-db",
                       "position": {"x": 360, "y": 120},
                       "profile": "DEFAULT",
-                      "parameters": {}
+                      "parameters": {"queryDelayMs": 0}
                     }
                   ],
                   "connections": [
@@ -209,7 +210,7 @@ class ExecutionHistoryAndRetentionApiSystemTests {
                     .body("components", hasSize(2))
                     .body("components.find { it.name == 'orders-api' }.profile", equalTo("DATABASE_CRUD"))
                     .body("components.find { it.name == 'orders-api' }.parameters.responseDelayMs", equalTo(15))
-                    .body("components.find { it.name == 'orders-api' }.contractVersion", equalTo(1))
+                    .body("components.find { it.name == 'orders-api' }.contractVersion", equalTo(2))
                     .body("connections", hasSize(1))
                     .body("connections[0].port", equalTo("database"))
                     .body("evidence.logs.retentionDays", equalTo(7))
@@ -343,7 +344,7 @@ class ExecutionHistoryAndRetentionApiSystemTests {
                       "name": "orders-api",
                       "position": {"x": 0, "y": 0},
                       "profile": "DATABASE_CRUD",
-                      "parameters": {"responseDelayMs": 5}
+                      "parameters": {"responseDelayMs": 5, "responseJitterMs": 0, "maxConcurrentRequests": 20, "errorRatePercent": 0}
                     },
                     {
                       "key": "%s",
@@ -351,7 +352,7 @@ class ExecutionHistoryAndRetentionApiSystemTests {
                       "name": "orders-db",
                       "position": {"x": 200, "y": 0},
                       "profile": "DEFAULT",
-                      "parameters": {}
+                      "parameters": {"queryDelayMs": 0}
                     }
                   ],
                   "connections": [

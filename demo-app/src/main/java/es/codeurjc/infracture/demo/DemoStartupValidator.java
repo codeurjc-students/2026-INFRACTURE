@@ -19,11 +19,13 @@ public class DemoStartupValidator {
                 environment.getProperty("APP_MODE"),
                 environment.getProperty("QUEUE_URL"),
                 environment.getProperty("PROCESSING_MS"),
+                environment.getProperty("CONCURRENCY"),
                 environment.getProperty("FAILURE_PERCENT"),
                 environment.getProperty("MAX_ATTEMPTS"),
                 environment.getProperty("RESULT_URL"),
                 environment.getProperty("RESULT_USER"),
-                environment.getProperty("RESULT_TTL_SECONDS"));
+                environment.getProperty("RESULT_TTL_SECONDS"),
+                environment.getProperty("RESULT_QUERY_DELAY_MS"));
     }
 
     static void validate(
@@ -33,7 +35,7 @@ public class DemoStartupValidator {
             String processingMs,
             String failurePercent,
             String maxAttempts) {
-        validate(role, mode, queueUrl, processingMs, failurePercent, maxAttempts, null, null, null);
+        validate(role, mode, queueUrl, processingMs, null, failurePercent, maxAttempts, null, null, null, null);
     }
 
     static void validate(
@@ -46,6 +48,22 @@ public class DemoStartupValidator {
             String resultUrl,
             String resultUser,
             String resultTtlSeconds) {
+        validate(role, mode, queueUrl, processingMs, null, failurePercent, maxAttempts, resultUrl, resultUser,
+                resultTtlSeconds, null);
+    }
+
+    static void validate(
+            String role,
+            String mode,
+            String queueUrl,
+            String processingMs,
+            String concurrency,
+            String failurePercent,
+            String maxAttempts,
+            String resultUrl,
+            String resultUser,
+            String resultTtlSeconds,
+            String resultQueryDelayMs) {
         if ("http".equals(role)) {
             return;
         }
@@ -62,13 +80,15 @@ public class DemoStartupValidator {
         }
         parseBounded("PROCESSING_MS", processingMs, 100, TaskTopology.MIN_PROCESSING_MS,
                 TaskTopology.MAX_PROCESSING_MS);
+        parseBounded("CONCURRENCY", concurrency, 1, TaskTopology.MIN_CONCURRENCY, TaskTopology.MAX_CONCURRENCY);
         parseBounded("FAILURE_PERCENT", failurePercent, 0, TaskTopology.MIN_FAILURE_PERCENT,
                 TaskTopology.MAX_FAILURE_PERCENT);
         parseBounded("MAX_ATTEMPTS", maxAttempts, 3, TaskTopology.MIN_MAX_ATTEMPTS, TaskTopology.MAX_MAX_ATTEMPTS);
-        validateResultDestination(resultUrl, resultUser, resultTtlSeconds);
+        validateResultDestination(resultUrl, resultUser, resultTtlSeconds, resultQueryDelayMs);
     }
 
-    private static void validateResultDestination(String resultUrl, String resultUser, String resultTtlSeconds) {
+    private static void validateResultDestination(String resultUrl, String resultUser, String resultTtlSeconds,
+            String resultQueryDelayMs) {
         if (resultUrl == null || resultUrl.isBlank()) {
             return;
         }
@@ -89,6 +109,8 @@ public class DemoStartupValidator {
             if (resultUser == null || resultUser.isBlank()) {
                 throw new IllegalStateException("Worker PostgreSQL result store requires RESULT_USER");
             }
+            parseBounded("RESULT_QUERY_DELAY_MS", resultQueryDelayMs, 0, TaskTopology.MIN_QUERY_DELAY_MS,
+                    TaskTopology.MAX_QUERY_DELAY_MS);
             return;
         }
         if ("redis".equals(scheme)) {

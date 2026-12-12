@@ -30,7 +30,7 @@ Las herramientas se cerraron al terminar la Fase 1 (entrada AI-2026-08-07-009 de
 | Alternativa | Por qué no |
 | --- | --- |
 | H2 en memoria para las pruebas de persistencia | No tiene los índices únicos parciales, `jsonb` ni los bloqueos de PostgreSQL. Las pruebas pasarían sobre un esquema distinto del que se instala. |
-| Una base de datos compartida para todas las pruebas | Las pruebas dependerían del orden y de datos que han quedado de otras. Con Testcontainers cada suite tiene su PostgreSQL y lo borra al terminar. |
+| Una base de datos compartida para todas las pruebas | Las pruebas dependerían del orden y de datos que han quedado de otras. Cada clase tiene su propia base vacía dentro de un servidor PostgreSQL de Testcontainers, que se borra al terminar. |
 | Jest en el frontend | Vitest usa la misma configuración y transformaciones que Vite, que ya construye el frontend, y no necesita Babel aparte. |
 | Cypress o Selenium para el navegador | Playwright espera solo a que los elementos estén listos, busca por rol accesible y arranca y para los servidores de prueba desde su configuración (`webServer`). El tutor lo aceptó. |
 | Simular Docker en todas las pruebas del motor | El adaptador de Compose solo se puede comprobar contra Docker. Las pruebas unitarias del reconciler sí usan un `RuntimeEngine` simulado; [`ComposeRuntimeEngineIntegrationTests`](../../backend/src/test/java/es/codeurjc/infracture/execution/application/ComposeRuntimeEngineIntegrationTests.java) usa Docker real. |

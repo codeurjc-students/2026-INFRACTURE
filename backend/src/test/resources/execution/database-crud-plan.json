@@ -20,8 +20,13 @@
           "APP_MODE": "DATABASE_CRUD",
           "COMPONENT_NAME": "orders-api",
           "RESPONSE_DELAY_MS": "0",
+          "RESPONSE_JITTER_MS": "0",
+          "MAX_CONCURRENT_REQUESTS": "20",
+          "ERROR_RATE_PERCENT": "0",
           "DATABASE_URL": "postgresql://c-7c2e4a6b-8d0f-4b1c-9e3a-5f7b9d1c3e5a:5432/app",
-          "DATABASE_USER": "app"
+          "DATABASE_USER": "app",
+          "INITIAL_ITEMS": "1000",
+          "DATABASE_QUERY_DELAY_MS": "0"
         },
         "secrets": {
           "DATABASE_PASSWORD": "7c2e4a6b-8d0f-4b1c-9e3a-5f7b9d1c3e5a"
@@ -51,6 +56,10 @@
             "metric": "infracture_request_errors_total",
             "kind": "COUNTER"
           },
+          "requests_rejected": {
+            "metric": "infracture_requests_rejected_total",
+            "kind": "COUNTER"
+          },
           "database_queries": {
             "metric": "infracture_database_queries_total",
             "kind": "COUNTER"
@@ -78,8 +87,13 @@
           "APP_MODE": "DATABASE_CRUD",
           "COMPONENT_NAME": "stock-api",
           "RESPONSE_DELAY_MS": "5",
+          "RESPONSE_JITTER_MS": "0",
+          "MAX_CONCURRENT_REQUESTS": "20",
+          "ERROR_RATE_PERCENT": "0",
           "DATABASE_URL": "postgresql://c-7c2e4a6b-8d0f-4b1c-9e3a-5f7b9d1c3e5a:5432/app",
-          "DATABASE_USER": "app"
+          "DATABASE_USER": "app",
+          "INITIAL_ITEMS": "1000",
+          "DATABASE_QUERY_DELAY_MS": "0"
         },
         "secrets": {
           "DATABASE_PASSWORD": "7c2e4a6b-8d0f-4b1c-9e3a-5f7b9d1c3e5a"
@@ -107,6 +121,10 @@
           },
           "errors": {
             "metric": "infracture_request_errors_total",
+            "kind": "COUNTER"
+          },
+          "requests_rejected": {
+            "metric": "infracture_requests_rejected_total",
             "kind": "COUNTER"
           },
           "database_queries": {

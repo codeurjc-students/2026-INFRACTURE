@@ -384,11 +384,16 @@ describe("projects client against the real API", () => {
     const constantHttp = loaded.workloadProfiles.find(
       (profile) => profile.name === "CONSTANT_HTTP",
     )!;
-    expect(constantHttp.parameters).toContainEqual({
-      name: "requestsPerSecond",
-      min: 1,
-      max: 50,
-    });
+    expect(constantHttp.parameters).toContainEqual(
+      expect.objectContaining({
+        name: "requestsPerSecond",
+        label: "Requests per second",
+        unit: "req/s",
+        min: 1,
+        max: 50,
+        defaultValue: 5,
+      }),
+    );
     const target = loaded.graph.components.find(
       (component) => component.type === "HTTP_SERVICE",
     )!;

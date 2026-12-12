@@ -15,6 +15,7 @@ services:
       timeout: 5s
       retries: 10
       start_period: 10s
+      start_interval: 1s
 
   # S3-compatible storage for images (avatars, covers, icons). Only the backend talks to it.
   platform-storage:
@@ -34,6 +35,7 @@ services:
       timeout: 5s
       retries: 10
       start_period: 10s
+      start_interval: 1s
 
   # Only this container mounts the Docker socket; the backend reaches Docker through it
   docker-proxy:
@@ -52,6 +54,8 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+      start_period: 10s
+      start_interval: 1s
 
   # Infracture itself. It runs experiments with the docker CLI through docker-proxy and never mounts the socket.
   backend:
@@ -86,6 +90,7 @@ services:
       INFRACTURE_EXECUTION_BACKEND_CONTAINER: infracture-backend
       # The server ends every experiment this long after all its nodes are healthy.
       INFRACTURE_EXECUTION_MAX_DURATION: ${INFRACTURE_EXECUTION_MAX_DURATION:-30m}
+      INFRACTURE_EXECUTION_MAX_COMPONENTS: ${INFRACTURE_EXECUTION_MAX_COMPONENTS:-12}
       # Keeps the experiments of two installations on the same Docker apart (labels and names).
       INFRACTURE_INSTANCE_ID: ${INFRACTURE_INSTANCE_ID:-local}
     ports:
@@ -100,6 +105,7 @@ services:
       timeout: 5s
       retries: 30
       start_period: 30s
+      start_interval: 1s
 
 volumes:
   platform-postgres-data:

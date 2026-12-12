@@ -15,7 +15,10 @@
         "APP_ROLE": "http",
         "APP_MODE": "STATELESS",
         "COMPONENT_NAME": "orders-api",
-        "RESPONSE_DELAY_MS": "50"
+        "RESPONSE_DELAY_MS": "50",
+        "RESPONSE_JITTER_MS": "0",
+        "MAX_CONCURRENT_REQUESTS": "20",
+        "ERROR_RATE_PERCENT": "0"
       },
       "healthcheck": {
         "test": ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"],

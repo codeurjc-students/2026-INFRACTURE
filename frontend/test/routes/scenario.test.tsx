@@ -346,13 +346,13 @@ describe("scenario route", () => {
     fireEvent.change(within(inspector).getByLabelText("Name"), {
       target: { value: "Orders API" },
     });
-    fireEvent.change(within(inspector).getByLabelText("responseDelayMs"), {
+    fireEvent.change(within(inspector).getByLabelText("Response delay"), {
       target: { value: "2.5" },
     });
     expect(
       within(inspector).getByText("Use a whole number."),
     ).toBeInTheDocument();
-    const delay = within(inspector).getByLabelText("responseDelayMs");
+    const delay = within(inspector).getByLabelText("Response delay");
     fireEvent.blur(delay);
     expect(delay).toHaveValue(0);
     fireEvent.change(delay, { target: { value: "9000" } });
@@ -386,6 +386,50 @@ describe("scenario route", () => {
     expect(sent[2].components[0].key).toMatch(/^[0-9a-f-]{36}$/);
   });
 
+  it("fills contract defaults and shows labels, units and descriptions on profile switch", async () => {
+    vi.mocked(getProject).mockResolvedValue(project);
+    vi.mocked(getScenario).mockResolvedValue(scenario);
+    renderScenario();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Add HTTP Service" }),
+    );
+    const inspector = screen.getByRole("complementary", { name: "Inspector" });
+
+    fireEvent.click(within(inspector).getByLabelText("Profile"));
+    const cacheAsideOption = await screen.findByRole("option", {
+      name: "CACHE_ASIDE",
+    });
+    fireEvent.pointerDown(cacheAsideOption);
+    fireEvent.mouseDown(cacheAsideOption);
+    fireEvent.pointerUp(cacheAsideOption);
+    fireEvent.click(cacheAsideOption);
+
+    const ttl = await within(inspector).findByLabelText("Cache TTL");
+    expect(ttl).toHaveValue(60);
+    expect(
+      within(inspector).getByText(
+        "Seconds a cached item stays in Redis before expiring. (1–600 s)",
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.change(ttl, { target: { value: "" } });
+    fireEvent.blur(ttl);
+    expect(ttl).toHaveValue(60);
+
+    fireEvent.click(within(inspector).getByLabelText("Profile"));
+    const downstreamOption = await screen.findByRole("option", {
+      name: "DOWNSTREAM_HTTP",
+    });
+    fireEvent.pointerDown(downstreamOption);
+    fireEvent.mouseDown(downstreamOption);
+    fireEvent.pointerUp(downstreamOption);
+    fireEvent.click(downstreamOption);
+    expect(
+      await within(inspector).findByLabelText("Downstream timeout"),
+    ).toHaveValue(3000);
+  });
+
   it("adds a load, aims it at a component and saves it with the graph", async () => {
     vi.mocked(getProject).mockResolvedValue(project);
     vi.mocked(getScenario).mockResolvedValue({ ...scenario, revision: 2 });
@@ -407,13 +451,13 @@ describe("scenario route", () => {
     fireEvent.click(
       within(inspector).getByRole("button", { name: "Add load" }),
     );
-    expect(within(inspector).getByLabelText("requestsPerSecond")).toHaveValue(
+    expect(within(inspector).getByLabelText("Requests per second")).toHaveValue(
       5,
     );
-    expect(within(inspector).getByLabelText("durationSeconds")).toHaveValue(60);
+    expect(within(inspector).getByLabelText("Duration")).toHaveValue(60);
     fireEvent.click(within(inspector).getByLabelText("Target"));
     fireEvent.click(await screen.findByRole("option", { name: "Orders API" }));
-    fireEvent.change(within(inspector).getByLabelText("requestsPerSecond"), {
+    fireEvent.change(within(inspector).getByLabelText("Requests per second"), {
       target: { value: "20" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -504,7 +548,7 @@ describe("scenario route", () => {
     expect(
       within(inspector).getByRole("heading", { name: "Load" }),
     ).toBeInTheDocument();
-    expect(within(inspector).getByLabelText("seed")).toHaveValue(7);
+    expect(within(inspector).getByLabelText("Random seed")).toHaveValue(7);
     expect(
       within(inspector).getByText("Choose the node that receives the load"),
     ).toBeInTheDocument();
@@ -652,7 +696,7 @@ describe("scenario route", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Load" }));
     const inspector = screen.getByRole("complementary", { name: "Inspector" });
-    expect(within(inspector).getByLabelText("datasetSize")).toHaveValue(10);
+    expect(within(inspector).getByLabelText("Dataset size")).toHaveValue(10);
     expect(
       within(inspector).getByText(
         "The load REPEATED_READ needs HTTP and RESOURCE_READ, which Orders API does not offer",
@@ -763,7 +807,7 @@ describe("scenario route", () => {
       ),
     ).toBeInTheDocument();
 
-    fireEvent.change(within(inspector).getByLabelText("readWeight"), {
+    fireEvent.change(within(inspector).getByLabelText("Read weight"), {
       target: { value: "50" },
     });
     expect(within(inspector).getByText("Total: 90 / 100")).toBeInTheDocument();
@@ -870,11 +914,11 @@ describe("scenario route", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Load" }));
     const inspector = screen.getByRole("complementary", { name: "Inspector" });
-    expect(within(inspector).getByLabelText("requestsPerSecond")).toHaveValue(5);
-    expect(within(inspector).getByLabelText("virtualUsers")).toHaveValue(2);
-    expect(within(inspector).getByLabelText("durationSeconds")).toHaveValue(30);
+    expect(within(inspector).getByLabelText("Requests per second")).toHaveValue(5);
+    expect(within(inspector).getByLabelText("Virtual users")).toHaveValue(2);
+    expect(within(inspector).getByLabelText("Duration")).toHaveValue(30);
     expect(
-      within(inspector).queryByLabelText("datasetSize"),
+      within(inspector).queryByLabelText("Dataset size"),
     ).not.toBeInTheDocument();
     expect(within(inspector).queryByText(/Total:/)).not.toBeInTheDocument();
     expect(
@@ -943,7 +987,7 @@ describe("scenario route", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Load" }));
     const inspector = screen.getByRole("complementary", { name: "Inspector" });
     expect(
-      within(inspector).getByLabelText("requestsPerSecond"),
+      within(inspector).getByLabelText("Requests per second"),
     ).toBeDisabled();
     expect(
       within(inspector).getByRole("button", { name: "Remove load" }),
@@ -1860,7 +1904,10 @@ describe("running the scenario", () => {
 
     expect(await screen.findByText("Completed")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Run" })).toBeEnabled();
-    expect(screen.queryByText("Healthy")).not.toBeInTheDocument();
+    // The node also clears its state one render after the header.
+    await waitFor(() =>
+      expect(screen.queryByText("Healthy")).not.toBeInTheDocument(),
+    );
     expect(stream.readyState).toBe(FakeEventSource.CLOSED);
     expect(FakeEventSource.instances).toHaveLength(1);
   });
@@ -2608,9 +2655,9 @@ describe("running the scenario", () => {
     const inspector = screen.getByRole("complementary", { name: "Inspector" });
     expect(inspector).toHaveTextContent("Consumes from → Tasks Broker");
     expect(inspector).not.toHaveTextContent("No response yet");
-    expect(within(inspector).getByLabelText("processingMs")).toHaveValue(150);
-    expect(within(inspector).getByLabelText("failurePercent")).toHaveValue(25);
-    expect(within(inspector).getByLabelText("maxAttempts")).toHaveValue(3);
+    expect(within(inspector).getByLabelText("Processing time")).toHaveValue(150);
+    expect(within(inspector).getByLabelText("Failure rate")).toHaveValue(25);
+    expect(within(inspector).getByLabelText("Max attempts")).toHaveValue(3);
     expect(
       within(inspector).queryByRole("button", { name: /stop|restart|pause/i }),
     ).toBeNull();
@@ -2650,7 +2697,7 @@ describe("running the scenario", () => {
     expect(within(inspector).getByLabelText("Profile")).toHaveTextContent(
       "CACHE_ASIDE",
     );
-    expect(within(inspector).getByLabelText("responseDelayMs")).toHaveValue(0);
+    expect(within(inspector).getByLabelText("Response delay")).toHaveValue(0);
     expect(inspector).toHaveTextContent("Cache → orders-cache");
 
     // Disabled-template HTTP node still qualifies as a load target via its type contract.
@@ -2897,7 +2944,7 @@ describe("running the scenario", () => {
     const inspector = screen.getByRole("complementary", { name: "Inspector" });
     expect(inspector).toHaveTextContent("Backends → api-1");
     expect(inspector).toHaveTextContent("Backends → api-2");
-    expect(within(inspector).getByLabelText("healthCheckIntervalMs")).toHaveValue(
+    expect(within(inspector).getByLabelText("Health check interval")).toHaveValue(
       2000,
     );
 

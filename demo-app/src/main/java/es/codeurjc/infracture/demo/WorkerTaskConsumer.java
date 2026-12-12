@@ -9,6 +9,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -137,7 +138,7 @@ public class WorkerTaskConsumer implements ChannelAwareMessageListener {
                 return;
             }
 
-            boolean failed = shouldFail(task.id(), failurePercent);
+            boolean failed = shouldFail(task.id(), attempt, failurePercent);
             if (!failed && resultStore.isPresent()) {
                 try {
                     boolean written = resultStore.get()
@@ -262,13 +263,20 @@ public class WorkerTaskConsumer implements ChannelAwareMessageListener {
     }
 
     static boolean shouldFail(String taskId, int failurePercent) {
+        return shouldFail(taskId, TaskTopology.INITIAL_ATTEMPT, failurePercent);
+    }
+
+    // Repeatable for the same task and attempt, but a retry can succeed.
+    static boolean shouldFail(String taskId, int attempt, int failurePercent) {
         if (failurePercent <= 0) {
             return false;
         }
         if (failurePercent >= 100) {
             return true;
         }
-        return Math.floorMod(taskId.hashCode(), 100) < failurePercent;
+        long mixed = UUID.nameUUIDFromBytes((taskId + ":" + attempt).getBytes(StandardCharsets.UTF_8))
+                .getLeastSignificantBits();
+        return Math.floorMod(mixed, 100L) < failurePercent;
     }
 
     private boolean publishConfirmed(String taskId, byte[] body, String targetQueue, int nextAttempt, boolean exhausted)

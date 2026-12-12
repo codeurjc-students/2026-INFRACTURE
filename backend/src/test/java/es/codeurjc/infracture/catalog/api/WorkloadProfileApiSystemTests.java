@@ -5,25 +5,26 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.equalTo;
 
 import es.codeurjc.infracture.project.api.ApiSession;
+import es.codeurjc.infracture.shared.TestDatabase;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @TestPropertySource("classpath:admin-test.properties")
-@Testcontainers
 class WorkloadProfileApiSystemTests {
 
-    @Container
-    @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18.7-alpine");
+    static final TestDatabase testDatabase = TestDatabase.create();
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry registry) {
+        testDatabase.register(registry);
+    }
 
     @LocalServerPort
     private int port;
@@ -45,11 +46,11 @@ class WorkloadProfileApiSystemTests {
                 .body("[0].initialParameters.virtualUsers", equalTo(2))
                 .body("[0].initialParameters.durationSeconds", equalTo(60))
                 .body("[0].parameterSums", equalTo(List.of()))
-                .body("[1].version", equalTo(1))
+                .body("[1].version", equalTo(2))
                 .body("[1].parameters.name",
                         contains("requestsPerSecond", "virtualUsers", "durationSeconds", "datasetSize"))
                 .body("[1].parameters.min", contains(1, 1, 10, 1))
-                .body("[1].parameters.max", contains(50, 20, 600, 100))
+                .body("[1].parameters.max", contains(50, 20, 600, 1000))
                 .body("[1].seed.name", equalTo("seed"))
                 .body("[1].seed.min", equalTo(0))
                 .body("[1].seed.max", equalTo(Integer.MAX_VALUE))
@@ -59,11 +60,11 @@ class WorkloadProfileApiSystemTests {
                 .body("[1].initialParameters.durationSeconds", equalTo(60))
                 .body("[1].initialParameters.datasetSize", equalTo(10))
                 .body("[1].parameterSums", equalTo(List.of()))
-                .body("[2].version", equalTo(1))
+                .body("[2].version", equalTo(2))
                 .body("[2].parameters.name", contains("requestsPerSecond", "virtualUsers", "durationSeconds",
                         "datasetSize", "readWeight", "createWeight", "updateWeight"))
                 .body("[2].parameters.min", contains(1, 1, 10, 1, 0, 0, 0))
-                .body("[2].parameters.max", contains(50, 20, 600, 100, 100, 100, 100))
+                .body("[2].parameters.max", contains(50, 20, 600, 1000, 100, 100, 100))
                 .body("[2].seed.name", equalTo("seed"))
                 .body("[2].requires", equalTo(List.of("HTTP", "RESOURCE_READ", "RESOURCE_WRITE")))
                 .body("[2].initialParameters.datasetSize", equalTo(10))

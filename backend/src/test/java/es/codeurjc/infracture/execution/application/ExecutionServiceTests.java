@@ -54,16 +54,20 @@ class ExecutionServiceTests {
     private static final UUID BROKER = UUID.fromString("0b9c8d7e-6f5a-4b3c-8d2e-1f0a9b8c7d6e");
     private static final UUID WORKER = UUID.fromString("4c5d6e7f-8a9b-4c0d-9e1f-2a3b4c5d6e7f");
     private static final UUID DATABASE = UUID.fromString("7c2e4a6b-8d0f-4b1c-9e3a-5f7b9d1c3e5a");
+    private static final Map<String, Integer> HTTP_PARAMS = Map.of(
+            "responseDelayMs", 0, "responseJitterMs", 0, "maxConcurrentRequests", 20, "errorRatePercent", 0);
+    private static final Map<String, Integer> WORKER_PARAMS = Map.of(
+            "processingMs", 100, "concurrency", 1, "failurePercent", 0, "maxAttempts", 3);
+    private static final Map<String, Integer> PG_PARAMS = Map.of("queryDelayMs", 0);
     private static final Map<String, ComponentTemplate> TEMPLATES = Map.of(
             "http-service", new ComponentTemplate("http-service", "HTTP Service", ComponentType.HTTP_SERVICE, true,
-                    new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0))),
+                    new ComponentConfiguration("STATELESS", HTTP_PARAMS)),
             "rabbitmq", new ComponentTemplate("rabbitmq", "RabbitMQ", ComponentType.RABBITMQ, true,
                     new ComponentConfiguration("DEFAULT", Map.of())),
             "worker", new ComponentTemplate("worker", "Worker", ComponentType.WORKER, true,
-                    new ComponentConfiguration("CONSUMER",
-                            Map.of("processingMs", 100, "failurePercent", 0, "maxAttempts", 3))),
+                    new ComponentConfiguration("CONSUMER", WORKER_PARAMS)),
             "postgresql", new ComponentTemplate("postgresql", "PostgreSQL", ComponentType.POSTGRESQL, true,
-                    new ComponentConfiguration("DEFAULT", Map.of())));
+                    new ComponentConfiguration("DEFAULT", PG_PARAMS)));
 
     private final ExecutionRepository repository = mock(ExecutionRepository.class);
     private final ScenarioService scenarioService = mock(ScenarioService.class);
@@ -224,11 +228,10 @@ class ExecutionServiceTests {
         ReflectionTestUtils.setField(scenario, "id", 3L);
         scenario.replaceGraph(1, List.of(
                 new ComponentDraft(WORKER, "worker", "tasks-worker", 0, 0,
-                        new ComponentConfiguration("CONSUMER",
-                                Map.of("processingMs", 100, "failurePercent", 0, "maxAttempts", 3))),
+                        new ComponentConfiguration("CONSUMER", WORKER_PARAMS)),
                 rabbitmq(),
                 new ComponentDraft(DATABASE, "postgresql", "results-db", 0, 0,
-                        new ComponentConfiguration("DEFAULT", Map.of()))),
+                        new ComponentConfiguration("DEFAULT", PG_PARAMS))),
                 List.of(new Connection(WORKER, "queue", BROKER), new Connection(WORKER, "result", DATABASE)),
                 null, TEMPLATES);
         when(scenarioService.lockOwnScenario(OWNER, 5L, 3L)).thenReturn(scenario);
@@ -327,9 +330,29 @@ class ExecutionServiceTests {
         return scenario;
     }
 
+    @Test
+    void rejectsAScenarioThatExceedsTheMeasuredComponentQuotaWithoutReserving() {
+        List<ComponentDraft> overQuota = java.util.stream.IntStream.range(0,
+                ScenarioValidator.DEFAULT_MAX_COMPONENTS + 1)
+                .mapToObj(index -> new ComponentDraft(UUID.randomUUID(), "http-service", "api-" + index, 0, 0,
+                        new ComponentConfiguration("STATELESS", HTTP_PARAMS)))
+                .toList();
+        Scenario scenario = new Scenario(project, "Over quota", null);
+        ReflectionTestUtils.setField(scenario, "id", 3L);
+        scenario.replaceGraph(1, overQuota, List.of(), null, TEMPLATES);
+        when(scenarioService.lockOwnScenario(OWNER, 5L, 3L)).thenReturn(scenario);
+        when(repository.findByReleasedAtIsNull()).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.run(OWNER, 5L, 3L, 2))
+                .isInstanceOfSatisfying(ScenarioNotRunnableException.class,
+                        exception -> assertThat(exception.getIssues()).extracting(ValidationIssue::code)
+                                .containsExactly("SCENARIO_COMPONENT_LIMIT_EXCEEDED"));
+        verify(repository, never()).saveAndFlush(any());
+    }
+
     private static ComponentDraft stateless() {
         return new ComponentDraft(ORDERS, "http-service", "orders-api", 0, 0,
-                new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0)));
+                new ComponentConfiguration("STATELESS", HTTP_PARAMS));
     }
 
     private static final class StubRabbitmqDriver implements ComponentDriver {

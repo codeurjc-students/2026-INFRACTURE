@@ -132,7 +132,7 @@ El trabajo sigue un proceso iterativo e incremental: cada [issue](https://github
 
 *Vista [Execution del GitHub Project](https://github.com/orgs/codeurjc-students/projects/51/views/4), filtrada por issues abiertos con issue padre; captura del 25 de septiembre de 2026. El enlace muestra el estado actualizado.*
 
-[GitHub Actions](https://docs.github.com/en/actions) ejecuta dos flujos: **Development CI** en los pushes a ramas distintas de `main` (pruebas unitarias de servidor y cliente, lint, tipos y build) y **Full CI** en pull requests a `main` (suite completa de servidor, cobertura, integración cliente-servidor, sistema en Chromium y SonarQube Cloud). Tras integrar, el push a `main` repite solo la suite de servidor, la cobertura y SonarQube Cloud, para actualizar el análisis de `main`; las pruebas de integración y de navegador ya se ejecutaron en la PR sobre el mismo código. Un push nuevo cancela la ejecución anterior del mismo flujo en esa rama o PR. Los informes de fallos se adjuntan como artefactos. El repositorio protege `main` con los cuatro checks del CI completo antes de integrar.
+[GitHub Actions](https://docs.github.com/en/actions) ejecuta dos flujos: **Development CI** en los pushes a ramas distintas de `main` (pruebas unitarias de servidor y cliente, lint, tipos y build) y **Full CI** en pull requests a `main` (suite completa de servidor, cobertura, integración cliente-servidor, sistema en Chromium y SonarQube Cloud). Tras integrar, el push a `main` repite solo la suite de servidor, la cobertura y SonarQube Cloud, para actualizar el análisis de `main`; las pruebas de integración y de navegador ya se ejecutaron en la PR sobre el mismo código. Las pruebas de experimentos se reparten entre ocho máquinas, porque cada plataforma ejecuta un experimento a la vez; el check *Experiment browser test* solo pasa si pasan todas. Las dependencias del cliente y Chromium se guardan en caché mientras `package-lock.json` no cambia. Un push nuevo cancela la ejecución anterior del mismo flujo en esa rama o PR. Los informes de fallos se adjuntan como artefactos. El repositorio protege `main` con los cuatro checks del CI completo antes de integrar.
 
 Al 25 de septiembre de 2026, `main` acumulaba **53 commits** y se habían creado **al menos 23 ramas de trabajo** durante la Fase 2.
 
@@ -266,6 +266,8 @@ Docker debe estar activo para las pruebas que usan Testcontainers. Las pruebas d
 ./mvnw verify
 ```
 
+Todas las clases comparten un servidor PostgreSQL, y `TestDatabase.create()` da a cada una su propia base vacía. Con `-DforkCount=3`, como en CI, la suite se reparte entre tres procesos y termina antes a cambio de usar más CPU y memoria.
+
 Para ejecutar solo las pruebas unitarias del servicio de catálogo:
 
 ```bash
@@ -302,11 +304,13 @@ npx playwright install chromium
 npm run test:system
 ```
 
-La prueba de un experimento real en el navegador usa la plataforma en contenedores, como se instala Infracture, porque solo así el backend ve la respuesta del servicio. [`scripts/test-execution-stack.sh`](../scripts/test-execution-stack.sh) construye la imagen de demostración y arranca PostgreSQL, `docker-proxy` y el backend en un proyecto Compose propio, `infracture-e2e`, con su propia base de datos e identificador de instancia. Playwright registra una cuenta, guarda un HTTP Service `STATELESS`, pulsa Run, espera a que esté sano y responda, pulsa Stop y comprueba que no queda nada en Docker. Al terminar se borra el proyecto entero. Usa los puertos 8080 y 5175, así que no puede correr a la vez que el backend de desarrollo:
+La prueba de un experimento real en el navegador usa la plataforma en contenedores, como se instala Infracture, porque solo así el backend ve la respuesta del servicio. [`scripts/test-execution-stack.sh`](../scripts/test-execution-stack.sh) construye las imágenes de los experimentos, descarga las que faltan y arranca PostgreSQL, `docker-proxy` y el backend en un proyecto Compose propio, `infracture-e2e`, con su propia base de datos e identificador de instancia. Playwright registra una cuenta, guarda un HTTP Service `STATELESS`, pulsa Run, espera a que esté sano y responda, pulsa Stop y comprueba que no queda nada en Docker. Al terminar se borra el proyecto entero. Usa los puertos 8080 y 5175, así que no puede correr a la vez que el backend de desarrollo:
 
 ```bash
 npm run test:execution
 ```
+
+Para lanzar solo una parte, añade `-- -g "texto del título"`. Las acciones comunes están en `frontend/test/execution/support.ts`: usa `select` para abrir un componente y `waitForRequests` para esperar tráfico real, en lugar de clics directos o pausas fijas.
 
 Los informes HTML de cobertura quedan en `backend/target/site/jacoco/index.html` y `frontend/coverage/index.html`; los resultados de Playwright quedan en `frontend/playwright-report/`.
 

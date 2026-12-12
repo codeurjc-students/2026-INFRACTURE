@@ -55,13 +55,15 @@ class WorkerDriver implements ComponentDriver {
         if (queue == null) {
             throw new IllegalStateException("Worker CONSUMER requires a queue dependency");
         }
+        Map<String, Integer> parameters = component.getParameters();
         Map<String, String> environment = new LinkedHashMap<>();
         environment.put("APP_ROLE", "worker");
         environment.put("APP_MODE", component.getProfile());
         environment.put("COMPONENT_NAME", component.getName());
-        environment.put("PROCESSING_MS", String.valueOf(component.getParameters().get("processingMs")));
-        environment.put("FAILURE_PERCENT", String.valueOf(component.getParameters().get("failurePercent")));
-        environment.put("MAX_ATTEMPTS", String.valueOf(component.getParameters().get("maxAttempts")));
+        environment.put("PROCESSING_MS", String.valueOf(parameters.getOrDefault("processingMs", 100)));
+        environment.put("CONCURRENCY", String.valueOf(parameters.getOrDefault("concurrency", 1)));
+        environment.put("FAILURE_PERCENT", String.valueOf(parameters.getOrDefault("failurePercent", 0)));
+        environment.put("MAX_ATTEMPTS", String.valueOf(parameters.getOrDefault("maxAttempts", 3)));
         environment.put("QUEUE_URL", queue.address().url().toString());
         environment.put("QUEUE_USER", queue.address().user());
         Map<String, UUID> secrets = new LinkedHashMap<>();
@@ -73,7 +75,10 @@ class WorkerDriver implements ComponentDriver {
             if (result.address().user() != null) {
                 environment.put("RESULT_USER", result.address().user());
             }
-            if ("redis".equals(resultUrl.getScheme())) {
+            if ("postgresql".equals(resultUrl.getScheme())) {
+                environment.put("RESULT_QUERY_DELAY_MS",
+                        String.valueOf(result.parameters().getOrDefault("queryDelayMs", 0)));
+            } else if ("redis".equals(resultUrl.getScheme())) {
                 environment.put("RESULT_TTL_SECONDS", String.valueOf(RESULT_TTL_SECONDS));
             }
             secrets.put("RESULT_PASSWORD", result.key());

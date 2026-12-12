@@ -107,7 +107,7 @@ test("admin manages fixed catalogue names and reversible availability while keep
     await page
       .getByRole("option", { name: "QUEUE_PRODUCER", exact: true })
       .click();
-    await page.getByLabel("responseDelayMs").fill("50");
+    await page.getByLabel("Response delay").fill("50");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   });
@@ -183,7 +183,7 @@ test("admin manages fixed catalogue names and reversible availability while keep
       await expect(inspector.getByLabel("Profile")).toContainText(
         "QUEUE_PRODUCER",
       );
-      await expect(inspector.getByLabel("responseDelayMs")).toHaveValue("50");
+      await expect(inspector.getByLabel("Response delay")).toHaveValue("50");
 
       // Direct API attempt to add a NEW node of the disabled template fails with 400.
       const currentGraph = await (
@@ -214,7 +214,12 @@ test("admin manages fixed catalogue names and reversible availability while keep
                 name: "Blocked API",
                 position: { x: 380, y: 120 },
                 profile: "STATELESS",
-                parameters: { responseDelayMs: 0 },
+                parameters: {
+                  responseDelayMs: 0,
+                  responseJitterMs: 0,
+                  maxConcurrentRequests: 20,
+                  errorRatePercent: 0,
+                },
               },
             ],
             connections: [],
@@ -250,7 +255,12 @@ test("admin manages fixed catalogue names and reversible availability while keep
               {
                 ...existingComponent,
                 profile: "STATELESS",
-                parameters: { responseDelayMs: 9999 },
+                parameters: {
+                  responseDelayMs: 9999,
+                  responseJitterMs: 0,
+                  maxConcurrentRequests: 20,
+                  errorRatePercent: 0,
+                },
               },
             ],
             connections: [],
@@ -274,13 +284,13 @@ test("admin manages fixed catalogue names and reversible availability while keep
       await expect(
         inspector.getByText(/Disabled in catalogue/),
       ).toBeVisible();
-      await expect(inspector.getByLabel("responseDelayMs")).toHaveValue("9999");
+      await expect(inspector.getByLabel("Response delay")).toHaveValue("9999");
       await expect(
         inspector.getByText("Use a value from 0 to 5000."),
       ).toBeVisible();
 
       // Fixing the out-of-range value saves cleanly, while Run stays blocked by TEMPLATE_DISABLED.
-      await inspector.getByLabel("responseDelayMs").fill("120");
+      await inspector.getByLabel("Response delay").fill("120");
       await page.getByRole("button", { name: "Save", exact: true }).click();
       await expect(page.getByText("Saved", { exact: true })).toBeVisible();
       await expect(

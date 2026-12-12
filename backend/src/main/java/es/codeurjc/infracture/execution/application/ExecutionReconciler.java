@@ -12,6 +12,7 @@ import es.codeurjc.infracture.project.domain.Connection;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -20,6 +21,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.springframework.beans.factory.annotation.Value;
@@ -43,8 +47,6 @@ public class ExecutionReconciler {
     private final Duration cleanupPause;
     private final Clock clock;
     private final TransactionTemplate transactions;
-    // Only one backend runs, so an open execution created before this process started was left by an
-    // earlier one (#90). Each one is interrupted once per process; the set only holds those leftovers.
     private final Instant processStartedAt;
     private final Set<Long> recovered = new HashSet<>();
     // Until when the logs of each running execution were read. Only the ticks use it, one at a time.
@@ -157,10 +159,41 @@ public class ExecutionReconciler {
             return;
         }
         update(execution.getId(), locked -> locked.markRunning(clock.instant(), maxDuration));
-        for (ExecutionPlan.Node node : execution.getPlan().nodes()) {
-            String response = node.evidence() == null ? null : probe.get(node.evidence());
+        probeEvidenceInParallel(execution);
+    }
+
+    // In parallel, so slow nodes do not add up. Targets go before their callers, whose probes also reach them and
+    // could fill a low maxConcurrentRequests.
+    private void probeEvidenceInParallel(Execution execution) {
+        List<ExecutionPlan.Node> remaining = new ArrayList<>(execution.getPlan().nodes().stream()
+                .filter(node -> node.evidence() != null)
+                .toList());
+        while (!remaining.isEmpty()) {
+            Set<UUID> pending = new HashSet<>();
+            remaining.forEach(node -> pending.add(node.key()));
+            List<ExecutionPlan.Node> layer = remaining.stream()
+                    .filter(node -> node.wiring().dependencies().stream().noneMatch(pending::contains))
+                    .toList();
+            if (layer.isEmpty()) {
+                layer = List.copyOf(remaining);
+            }
+            probeLayer(execution, layer);
+            remaining.removeAll(layer);
+        }
+    }
+
+    private void probeLayer(Execution execution, List<ExecutionPlan.Node> layer) {
+        List<CompletableFuture<String>> futures;
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            futures = layer.stream()
+                    .map(node -> CompletableFuture.supplyAsync(() -> probe.get(node.evidence()), executor))
+                    .toList();
+        }
+        for (int index = 0; index < layer.size(); index++) {
+            String response = futures.get(index).join();
             if (response != null) {
-                transactions.executeWithoutResult(status -> journal.recordResponse(execution.getId(), node.key(),
+                UUID key = layer.get(index).key();
+                transactions.executeWithoutResult(status -> journal.recordResponse(execution.getId(), key,
                         response, clock.instant()));
             }
         }

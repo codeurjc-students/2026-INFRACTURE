@@ -6,6 +6,7 @@ import {
   FieldLabel,
 } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
+import type { ParameterContractDTO } from "~/features/component-catalogue/model/TemplateContractDTO";
 import type { ValidationIssueDTO } from "../model/ValidationIssueDTO";
 import IssueNote from "./issue-note";
 
@@ -21,7 +22,7 @@ export default function ParameterField({
   issue,
   onChange,
 }: Readonly<{
-  parameter: { name: string; min: number; max: number };
+  parameter: ParameterContractDTO;
   value: number | undefined;
   issue: ValidationIssueDTO | undefined;
   onChange: (value: number | undefined) => void;
@@ -37,14 +38,22 @@ export default function ParameterField({
   } else if (whole && clamp(Number(text)) !== Number(text)) {
     inputError = `Use a value from ${parameter.min} to ${parameter.max}.`;
   }
+  const rangeText = parameter.unit
+    ? `${parameter.min}–${parameter.max} ${parameter.unit}`
+    : `${parameter.min}–${parameter.max}`;
   // The help or error text, plus the contract issue when there is one.
   const describedBy = issue ? `${id}-help ${id}-issue` : `${id}-help`;
 
   return (
     <Field data-invalid={Boolean(inputError) || undefined}>
-      <FieldLabel htmlFor={id} className="font-mono">
-        {parameter.name}
-      </FieldLabel>
+      <div className="flex items-baseline justify-between gap-2">
+        <FieldLabel htmlFor={id}>{parameter.label}</FieldLabel>
+        {parameter.unit && (
+          <span className="font-mono text-xs text-muted-foreground">
+            {parameter.unit}
+          </span>
+        )}
+      </div>
       <Input
         id={id}
         type="number"
@@ -63,11 +72,10 @@ export default function ParameterField({
           if (next === "") onChange(undefined);
           else if (WHOLE_NUMBER.test(next)) onChange(clamp(Number(next)));
         }}
-        // On leaving the field it settles on a valid value: the minimum if empty, the range limit if
-        // outside it, or the last valid value if it was not a whole number.
+        // On blur: the default if empty, the nearest limit if out of range, the last valid value if not whole.
         onBlur={() => {
-          let settled = value ?? parameter.min;
-          if (text === "") settled = parameter.min;
+          let settled = value ?? parameter.defaultValue;
+          if (text === "") settled = parameter.defaultValue;
           else if (whole) settled = clamp(Number(text));
           setText(String(settled));
           onChange(settled);
@@ -77,7 +85,7 @@ export default function ParameterField({
         <FieldError id={`${id}-help`}>{inputError}</FieldError>
       ) : (
         <FieldDescription id={`${id}-help`}>
-          {`Whole number from ${parameter.min} to ${parameter.max}.`}
+          {`${parameter.description} (${rangeText})`}
         </FieldDescription>
       )}
       {issue && !inputError && (

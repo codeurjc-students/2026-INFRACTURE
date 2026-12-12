@@ -1,20 +1,29 @@
 package es.codeurjc.infracture.catalog.domain;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-// A load profile: its contract version, integer parameters, cross-field sum rules, the capabilities its
-// target must offer, and the values a new load starts with in the editor.
+// A load profile and the capabilities its target must offer.
 public record WorkloadContract(String profile, int version, List<ParameterContract> parameters,
-        List<Capability> requires, Map<String, Integer> initialParameters,
-        List<ParameterSumContract> parameterSums) {
+        List<Capability> requires, List<ParameterSumContract> parameterSums) {
 
-    public static final ParameterContract SEED = new ParameterContract("seed", 0, Integer.MAX_VALUE);
+    public static final ParameterContract SEED = new ParameterContract("seed", "Random seed", null,
+            "Fixed number that reproduces the same request sequence.", 0, Integer.MAX_VALUE, 0);
 
     public record ParameterSumContract(List<String> fields, int target, String code) {
+    }
+
+    public Map<String, Integer> initialParameters() {
+        Map<String, Integer> defaults = new LinkedHashMap<>();
+        for (ParameterContract parameter : parameters) {
+            defaults.put(parameter.name(), parameter.defaultValue());
+        }
+        return Collections.unmodifiableMap(defaults);
     }
 
     public List<ContractViolation> check(Map<String, Integer> values) {

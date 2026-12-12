@@ -148,8 +148,10 @@ class PublicGraphProjectorTests {
                         List.of(new ProfileContract(
                                 "CUSTOM_EXTENDED",
                                 List.of(
-                                        new ParameterContract("responseDelayMs", 0, 5000),
-                                        new ParameterContract("maxRetries", 0, 5)),
+                                        new ParameterContract("responseDelayMs", "Response delay", "ms",
+                                                "Fixed wait before responding.", 0, 5000, 0),
+                                        new ParameterContract("maxRetries", "Max retries", null,
+                                                "Maximum retry attempts.", 0, 5, 0)),
                                 List.of(),
                                 List.of(Capability.HTTP))));
             }
@@ -158,10 +160,11 @@ class PublicGraphProjectorTests {
                 "CUSTOM_LOAD",
                 1,
                 List.of(
-                        new ParameterContract("requestsPerSecond", 1, 50),
-                        new ParameterContract("batchSize", 1, 25)),
+                        new ParameterContract("requestsPerSecond", "Requests per second", "req/s",
+                                "Target request arrival rate.", 1, 50, 5),
+                        new ParameterContract("batchSize", "Batch size", null,
+                                "Items per batch.", 1, 25, 4)),
                 List.of(Capability.HTTP),
-                Map.of("requestsPerSecond", 5, "batchSize", 4),
                 List.of());
         ContractCatalog extendedCatalog = new ContractCatalog(
                 List.of(extendedHttp, new LoadBalancerDefinition(), new WorkerDefinition(),

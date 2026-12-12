@@ -4,6 +4,7 @@ import es.codeurjc.infracture.catalog.domain.ComponentType;
 import es.codeurjc.infracture.execution.domain.ExecutedComponent;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.CommandProbe;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Container;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.Limits;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.RunAs;
 import java.net.URI;
 import java.util.List;
@@ -44,6 +45,13 @@ class RedisDriver implements ComponentDriver {
     @Override
     public Set<String> profiles() {
         return Set.of("DEFAULT");
+    }
+
+    static final Limits LIMITS = new Limits(0.25, 128L << 20, 64);
+
+    @Override
+    public Limits limits() {
+        return LIMITS;
     }
 
     @Override
