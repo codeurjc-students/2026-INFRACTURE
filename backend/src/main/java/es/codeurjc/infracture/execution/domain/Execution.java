@@ -213,6 +213,13 @@ public class Execution {
         }
     }
 
+    public void stopForAccountDeactivation() {
+        recordCause(StopCause.ACCOUNT_DEACTIVATED);
+        if (phase == Phase.STOPPING) {
+            cleanupFailures = 0;
+        }
+    }
+
     public void fail(String reason) {
         if (isActive() && failureReason == null) {
             failureReason = shorten(reason);

@@ -908,6 +908,14 @@ Los identificadores históricos conservados no se renumeran al agrupar o retirar
 - **Resultado y evidencia:** en local pasaron backend `./mvnw verify -DforkCount=3` (**716/716**), `demo-app` `./mvnw verify`, frontend `lint`, `typecheck`, `test:coverage` (**346/346**) y `build`, las pruebas de `load-generator`, la integración cliente–API real, `test:system` (**20/20**), `test:execution` (**17/17**, 8,2 min) y una de las ocho partes por separado (**2/2**, 58 s). Con media CPU, `demo-app` en `STATELESS` pasó de arrancar en 12,3 s a 5,3 s.
 - **Revisión del alumno y límites:** el alumno autorizó los *commits* y el *push* a la PR #189. Allí pasaron todos los checks a la primera y el CI completo bajó de unos 22 minutos a 5 min 37 s, con las cachés aún vacías. Una sola ejecución no demuestra que no queden fallos intermitentes.
 
+## AI-2026-12-12-099 - Desactivación y reactivación de cuentas con revocación, ocultación y Stop
+
+- **Fecha o periodo y fase:** 9–12 de diciembre de 2026; Fase 3, issue #113.
+- **Objetivo y contexto:** permitir que el administrador desactive una cuenta de forma reversible: cerrar sus sesiones, ocultar su contenido público y detener su experimento sin borrar datos.
+- **Aportación de IA:** un agente de Antigravity (en T3 Code) eligió la issue para avanzar en paralelo a #107 y preparó el diseño y la implementación. Claude Opus 5.5 criticó el diseño antes de implementar y revisó el código final, sin bloqueantes. Claude Code aplicó los hallazgos, explicó el backend al alumno, recortó comentarios, renumeró la migración a `V32`, integró `main` y terminó la verificación.
+- **Resultado y evidencia:** desactivar sube la versión de sesión, cierra los flujos SSE y pide un Stop con causa propia (`ACCOUNT_DEACTIVATED`); las decisiones están en los ADR [0026](adr/0026-la-causa-de-parada-mas-grave-decide-el-resultado.md) y [0032](adr/0032-sesiones-por-id-y-version-de-token.md). Sobre `main` con #107 integrado pasaron backend `./mvnw verify` (**743/743**), frontend `lint`, `typecheck`, `build` y `test:coverage` (**356/356**, 91,86 % de líneas), `load-generator`, integración cliente–API real (**36/36**), `test:system` (**21/21**) y `test:execution` (**17/17**). El contrato OpenAPI guardado coincide con el que genera la API en marcha.
+- **Revisión del alumno y límites:** el alumno pidió una explicación detallada del backend, cuestionó la complejidad de detener el experimento y de mostrar su limpieza, y decidió conservar la versión completa y mantener el borrado de cuentas (#117) en el alcance. Si el usuario ya había pulsado Stop antes de la desactivación, el experimento conserva esa causa y termina como completado.
+
 ## Plantilla para nuevas entradas
 
 Usar solo para una finalidad nueva que cumpla el criterio de registro; para una continuación, actualizar el tema existente.

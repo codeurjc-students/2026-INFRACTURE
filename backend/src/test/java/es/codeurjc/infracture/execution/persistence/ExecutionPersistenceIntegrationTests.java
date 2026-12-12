@@ -403,6 +403,24 @@ class ExecutionPersistenceIntegrationTests {
     }
 
     @Test
+    void persistsAccountDeactivationStopCauseAndInterruptedOutcomeWithoutRestartFields() {
+        Execution deactivated = new Execution(cache, CONTRACTS, null);
+        deactivated.startStarting();
+        deactivated.markRunning(Instant.parse("2026-11-13T10:00:00Z"), Duration.ofMinutes(30));
+        deactivated.stopForAccountDeactivation();
+        deactivated.beginStopping();
+        deactivated.release();
+        repository.saveAndFlush(deactivated);
+        entityManager.clear();
+
+        Execution reopened = repository.findById(deactivated.getId()).orElseThrow();
+        assertThat(reopened.getStopCause()).isEqualTo(StopCause.ACCOUNT_DEACTIVATED);
+        assertThat(reopened.getOutcome()).isEqualTo(Outcome.INTERRUPTED);
+        assertThat(reopened.getInterruptedAt()).isNull();
+        assertThat(reopened.getInterruptedPhase()).isNull();
+    }
+
+    @Test
     void rejectsAnInterruptionWithAnotherCause() {
         Execution execution = new Execution(cache, CONTRACTS, null);
         execution.requestStop();

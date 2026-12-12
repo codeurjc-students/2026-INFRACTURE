@@ -3,6 +3,7 @@ package es.codeurjc.infracture.execution.api;
 import static es.codeurjc.infracture.shared.api.ProblemResponses.problem;
 import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
@@ -38,6 +39,8 @@ import es.codeurjc.infracture.execution.application.ServiceProbe;
 import es.codeurjc.infracture.execution.application.StartCancelledException;
 import es.codeurjc.infracture.execution.domain.LoadSummary;
 import es.codeurjc.infracture.execution.persistence.ExecutionRepository;
+import es.codeurjc.infracture.identity.application.UserService;
+import es.codeurjc.infracture.identity.persistence.UserRepository;
 import es.codeurjc.infracture.project.api.ApiSession;
 import es.codeurjc.infracture.project.persistence.ProjectRepository;
 import es.codeurjc.infracture.project.persistence.ScenarioRepository;
@@ -69,6 +72,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
@@ -102,6 +106,12 @@ class ExecutionApiSystemTests {
 
     @Autowired
     private ExecutionRepository executions;
+
+    @Autowired
+    private UserRepository users;
+
+    @Autowired
+    private UserService userService;
 
     @Autowired
     private ScenarioRepository scenarios;
@@ -600,6 +610,214 @@ class ExecutionApiSystemTests {
             List<String> rest = new ArrayList<>();
             assertTimeoutPreemptively(Duration.ofSeconds(10), () -> lines.forEachRemaining(rest::add));
             assertThat(rest).noneMatch(line -> line.contains("STOP_REQUESTED"));
+        }
+    }
+
+    @Test
+    void deactivatingAccountClosesOpenSseImmediatelyStopsExecutionRetriesCleanupAndKeepsHistory() throws Exception {
+        ApiSession admin = ApiSession.login(port, "admin@example.com", "A secure initial admin 2026!");
+        ApiSession alice = ApiSession.signUp(port);
+        long aliceId = alice.read().get("/api/v1/users/me").then().statusCode(200).extract().jsonPath().getLong("id");
+        String aliceEmail = alice.read().get("/api/v1/users/me").then().statusCode(200).extract().jsonPath()
+                .getString("email");
+        String scenario = statelessScenario(alice);
+
+        long execId = alice.write().body(run(2)).post(scenario + "/executions").then().statusCode(202)
+                .extract().jsonPath().getLong("id");
+        reconciler.reconcile(); // RESERVED -> RUNNING
+
+        admin.read().get("/api/v1/admin/users/" + aliceId)
+                .then().statusCode(200)
+                .body("active", equalTo(true))
+                .body("activeExecution", nullValue());
+
+        HttpRequest sseRequest = HttpRequest.newBuilder(
+                URI.create("http://localhost:" + port + scenario + "/executions/" + execId + "/events"))
+                .header("Accept", "text/event-stream").header("Cookie", alice.cookieHeader()).build();
+
+        try (HttpClient client = HttpClient.newHttpClient();
+                Stream<String> body = client.send(sseRequest, BodyHandlers.ofLines()).body()) {
+            Iterator<String> lines = body.iterator();
+            assertTimeoutPreemptively(Duration.ofSeconds(10), () -> readUntil(lines, "\"phase\":\"RUNNING\""));
+
+            admin.write().post("/api/v1/admin/users/" + aliceId + "/deactivate")
+                    .then().statusCode(200)
+                    .body("active", equalTo(false))
+                    .body("activeExecution.phase", equalTo("RUNNING"))
+                    .body("activeExecution.stopCause", equalTo("ACCOUNT_DEACTIVATED"))
+                    .body("activeExecution.cleanupFailures", equalTo(0))
+                    .body("activeExecution.cleanupRetryNeeded", equalTo(false));
+
+            // Open SSE stream closes immediately (without waiting for the 15s heartbeat) and leaks no new events.
+            List<String> rest = new ArrayList<>();
+            assertTimeoutPreemptively(Duration.ofSeconds(5), () -> lines.forEachRemaining(rest::add));
+            assertThat(rest).noneMatch(line -> line.contains("ACCOUNT_DEACTIVATED"));
+        }
+
+        alice.read().get(scenario + "/executions/" + execId + "/events").then().statusCode(401);
+        alice.write().post(scenario + "/executions/" + execId + "/stop").then().statusCode(401);
+        alice.read().get("/api/v1/executions").then().statusCode(401);
+
+        doThrow(new RuntimeEngineException("docker compose down failed: busy")).when(engine).down(any());
+        for (int i = 0; i < 4; i++) {
+            reconciler.reconcile();
+        }
+        admin.read().get("/api/v1/admin/users/" + aliceId)
+                .then().statusCode(200)
+                .body("active", equalTo(false))
+                .body("activeExecution.phase", equalTo("STOPPING"))
+                .body("activeExecution.stopCause", equalTo("ACCOUNT_DEACTIVATED"))
+                .body("activeExecution.cleanupFailures", equalTo(3))
+                .body("activeExecution.cleanupError", equalTo("docker compose down failed: busy"))
+                .body("activeExecution.cleanupRetryNeeded", equalTo(true));
+
+        ApiSession bob = ApiSession.signUp(port);
+        String bobScenario = statelessScenario(bob);
+        bob.write().body(run(2)).post(bobScenario + "/executions")
+                .then().spec(problem(409, ANOTHER_RUNNING));
+
+        doNothing().when(engine).down(any());
+        admin.write().post("/api/v1/admin/users/" + aliceId + "/deactivate")
+                .then().statusCode(200)
+                .body("activeExecution.cleanupFailures", equalTo(0))
+                .body("activeExecution.cleanupRetryNeeded", equalTo(false));
+
+        reconciler.reconcile(); // Releases execution.
+        admin.read().get("/api/v1/admin/users/" + aliceId)
+                .then().statusCode(200)
+                .body("active", equalTo(false))
+                .body("activeExecution", nullValue());
+
+        admin.write().post("/api/v1/admin/users/" + aliceId + "/reactivate")
+                .then().statusCode(200)
+                .body("active", equalTo(true))
+                .body("activeExecution", nullValue());
+
+        ApiSession aliceFresh = ApiSession.login(port, aliceEmail, "A secure integration password 2026!");
+        aliceFresh.read().queryParam("result", "INTERRUPTED").get("/api/v1/executions")
+                .then().statusCode(200)
+                .body("content.find { it.id == " + execId + " }.scenarioName", equalTo("Run"))
+                .body("content.find { it.id == " + execId + " }.phase", equalTo("RELEASED"))
+                .body("content.find { it.id == " + execId + " }.stopCause", equalTo("ACCOUNT_DEACTIVATED"))
+                .body("content.find { it.id == " + execId + " }.outcome", equalTo("INTERRUPTED"))
+                .body("content.find { it.id == " + execId + " }.interruptedAt", nullValue());
+
+        aliceFresh.read().get(scenario + "/executions/" + execId)
+                .then().statusCode(200)
+                .body("stopCause", equalTo("ACCOUNT_DEACTIVATED"))
+                .body("outcome", equalTo("INTERRUPTED"))
+                .body("interruptedAt", nullValue());
+
+        List<String> stopCauses = aliceFresh.read().queryParam("category", "EVENTS")
+                .get(scenario + "/executions/" + execId + "/event-page")
+                .then().statusCode(200)
+                .extract().jsonPath().getList("items.findAll { it.type == 'STOP' }.cause");
+        assertThat(stopCauses).containsExactly("ACCOUNT_DEACTIVATED");
+    }
+
+    @Test
+    void deactivatingAccountDuringStartupCancelsStartAndReleasesAsInterrupted() throws Exception {
+        ApiSession admin = ApiSession.login(port, "admin@example.com", "A secure initial admin 2026!");
+        ApiSession alice = ApiSession.signUp(port);
+        long aliceId = alice.read().get("/api/v1/users/me").then().statusCode(200).extract().jsonPath().getLong("id");
+        String scenario = statelessScenario(alice);
+
+        long execId = alice.write().body(run(2)).post(scenario + "/executions").then().statusCode(202)
+                .extract().jsonPath().getLong("id");
+
+        CountDownLatch starting = new CountDownLatch(1);
+        CountDownLatch deactivated = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            BooleanSupplier stopping = invocation.getArgument(1);
+            starting.countDown();
+            deactivated.await();
+            if (stopping.getAsBoolean()) {
+                throw new StartCancelledException("Account deactivated during startup");
+            }
+            return null;
+        }).when(engine).up(any(), any());
+
+        try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+            Future<?> startTick = pool.submit(reconciler::reconcile);
+            starting.await();
+
+            admin.write().post("/api/v1/admin/users/" + aliceId + "/deactivate")
+                    .then().statusCode(200)
+                    .body("active", equalTo(false))
+                    .body("activeExecution.phase", equalTo("STARTING"))
+                    .body("activeExecution.stopCause", equalTo("ACCOUNT_DEACTIVATED"));
+            deactivated.countDown();
+            startTick.get();
+        }
+
+        reconciler.reconcile(); // Cleanup after cancelled start.
+        assertThat(executions.findById(execId).orElseThrow().getOutcome().name()).isEqualTo("INTERRUPTED");
+        assertThat(executions.findById(execId).orElseThrow().getStopCause().name()).isEqualTo("ACCOUNT_DEACTIVATED");
+        admin.read().get("/api/v1/admin/users/" + aliceId)
+                .then().statusCode(200)
+                .body("activeExecution", nullValue());
+    }
+
+    @Test
+    void blocksInFlightRunBehindDeactivationAndRejectsCredentialChangeOnInactiveAccount() throws Exception {
+        ApiSession admin = ApiSession.login(port, "admin@example.com", "A secure initial admin 2026!");
+        ApiSession alice = ApiSession.signUp(port);
+        long aliceId = alice.read().get("/api/v1/users/me").then().statusCode(200).extract().jsonPath().getLong("id");
+        String aliceEmail = alice.read().get("/api/v1/users/me").then().statusCode(200).extract().jsonPath()
+                .getString("email");
+        String scenario = statelessScenario(alice);
+
+        // Hold a transaction locking Alice's row so an authenticated Run request waits behind deactivation.
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch releaseLock = new CountDownLatch(1);
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            Future<?> deactivateTx = pool.submit(() -> transactions.executeWithoutResult(status -> {
+                var user = users.findWithLockById(aliceId).orElseThrow();
+                locked.countDown();
+                try {
+                    releaseLock.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                user.deactivate();
+                users.saveAndFlush(user);
+            }));
+            locked.await();
+
+            // This request passes JwtRequestFilter while Alice is still active, then blocks on users lock!
+            Future<Integer> racedRunStatus = pool.submit(() -> alice.write().body(run(2))
+                    .post(scenario + "/executions").then().extract().statusCode());
+            awaitRowLockWaiterOnUsers();
+            releaseLock.countDown();
+            deactivateTx.get();
+
+            assertThat(racedRunStatus.get()).isEqualTo(401);
+            assertThat(executions.findByReleasedAtIsNull()).isEmpty();
+        }
+
+        // A credential change that reaches the service after deactivation fails with a 401-mapped error and
+        // does not bump tokenVersion, so reactivation never revives any pre-deactivation token.
+        int versionBefore = users.findById(aliceId).orElseThrow().getTokenVersion();
+        assertThatThrownBy(
+                () -> userService.changeEmail(aliceId, "raced@example.com", "A secure integration password 2026!"))
+                .isInstanceOf(InsufficientAuthenticationException.class);
+        assertThat(users.findById(aliceId).orElseThrow().getTokenVersion()).isEqualTo(versionBefore);
+
+        admin.write().post("/api/v1/admin/users/" + aliceId + "/reactivate").then().statusCode(200);
+        alice.read().get("/api/v1/users/me").then().statusCode(401);
+        ApiSession.login(port, aliceEmail, "A secure integration password 2026!")
+                .read().get("/api/v1/users/me").then().statusCode(200).body("email", equalTo(aliceEmail));
+    }
+
+    // Without this wait the deactivation could commit first and JwtRequestFilter alone would return 401.
+    private void awaitRowLockWaiterOnUsers() throws InterruptedException {
+        Instant deadline = Instant.now().plusSeconds(10);
+        while (jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM pg_stat_activity
+                WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE '%users%'
+                """, Integer.class) == 0) {
+            assertThat(Instant.now()).as("Run request waiting on the users row lock").isBefore(deadline);
+            Thread.sleep(20);
         }
     }
 

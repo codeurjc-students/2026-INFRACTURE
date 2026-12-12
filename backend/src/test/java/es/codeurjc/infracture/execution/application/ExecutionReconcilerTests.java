@@ -212,6 +212,59 @@ class ExecutionReconcilerTests {
     }
 
     @Test
+    void stopsAReservedExecutionWhenAccountIsDeactivatedBeforeFirstTick() {
+        execution.stopForAccountDeactivation();
+
+        reconciler.reconcile();
+
+        assertThat(execution.getPhase()).isEqualTo(Phase.RELEASED);
+        assertThat(execution.getStopCause()).isEqualTo(StopCause.ACCOUNT_DEACTIVATED);
+        assertThat(execution.getOutcome()).isEqualTo(Outcome.INTERRUPTED);
+        assertThat(execution.getInterruptedAt()).isNull();
+        assertThat(engine.calls).containsExactly(DOWN);
+    }
+
+    @Test
+    void cancelsStartAndReleasesAsInterruptedWhenAccountIsDeactivatedDuringStartup() {
+        engine.duringUp = execution::stopForAccountDeactivation;
+
+        reconciler.reconcile();
+
+        assertThat(execution.getPhase()).isEqualTo(Phase.STARTING);
+        assertThat(execution.getStopCause()).isEqualTo(StopCause.ACCOUNT_DEACTIVATED);
+        reconciler.reconcile();
+        assertThat(execution.getPhase()).isEqualTo(Phase.RELEASED);
+        assertThat(execution.getOutcome()).isEqualTo(Outcome.INTERRUPTED);
+        assertThat(execution.getFailureReason()).isNull();
+        assertThat(engine.calls).containsExactly(UP, DOWN);
+    }
+
+    @Test
+    void stopsRunningExecutionWithLoadAndRetriesCleanupOnRepeatedAccountDeactivation() {
+        reserve(LOAD);
+        reconciler.reconcile();
+        execution.stopForAccountDeactivation();
+        engine.downFailure = new RuntimeEngineException("docker network rm failed: busy");
+
+        for (int tick = 0; tick < 5; tick++) {
+            reconciler.reconcile();
+        }
+
+        assertThat(execution.getPhase()).isEqualTo(Phase.STOPPING);
+        assertThat(execution.getStopCause()).isEqualTo(StopCause.ACCOUNT_DEACTIVATED);
+        assertThat(execution.isCleanupRetryNeeded()).isTrue();
+        assertThat(execution.getWorkload().getSummary()).isEqualTo(SUMMARY);
+        assertThat(engine.calls).containsExactly(UP, START_LOAD, STOP_LOAD, DOWN, DOWN, DOWN);
+
+        engine.downFailure = null;
+        execution.stopForAccountDeactivation();
+        reconciler.reconcile();
+        assertThat(execution.getPhase()).isEqualTo(Phase.RELEASED);
+        assertThat(execution.getOutcome()).isEqualTo(Outcome.INTERRUPTED);
+        assertThat(engine.calls).containsExactly(UP, START_LOAD, STOP_LOAD, DOWN, DOWN, DOWN, DOWN);
+    }
+
+    @Test
     void cancelsTheLoadStartAndCleansUpWithoutRunning() {
         reserve(LOAD);
         engine.duringStartLoad = execution::requestStop;

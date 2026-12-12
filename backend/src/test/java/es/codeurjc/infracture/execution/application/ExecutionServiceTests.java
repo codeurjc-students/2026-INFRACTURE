@@ -21,6 +21,7 @@ import es.codeurjc.infracture.execution.domain.ExecutionPlan.Node;
 import es.codeurjc.infracture.execution.domain.Phase;
 import es.codeurjc.infracture.execution.domain.StopCause;
 import es.codeurjc.infracture.execution.persistence.ExecutionRepository;
+import es.codeurjc.infracture.identity.application.UserService;
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.identity.domain.UserRole;
 import es.codeurjc.infracture.project.application.ScenarioService;
@@ -43,12 +44,15 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class ExecutionServiceTests {
 
+    private static final Long OWNER_ID = 7L;
     private static final String OWNER = "alice@example.com";
     private static final UUID ORDERS = UUID.fromString("3f0c8a1e-5b7d-4c2a-9f1e-2d6b8a4c7e10");
     private static final UUID BROKER = UUID.fromString("0b9c8d7e-6f5a-4b3c-8d2e-1f0a9b8c7d6e");
@@ -71,6 +75,7 @@ class ExecutionServiceTests {
 
     private final ExecutionRepository repository = mock(ExecutionRepository.class);
     private final ScenarioService scenarioService = mock(ScenarioService.class);
+    private final UserService userService = mock(UserService.class);
     private final ContractCatalog contracts = ContractCatalogs.standard();
     private static final Instant NOW = Instant.parse("2026-11-21T10:00:00Z");
     private final InMemoryExecutionEvents events = new InMemoryExecutionEvents();
@@ -80,8 +85,16 @@ class ExecutionServiceTests {
                     "infracture/load-generator:0.1.0"),
             new ExecutionJournal(events.repository, new LogRedactor(new ExecutionCredentials(), "", "")),
             EvidenceRetentionPolicy.DEFAULT,
+            userService,
             Clock.fixed(NOW, ZoneOffset.UTC));
-    private final Project project = new Project(new User("alice", "hash", OWNER, "Alice", UserRole.USER), "Lab", null);
+    private final User alice = new User("alice", "hash", OWNER, "Alice", UserRole.USER);
+    private final Project project = new Project(alice, "Lab", null);
+
+    @BeforeEach
+    void setUpOwner() {
+        alice.setId(OWNER_ID);
+        when(userService.requireActiveLockedUser(OWNER_ID)).thenReturn(alice);
+    }
 
     @Test
     void reservesTheSavedRevisionWithItsContractVersions() {
@@ -94,7 +107,7 @@ class ExecutionServiceTests {
             return saved;
         });
 
-        Execution execution = service.run(OWNER, 5L, 3L, 2).execution();
+        Execution execution = service.run(OWNER_ID, 5L, 3L, 2).execution();
 
         assertThat(execution.getPhase()).isEqualTo(Phase.RESERVED);
         assertThat(events.of(12L)).singleElement().satisfies(event -> {
@@ -115,7 +128,7 @@ class ExecutionServiceTests {
         when(scenarioService.lockOwnScenario(OWNER, 5L, 3L)).thenReturn(scenario);
         when(repository.findByReleasedAtIsNull()).thenReturn(Optional.of(active));
 
-        assertThat(service.run(OWNER, 5L, 3L, 2).execution()).isSameAs(active);
+        assertThat(service.run(OWNER_ID, 5L, 3L, 2).execution()).isSameAs(active);
         verify(repository, never()).saveAndFlush(any());
     }
 
@@ -125,9 +138,21 @@ class ExecutionServiceTests {
         when(scenarioService.lockOwnScenario(OWNER, 5L, 3L)).thenReturn(scenario(3L, stateless()));
         when(repository.findByReleasedAtIsNull()).thenReturn(Optional.of(other));
 
-        assertThatThrownBy(() -> service.run(OWNER, 5L, 3L, 2))
+        assertThatThrownBy(() -> service.run(OWNER_ID, 5L, 3L, 2))
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("Another experiment is running. Run this scenario when it ends.");
+        verify(repository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void rejectsRunWhenAccountWasDeactivatedBeforeAcquiringUserLock() {
+        when(userService.requireActiveLockedUser(OWNER_ID))
+                .thenThrow(new InsufficientAuthenticationException("Account is inactive"));
+
+        assertThatThrownBy(() -> service.run(OWNER_ID, 5L, 3L, 2))
+                .isInstanceOf(InsufficientAuthenticationException.class)
+                .hasMessage("Account is inactive");
+        verify(scenarioService, never()).lockOwnScenario(any(), any(), any());
         verify(repository, never()).saveAndFlush(any());
     }
 
@@ -138,7 +163,7 @@ class ExecutionServiceTests {
         when(repository.findByReleasedAtIsNull())
                 .thenReturn(Optional.of(new Execution(scenario, Map.of(ComponentType.HTTP_SERVICE, 1), null)));
 
-        assertThatThrownBy(() -> service.run(OWNER, 5L, 3L, 1))
+        assertThatThrownBy(() -> service.run(OWNER_ID, 5L, 3L, 1))
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("This scenario is already running revision 2.");
     }
@@ -148,7 +173,7 @@ class ExecutionServiceTests {
         when(scenarioService.lockOwnScenario(OWNER, 5L, 3L)).thenReturn(scenario(3L, stateless()));
         when(repository.findByReleasedAtIsNull()).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.run(OWNER, 5L, 3L, 1))
+        assertThatThrownBy(() -> service.run(OWNER_ID, 5L, 3L, 1))
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("The scenario was saved after revision 1. Reload it to run revision 2.");
         verify(repository, never()).saveAndFlush(any());
@@ -159,7 +184,7 @@ class ExecutionServiceTests {
         when(scenarioService.lockOwnScenario(OWNER, 5L, 3L)).thenReturn(scenario(3L, stateless(), rabbitmq()));
         when(repository.findByReleasedAtIsNull()).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.run(OWNER, 5L, 3L, 2))
+        assertThatThrownBy(() -> service.run(OWNER_ID, 5L, 3L, 2))
                 .isInstanceOfSatisfying(ScenarioNotRunnableException.class,
                         exception -> assertThat(exception.getIssues()).containsExactly(new ValidationIssue(
                                 Severity.ERROR, "UNSUPPORTED_IN_THIS_VERSION",
@@ -177,6 +202,7 @@ class ExecutionServiceTests {
                         "local", "infracture/load-generator:0.1.0"),
                 new ExecutionJournal(events.repository, new LogRedactor(new ExecutionCredentials(), "", "")),
                 EvidenceRetentionPolicy.DEFAULT,
+                userService,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         when(scenarioService.lockOwnScenario(OWNER, 5L, 3L)).thenReturn(scenario(3L, stateless(), rabbitmq()));
         when(repository.findByReleasedAtIsNull()).thenReturn(Optional.empty());
@@ -186,7 +212,7 @@ class ExecutionServiceTests {
             return saved;
         });
 
-        Execution execution = withBroker.run(OWNER, 5L, 3L, 2).execution();
+        Execution execution = withBroker.run(OWNER_ID, 5L, 3L, 2).execution();
 
         assertThat(execution.getPlan().nodes()).extracting(node -> node.container().image())
                 .containsExactlyInAnyOrder("infracture/demo-app:0.1.0", "rabbitmq:test");
@@ -223,6 +249,7 @@ class ExecutionServiceTests {
                         "local", "infracture/load-generator:0.1.0"),
                 new ExecutionJournal(events.repository, new LogRedactor(new ExecutionCredentials(), "", "")),
                 EvidenceRetentionPolicy.DEFAULT,
+                userService,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         Scenario scenario = new Scenario(project, "Run", null);
         ReflectionTestUtils.setField(scenario, "id", 3L);
@@ -237,7 +264,7 @@ class ExecutionServiceTests {
         when(scenarioService.lockOwnScenario(OWNER, 5L, 3L)).thenReturn(scenario);
         when(repository.findByReleasedAtIsNull()).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> withWorker.run(OWNER, 5L, 3L, 2))
+        assertThatThrownBy(() -> withWorker.run(OWNER_ID, 5L, 3L, 2))
                 .isInstanceOfSatisfying(ScenarioNotRunnableException.class,
                         exception -> assertThat(exception.getIssues()).containsExactly(new ValidationIssue(
                                 Severity.ERROR, "UNSUPPORTED_IN_THIS_VERSION",
@@ -251,7 +278,7 @@ class ExecutionServiceTests {
         when(scenarioService.lockOwnScenario(OWNER, 5L, 3L)).thenReturn(scenario(3L));
         when(repository.findByReleasedAtIsNull()).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.run(OWNER, 5L, 3L, 2))
+        assertThatThrownBy(() -> service.run(OWNER_ID, 5L, 3L, 2))
                 .isInstanceOfSatisfying(ScenarioNotRunnableException.class,
                         exception -> assertThat(exception.getIssues()).extracting(ValidationIssue::code)
                                 .containsExactly("EMPTY_SCENARIO"));
@@ -265,7 +292,7 @@ class ExecutionServiceTests {
                 new RuntimeException(
                         "duplicate key value violates unique constraint \"ux_executions_single_active\"")));
 
-        assertThatThrownBy(() -> service.run(OWNER, 5L, 3L, 2))
+        assertThatThrownBy(() -> service.run(OWNER_ID, 5L, 3L, 2))
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("Another experiment is running. Run this scenario when it ends.");
     }
@@ -278,7 +305,7 @@ class ExecutionServiceTests {
         when(repository.findByReleasedAtIsNull()).thenReturn(Optional.empty());
         when(repository.saveAndFlush(any(Execution.class))).thenThrow(failure);
 
-        assertThatThrownBy(() -> service.run(OWNER, 5L, 3L, 2)).isSameAs(failure);
+        assertThatThrownBy(() -> service.run(OWNER_ID, 5L, 3L, 2)).isSameAs(failure);
     }
 
     @Test
@@ -343,7 +370,7 @@ class ExecutionServiceTests {
         when(scenarioService.lockOwnScenario(OWNER, 5L, 3L)).thenReturn(scenario);
         when(repository.findByReleasedAtIsNull()).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.run(OWNER, 5L, 3L, 2))
+        assertThatThrownBy(() -> service.run(OWNER_ID, 5L, 3L, 2))
                 .isInstanceOfSatisfying(ScenarioNotRunnableException.class,
                         exception -> assertThat(exception.getIssues()).extracting(ValidationIssue::code)
                                 .containsExactly("SCENARIO_COMPONENT_LIMIT_EXCEEDED"));

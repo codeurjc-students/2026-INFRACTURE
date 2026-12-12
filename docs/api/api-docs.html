@@ -201,9 +201,11 @@ font-style: italic;
   </ul>
   <h4><a href="#AdminUserController">AdminUserController</a></h4>
   <ul>
+  <li><a href="#deactivateUser"><code><span class="http-method">post</span> /api/v1/admin/users/{id}/deactivate</code></a></li>
   <li><a href="#getAvatar1"><code><span class="http-method">get</span> /api/v1/admin/users/{id}/avatar</code></a></li>
   <li><a href="#getUser"><code><span class="http-method">get</span> /api/v1/admin/users/{id}</code></a></li>
   <li><a href="#listUsers"><code><span class="http-method">get</span> /api/v1/admin/users</code></a></li>
+  <li><a href="#reactivateUser"><code><span class="http-method">post</span> /api/v1/admin/users/{id}/reactivate</code></a></li>
   <li><a href="#removeAvatar1"><code><span class="http-method">delete</span> /api/v1/admin/users/{id}/avatar</code></a></li>
   <li><a href="#updateUser"><code><span class="http-method">patch</span> /api/v1/admin/users/{id}</code></a></li>
   </ul>
@@ -530,6 +532,122 @@ font-style: italic;
   </div> <!-- method -->
   <hr/>
   <h1><a name="AdminUserController">AdminUserController</a></h1>
+  <div class="method"><a name="deactivateUser"/>
+    <div class="method-path">
+    <a class="up" href="#__Methods">Up</a>
+    <pre class="post"><code class="huge"><span class="http-method">post</span> /api/v1/admin/users/{id}/deactivate</code></pre></div>
+    <div class="method-summary"> (<span class="nickname">deactivateUser</span>)</div>
+    <div class="method-notes"></div>
+
+    <h3 class="field-label">Path parameters</h3>
+    <div class="field-items">
+      <div class="param">id (required)</div>
+
+      <div class="param-desc"><span class="param-type">Path Parameter</span> &mdash;  default: null format: int64</div>
+    </div>  <!-- field-items -->
+
+
+
+
+
+
+    <h3 class="field-label">Return type</h3>
+    <div class="return-type">
+      <a href="#AdminUserDTO">AdminUserDTO</a>
+
+    </div>
+
+    <!--Todo: process Response Object and its headers, schema, examples -->
+
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: */*</div>
+    <pre class="example"><code>{
+  "createdAt" : "2000-01-23T04:56:07.000+00:00",
+  "activeExecution" : {
+    "phase" : "phase",
+    "stopCause" : "stopCause",
+    "cleanupRetryNeeded" : true,
+    "cleanupError" : "cleanupError",
+    "cleanupFailures" : 6
+  },
+  "role" : "USER",
+  "avatarUrl" : "avatarUrl",
+  "displayName" : "displayName",
+  "active" : true,
+  "id" : 0,
+  "email" : "email",
+  "username" : "username",
+  "updatedAt" : "2000-01-23T04:56:07.000+00:00"
+}</code></pre>
+
+    <h3 class="field-label">Produces</h3>
+    This API call produces the following media types according to the <span class="header">Accept</span> request header;
+    the media type will be conveyed by the <span class="header">Content-Type</span> response header.
+    <ul>
+      <li><code>application/problem+json</code></li>
+      <li><code>*/*</code></li>
+    </ul>
+
+    <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">422</h4>
+    Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">400</h4>
+    Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">404</h4>
+    Not Found
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">403</h4>
+    Forbidden
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">500</h4>
+    Internal Server Error
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">200</h4>
+    OK
+        <a href="#AdminUserDTO">AdminUserDTO</a>
+  </div> <!-- method -->
+  <hr/>
   <div class="method"><a name="getAvatar1"/>
     <div class="method-path">
     <a class="up" href="#__Methods">Up</a>
@@ -653,7 +771,7 @@ font-style: italic;
 
     <h3 class="field-label">Return type</h3>
     <div class="return-type">
-      <a href="#UserDTO">UserDTO</a>
+      <a href="#AdminUserDTO">AdminUserDTO</a>
 
     </div>
 
@@ -690,6 +808,13 @@ font-style: italic;
     <div class="example-data-content-type">Content-Type: */*</div>
     <pre class="example"><code>{
   "createdAt" : "2000-01-23T04:56:07.000+00:00",
+  "activeExecution" : {
+    "phase" : "phase",
+    "stopCause" : "stopCause",
+    "cleanupRetryNeeded" : true,
+    "cleanupError" : "cleanupError",
+    "cleanupFailures" : 6
+  },
   "role" : "USER",
   "avatarUrl" : "avatarUrl",
   "displayName" : "displayName",
@@ -715,11 +840,17 @@ font-style: italic;
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -730,15 +861,9 @@ font-style: italic;
     <h4 class="field-label">500</h4>
     Internal Server Error
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
-        <a href="#UserDTO">UserDTO</a>
+        <a href="#AdminUserDTO">AdminUserDTO</a>
   </div> <!-- method -->
   <hr/>
   <div class="method"><a name="listUsers"/>
@@ -772,7 +897,7 @@ font-style: italic;
 
     <h3 class="field-label">Return type</h3>
     <div class="return-type">
-      <a href="#PagedModelUserDTO">PagedModelUserDTO</a>
+      <a href="#PagedModelAdminUserDTO">PagedModelAdminUserDTO</a>
 
     </div>
 
@@ -816,6 +941,13 @@ font-style: italic;
   },
   "content" : [ {
     "createdAt" : "2000-01-23T04:56:07.000+00:00",
+    "activeExecution" : {
+      "phase" : "phase",
+      "stopCause" : "stopCause",
+      "cleanupRetryNeeded" : true,
+      "cleanupError" : "cleanupError",
+      "cleanupFailures" : 6
+    },
     "role" : "USER",
     "avatarUrl" : "avatarUrl",
     "displayName" : "displayName",
@@ -826,6 +958,13 @@ font-style: italic;
     "updatedAt" : "2000-01-23T04:56:07.000+00:00"
   }, {
     "createdAt" : "2000-01-23T04:56:07.000+00:00",
+    "activeExecution" : {
+      "phase" : "phase",
+      "stopCause" : "stopCause",
+      "cleanupRetryNeeded" : true,
+      "cleanupError" : "cleanupError",
+      "cleanupFailures" : 6
+    },
     "role" : "USER",
     "avatarUrl" : "avatarUrl",
     "displayName" : "displayName",
@@ -875,14 +1014,14 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
-        <a href="#PagedModelUserDTO">PagedModelUserDTO</a>
+        <a href="#PagedModelAdminUserDTO">PagedModelAdminUserDTO</a>
   </div> <!-- method -->
   <hr/>
-  <div class="method"><a name="removeAvatar1"/>
+  <div class="method"><a name="reactivateUser"/>
     <div class="method-path">
     <a class="up" href="#__Methods">Up</a>
-    <pre class="delete"><code class="huge"><span class="http-method">delete</span> /api/v1/admin/users/{id}/avatar</code></pre></div>
-    <div class="method-summary"> (<span class="nickname">removeAvatar1</span>)</div>
+    <pre class="post"><code class="huge"><span class="http-method">post</span> /api/v1/admin/users/{id}/reactivate</code></pre></div>
+    <div class="method-summary"> (<span class="nickname">reactivateUser</span>)</div>
     <div class="method-notes"></div>
 
     <h3 class="field-label">Path parameters</h3>
@@ -899,7 +1038,7 @@ font-style: italic;
 
     <h3 class="field-label">Return type</h3>
     <div class="return-type">
-      <a href="#UserDTO">UserDTO</a>
+      <a href="#AdminUserDTO">AdminUserDTO</a>
 
     </div>
 
@@ -936,6 +1075,13 @@ font-style: italic;
     <div class="example-data-content-type">Content-Type: */*</div>
     <pre class="example"><code>{
   "createdAt" : "2000-01-23T04:56:07.000+00:00",
+  "activeExecution" : {
+    "phase" : "phase",
+    "stopCause" : "stopCause",
+    "cleanupRetryNeeded" : true,
+    "cleanupError" : "cleanupError",
+    "cleanupFailures" : 6
+  },
   "role" : "USER",
   "avatarUrl" : "avatarUrl",
   "displayName" : "displayName",
@@ -961,11 +1107,17 @@ font-style: italic;
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -976,15 +1128,125 @@ font-style: italic;
     <h4 class="field-label">500</h4>
     Internal Server Error
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">200</h4>
+    OK
+        <a href="#AdminUserDTO">AdminUserDTO</a>
+  </div> <!-- method -->
+  <hr/>
+  <div class="method"><a name="removeAvatar1"/>
+    <div class="method-path">
+    <a class="up" href="#__Methods">Up</a>
+    <pre class="delete"><code class="huge"><span class="http-method">delete</span> /api/v1/admin/users/{id}/avatar</code></pre></div>
+    <div class="method-summary"> (<span class="nickname">removeAvatar1</span>)</div>
+    <div class="method-notes"></div>
+
+    <h3 class="field-label">Path parameters</h3>
+    <div class="field-items">
+      <div class="param">id (required)</div>
+
+      <div class="param-desc"><span class="param-type">Path Parameter</span> &mdash;  default: null format: int64</div>
+    </div>  <!-- field-items -->
+
+
+
+
+
+
+    <h3 class="field-label">Return type</h3>
+    <div class="return-type">
+      <a href="#AdminUserDTO">AdminUserDTO</a>
+
+    </div>
+
+    <!--Todo: process Response Object and its headers, schema, examples -->
+
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: */*</div>
+    <pre class="example"><code>{
+  "createdAt" : "2000-01-23T04:56:07.000+00:00",
+  "activeExecution" : {
+    "phase" : "phase",
+    "stopCause" : "stopCause",
+    "cleanupRetryNeeded" : true,
+    "cleanupError" : "cleanupError",
+    "cleanupFailures" : 6
+  },
+  "role" : "USER",
+  "avatarUrl" : "avatarUrl",
+  "displayName" : "displayName",
+  "active" : true,
+  "id" : 0,
+  "email" : "email",
+  "username" : "username",
+  "updatedAt" : "2000-01-23T04:56:07.000+00:00"
+}</code></pre>
+
+    <h3 class="field-label">Produces</h3>
+    This API call produces the following media types according to the <span class="header">Accept</span> request header;
+    the media type will be conveyed by the <span class="header">Content-Type</span> response header.
+    <ul>
+      <li><code>application/problem+json</code></li>
+      <li><code>*/*</code></li>
+    </ul>
+
+    <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">422</h4>
+    Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">400</h4>
+    Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">503</h4>
     Service Unavailable
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">401</h4>
     Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">404</h4>
+    Not Found
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">403</h4>
+    Forbidden
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">500</h4>
+    Internal Server Error
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
-        <a href="#UserDTO">UserDTO</a>
+        <a href="#AdminUserDTO">AdminUserDTO</a>
   </div> <!-- method -->
   <hr/>
   <div class="method"><a name="updateUser"/>
@@ -1020,7 +1282,7 @@ font-style: italic;
 
     <h3 class="field-label">Return type</h3>
     <div class="return-type">
-      <a href="#UserDTO">UserDTO</a>
+      <a href="#AdminUserDTO">AdminUserDTO</a>
 
     </div>
 
@@ -1057,6 +1319,13 @@ font-style: italic;
     <div class="example-data-content-type">Content-Type: */*</div>
     <pre class="example"><code>{
   "createdAt" : "2000-01-23T04:56:07.000+00:00",
+  "activeExecution" : {
+    "phase" : "phase",
+    "stopCause" : "stopCause",
+    "cleanupRetryNeeded" : true,
+    "cleanupError" : "cleanupError",
+    "cleanupFailures" : 6
+  },
   "role" : "USER",
   "avatarUrl" : "avatarUrl",
   "displayName" : "displayName",
@@ -1082,11 +1351,17 @@ font-style: italic;
     <h4 class="field-label">422</h4>
     Unprocessable Content
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">400</h4>
     Bad Request
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">409</h4>
-    Conflict
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
@@ -1097,15 +1372,9 @@ font-style: italic;
     <h4 class="field-label">500</h4>
     Internal Server Error
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
-        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
-        <a href="#UserDTO">UserDTO</a>
+        <a href="#AdminUserDTO">AdminUserDTO</a>
   </div> <!-- method -->
   <hr/>
   <h1><a name="AuthController">AuthController</a></h1>
@@ -7501,9 +7770,11 @@ font-style: italic;
 
   <h3>Table of Contents</h3>
   <ol>
+    <li><a href="#AdminActiveExecutionDTO"><code>AdminActiveExecutionDTO</code> - </a></li>
     <li><a href="#AdminComponentTemplateDTO"><code>AdminComponentTemplateDTO</code> - </a></li>
     <li><a href="#AdminUpdateComponentTemplateDTO"><code>AdminUpdateComponentTemplateDTO</code> - </a></li>
     <li><a href="#AdminUpdateUserDTO"><code>AdminUpdateUserDTO</code> - </a></li>
+    <li><a href="#AdminUserDTO"><code>AdminUserDTO</code> - </a></li>
     <li><a href="#AuthResponse"><code>AuthResponse</code> - </a></li>
     <li><a href="#AuthorDTO"><code>AuthorDTO</code> - </a></li>
     <li><a href="#Category"><code>Category</code> - </a></li>
@@ -7540,11 +7811,11 @@ font-style: italic;
     <li><a href="#Node_health"><code>Node_health</code> - </a></li>
     <li><a href="#OperationSummaryDTO"><code>OperationSummaryDTO</code> - </a></li>
     <li><a href="#PageMetadata"><code>PageMetadata</code> - </a></li>
+    <li><a href="#PagedModelAdminUserDTO"><code>PagedModelAdminUserDTO</code> - </a></li>
     <li><a href="#PagedModelComponentTemplateDTO"><code>PagedModelComponentTemplateDTO</code> - </a></li>
     <li><a href="#PagedModelExecutionSummaryDTO"><code>PagedModelExecutionSummaryDTO</code> - </a></li>
     <li><a href="#PagedModelProjectDTO"><code>PagedModelProjectDTO</code> - </a></li>
     <li><a href="#PagedModelScenarioDTO"><code>PagedModelScenarioDTO</code> - </a></li>
-    <li><a href="#PagedModelUserDTO"><code>PagedModelUserDTO</code> - </a></li>
     <li><a href="#ParameterDTO"><code>ParameterDTO</code> - </a></li>
     <li><a href="#ParameterSumDTO"><code>ParameterSumDTO</code> - </a></li>
     <li><a href="#PortDTO"><code>PortDTO</code> - </a></li>
@@ -7577,6 +7848,17 @@ font-style: italic;
   </ol>
 
   <div class="model">
+    <h3><a name="AdminActiveExecutionDTO"><code>AdminActiveExecutionDTO</code> - </a> <a class="up" href="#__Models">Up</a></h3>
+    <div class='model-description'></div>
+    <div class="field-items">
+      <div class="param">phase (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+<div class="param">stopCause (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+<div class="param">cleanupFailures (optional)</div><div class="param-desc"><span class="param-type"><a href="#integer">Integer</a></span>  format: int32</div>
+<div class="param">cleanupError (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+<div class="param">cleanupRetryNeeded (optional)</div><div class="param-desc"><span class="param-type"><a href="#boolean">Boolean</a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
     <h3><a name="AdminComponentTemplateDTO"><code>AdminComponentTemplateDTO</code> - </a> <a class="up" href="#__Models">Up</a></h3>
     <div class='model-description'></div>
     <div class="field-items">
@@ -7602,6 +7884,24 @@ font-style: italic;
     <div class='model-description'></div>
     <div class="field-items">
       <div class="param">displayName (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="AdminUserDTO"><code>AdminUserDTO</code> - </a> <a class="up" href="#__Models">Up</a></h3>
+    <div class='model-description'></div>
+    <div class="field-items">
+      <div class="param">id (optional)</div><div class="param-desc"><span class="param-type"><a href="#long">Long</a></span>  format: int64</div>
+<div class="param">username (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+<div class="param">displayName (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+<div class="param">email (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+<div class="param">role (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+        <div class="param-enum-header">Enum:</div>
+        <div class="param-enum">USER</div><div class="param-enum">ADMIN</div>
+<div class="param">active (optional)</div><div class="param-desc"><span class="param-type"><a href="#boolean">Boolean</a></span>  </div>
+<div class="param">avatarUrl (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+<div class="param">createdAt (optional)</div><div class="param-desc"><span class="param-type"><a href="#DateTime">Date</a></span>  format: date-time</div>
+<div class="param">updatedAt (optional)</div><div class="param-desc"><span class="param-type"><a href="#DateTime">Date</a></span>  format: date-time</div>
+<div class="param">activeExecution (optional)</div><div class="param-desc"><span class="param-type"><a href="#AdminActiveExecutionDTO">AdminActiveExecutionDTO</a></span>  </div>
     </div>  <!-- field-items -->
   </div>
   <div class="model">
@@ -7795,7 +8095,7 @@ font-style: italic;
         <div class="param-enum">RESERVED</div><div class="param-enum">STARTING</div><div class="param-enum">RUNNING</div><div class="param-enum">STOPPING</div><div class="param-enum">RELEASED</div>
 <div class="param">stopCause (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
         <div class="param-enum-header">Enum:</div>
-        <div class="param-enum">STOP_REQUESTED</div><div class="param-enum">TIME_LIMIT</div><div class="param-enum">FAILURE</div><div class="param-enum">INTERRUPTION</div>
+        <div class="param-enum">STOP_REQUESTED</div><div class="param-enum">TIME_LIMIT</div><div class="param-enum">ACCOUNT_DEACTIVATED</div><div class="param-enum">FAILURE</div><div class="param-enum">INTERRUPTION</div>
 <div class="param">outcome (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
         <div class="param-enum-header">Enum:</div>
         <div class="param-enum">COMPLETED</div><div class="param-enum">FAILED</div><div class="param-enum">INTERRUPTED</div>
@@ -7881,7 +8181,7 @@ font-style: italic;
         <div class="param-enum">RESERVED</div><div class="param-enum">STARTING</div><div class="param-enum">RUNNING</div><div class="param-enum">STOPPING</div><div class="param-enum">RELEASED</div>
 <div class="param">stopCause (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
         <div class="param-enum-header">Enum:</div>
-        <div class="param-enum">STOP_REQUESTED</div><div class="param-enum">TIME_LIMIT</div><div class="param-enum">FAILURE</div><div class="param-enum">INTERRUPTION</div>
+        <div class="param-enum">STOP_REQUESTED</div><div class="param-enum">TIME_LIMIT</div><div class="param-enum">ACCOUNT_DEACTIVATED</div><div class="param-enum">FAILURE</div><div class="param-enum">INTERRUPTION</div>
 <div class="param">outcome (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
         <div class="param-enum-header">Enum:</div>
         <div class="param-enum">COMPLETED</div><div class="param-enum">FAILED</div><div class="param-enum">INTERRUPTED</div>
@@ -8046,6 +8346,14 @@ font-style: italic;
     </div>  <!-- field-items -->
   </div>
   <div class="model">
+    <h3><a name="PagedModelAdminUserDTO"><code>PagedModelAdminUserDTO</code> - </a> <a class="up" href="#__Models">Up</a></h3>
+    <div class='model-description'></div>
+    <div class="field-items">
+      <div class="param">content (optional)</div><div class="param-desc"><span class="param-type"><a href="#AdminUserDTO">array[AdminUserDTO]</a></span>  </div>
+<div class="param">page (optional)</div><div class="param-desc"><span class="param-type"><a href="#PageMetadata">PageMetadata</a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
     <h3><a name="PagedModelComponentTemplateDTO"><code>PagedModelComponentTemplateDTO</code> - </a> <a class="up" href="#__Models">Up</a></h3>
     <div class='model-description'></div>
     <div class="field-items">
@@ -8074,14 +8382,6 @@ font-style: italic;
     <div class='model-description'></div>
     <div class="field-items">
       <div class="param">content (optional)</div><div class="param-desc"><span class="param-type"><a href="#ScenarioDTO">array[ScenarioDTO]</a></span>  </div>
-<div class="param">page (optional)</div><div class="param-desc"><span class="param-type"><a href="#PageMetadata">PageMetadata</a></span>  </div>
-    </div>  <!-- field-items -->
-  </div>
-  <div class="model">
-    <h3><a name="PagedModelUserDTO"><code>PagedModelUserDTO</code> - </a> <a class="up" href="#__Models">Up</a></h3>
-    <div class='model-description'></div>
-    <div class="field-items">
-      <div class="param">content (optional)</div><div class="param-desc"><span class="param-type"><a href="#UserDTO">array[UserDTO]</a></span>  </div>
 <div class="param">page (optional)</div><div class="param-desc"><span class="param-type"><a href="#PageMetadata">PageMetadata</a></span>  </div>
     </div>  <!-- field-items -->
   </div>

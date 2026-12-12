@@ -19,8 +19,8 @@ Hasta la [issue #75](https://github.com/codeurjc-students/2026-INFRACTURE/issues
 - **Correo y contraseña suben la versión una vez**, en la misma transacción que el cambio. La sesión que lo hace recibe cookies nuevas y las demás dejan de funcionar en su siguiente petición o renovación.
 - **Nombre y nombre de usuario no tocan la versión**, porque no son credenciales.
 - **El usuario autenticado conserva el correo actual como `getUsername()`.** Así, `Principal.getName()` y los servicios `getOwn*(email)` siguen funcionando, sin refactorizar la propiedad de proyectos, escenarios y ejecuciones.
-- **Los flujos SSE guardan el id y la versión** con que se abrieron, y se cierran en su siguiente lectura si la cuenta ya no está activa, no existe o tiene otra versión.
-- **Los cambios de cuenta bloquean la fila del usuario.** Hibernate escribe todas las columnas, y sin el bloqueo un guardado simultáneo podría devolver `token_version` a un valor anterior y revivir sesiones ya terminadas.
+- **Los flujos SSE guardan el id y la versión** con que se abrieron, y se cierran en su siguiente lectura si la cuenta ya no está activa, no existe o tiene otra versión. Al desactivar una cuenta (#113), `ExecutionAccountControl` despierta a todos los flujos tras el `commit` (`wakeEveryStream`), de modo que los flujos afectados se cierran al instante sin esperar al latido de 15 s.
+- **Los cambios de cuenta bloquean la fila del usuario.** Hibernate escribe todas las columnas, y sin el bloqueo un guardado simultáneo podría devolver `token_version` a un valor anterior y revivir sesiones ya terminadas. Los cambios de correo/contraseña y el inicio de `Run` bloquean la fila y comprueban además `active = true`, evitando emitir cookies revivables o reservar una ejecución tras una desactivación concurrente (#113).
 
 ## Motivo y consecuencias
 

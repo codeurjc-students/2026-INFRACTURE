@@ -286,6 +286,78 @@ class ExecutionTests {
     }
 
     @Test
+    void endsAsInterruptedWhenAccountIsDeactivatedAndNeverDowngradesToCompleted() {
+        execution.startStarting();
+        execution.markRunning(STARTED, LIMIT);
+        execution.stopForAccountDeactivation();
+        execution.requestStop();
+        execution.reachTimeLimit();
+        execution.beginStopping();
+        execution.release();
+
+        assertThat(execution.getStopCause()).isEqualTo(StopCause.ACCOUNT_DEACTIVATED);
+        assertThat(execution.getOutcome()).isEqualTo(Outcome.INTERRUPTED);
+        assertThat(execution.getInterruptedAt()).isNull();
+        assertThat(execution.getInterruptedPhase()).isNull();
+    }
+
+    @Test
+    void keepsStopRequestedWhenDeactivationArrivesAfterUserStop() {
+        execution.startStarting();
+        execution.markRunning(STARTED, LIMIT);
+        execution.requestStop();
+        execution.stopForAccountDeactivation();
+        execution.beginStopping();
+        execution.release();
+
+        assertThat(execution.getStopCause()).isEqualTo(StopCause.STOP_REQUESTED);
+        assertThat(execution.getOutcome()).isEqualTo(Outcome.COMPLETED);
+    }
+
+    @Test
+    void letsFailureAndBackendRestartOutrankAccountDeactivation() {
+        Execution failing = new Execution(scenario, CONTRACTS, null);
+        failing.startStarting();
+        failing.stopForAccountDeactivation();
+        failing.fail("Container orders-api crashed");
+        failing.beginStopping();
+        failing.release();
+
+        assertThat(failing.getStopCause()).isEqualTo(StopCause.FAILURE);
+        assertThat(failing.getOutcome()).isEqualTo(Outcome.FAILED);
+
+        Execution restarted = new Execution(scenario, CONTRACTS, null);
+        restarted.startStarting();
+        restarted.markRunning(STARTED, LIMIT);
+        restarted.stopForAccountDeactivation();
+        restarted.beginStopping();
+        restarted.interrupt(RESTARTED);
+        restarted.release();
+
+        assertThat(restarted.getStopCause()).isEqualTo(StopCause.INTERRUPTION);
+        assertThat(restarted.getOutcome()).isEqualTo(Outcome.INTERRUPTED);
+        assertThat(restarted.getInterruptedAt()).isEqualTo(RESTARTED);
+        assertThat(restarted.getInterruptedPhase()).isEqualTo(Phase.STOPPING);
+    }
+
+    @Test
+    void retriesCleanupWhenAccountDeactivationRepeatsDuringStopping() {
+        execution.stopForAccountDeactivation();
+        execution.beginStopping();
+        for (int attempt = 0; attempt < Execution.AUTOMATIC_CLEANUP_ATTEMPTS; attempt++) {
+            execution.recordCleanupFailure("docker rm timed out", RESTARTED);
+        }
+        assertThat(execution.isCleanupRetryNeeded()).isTrue();
+
+        execution.stopForAccountDeactivation();
+
+        assertThat(execution.getStopCause()).isEqualTo(StopCause.ACCOUNT_DEACTIVATED);
+        assertThat(execution.isCleanupRetryNeeded()).isFalse();
+        assertThat(execution.isCleanupDue(RESTARTED, Duration.ofSeconds(10))).isTrue();
+        assertThat(execution.getCleanupError()).isEqualTo("docker rm timed out");
+    }
+
+    @Test
     void recordsCleanupFailuresOnlyWhileStopping() {
         assertThatIllegalStateException().isThrownBy(() -> execution.recordCleanupFailure("too early", Instant.now()));
     }

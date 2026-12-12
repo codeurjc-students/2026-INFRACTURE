@@ -1,5 +1,6 @@
 package es.codeurjc.infracture.identity.domain;
 
+import es.codeurjc.infracture.shared.ConflictException;
 import java.time.Instant;
 
 import jakarta.persistence.Column;
@@ -84,8 +85,20 @@ public class User {
 
     public void checkCanDeactivateOrDelete() {
         if (role == UserRole.ADMIN) {
-            throw new IllegalArgumentException("The administrator cannot be deactivated or deleted");
+            throw new ConflictException("The administrator cannot be deactivated or deleted");
         }
+    }
+
+    public void deactivate() {
+        checkCanDeactivateOrDelete();
+        if (active) {
+            active = false;
+            revokeSessions();
+        }
+    }
+
+    public void reactivate() {
+        active = true;
     }
 
     public Long getId() {

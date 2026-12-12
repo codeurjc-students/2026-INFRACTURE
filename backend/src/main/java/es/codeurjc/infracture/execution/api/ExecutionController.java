@@ -48,9 +48,9 @@ public class ExecutionController {
             @PathVariable Long projectId,
             @PathVariable Long scenarioId,
             @Valid @RequestBody RunExecutionDTO runDTO,
-            Principal principal) {
+            @AuthenticationPrincipal AuthenticatedUser user) {
         return ResponseEntity.accepted().body(mapper.toDTO(
-                service.run(principal.getName(), projectId, scenarioId, runDTO.revision())));
+                service.run(user.getId(), projectId, scenarioId, runDTO.revision())));
     }
 
     // 202: Stop is recorded; the cleanup runs afterwards and the phase shows when it ends.

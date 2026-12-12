@@ -21,6 +21,9 @@ group("execution activity", () => {
       "Time limit reached",
     );
     expect(
+      describe(event({ type: "STOP", cause: "ACCOUNT_DEACTIVATED" })),
+    ).toBe("Account deactivated");
+    expect(
       describe(
         event({
           type: "STOP",

@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.identity.domain.UserRole;
 import es.codeurjc.infracture.identity.persistence.UserRepository;
+import es.codeurjc.infracture.shared.ConflictException;
 import es.codeurjc.infracture.shared.InvalidDataException;
 import es.codeurjc.infracture.shared.NotFoundException;
 import jakarta.validation.ConstraintViolationException;
@@ -26,6 +27,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.dao.DataIntegrityViolationException;
 
@@ -36,8 +38,9 @@ class UserServiceTests {
 
     private final UserRepository repository = mock(UserRepository.class);
     private final PasswordEncoder encoder = mock(PasswordEncoder.class);
+    private final AccountExecutionControl executionControl = mock(AccountExecutionControl.class);
     private final UserService service =
-            new UserService(repository, encoder, VALIDATORS.getValidator(), new PasswordPolicy());
+            new UserService(repository, encoder, VALIDATORS.getValidator(), new PasswordPolicy(), executionControl);
 
     @AfterAll
     static void closeValidatorFactory() {
@@ -304,5 +307,81 @@ class UserServiceTests {
         assertThatThrownBy(() -> service.getActivePublicUser(null))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("User not found");
+    }
+
+    @Test
+    void deactivatesAccountRevokesSessionsAndRequestsExecutionStop() {
+        User account = storedAccount();
+        AccountExecutionState stopping = new AccountExecutionState(7L, "RUNNING", "ACCOUNT_DEACTIVATED", 0, null,
+                false);
+        when(executionControl.stopActiveForDeactivation(7L)).thenReturn(Optional.of(stopping));
+
+        UserService.AccountDeactivationResult result = service.deactivateAccount(7L);
+
+        assertThat(result.user().isActive()).isFalse();
+        assertThat(result.user().getTokenVersion()).isEqualTo(1);
+        assertThat(result.activeExecution()).isEqualTo(stopping);
+        verify(repository).saveAndFlush(account);
+        verify(executionControl).stopActiveForDeactivation(7L);
+    }
+
+    @Test
+    void rejectsDeactivatingSoleAdministratorWithoutModifyingAccountOrExecutions() {
+        User admin = new User("admin", "stored-hash", "admin@example.com", "Admin", UserRole.ADMIN);
+        admin.setId(1L);
+        when(repository.findWithLockById(1L)).thenReturn(Optional.of(admin));
+
+        assertThatThrownBy(() -> service.deactivateAccount(1L))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("The administrator cannot be deactivated or deleted");
+
+        assertThat(admin.isActive()).isTrue();
+        assertThat(admin.getTokenVersion()).isZero();
+        verify(repository, never()).saveAndFlush(any());
+        verifyNoInteractions(executionControl);
+    }
+
+    @Test
+    void reactivatesAccountWithoutLoweringTokenVersion() {
+        User account = storedAccount();
+        account.deactivate();
+        assertThat(account.getTokenVersion()).isEqualTo(1);
+
+        User reactivated = service.reactivateAccount(7L);
+
+        assertThat(reactivated.isActive()).isTrue();
+        assertThat(reactivated.getTokenVersion()).isEqualTo(1);
+        verify(repository).saveAndFlush(account);
+        verifyNoInteractions(executionControl);
+    }
+
+    @Test
+    void rejectsCredentialChangesAndLockedActiveLookupForInactiveAccounts() {
+        User account = storedAccount();
+        account.deactivate();
+
+        assertThatThrownBy(() -> service.changeEmail(7L, "new@example.com", "current"))
+                .isInstanceOf(InsufficientAuthenticationException.class)
+                .hasMessage("Account is inactive");
+        assertThatThrownBy(() -> service.changePassword(7L, "current", "Another secure password 2027!"))
+                .isInstanceOf(InsufficientAuthenticationException.class)
+                .hasMessage("Account is inactive");
+        assertThatThrownBy(() -> service.requireActiveLockedUser(7L))
+                .isInstanceOf(InsufficientAuthenticationException.class)
+                .hasMessage("Account is inactive");
+        assertThat(account.getTokenVersion()).isEqualTo(1);
+        verify(repository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void allowsAdminProfileUpdateOnInactiveAccount() {
+        User account = storedAccount();
+        account.deactivate();
+
+        User updated = service.updateProfile(7L, "Moderated Inactive", null);
+
+        assertThat(updated.getDisplayName()).isEqualTo("Moderated Inactive");
+        assertThat(updated.isActive()).isFalse();
+        assertThat(updated.getTokenVersion()).isEqualTo(1);
     }
 }

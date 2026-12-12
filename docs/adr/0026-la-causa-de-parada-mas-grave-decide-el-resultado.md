@@ -14,9 +14,9 @@ La regla más natural parecía «manda la primera causa». Antes de programarla,
 ## Decisión
 
 - **La fase y la causa se guardan por separado.** La fase (`RESERVED` → `STARTING` → `RUNNING` → `STOPPING` → `RELEASED`) dice qué hace el motor y solo avanza en orden. La causa (`stopCause`) dice por qué termina.
-- **Cada causa tiene una gravedad** en [`StopCause`](../../backend/src/main/java/es/codeurjc/infracture/execution/domain/StopCause.java): `STOP_REQUESTED` y `TIME_LIMIT` valen 1, `FAILURE` vale 2 e `INTERRUPTION` vale 3.
-- **Una causa nueva sustituye a la guardada solo si es más grave.** Entre dos igual de graves se queda la primera, así que Stop después del tiempo límite conserva `TIME_LIMIT`. Después de liberar la ejecución, ninguna causa cambia nada.
-- **El resultado sale de la causa** al liberar la ejecución: `COMPLETED`, `FAILED` o `INTERRUPTED`.
+- **Cada causa tiene una gravedad** en [`StopCause`](../../backend/src/main/java/es/codeurjc/infracture/execution/domain/StopCause.java): `STOP_REQUESTED`, `TIME_LIMIT` y `ACCOUNT_DEACTIVATED` (#113) valen 1, `FAILURE` vale 2 e `INTERRUPTION` vale 3.
+- **Una causa nueva sustituye a la guardada solo si es más grave.** Entre dos igual de graves se queda la primera, así que Stop después del tiempo límite conserva `TIME_LIMIT`, Stop después de una desactivación conserva `ACCOUNT_DEACTIVATED`, y una desactivación tras un Stop previo conserva `STOP_REQUESTED`. Después de liberar la ejecución, ninguna causa cambia nada.
+- **El resultado sale de la causa** al liberar la ejecución: `COMPLETED` (`STOP_REQUESTED`, `TIME_LIMIT`), `FAILED` (`FAILURE`) o `INTERRUPTED` (`ACCOUNT_DEACTIVATED`, `INTERRUPTION`).
 - **Un fallo de limpieza no es una causa**, y se guarda aparte ([ADR 0028](0028-reintentos-de-la-limpieza.md)).
 
 ## Motivo y consecuencias
