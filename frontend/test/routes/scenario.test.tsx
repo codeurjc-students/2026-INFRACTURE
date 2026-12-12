@@ -1904,7 +1904,10 @@ describe("running the scenario", () => {
 
     expect(await screen.findByText("Completed")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Run" })).toBeEnabled();
-    expect(screen.queryByText("Healthy")).not.toBeInTheDocument();
+    // The node also clears its state one render after the header.
+    await waitFor(() =>
+      expect(screen.queryByText("Healthy")).not.toBeInTheDocument(),
+    );
     expect(stream.readyState).toBe(FakeEventSource.CLOSED);
     expect(FakeEventSource.instances).toHaveLength(1);
   });
