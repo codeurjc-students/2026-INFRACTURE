@@ -4,6 +4,7 @@ import { Button } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
 import { formatUpdated } from "../details-form-data";
 import type { ScenarioDTO } from "../model/ScenarioDTO";
+import ConfirmDeletion from "./confirm-deletion";
 
 interface ScenarioCoverControl {
   isCover: boolean;
@@ -80,6 +81,11 @@ export default function ScenarioCard({
             {coverControl.selecting ? "Setting cover…" : "Use as cover"}
           </Button>
         )}
+        <ConfirmDeletion
+          name={scenario.name}
+          warning="Delete this scenario? Its design and its run history are lost for good, and its experiment stops if it is running."
+          fields={{ intent: "delete-scenario", scenarioId: String(scenario.id) }}
+        />
       </div>
     </div>
   );

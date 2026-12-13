@@ -198,11 +198,8 @@ class ProjectApiSystemTests {
     @Test
     void returnsMethodNotAllowedAsProblemDetail() {
         ApiSession alice = signUp();
-        long id = alice.write().body("{\"name\":\"Kept lab\"}").post("/api/v1/projects")
-                .then().statusCode(201).extract().jsonPath().getLong("id");
 
-        alice.write().delete("/api/v1/projects/" + id).then().spec(problem(405, not(emptyOrNullString())));
-        assertThat(repository.existsById(id)).isTrue();
+        alice.write().delete("/api/v1/projects").then().spec(problem(405, not(emptyOrNullString())));
     }
 
     @Test

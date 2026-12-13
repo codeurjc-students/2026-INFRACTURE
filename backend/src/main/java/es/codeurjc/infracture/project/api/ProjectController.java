@@ -2,21 +2,27 @@ package es.codeurjc.infracture.project.api;
 
 import static org.springframework.web.servlet.support.ServletUriComponentsBuilder.fromCurrentRequest;
 
+import es.codeurjc.infracture.project.application.DeletionService;
 import es.codeurjc.infracture.project.application.ProjectCoverService;
 import es.codeurjc.infracture.project.application.ProjectCoverService.CoverImage;
 import es.codeurjc.infracture.project.application.ProjectService;
 import es.codeurjc.infracture.project.domain.Project;
+import es.codeurjc.infracture.security.AuthenticatedUser;
 import es.codeurjc.infracture.shared.NotFoundException;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.net.URI;
 import java.security.Principal;
 import java.time.Duration;
+import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -24,6 +30,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -32,11 +39,14 @@ public class ProjectController {
 
     private final ProjectService service;
     private final ProjectCoverService coverService;
+    private final DeletionService deletionService;
     private final ProjectMapper mapper;
 
-    public ProjectController(ProjectService service, ProjectCoverService coverService, ProjectMapper mapper) {
+    public ProjectController(ProjectService service, ProjectCoverService coverService,
+            DeletionService deletionService, ProjectMapper mapper) {
         this.service = service;
         this.coverService = coverService;
+        this.deletionService = deletionService;
         this.mapper = mapper;
     }
 
@@ -70,6 +80,17 @@ public class ProjectController {
             Principal principal) {
         Project project = service.updateProject(principal.getName(), id, projectDTO.name(), projectDTO.description());
         return mapper.toDTO(project);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public void deleteProject(@PathVariable Long id, @AuthenticationPrincipal AuthenticatedUser user) {
+        deletionService.requestProjectDeletion(user.getId(), id);
+    }
+
+    @GetMapping("/deletions")
+    public List<PendingDeletionDTO> getProjectDeletions(Principal principal) {
+        return deletionService.getPendingProjects(principal.getName()).stream().map(mapper::toDTO).toList();
     }
 
     @PutMapping("/{id}/visibility")

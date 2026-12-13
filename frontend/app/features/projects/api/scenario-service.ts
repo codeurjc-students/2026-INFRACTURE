@@ -1,5 +1,6 @@
 import { apiFetch } from "~/shared/api/api-fetch";
 import type { PageDTO } from "~/shared/model/PageDTO";
+import type { PendingDeletionDTO } from "../model/PendingDeletionDTO";
 import type { SaveScenarioDTO } from "../model/SaveScenarioDTO";
 import type { ScenarioDTO } from "../model/ScenarioDTO";
 
@@ -47,6 +48,21 @@ export function updateScenario(
   return apiFetch<ScenarioDTO>(
     `${scenariosPath(projectId)}/${encodeURIComponent(id)}`,
     { method: "PUT", body: JSON.stringify(scenario) },
+  );
+}
+
+export function deleteScenario(projectId: string, id: string): Promise<void> {
+  return apiFetch<void>(
+    `${scenariosPath(projectId)}/${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+  );
+}
+
+export function getScenarioDeletions(
+  projectId: string,
+): Promise<PendingDeletionDTO[]> {
+  return apiFetch<PendingDeletionDTO[]>(
+    `${scenariosPath(projectId)}/deletions`,
   );
 }
 

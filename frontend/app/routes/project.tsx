@@ -7,23 +7,31 @@ import {
   LockIcon,
   PlusIcon,
 } from "lucide-react";
-import { Link, useFetcher } from "react-router";
+import { useEffect, useRef } from "react";
+import { Link, redirect, useFetcher } from "react-router";
 import PagedList from "~/components/paged-list";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button, buttonVariants } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
 import {
   changeProjectVisibility,
+  deleteProject,
   getProject,
   selectProjectCoverScenario,
   updateProject,
 } from "~/features/projects/api/project-service";
-import { getScenarios } from "~/features/projects/api/scenario-service";
+import {
+  deleteScenario,
+  getScenarioDeletions,
+  getScenarios,
+} from "~/features/projects/api/scenario-service";
+import ConfirmDeletion from "~/features/projects/components/confirm-deletion";
 import DetailsPage, {
   DetailsError,
   loadOrNotFound,
 } from "~/features/projects/components/details-page";
 import EditableDetails from "~/features/projects/components/editable-details";
+import PendingDeletions from "~/features/projects/components/pending-deletions";
 import ProjectCover from "~/features/projects/components/project-cover";
 import ProjectsBreadcrumb from "~/features/projects/components/projects-breadcrumb";
 import ScenarioCard from "~/features/projects/components/scenario-card";
@@ -37,21 +45,38 @@ import type {
   ProjectDTO,
   ProjectVisibility,
 } from "~/features/projects/model/ProjectDTO";
+import { HttpError } from "~/shared/api/api-fetch";
 
 export function meta({ loaderData }: Route.MetaArgs) {
   return [{ title: `${loaderData?.project.name ?? "Project"} | Infracture` }];
 }
 
 export async function clientLoader({ params }: Route.ClientLoaderArgs) {
-  const [project, scenarios] = await loadOrNotFound(
-    Promise.all([getProject(params.projectId), getScenarios(params.projectId)]),
+  const [project, scenarios, deletions] = await loadOrNotFound(
+    Promise.all([
+      getProject(params.projectId),
+      getScenarios(params.projectId),
+      getScenarioDeletions(params.projectId),
+    ]),
   );
-  return { project, scenarios };
+  return { project, scenarios, deletions };
 }
 
 type VisibilityActionResult =
   | { visibilityChanged: ProjectVisibility }
   | { visibilityError: string };
+
+// Returns why the server did not accept the deletion. A 404 means an earlier request already finished it.
+async function deletionError(deletion: Promise<void>) {
+  try {
+    await deletion;
+  } catch (error) {
+    if (!(error instanceof HttpError && error.status === 404)) {
+      return { deletionError: detailsErrorMessage(error) };
+    }
+  }
+  return null;
+}
 
 type CoverActionResult =
   | { coverUpdated: ProjectDTO }
@@ -87,6 +112,19 @@ export async function clientAction({
     }
   }
 
+  if (formData.get("intent") === "delete-scenario") {
+    return deletionError(
+      deleteScenario(params.projectId, String(formData.get("scenarioId"))),
+    );
+  }
+
+  if (formData.get("intent") === "delete-project") {
+    return (
+      (await deletionError(deleteProject(params.projectId))) ??
+      redirect("/projects")
+    );
+  }
+
   const { details, nameError } = readDetailsForm(formData, "project");
   if (nameError) {
     return { nameError };
@@ -111,7 +149,7 @@ const newScenarioLink = buttonVariants({
 export default function ProjectRoute({
   loaderData,
 }: Pick<Route.ComponentProps, "loaderData">) {
-  const { project, scenarios } = loaderData;
+  const { project, scenarios, deletions } = loaderData;
   const visibilityFetcher = useFetcher<VisibilityActionResult>();
   const coverFetcher = useFetcher<CoverActionResult>();
   const newScenarioPath = `/projects/${project.id}/scenarios/new`;
@@ -124,6 +162,20 @@ export default function ProjectRoute({
     ? Number(coverFetcher.formData?.get("scenarioId"))
     : null;
   const coverData = coverFetcher.data;
+  const total = scenarios.page.totalElements;
+  const previousTotal = useRef(total);
+  const scenariosHeading = useRef<HTMLHeadingElement>(null);
+
+  // The confirmed button leaves with its card, so the keyboard continues from the list.
+  useEffect(() => {
+    if (
+      total < previousTotal.current &&
+      document.activeElement === document.body
+    ) {
+      scenariosHeading.current?.focus();
+    }
+    previousTotal.current = total;
+  }, [total]);
 
   function coverDescription() {
     if (project.coverScenarioId === null) {
@@ -270,17 +322,27 @@ export default function ProjectRoute({
 
       <section aria-labelledby="scenarios-heading" className="pt-6">
         <div className="flex flex-wrap items-end justify-between gap-4 pb-4">
-          <h2 id="scenarios-heading" className="type-page-title">
+          <h2
+            ref={scenariosHeading}
+            id="scenarios-heading"
+            tabIndex={-1}
+            className="type-page-title outline-none"
+          >
             Scenarios
           </h2>
-          {scenarios.page.totalElements > 0 && (
+          {total > 0 && (
             <Link to={newScenarioPath} className={newScenarioLink}>
               <PlusIcon data-icon="inline-start" />
               New scenario
             </Link>
           )}
         </div>
-        {scenarios.page.totalElements === 0 ? (
+        <PendingDeletions
+          key={project.id}
+          deletions={deletions}
+          projectId={project.id}
+        />
+        {total === 0 ? (
           <div className="flex flex-col items-start gap-3.5 rounded-xl border bg-card p-5 sm:p-8">
             <h3 className="type-title">No scenarios yet</h3>
             <p className="max-w-[52ch] type-body text-muted-foreground">
@@ -294,7 +356,8 @@ export default function ProjectRoute({
           </div>
         ) : (
           <PagedList
-            key={project.id}
+            // A deletion changes the total, so the list starts again without the deleted scenario.
+            key={`${project.id}-${total}`}
             initialPage={scenarios}
             loadPage={(page) => getScenarios(String(project.id), page)}
             noun="scenarios"
@@ -317,6 +380,23 @@ export default function ProjectRoute({
             )}
           />
         )}
+      </section>
+
+      <section
+        aria-labelledby="delete-project-heading"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 sm:p-5"
+      >
+        <h2
+          id="delete-project-heading"
+          className="type-body font-medium text-foreground"
+        >
+          Delete this project
+        </h2>
+        <ConfirmDeletion
+          name={project.name}
+          warning="Delete this project? All its scenarios and their run history are lost for good, and its experiment stops if one is running."
+          fields={{ intent: "delete-project" }}
+        />
       </section>
     </DetailsPage>
   );

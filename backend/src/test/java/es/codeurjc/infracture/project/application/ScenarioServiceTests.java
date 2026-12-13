@@ -53,10 +53,10 @@ class ScenarioServiceTests {
     private final ProjectCoverService coverService = mock(ProjectCoverService.class);
     private final ComponentTemplateService templateService = mock(ComponentTemplateService.class);
     private final ContractCatalog contracts = ContractCatalogs.standard();
-    private final ScenarioReservations reservations = mock(ScenarioReservations.class);
+    private final ScenarioExecutionControl executions = mock(ScenarioExecutionControl.class);
     private final ScenarioService service = new ScenarioService(repository, projectRepository, projectService,
             coverService, templateService, new ScenarioValidator(contracts), new PublicGraphProjector(contracts),
-            reservations, VALIDATORS.getValidator(), mock(PlatformTransactionManager.class));
+            executions, VALIDATORS.getValidator(), mock(PlatformTransactionManager.class));
     private final Project project = new Project(new User("alice", "hash", OWNER_EMAIL, "Alice", UserRole.USER),
             "Cache lab", null);
 
@@ -69,6 +69,7 @@ class ScenarioServiceTests {
     void identifyOwnProject() {
         ReflectionTestUtils.setField(project, "id", 5L);
         when(projectService.getOwnProject(OWNER_EMAIL, 5L)).thenReturn(project);
+        when(projectService.lockOwnProject(OWNER_EMAIL, 5L)).thenReturn(project);
         when(repository.save(any(Scenario.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(repository.saveAndFlush(any(Scenario.class))).thenAnswer(invocation -> {
             Scenario scenario = invocation.getArgument(0);
@@ -94,6 +95,7 @@ class ScenarioServiceTests {
     @Test
     void rejectsScenarioInProjectOfAnotherAccount() {
         when(projectService.getOwnProject(OWNER_EMAIL, 9L)).thenThrow(new NotFoundException("Project not found"));
+        when(projectService.lockOwnProject(OWNER_EMAIL, 9L)).thenThrow(new NotFoundException("Project not found"));
 
         assertThatThrownBy(() -> service.createScenario(OWNER_EMAIL, 9L, "Cold cache", null))
                 .isInstanceOf(NotFoundException.class)
@@ -199,7 +201,7 @@ class ScenarioServiceTests {
         Scenario reserved = new Scenario(project, "Lab", null);
         ReflectionTestUtils.setField(reserved, "id", 3L);
         when(repository.findForUpdateByIdAndProjectId(3L, 5L)).thenReturn(Optional.of(reserved));
-        when(reservations.isReserved(3L)).thenReturn(true);
+        when(executions.isReserved(3L)).thenReturn(true);
 
         assertThatThrownBy(() -> service.saveGraph(OWNER_EMAIL, 5L, 3L, 1, List.of(), List.of(), null))
                 .isInstanceOf(ConflictException.class)

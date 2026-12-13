@@ -8,11 +8,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   changeProjectVisibility,
+  deleteProject,
   getProject,
   selectProjectCoverScenario,
   updateProject,
 } from "~/features/projects/api/project-service";
-import { getScenarios } from "~/features/projects/api/scenario-service";
+import {
+  deleteScenario,
+  getScenarioDeletions,
+  getScenarios,
+} from "~/features/projects/api/scenario-service";
 import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
 import type { ScenarioDTO } from "~/features/projects/model/ScenarioDTO";
 import ProjectRoute, {
@@ -104,6 +109,7 @@ function edit(name: string, description: string) {
 
 beforeEach(() => {
   vi.mocked(getScenarios).mockResolvedValue(scenarioPage([], 0, 0));
+  vi.mocked(getScenarioDeletions).mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -428,5 +434,90 @@ describe("project route", () => {
     expect(
       screen.getByText("Cover scenario id is required"),
     ).toBeInTheDocument();
+  });
+
+  it("explains what deleting a scenario loses and can be cancelled", async () => {
+    vi.mocked(getProject).mockResolvedValue(project);
+    vi.mocked(getScenarios).mockResolvedValue(scenarioPage([2, 1], 0, 2));
+    renderProject();
+
+    const trigger = await screen.findByRole("button", {
+      name: "Delete Scenario 2",
+    });
+    fireEvent.click(trigger);
+    const confirmation = screen.getByRole("group", {
+      name: "Confirm deletion of Scenario 2",
+    });
+    expect(confirmation).toHaveTextContent(
+      "Its design and its run history are lost for good",
+    );
+    fireEvent.keyDown(confirmation, { key: "Escape" });
+
+    expect(confirmation).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+    expect(deleteScenario).not.toHaveBeenCalled();
+  });
+
+  it("deletes a scenario, removes its card and shows the progress", async () => {
+    vi.mocked(getProject).mockResolvedValue(project);
+    vi.mocked(getScenarios)
+      .mockResolvedValueOnce(scenarioPage([2, 1], 0, 2))
+      .mockResolvedValue(scenarioPage([1], 0, 1));
+    vi.mocked(getScenarioDeletions)
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([{ id: 2, name: "Scenario 2", error: null }]);
+    renderProject();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Delete Scenario 2" }),
+    );
+    const confirm = screen.getByRole("button", { name: "Confirm deletion" });
+    confirm.focus();
+    fireEvent.click(confirm);
+
+    expect(await screen.findByText("Deleting Scenario 2…")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Scenarios" })).toHaveFocus();
+    expect(deleteScenario).toHaveBeenCalledWith("7", "2");
+    expect(
+      screen.queryByRole("heading", { name: "Scenario 2" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Scenario 1" }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the scenario and says why when the server rejects the deletion", async () => {
+    vi.mocked(getProject).mockResolvedValue(project);
+    vi.mocked(getScenarios).mockResolvedValue(scenarioPage([1], 0, 1));
+    vi.mocked(deleteScenario).mockRejectedValue(new HttpError(500, "boom"));
+    renderProject();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Delete Scenario 1" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Confirm deletion" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Something went wrong. Try again in a moment.",
+    );
+    expect(
+      screen.getByRole("heading", { name: "Scenario 1" }),
+    ).toBeInTheDocument();
+  });
+
+  it("deletes the project and goes back to the projects", async () => {
+    vi.mocked(getProject).mockResolvedValue(project);
+    renderProject();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Delete Cache lab" }),
+    );
+    expect(
+      screen.getByRole("group", { name: "Confirm deletion of Cache lab" }),
+    ).toHaveTextContent("All its scenarios and their run history are lost");
+    fireEvent.click(screen.getByRole("button", { name: "Confirm deletion" }));
+
+    expect(await screen.findByText("Projects page")).toBeInTheDocument();
+    expect(deleteProject).toHaveBeenCalledWith("7");
   });
 });

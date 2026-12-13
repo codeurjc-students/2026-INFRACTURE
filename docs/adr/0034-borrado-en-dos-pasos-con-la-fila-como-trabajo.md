@@ -1,0 +1,45 @@
+---
+status: accepted
+date: 2026-12-12
+---
+
+# Borrado en dos pasos, con la propia fila como trabajo pendiente
+
+## Contexto
+
+Borrar un escenario o un proyecto toca tres sistemas: sus filas en PostgreSQL, su portada en RustFS y, si hay un experimento en marcha, sus contenedores en Docker. No existe una transacción que los cubra a los tres, y la limpieza de Docker puede tardar o fallar ([ADR 0028](0028-reintentos-de-la-limpieza.md)). La [especificación](../PHASE_3_SPEC.md) pide ocultar el contenido desde la solicitud, no anunciar un éxito con restos pendientes y continuar tras un reinicio.
+
+## Decisión
+
+- **La solicitud oculta y para.** `DELETE` marca la fila con `deletion_requested_at` en una transacción corta, pide Stop si hay un experimento, quita la portada y, si hace falta, elige como nueva portada el escenario restante más antiguo. Responde `202 Accepted`. Desde ese momento todas las consultas tratan el escenario o el proyecto como inexistente.
+- **Un paso programado termina.** Cada 2 s, `DeletionService` recorre los escenarios marcados. Si su experimento ya está liberado, borra la portada del almacenamiento y después, en una sola transacción, el historial y el escenario. Un proyecto marcado se borra cuando no le quedan escenarios.
+- **La fila marcada es el trabajo pendiente.** Guarda todo lo que hace falta para seguir: la clave de la portada retirada y el último error. Tras un fallo o un reinicio, el borrado continúa donde estaba.
+- **El dueño ve el error y puede reintentar.** Los fallos de PostgreSQL o RustFS se reintentan solos en cada vuelta. Si Docker agota sus tres intentos, el borrado espera a que el dueño pulse **Retry**, que repite el mismo `DELETE`, o a un reinicio del backend.
+- **La clave foránea de `executions` sigue sin cascada.** El borrado solo quita ejecuciones liberadas, así que PostgreSQL rechaza borrar un escenario cuyos contenedores aún existen.
+
+## Motivo y consecuencias
+
+| Alternativa | Por qué no |
+| --- | --- |
+| Rechazar el borrado con `409` mientras haya un experimento | Es más simple: bastaría una transacción, sin paso programado. Pero obliga a parar, esperar y volver a pedirlo, y la especificación acordada pide que borrar pare y limpie. |
+| Borrarlo todo dentro de la petición | La parada puede tardar minutos y la petición se perdería con un reinicio. |
+| Una tabla de trabajos de borrado | Duplica datos que ya están en la fila y obliga a mantener dos estados de acuerdo. |
+| `ON DELETE CASCADE` desde el escenario hasta las ejecuciones | Un error de programación podría borrar el registro de un experimento vivo y dejar sus contenedores sin dueño. |
+| Borrar primero las filas y después la portada | Si RustFS falla, nadie recuerda qué imagen quitar. |
+
+Se aceptan estos límites:
+
+- Mientras una limpieza agotada espera al dueño, nadie más puede ejecutar un experimento en la instalación, igual que tras un Stop ([ADR 0015](0015-una-ejecucion-por-instancia-en-local.md)).
+- La portada de sustitución se genera una vez. Si RustFS falla en ese momento, el proyecto muestra el logo hasta que se guarde ese escenario.
+- Si una portada se estaba generando durante el borrado y su propia limpieza falla, la imagen queda sin referencia hasta el siguiente arranque, que ya barre `covers/`.
+- Un borrador sin guardar del escenario sigue en el navegador, pero no puede reaparecer porque los identificadores no se reutilizan.
+- El borrado es definitivo: no hay papelera ni recuperación.
+
+## Aplicación
+
+Implementado para #115 y #116 con la migración [`V33__add_scenario_and_project_deletion.sql`](../../backend/src/main/resources/db/migration/V33__add_scenario_and_project_deletion.sql), [`DeletionService`](../../backend/src/main/java/es/codeurjc/infracture/project/application/DeletionService.java) y el puerto [`ScenarioExecutionControl`](../../backend/src/main/java/es/codeurjc/infracture/project/application/ScenarioExecutionControl.java), que implementa el módulo `execution`. Lo comprueban [`DeletionApiSystemTests`](../../backend/src/test/java/es/codeurjc/infracture/project/api/DeletionApiSystemTests.java) (cada fase del experimento, fallos de PostgreSQL y RustFS, limpieza agotada y reinicio), [`DeletionServiceTests`](../../backend/src/test/java/es/codeurjc/infracture/project/application/DeletionServiceTests.java) y la prueba de navegador con Docker real de [`run-stop.spec.ts`](../../frontend/test/execution/run-stop.spec.ts).
+
+## Referencias
+
+- [RFC 9110, sección 9.3.5: `DELETE` y la respuesta `202`](https://www.rfc-editor.org/rfc/rfc9110.html#section-9.3.5).
+- [PostgreSQL: claves foráneas y `ON DELETE`](https://www.postgresql.org/docs/current/ddl-constraints.html#DDL-CONSTRAINTS-FK).

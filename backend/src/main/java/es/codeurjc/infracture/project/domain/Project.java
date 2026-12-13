@@ -51,6 +51,9 @@ public class Project {
     @Column(name = "cover_image_key", length = 255)
     private String coverImageKey;
 
+    @Column(name = "deletion_requested_at")
+    private Instant deletionRequestedAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -98,8 +101,8 @@ public class Project {
 
     // Switching to another scenario retires the old thumbnail immediately so it can never represent the new one.
     // Re-selecting the current scenario keeps its existing cover image until a fresh render succeeds.
+    // A null scenario leaves the project without a cover.
     public String selectCoverScenario(Long scenarioId) {
-        Objects.requireNonNull(scenarioId, "Cover scenario id is required");
         if (Objects.equals(this.coverScenarioId, scenarioId)) {
             return null;
         }
@@ -116,6 +119,12 @@ public class Project {
         String previousKey = this.coverImageKey;
         this.coverImageKey = nextKey;
         return previousKey;
+    }
+
+    public void requestDeletion(Instant now) {
+        if (deletionRequestedAt == null) {
+            deletionRequestedAt = now;
+        }
     }
 
     public Long getId() {

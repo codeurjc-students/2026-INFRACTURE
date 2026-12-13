@@ -11,7 +11,12 @@ import {
   getExecutionEventPage,
   getExecutionHistory,
 } from "~/features/execution-history/api/execution-history-service";
-import { updateScenario } from "~/features/projects/api/scenario-service";
+import {
+  deleteScenario,
+  getScenarioDeletions,
+  getScenarios,
+  updateScenario,
+} from "~/features/projects/api/scenario-service";
 import {
   executionEventsUrl,
   getCurrentExecution,
@@ -1295,6 +1300,51 @@ describe("execution client against the real API", () => {
     expect(expiredEvents.items).toEqual([]);
     expect(expiredEvents.expiredAt).not.toBeNull();
   }, 240_000);
+
+  it("stops the experiment of a deleted scenario and removes its history", async () => {
+    await signUp("deleter");
+    projectId = await create("Deletion lab");
+    scenarioId = await createScenario(projectId, "Running when deleted");
+    const keptId = await createScenario(projectId, "Kept");
+    const saved = await saveGraph(projectId, scenarioId, {
+      revision: 1,
+      components: [
+        {
+          key: crypto.randomUUID(),
+          templateKey: "http-service",
+          name: "orders-api",
+          position: { x: 0, y: 0 },
+          profile: "STATELESS",
+          parameters: HTTP_COMMON,
+        },
+      ],
+      connections: [],
+      workload: null,
+    });
+    const { id: runId } = await runScenario(
+      projectId,
+      scenarioId,
+      saved.revision,
+    );
+
+    await deleteScenario(projectId, scenarioId);
+
+    expect((await getExecutionHistory()).content).toEqual([]);
+    expect(await getScenarioDeletions(projectId)).toEqual([
+      { id: Number(scenarioId), name: "Running when deleted", error: null },
+    ]);
+    await vi.waitFor(
+      async () => expect(await getScenarioDeletions(projectId)).toEqual([]),
+      { timeout: 180_000, interval: 2000 },
+    );
+    await expect(
+      getExecutionDetail(projectId, scenarioId, runId),
+    ).rejects.toMatchObject({ status: 404 });
+    const left = await getScenarios(projectId);
+    expect(left.content.map((scenario) => scenario.id)).toEqual([
+      Number(keptId),
+    ]);
+  });
 
   it("stops the active execution of a deactivated account and records the administrative cause", async () => {
     await signUp("deactivated");
