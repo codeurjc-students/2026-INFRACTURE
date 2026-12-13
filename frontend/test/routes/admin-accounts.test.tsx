@@ -9,13 +9,18 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import {
   deactivateAdminUser,
+  deleteAdminUser,
   getAdminUser,
+  getAdminUserDeletions,
   getAdminUsers,
   reactivateAdminUser,
   removeAdminUserAvatar,
   updateAdminUserDisplayName,
 } from "~/features/admin/api/admin-user-service";
-import type { AdminUserDTO } from "~/features/admin/model/AdminUserDTO";
+import type {
+  AdminUserDTO,
+  PendingAccountDeletionDTO,
+} from "~/features/admin/model/AdminUserDTO";
 import { getCurrentUser } from "~/features/auth/api/auth-service";
 import type { UserDTO } from "~/features/auth/model/UserDTO";
 import AdminAccountsRoute, {
@@ -100,6 +105,9 @@ function AdminAccountsTestRoute() {
 
 function renderAdminAccounts(options: { path?: string; user: UserDTO }) {
   vi.mocked(getCurrentUser).mockResolvedValue(options.user);
+  if (vi.mocked(getAdminUserDeletions).getMockImplementation() === undefined) {
+    vi.mocked(getAdminUserDeletions).mockResolvedValue([]);
+  }
   const router = createMemoryRouter(
     [
       {
@@ -188,7 +196,7 @@ describe("admin accounts route", () => {
     expect(screen.getByText("Showing 12 of 12")).toBeInTheDocument();
   });
 
-  it("edits only display name inline without exposing forbidden fields or account deletion controls", async () => {
+  it("edits only display name inline without exposing forbidden fields", async () => {
     vi.mocked(getAdminUsers).mockResolvedValue(pageOf([ordinaryUser], 0, 1));
     vi.mocked(updateAdminUserDisplayName).mockResolvedValue({
       ...ordinaryUser,
@@ -198,18 +206,18 @@ describe("admin accounts route", () => {
     renderAdminAccounts({ user: adminUser });
 
     const row = await screen.findByRole("article", { name: "Account alice" });
-    expect(
-      within(row).queryByRole("button", { name: /delete/i }),
-    ).not.toBeInTheDocument();
 
     fireEvent.click(
       within(row).getByRole("button", { name: "Edit display name" }),
     );
 
-    // Only displayName input exists.
+    // Only displayName input exists; Delete stays disabled while editing.
     const inputs = within(row).getAllByRole("textbox");
     expect(inputs).toHaveLength(1);
     expect(inputs[0]).toHaveAttribute("name", "displayName");
+    expect(
+      within(row).getByRole("button", { name: "Delete alice" }),
+    ).toBeDisabled();
 
     fireEvent.change(inputs[0], { target: { value: "Alice Moderated" } });
     fireEvent.click(within(row).getByRole("button", { name: "Save name" }));
@@ -487,7 +495,7 @@ describe("admin accounts route", () => {
     expect(await screen.findByText("@alice")).toBeInTheDocument();
   });
 
-  it("rejects sole-admin deactivation inline by policy without calling the API", async () => {
+  it("rejects sole-admin deactivation and deletion inline by policy without calling the API", async () => {
     vi.mocked(getAdminUsers).mockResolvedValue(pageOf([adminUser], 0, 1));
 
     renderAdminAccounts({ user: adminUser });
@@ -503,9 +511,19 @@ describe("admin accounts route", () => {
     fireEvent.click(deactivateButton);
 
     expect(await within(row).findByRole("alert")).toHaveTextContent(
-      "The sole administrator account cannot be deactivated.",
+      "The sole administrator account cannot be deactivated or deleted.",
     );
     expect(deactivateAdminUser).not.toHaveBeenCalled();
+
+    const deleteButton = within(row).getByRole("button", {
+      name: "Delete infracture_admin",
+    });
+    expect(deleteButton).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(deleteButton);
+    expect(within(row).getByRole("alert")).toHaveTextContent(
+      "The sole administrator account cannot be deactivated or deleted.",
+    );
+    expect(deleteAdminUser).not.toHaveBeenCalled();
   });
 
   it("keeps an unsaved display name edit when the sole-admin Deactivate button is clicked", async () => {
@@ -704,5 +722,252 @@ describe("admin accounts route", () => {
     expect(
       within(row).getByRole("button", { name: "Deactivate alice" }),
     ).toHaveFocus();
+  });
+
+  it("confirms account deletion, removes the row from the list, polls progress, handles retry and announces completion", async () => {
+    const pendingRunning: PendingAccountDeletionDTO = {
+      id: ordinaryUser.id,
+      username: ordinaryUser.username,
+      displayName: ordinaryUser.displayName,
+      requestedAt: "2026-12-13T10:00:00Z",
+      remainingProjects: 2,
+      error: null,
+      activeExecution: {
+        phase: "RUNNING",
+        stopCause: "ACCOUNT_DEACTIVATED",
+        cleanupFailures: 0,
+        cleanupError: null,
+        cleanupRetryNeeded: false,
+      },
+    };
+    const pendingBlocked: PendingAccountDeletionDTO = {
+      ...pendingRunning,
+      error: "docker volume rm failed",
+      activeExecution: {
+        phase: "STOPPING",
+        stopCause: "ACCOUNT_DEACTIVATED",
+        cleanupFailures: 3,
+        cleanupError: "docker volume rm failed",
+        cleanupRetryNeeded: true,
+      },
+    };
+
+    vi.mocked(getAdminUsers)
+      .mockResolvedValueOnce(pageOf([ordinaryUser], 0, 1))
+      .mockResolvedValue(pageOf([], 0, 0));
+    vi.mocked(getAdminUserDeletions)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([pendingRunning])
+      .mockResolvedValueOnce([pendingBlocked])
+      .mockResolvedValue([]);
+    vi.mocked(deleteAdminUser).mockResolvedValue(undefined);
+
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+
+    renderAdminAccounts({ user: adminUser });
+
+    const row = await screen.findByRole("article", { name: "Account alice" });
+    fireEvent.click(within(row).getByRole("button", { name: "Delete alice" }));
+    expect(
+      within(row).getByText(
+        /profile, avatar, projects, scenarios and execution history will be permanently removed/i,
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(
+      within(row).getByRole("group", { name: "Confirm deletion for alice" }),
+      { key: "Escape" },
+    );
+    expect(deleteAdminUser).not.toHaveBeenCalled();
+
+    fireEvent.click(within(row).getByRole("button", { name: "Delete alice" }));
+    fireEvent.click(
+      within(row).getByRole("button", { name: "Confirm deletion" }),
+    );
+
+    expect(deleteAdminUser).toHaveBeenCalledWith(ordinaryUser.id);
+
+    // Account disappears from the list even when total drops to 0, while pending panel stays visible.
+    expect(
+      await screen.findByText(/Deleting @alice — stopping active execution/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("article", { name: "Account alice" }),
+    ).not.toBeInTheDocument();
+
+    // Next poll surfaces blocked Docker cleanup error with Retry.
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(
+      screen.getByText(
+        /@alice is not deleted yet — active execution cleanup failed after 3 attempts: docker volume rm failed/i,
+      ),
+    ).toBeInTheDocument();
+
+    // Clicking Retry handles 404 (if already completed) cleanly as finished.
+    vi.mocked(deleteAdminUser).mockRejectedValueOnce(
+      new HttpError(404, "User not found"),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retry deleting alice" }),
+    );
+
+    expect(await screen.findByText("Deleted @alice.")).toBeInTheDocument();
+  });
+
+  it("stops polling deactivation cleanup when another admin deletes the account (404)", async () => {
+    const inactiveStopping: AdminUserDTO = {
+      ...ordinaryUser,
+      active: false,
+      activeExecution: {
+        phase: "STOPPING",
+        stopCause: "ACCOUNT_DEACTIVATED",
+        cleanupFailures: 0,
+        cleanupError: null,
+        cleanupRetryNeeded: false,
+      },
+    };
+    vi.mocked(getAdminUsers)
+      .mockResolvedValueOnce(pageOf([inactiveStopping], 0, 1))
+      .mockResolvedValue(pageOf([], 0, 0));
+    vi.mocked(getAdminUser).mockRejectedValue(
+      new HttpError(404, "User not found"),
+    );
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+
+    renderAdminAccounts({ user: adminUser });
+
+    expect(
+      await screen.findByRole("article", { name: "Account alice" }),
+    ).toBeInTheDocument();
+
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(getAdminUser).toHaveBeenCalledTimes(1);
+
+    await act(() => vi.advanceTimersByTimeAsync(4000));
+    expect(getAdminUser).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryByRole("article", { name: "Account alice" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("preserves unsaved edits on other rows when a pending deletion finishes without calling revalidate during render", async () => {
+    const bob: AdminUserDTO = {
+      ...ordinaryUser,
+      id: 3,
+      username: "bob",
+      displayName: "Bob",
+      email: "bob@example.com",
+      avatarUrl: null,
+    };
+    const pendingAlice: PendingAccountDeletionDTO = {
+      id: ordinaryUser.id,
+      username: ordinaryUser.username,
+      displayName: ordinaryUser.displayName,
+      requestedAt: "2026-12-13T10:00:00Z",
+      remainingProjects: 0,
+      error: null,
+      activeExecution: null,
+    };
+    vi.mocked(getAdminUsers).mockResolvedValue(pageOf([bob], 0, 1));
+    vi.mocked(getAdminUserDeletions)
+      .mockResolvedValueOnce([pendingAlice])
+      .mockResolvedValueOnce([]);
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onTestFinished(() => {
+      vi.useRealTimers();
+      consoleError.mockRestore();
+    });
+
+    renderAdminAccounts({ user: adminUser });
+
+    const bobRow = await screen.findByRole("article", { name: "Account bob" });
+    expect(
+      screen.getByText(/Deleting @alice — removing profile and account/i),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      within(bobRow).getByRole("button", { name: "Edit display name" }),
+    );
+    fireEvent.change(
+      within(bobRow).getByRole("textbox", { name: "Display name" }),
+      { target: { value: "Bob Unsaved Draft" } },
+    );
+
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+
+    expect(screen.getByText("Deleted @alice.")).toBeInTheDocument();
+    expect(
+      within(bobRow).getByRole("textbox", { name: "Display name" }),
+    ).toHaveValue("Bob Unsaved Draft");
+    expect(getAdminUsers).toHaveBeenCalledTimes(1);
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  it("announces completion even when a fast deletion finishes before the first deletions reload", async () => {
+    vi.mocked(getAdminUsers)
+      .mockResolvedValueOnce(pageOf([ordinaryUser], 0, 1))
+      .mockResolvedValue(pageOf([], 0, 0));
+    vi.mocked(getAdminUserDeletions)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
+    vi.mocked(deleteAdminUser).mockResolvedValue(undefined);
+
+    renderAdminAccounts({ user: adminUser });
+
+    const row = await screen.findByRole("article", { name: "Account alice" });
+    fireEvent.click(within(row).getByRole("button", { name: "Delete alice" }));
+    fireEvent.click(
+      within(row).getByRole("button", { name: "Confirm deletion" }),
+    );
+
+    expect(await screen.findByText("Deleted @alice.")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("article", { name: "Account alice" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("avoids double periods in storage errors and clears Retry errors once deletion completes", async () => {
+    const pendingStorageError: PendingAccountDeletionDTO = {
+      id: ordinaryUser.id,
+      username: ordinaryUser.username,
+      displayName: ordinaryUser.displayName,
+      requestedAt: "2026-12-13T10:00:00Z",
+      remainingProjects: 1,
+      error: "Some of its data could not be removed. It is retried automatically.",
+      activeExecution: null,
+    };
+    vi.mocked(getAdminUsers).mockResolvedValue(pageOf([], 0, 0));
+    vi.mocked(getAdminUserDeletions)
+      .mockResolvedValueOnce([pendingStorageError])
+      .mockResolvedValueOnce([]);
+    vi.mocked(deleteAdminUser).mockRejectedValueOnce(
+      new HttpError(503, "Storage unavailable"),
+    );
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+
+    renderAdminAccounts({ user: adminUser });
+
+    const message = await screen.findByText(
+      /@alice is not deleted yet: Some of its data could not be removed\. It is retried automatically\./,
+    );
+    expect(message.textContent).not.toContain("..");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retry deleting alice" }),
+    );
+    expect(await screen.findByText("Storage unavailable")).toBeInTheDocument();
+
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(screen.getByText("Deleted @alice.")).toBeInTheDocument();
+    expect(screen.queryByText("Storage unavailable")).not.toBeInTheDocument();
   });
 });

@@ -1,5 +1,6 @@
 package es.codeurjc.infracture.identity.api;
 
+import es.codeurjc.infracture.identity.application.AccountDeletionService;
 import es.codeurjc.infracture.identity.application.AccountExecutionControl;
 import es.codeurjc.infracture.identity.application.AccountExecutionState;
 import es.codeurjc.infracture.identity.application.AdminUserSort;
@@ -14,9 +15,11 @@ import es.codeurjc.infracture.shared.NotFoundException;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.time.Duration;
+import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -27,6 +30,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -37,13 +41,15 @@ public class AdminUserController {
     private final UserMapper userMapper;
     private final AvatarService avatarService;
     private final AccountExecutionControl executionControl;
+    private final AccountDeletionService accountDeletionService;
 
     public AdminUserController(UserService userService, UserMapper userMapper, AvatarService avatarService,
-            AccountExecutionControl executionControl) {
+            AccountExecutionControl executionControl, AccountDeletionService accountDeletionService) {
         this.userService = userService;
         this.userMapper = userMapper;
         this.avatarService = avatarService;
         this.executionControl = executionControl;
+        this.accountDeletionService = accountDeletionService;
     }
 
     @GetMapping
@@ -92,6 +98,19 @@ public class AdminUserController {
     @PostMapping("/{id}/reactivate")
     public AdminUserDTO reactivateUser(@PathVariable Long id) {
         return userMapper.toAdminDTO(userService.reactivateAccount(id), null);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public void deleteUser(@PathVariable Long id) {
+        accountDeletionService.requestAccountDeletion(id);
+    }
+
+    @GetMapping("/deletions")
+    public List<PendingAccountDeletionDTO> getPendingDeletions() {
+        return accountDeletionService.getPendingDeletions().stream()
+                .map(userMapper::toPendingDeletionDTO)
+                .toList();
     }
 
     @GetMapping("/{id}/avatar")

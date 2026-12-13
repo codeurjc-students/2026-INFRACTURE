@@ -2,6 +2,7 @@ package es.codeurjc.infracture.identity.api;
 
 import static org.springframework.web.servlet.support.ServletUriComponentsBuilder.fromCurrentRequest;
 
+import es.codeurjc.infracture.identity.application.AccountDeletionService;
 import es.codeurjc.infracture.identity.application.AvatarService;
 import es.codeurjc.infracture.identity.application.AvatarService.Avatar;
 import es.codeurjc.infracture.identity.application.UserService;
@@ -16,6 +17,7 @@ import java.security.Principal;
 import java.time.Duration;
 
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -27,6 +29,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -38,13 +41,15 @@ public class UserController {
     private final UserMapper userMapper;
     private final UserLoginService userLoginService;
     private final AvatarService avatarService;
+    private final AccountDeletionService accountDeletionService;
 
     public UserController(UserService userService, UserMapper userMapper, UserLoginService userLoginService,
-            AvatarService avatarService) {
+            AvatarService avatarService, AccountDeletionService accountDeletionService) {
         this.userService = userService;
         this.userMapper = userMapper;
         this.userLoginService = userLoginService;
         this.avatarService = avatarService;
+        this.accountDeletionService = accountDeletionService;
     }
 
     @PostMapping
@@ -84,6 +89,15 @@ public class UserController {
         User user = userService.changePassword(principal.getId(), change.currentPassword(), change.newPassword());
         userLoginService.issueSession(response, AuthenticatedUser.from(user));
         return userMapper.toDTO(user);
+    }
+
+    @DeleteMapping("/me")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public void deleteOwnAccount(@AuthenticationPrincipal AuthenticatedUser principal,
+            @RequestBody DeleteAccountDTO deletion, HttpServletResponse response) {
+        accountDeletionService.requestOwnAccountDeletion(principal.getId(),
+                deletion == null ? null : deletion.currentPassword());
+        userLoginService.logout(response);
     }
 
     @PutMapping(path = "/me/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

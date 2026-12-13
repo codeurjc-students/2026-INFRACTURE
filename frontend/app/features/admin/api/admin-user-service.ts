@@ -1,4 +1,7 @@
-import type { AdminUserDTO } from "~/features/admin/model/AdminUserDTO";
+import type {
+  AdminUserDTO,
+  PendingAccountDeletionDTO,
+} from "~/features/admin/model/AdminUserDTO";
 import { apiFetch } from "~/shared/api/api-fetch";
 import type { PageDTO } from "~/shared/model/PageDTO";
 
@@ -66,4 +69,14 @@ export function reactivateAdminUser(userId: number): Promise<AdminUserDTO> {
   return apiFetch<AdminUserDTO>(`/api/v1/admin/users/${userId}/reactivate`, {
     method: "POST",
   });
+}
+
+export function deleteAdminUser(userId: number): Promise<void> {
+  return apiFetch<void>(`/api/v1/admin/users/${userId}`, {
+    method: "DELETE",
+  });
+}
+
+export function getAdminUserDeletions(): Promise<PendingAccountDeletionDTO[]> {
+  return apiFetch<PendingAccountDeletionDTO[]>("/api/v1/admin/users/deletions");
 }

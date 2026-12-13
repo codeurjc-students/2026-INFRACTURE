@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   deactivateAdminUser,
+  deleteAdminUser,
   getAdminUser,
+  getAdminUserDeletions,
   getAdminUsers,
   reactivateAdminUser,
   removeAdminUserAvatar,
@@ -88,5 +90,18 @@ describe("admin user service", () => {
       "/api/v1/admin/users/7/reactivate",
       { method: "POST" },
     );
+  });
+
+  it("sends DELETE for deleteAdminUser and GET for getAdminUserDeletions", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(undefined);
+
+    await deleteAdminUser(7);
+    expect(apiFetch).toHaveBeenLastCalledWith("/api/v1/admin/users/7", {
+      method: "DELETE",
+    });
+
+    vi.mocked(apiFetch).mockResolvedValue([]);
+    await getAdminUserDeletions();
+    expect(apiFetch).toHaveBeenLastCalledWith("/api/v1/admin/users/deletions");
   });
 });

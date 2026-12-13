@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import es.codeurjc.infracture.identity.application.AccountProjectControl.OwnerDeletionSummary;
 import es.codeurjc.infracture.identity.application.UserService;
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.identity.domain.UserRole;
@@ -25,6 +26,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -166,6 +168,38 @@ class DeletionServiceTests {
 
         verify(scenarios).deleteRow(1L);
         verify(scenarios).deleteRow(2L);
+    }
+
+    @Test
+    void marksEveryProjectAndScenarioOfAnOwnerAndRetiresTheirCovers() {
+        Project emptyProject = new Project(alice, "Empty", null);
+        ReflectionTestUtils.setField(emptyProject, "id", 6L);
+        ReflectionTestUtils.setField(second, "deletionError", "previous error");
+        when(projects.findAllForDeletionByOwnerId(7L)).thenReturn(List.of(project, emptyProject));
+        when(scenarios.findAllForDeletion(5L)).thenReturn(List.of(first, second));
+        when(scenarios.findAllForDeletion(6L)).thenReturn(List.of());
+
+        service.requestDeletionForOwner(7L, NOW);
+
+        assertThat(List.of(project, emptyProject, first, second)).extracting("deletionRequestedAt").containsOnly(NOW);
+        assertThat(project.getCoverScenarioId()).isNull();
+        assertThat(project.getCoverImageKey()).isNull();
+        assertThat(first.getRetiredCoverKey()).isEqualTo(COVER_KEY);
+        assertThat(second.getDeletionError()).isNull();
+        verifyNoInteractions(executions);
+    }
+
+    @Test
+    void summarizesRemainingProjectsAndErrorsByOwnerId() {
+        ProjectRepository.OwnerDeletionRow row = mock(ProjectRepository.OwnerDeletionRow.class);
+        when(row.getOwnerId()).thenReturn(7L);
+        when(row.getRemainingProjects()).thenReturn(2L);
+        when(row.getError()).thenReturn("volume in use");
+        when(projects.findOwnerDeletionSummaries(List.of(7L, 8L))).thenReturn(List.of(row));
+
+        assertThat(service.pendingDeletionSummaries(List.of())).isEmpty();
+        assertThat(service.pendingDeletionSummaries(List.of(7L, 8L)))
+                .isEqualTo(Map.of(7L, new OwnerDeletionSummary(2L, "volume in use")));
     }
 
     private void pending(Scenario... found) {

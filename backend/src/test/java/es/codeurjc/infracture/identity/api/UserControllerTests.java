@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -16,6 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import es.codeurjc.infracture.identity.application.AccountDeletionService;
 import es.codeurjc.infracture.identity.application.AvatarService;
 import es.codeurjc.infracture.identity.application.PasswordPolicyException;
 import es.codeurjc.infracture.identity.application.UserAlreadyExistsException;
@@ -76,6 +78,9 @@ class UserControllerTests {
 
     @MockitoBean
     private AvatarService avatarService;
+
+    @MockitoBean
+    private AccountDeletionService accountDeletionService;
 
     @Test
     void returnsCurrentAccountUsingAuthenticatedEmail() throws Exception {
@@ -214,6 +219,27 @@ class UserControllerTests {
                 .andExpect(jsonPath("$.status").value(500))
                 .andExpect(jsonPath("$.detail").value("An unexpected error occurred."))
                 .andExpect(content().string(not(containsString("Database unavailable"))));
+    }
+
+    @Test
+    void deletesOwnAccountReturningAcceptedAndClearingSessionCookies() throws Exception {
+        User account = new User("alice", "stored-password-hash", "alice@example.com", "Alice", UserRole.USER);
+        account.setId(7L);
+        var authenticated = AuthenticatedUser.from(account);
+        when(users.findById(7L)).thenReturn(Optional.of(account));
+
+        mvc.perform(delete("/api/v1/users/me").with(csrf())
+                .cookie(new Cookie("AuthToken", jwtTokenProvider.generateAccessToken(authenticated)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"currentPassword":"A secure passphrase 2026!"}
+                        """))
+                .andExpect(status().isAccepted())
+                .andExpect(content().string(""))
+                .andExpect(cookie().maxAge("AuthToken", 0))
+                .andExpect(cookie().maxAge("RefreshToken", 0));
+
+        verify(accountDeletionService).requestOwnAccountDeletion(7L, "A secure passphrase 2026!");
     }
 
     private MockHttpServletRequestBuilder registrationRequest() throws Exception {

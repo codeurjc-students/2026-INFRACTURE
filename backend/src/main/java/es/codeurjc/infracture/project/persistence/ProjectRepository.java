@@ -3,6 +3,7 @@ package es.codeurjc.infracture.project.persistence;
 import es.codeurjc.infracture.project.domain.PendingDeletion;
 import es.codeurjc.infracture.project.domain.Project;
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -40,9 +41,32 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Project> findWithLockById(Long id);
 
+    interface OwnerDeletionRow {
+        Long getOwnerId();
+
+        long getRemainingProjects();
+
+        String getError();
+    }
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM Project p WHERE p.id = :id AND p.owner.id = :ownerId")
     Optional<Project> findForDeletion(@Param("id") Long id, @Param("ownerId") Long ownerId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Project p WHERE p.owner.id = :ownerId ORDER BY p.id")
+    List<Project> findAllForDeletionByOwnerId(@Param("ownerId") Long ownerId);
+
+    @Query("""
+            SELECT p.owner.id AS ownerId,
+                   COUNT(DISTINCT p.id) AS remainingProjects,
+                   MIN(s.deletionError) AS error
+            FROM Project p
+            LEFT JOIN Scenario s ON s.project = p
+            WHERE p.owner.id IN :ownerIds
+            GROUP BY p.owner.id
+            """)
+    List<OwnerDeletionRow> findOwnerDeletionSummaries(@Param("ownerIds") Collection<Long> ownerIds);
 
     @Query("""
             SELECT new es.codeurjc.infracture.project.domain.PendingDeletion(p.id, p.name,
@@ -56,9 +80,14 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
     @Transactional
     @Modifying
     @Query(value = """
-            DELETE FROM projects p
-            WHERE p.deletion_requested_at IS NOT NULL
-              AND NOT EXISTS (SELECT 1 FROM scenarios s WHERE s.project_id = p.id)
+            DELETE FROM projects
+            WHERE id IN (
+                SELECT p.id FROM projects p
+                WHERE p.deletion_requested_at IS NOT NULL
+                  AND NOT EXISTS (SELECT 1 FROM scenarios s WHERE s.project_id = p.id)
+                ORDER BY p.id
+                FOR UPDATE
+            )
             """, nativeQuery = true)
     void deletePendingWithoutScenarios();
 

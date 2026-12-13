@@ -39,7 +39,7 @@ public interface ScenarioRepository extends JpaRepository<Scenario, Long> {
     Optional<Scenario> findForDeletion(@Param("id") Long id, @Param("projectId") Long projectId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT s FROM Scenario s WHERE s.project.id = :projectId")
+    @Query("SELECT s FROM Scenario s WHERE s.project.id = :projectId ORDER BY s.id")
     List<Scenario> findAllForDeletion(@Param("projectId") Long projectId);
 
     List<Scenario> findAllByDeletionRequestedAtIsNotNullOrderById();

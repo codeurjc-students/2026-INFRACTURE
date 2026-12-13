@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   changeEmail,
   changePassword,
+  deleteOwnAccount,
   getCurrentUser,
   removeAvatar,
   updateProfile,
@@ -92,6 +93,7 @@ const account = {
   username: "alice",
   displayName: "Alice",
   email: "alice@example.com",
+  role: "USER",
 } as UserDTO;
 
 function fill(input: HTMLElement, value: string) {
@@ -334,5 +336,49 @@ describe("profile photo", () => {
 
     expect(card.getByRole("alert")).toHaveTextContent("This image could not be read. Choose another one.");
     expect(card.getByRole("button", { name: "Upload photo" })).toBeInTheDocument();
+  });
+});
+
+describe("account deletion", () => {
+  it("opens confirmation, closes on Escape restoring focus, handles wrong password and redirects on success", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue(account);
+    vi.mocked(deleteOwnAccount)
+      .mockRejectedValueOnce(new HttpError(400, "Current password is incorrect"))
+      .mockResolvedValueOnce(undefined);
+    renderAccount();
+    const card = await section("Delete account");
+
+    fireEvent.click(card.getByRole("button", { name: "Delete account" }));
+    const passwordInput = card.getByLabelText("Current password");
+    fireEvent.keyDown(passwordInput, { key: "Escape" });
+    expect(card.getByRole("button", { name: "Delete account" })).toHaveFocus();
+
+    fireEvent.click(card.getByRole("button", { name: "Delete account" }));
+    fill(card.getByLabelText("Current password"), "wrong secret");
+    fireEvent.click(card.getByRole("button", { name: "Confirm deletion" }));
+
+    expect(await card.findByRole("alert")).toHaveTextContent("Current password is incorrect");
+    expect(card.getByRole("alert")).toHaveFocus();
+    expect(card.getByLabelText("Current password")).toHaveValue("");
+
+    // Canceling and reopening clears the previous attempt's error.
+    fireEvent.click(card.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(card.getByRole("button", { name: "Delete account" }));
+    expect(card.queryByRole("alert")).not.toBeInTheDocument();
+
+    fill(card.getByLabelText("Current password"), "my current secret");
+    fireEvent.click(card.getByRole("button", { name: "Confirm deletion" }));
+
+    expect(await screen.findByText("Login page")).toBeInTheDocument();
+    expect(deleteOwnAccount).toHaveBeenLastCalledWith("my current secret");
+  });
+
+  it("explains that the sole administrator cannot be deleted and hides the delete trigger", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue({ ...account, role: "ADMIN" });
+    renderAccount();
+    const card = await section("Delete account");
+
+    expect(card.getByText("The sole administrator account cannot be deleted.")).toBeInTheDocument();
+    expect(card.queryByRole("button", { name: "Delete account" })).not.toBeInTheDocument();
   });
 });

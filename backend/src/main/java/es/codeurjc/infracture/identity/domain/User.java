@@ -53,6 +53,12 @@ public class User {
     @Column(name = "token_version", nullable = false)
     private int tokenVersion;
 
+    @Column(name = "deletion_requested_at")
+    private Instant deletionRequestedAt;
+
+    @Column(name = "deletion_error")
+    private String deletionError;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -99,6 +105,22 @@ public class User {
 
     public void reactivate() {
         active = true;
+    }
+
+    public void requestDeletion(Instant now) {
+        deactivate();
+        if (deletionRequestedAt == null) {
+            deletionRequestedAt = now;
+        }
+        deletionError = null;
+    }
+
+    public Instant getDeletionRequestedAt() {
+        return deletionRequestedAt;
+    }
+
+    public String getDeletionError() {
+        return deletionError;
     }
 
     public Long getId() {
