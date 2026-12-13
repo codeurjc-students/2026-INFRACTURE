@@ -6,6 +6,7 @@ import es.codeurjc.infracture.project.application.ScenarioGraph;
 import es.codeurjc.infracture.project.domain.Component;
 import es.codeurjc.infracture.project.domain.ComponentDraft;
 import es.codeurjc.infracture.project.domain.Connection;
+import es.codeurjc.infracture.project.domain.PendingDeletion;
 import es.codeurjc.infracture.project.domain.Scenario;
 import es.codeurjc.infracture.project.domain.ValidationIssue;
 import es.codeurjc.infracture.project.domain.Workload;
@@ -19,6 +20,8 @@ public interface ScenarioMapper {
     ScenarioDTO toDTO(Scenario scenario);
 
     ValidationIssueDTO toDTO(ValidationIssue issue);
+
+    PendingDeletionDTO toDTO(PendingDeletion deletion);
 
     @Mapping(target = "revision", source = "scenario.revision")
     @Mapping(target = "components", source = "scenario.components")

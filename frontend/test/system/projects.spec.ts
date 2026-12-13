@@ -241,6 +241,123 @@ test("creates, renames and reopens empty scenarios that another account cannot o
   });
 });
 
+test("deletes scenarios, replaces the cover and deletes the project for good", async ({
+  page,
+}, testInfo) => {
+  const region = page.getByRole("region", { name: "Scenarios" });
+  const cards = region.getByRole("list").getByRole("link");
+  const cover = page.getByRole("region", { name: "Project cover" });
+  const ids: Record<string, number> = {};
+  let projectPath = "";
+
+  async function create(path: string, name: string) {
+    const response = await page.request.post(path, {
+      data: { name, description: "" },
+      headers: {
+        "X-XSRF-TOKEN": (await page.context().cookies()).find(
+          (c) => c.name === "XSRF-TOKEN",
+        )!.value,
+      },
+    });
+    expect(response.status()).toBe(201);
+    return (await response.json()).id as number;
+  }
+
+  async function shot(name: string) {
+    await testInfo.attach(`delete-${name}.png`, {
+      body: await page.screenshot({ fullPage: true }),
+      contentType: "image/png",
+    });
+  }
+
+  await test.step("Prepare a project with three saved scenarios and another project", async () => {
+    await register(page, account("deleter"));
+    await create("/api/v1/projects", "Kept lab");
+    projectPath = `/projects/${await create("/api/v1/projects", "Doomed lab")}`;
+    for (const name of ["First", "Second", "Third"]) {
+      ids[name] = await create(`/api/v1${projectPath}/scenarios`, name);
+      await page.goto(`${projectPath}/scenarios/${ids[name]}`);
+      await page.getByRole("button", { name: "Add HTTP Service" }).click();
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(
+        page.getByRole("button", { name: "Saved", exact: true }),
+      ).toBeVisible();
+    }
+  });
+
+  let coverSrc = "";
+  await test.step("Delete a scenario that is not the cover: the cover stays", async () => {
+    await page.goto(projectPath);
+    await expect(cards).toHaveCount(3);
+    coverSrc = (await cover.locator("img").getAttribute("src"))!;
+
+    await region.getByRole("button", { name: "Delete Second" }).click();
+    const confirmation = region.getByRole("group", {
+      name: "Confirm deletion of Second",
+    });
+    await confirmation.getByRole("button", { name: "Cancel" }).click();
+    await expect(confirmation).toHaveCount(0);
+    await expect(cards).toHaveCount(3);
+
+    await region.getByRole("button", { name: "Delete Second" }).click();
+    await shot("1-confirm");
+    await confirmation.getByRole("button", { name: "Confirm deletion" }).click();
+    await expect(cards).toHaveCount(2);
+    await expect(region.getByText("Deleting Second…")).toHaveCount(0, {
+      timeout: 20_000,
+    });
+    await expect(cover.locator("img")).toHaveAttribute("src", coverSrc);
+    await page.goto(`${projectPath}/scenarios/${ids.Second}`);
+    await expect(
+      page.getByRole("heading", { name: "Scenario not found" }),
+    ).toBeVisible();
+  });
+
+  await test.step("Delete the cover scenario: the oldest one left becomes the cover", async () => {
+    await page.goto(projectPath);
+    await region.getByRole("button", { name: "Delete First" }).click();
+    await region.getByRole("button", { name: "Confirm deletion" }).click();
+    await expect(cards).toHaveCount(1);
+    await expect(cover.locator("img")).not.toHaveAttribute("src", coverSrc);
+    await expect
+      .poll(() =>
+        cover
+          .locator("img")
+          .evaluate((element: HTMLImageElement) => element.naturalWidth),
+      )
+      .toBe(800);
+    await expect(region.getByText("Cover", { exact: true })).toBeVisible();
+    await shot("2-new-cover");
+  });
+
+  await test.step("Delete the last scenario: the project shows the logo and stays", async () => {
+    await region.getByRole("button", { name: "Delete Third" }).click();
+    await region.getByRole("button", { name: "Confirm deletion" }).click();
+    await expect(
+      region.getByRole("heading", { name: "No scenarios yet" }),
+    ).toBeVisible();
+    await expect(cover.locator("img")).toHaveCount(0);
+    await expect(cover.locator("svg")).toHaveCount(1);
+  });
+
+  await test.step("Delete the project: it leaves the list and the other one stays", async () => {
+    await page.getByRole("button", { name: "Delete Doomed lab" }).click();
+    await page.getByRole("button", { name: "Confirm deletion" }).click();
+    await expect(page).toHaveURL("/projects");
+    const projects = page.getByRole("main").getByRole("list").getByRole("link");
+    await expect(projects).toHaveCount(1);
+    await expect(projects).toContainText("Kept lab");
+    await expect(page.getByText("Deleting Doomed lab…")).toHaveCount(0, {
+      timeout: 20_000,
+    });
+    await shot("3-projects");
+    await page.goto(projectPath);
+    await expect(
+      page.getByRole("heading", { name: "Project not found" }),
+    ).toBeVisible();
+  });
+});
+
 test("owner publishes, visitor discovers with pagination and search, and withdrawal hides direct access", async ({
   browser,
   page,

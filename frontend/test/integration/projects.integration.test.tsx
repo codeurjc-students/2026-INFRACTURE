@@ -8,6 +8,7 @@ import { clientAction as accountAction } from "~/routes/account";
 import {
   changeProjectVisibility,
   getProject,
+  getProjectDeletions,
   getProjects,
   getPublicProject,
   getPublicProjects,
@@ -16,6 +17,7 @@ import {
 import {
   getPublicScenario,
   getPublicScenarios,
+  getScenarioDeletions,
   getScenarios,
 } from "~/features/projects/api/scenario-service";
 import {
@@ -661,6 +663,54 @@ describe("projects client against the real API", () => {
     );
 
     await changeProjectVisibility(projectId, "PRIVATE");
+    await logoutAction();
+  });
+
+  it("deletes the cover scenario and keeps the other one as cover", async () => {
+    const owner = account("owner");
+    await login(owner.email, owner.password);
+
+    await expect(
+      updateAction({
+        ...submit(`/projects/${projectId}`, {
+          intent: "delete-scenario",
+          scenarioId,
+        }),
+        params: { projectId },
+      } as never),
+    ).resolves.toBeNull();
+
+    await expect(
+      scenarioLoader({ params: { projectId, scenarioId } } as never),
+    ).rejects.toMatchObject({ init: { status: 404 } });
+    const left = await getScenarios(projectId);
+    expect(left.content.map((scenario) => scenario.name)).toEqual([
+      "Warm cache",
+    ]);
+    expect((await getProject(projectId)).coverScenarioId).toBe(
+      left.content[0].id,
+    );
+    await vi.waitFor(
+      async () => expect(await getScenarioDeletions(projectId)).toEqual([]),
+      { timeout: 20_000, interval: 500 },
+    );
+  });
+
+  it("deletes a project with its scenarios and leaves the others", async () => {
+    const before = (await getProjects()).page.totalElements;
+
+    const deleted = (await updateAction({
+      ...submit(`/projects/${projectId}`, { intent: "delete-project" }),
+      params: { projectId },
+    } as never)) as Response;
+
+    expect(deleted.headers.get("Location")).toBe("/projects");
+    await expect(getProject(projectId)).rejects.toMatchObject({ status: 404 });
+    expect((await getProjects()).page.totalElements).toBe(before - 1);
+    await vi.waitFor(
+      async () => expect(await getProjectDeletions()).toEqual([]),
+      { timeout: 20_000, interval: 500 },
+    );
     await logoutAction();
   });
 });

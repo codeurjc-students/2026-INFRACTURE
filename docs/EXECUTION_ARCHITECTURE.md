@@ -717,6 +717,10 @@ export TLA2TOOLS=~/.agents/skills/statechart/tools/tla2tools.jar
 
 **Cómo contarlo en la memoria.** El ciclo de vida se explica con el diagrama y las dos tablas de la sección 10.2, sin necesitar TLA+. La verificación es un apartado aparte, dentro del diseño: qué riesgo había (un fallo contado como éxito), qué técnica se usó y por qué solo aquí, qué encontró y cómo pasó a tests. Basta con entender las cuatro reglas y el camino de cinco pasos; no hace falta dominar el lenguaje.
 
+### 10.6 Borrado del escenario o del proyecto
+
+Borrar un escenario o un proyecto con un experimento abierto pide Stop y lo oculta en la misma transacción. Su historial y sus filas se borran cuando la ejecución está `RELEASED`, es decir, sin contenedores, red ni volúmenes ([ADR 0034](adr/0034-borrado-en-dos-pasos-con-la-fila-como-trabajo.md), #115 y #116).
+
 ## 11. Observación: salud, métricas y eventos
 
 ### 11.1 Proceso activo frente a servicio sano
@@ -915,6 +919,7 @@ Los nombres de las piezas pendientes son los previstos y pueden ajustarse al imp
 | [0028](adr/0028-reintentos-de-la-limpieza.md) | Reintentos de la limpieza y etiqueta de instancia. |
 | [0029](adr/0029-tiempo-limite-fijado-por-el-servidor.md) | Tiempo límite fijado por el servidor. |
 | [0030](adr/0030-contenedores-sin-privilegios.md) | Contenedores sin privilegios para la plataforma y el experimento. |
+| [0034](adr/0034-borrado-en-dos-pasos-con-la-fila-como-trabajo.md) | Borrado en dos pasos, con la propia fila como trabajo pendiente. |
 
 ### Referencias para aprender
 

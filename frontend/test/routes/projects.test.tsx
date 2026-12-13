@@ -5,10 +5,13 @@ import {
   RouterProvider,
   useLoaderData,
 } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { UserDTO } from "~/features/auth/model/UserDTO";
-import { getProjects } from "~/features/projects/api/project-service";
+import {
+  getProjectDeletions,
+  getProjects,
+} from "~/features/projects/api/project-service";
 import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
 import ProjectsRoute, { clientLoader, ErrorBoundary } from "~/routes/projects";
 import { HttpError } from "~/shared/api/api-fetch";
@@ -82,6 +85,10 @@ function renderProjects() {
   activeRouters.push(router);
   render(<RouterProvider router={router} />);
 }
+
+beforeEach(() => {
+  vi.mocked(getProjectDeletions).mockResolvedValue([]);
+});
 
 afterEach(() => {
   activeRouters.splice(0).forEach((router) => router.dispose());

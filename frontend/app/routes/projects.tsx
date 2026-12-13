@@ -4,23 +4,34 @@ import { Link, useRevalidator } from "react-router";
 import AppHeader from "~/components/app-header";
 import PagedList from "~/components/paged-list";
 import { Button, buttonVariants } from "~/components/ui/button";
-import { getProjects } from "~/features/projects/api/project-service";
+import {
+  getProjectDeletions,
+  getProjects,
+} from "~/features/projects/api/project-service";
+import PendingDeletions from "~/features/projects/components/pending-deletions";
 import ProjectCard from "~/features/projects/components/project-card";
+import type { PendingDeletionDTO } from "~/features/projects/model/PendingDeletionDTO";
 
 export function meta() {
   return [{ title: "Projects | Infracture" }];
 }
 
 export async function clientLoader() {
-  return { projects: await getProjects() };
+  const [projects, deletions] = await Promise.all([
+    getProjects(),
+    getProjectDeletions(),
+  ]);
+  return { projects, deletions };
 }
 
 function ProjectsPage({
   children,
   aside,
+  deletions = [],
 }: {
   children: React.ReactNode;
   aside?: React.ReactNode;
+  deletions?: PendingDeletionDTO[];
 }) {
   return (
     <div className="min-h-svh">
@@ -37,6 +48,7 @@ function ProjectsPage({
             </div>
             {aside}
           </section>
+          <PendingDeletions deletions={deletions} />
           {children}
         </main>
       </div>
@@ -79,12 +91,12 @@ export function ErrorBoundary() {
 export default function ProjectsRoute({
   loaderData,
 }: Pick<Route.ComponentProps, "loaderData">) {
-  const { projects } = loaderData;
+  const { projects, deletions } = loaderData;
   const total = projects.page.totalElements;
 
   if (total === 0) {
     return (
-      <ProjectsPage>
+      <ProjectsPage deletions={deletions}>
         <section className="flex flex-col items-start gap-3.5 rounded-xl border bg-card p-5 sm:p-8">
           <h2 className="type-page-title">Nothing here to break yet</h2>
           <p className="max-w-[52ch] type-body text-muted-foreground">
@@ -102,6 +114,7 @@ export default function ProjectsRoute({
 
   return (
     <ProjectsPage
+      deletions={deletions}
       aside={
         <div className="flex w-full flex-col items-stretch gap-3 sm:w-auto sm:items-end">
           <Link to="/projects/new" className={newProjectLink}>

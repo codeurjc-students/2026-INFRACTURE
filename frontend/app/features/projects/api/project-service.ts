@@ -1,5 +1,6 @@
 import { apiFetch } from "~/shared/api/api-fetch";
 import type { PageDTO } from "~/shared/model/PageDTO";
+import type { PendingDeletionDTO } from "../model/PendingDeletionDTO";
 import type {
   ProjectDTO,
   ProjectVisibility,
@@ -33,6 +34,16 @@ export function updateProject(
     method: "PUT",
     body: JSON.stringify(project),
   });
+}
+
+export function deleteProject(id: string): Promise<void> {
+  return apiFetch<void>(`${API_PATH}/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
+export function getProjectDeletions(): Promise<PendingDeletionDTO[]> {
+  return apiFetch<PendingDeletionDTO[]>(`${API_PATH}/deletions`);
 }
 
 export function changeProjectVisibility(

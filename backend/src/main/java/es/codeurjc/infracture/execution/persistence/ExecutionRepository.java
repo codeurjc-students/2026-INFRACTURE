@@ -10,6 +10,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -29,6 +30,13 @@ public interface ExecutionRepository extends JpaRepository<Execution, Long> {
 
     boolean existsByScenarioIdAndReleasedAtIsNull(Long scenarioId);
 
+    Optional<Execution> findByScenarioIdAndReleasedAtIsNull(Long scenarioId);
+
+    // Events, samples and the frozen graph go with the rows through the cascades of their tables.
+    @Modifying
+    @Query(value = "DELETE FROM executions WHERE scenario_id = :scenarioId AND released_at IS NOT NULL", nativeQuery = true)
+    void deleteReleasedByScenarioId(@Param("scenarioId") Long scenarioId);
+
     // A plain read, without the lock: a start asks it while it waits, and Stop must not wait for it.
     boolean existsByIdAndStopCauseIsNotNull(Long id);
 
@@ -38,6 +46,7 @@ public interface ExecutionRepository extends JpaRepository<Execution, Long> {
     @Query("""
             SELECT e FROM Execution e
             WHERE e.scenario.project.owner.id = :ownerId
+              AND e.scenario.deletionRequestedAt IS NULL
               AND (:scenarioId IS NULL OR e.scenario.id = :scenarioId)
               AND (:activeOnly = false OR e.releasedAt IS NULL)
               AND (:outcome IS NULL OR e.outcome = :outcome)

@@ -37,7 +37,7 @@ public class ScenarioService {
     private final ComponentTemplateService templateService;
     private final ScenarioValidator scenarioValidator;
     private final PublicGraphProjector publicGraphProjector;
-    private final ScenarioReservations reservations;
+    private final ScenarioExecutionControl executions;
     private final Validator validator;
     private final TransactionTemplate transactions;
 
@@ -49,7 +49,7 @@ public class ScenarioService {
             ComponentTemplateService templateService,
             ScenarioValidator scenarioValidator,
             PublicGraphProjector publicGraphProjector,
-            ScenarioReservations reservations,
+            ScenarioExecutionControl executions,
             Validator validator,
             PlatformTransactionManager transactionManager) {
         this.scenarioRepository = scenarioRepository;
@@ -59,14 +59,15 @@ public class ScenarioService {
         this.templateService = templateService;
         this.scenarioValidator = scenarioValidator;
         this.publicGraphProjector = publicGraphProjector;
-        this.reservations = reservations;
+        this.executions = executions;
         this.validator = validator;
         this.transactions = new TransactionTemplate(transactionManager);
     }
 
     @Transactional
     public Scenario createScenario(String ownerEmail, Long projectId, String name, String description) {
-        Project project = projectService.getOwnProject(ownerEmail, projectId);
+        // Locked, so no scenario enters a project whose deletion was just requested.
+        Project project = projectService.lockOwnProject(ownerEmail, projectId);
         Scenario scenario = new Scenario(project, normalizeText(name), normalizeDescription(description));
         validate(scenario);
         Scenario saved = scenarioRepository.saveAndFlush(scenario);
@@ -148,7 +149,7 @@ public class ScenarioService {
     }
 
     private void requireEditable(Scenario scenario) {
-        if (reservations.isReserved(scenario.getId())) {
+        if (executions.isReserved(scenario.getId())) {
             throw new ConflictException(
                     "The scenario is read-only while an experiment uses it. Stop it to edit the scenario.");
         }

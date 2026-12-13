@@ -63,6 +63,15 @@ public class Scenario {
     @Column(nullable = false)
     private int revision;
 
+    @Column(name = "deletion_requested_at")
+    private Instant deletionRequestedAt;
+
+    @Column(name = "deletion_error")
+    private String deletionError;
+
+    @Column(name = "retired_cover_key")
+    private String retiredCoverKey;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -107,6 +116,17 @@ public class Scenario {
     public void changeDetails(String name, String description) {
         this.name = name;
         this.description = description;
+    }
+
+    public void requestDeletion(Instant now) {
+        if (deletionRequestedAt == null) {
+            deletionRequestedAt = now;
+        }
+        deletionError = null;
+    }
+
+    public void retireCover(String imageKey) {
+        this.retiredCoverKey = imageKey;
     }
 
     // A null workload means the scenario has none.
@@ -262,6 +282,14 @@ public class Scenario {
 
     public Long getId() {
         return id;
+    }
+
+    public String getDeletionError() {
+        return deletionError;
+    }
+
+    public String getRetiredCoverKey() {
+        return retiredCoverKey;
     }
 
     public Project getProject() {

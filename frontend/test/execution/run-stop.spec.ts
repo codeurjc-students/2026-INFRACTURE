@@ -591,6 +591,144 @@ test("keeps Run blocked while a cleanup fails and finishes it with Retry cleanup
   }
 });
 
+// The same stuck volume, but the owner deletes the running scenario and then its project instead of pressing
+// Stop, and the backend restarts before the cleanup can finish.
+test("deletes a running scenario and its project through a failed cleanup and a backend restart", async ({
+  page,
+}, testInfo) => {
+  const shot = (name: string) =>
+    page.screenshot({
+      path: testInfo.outputPath(`delete-${name}.png`),
+      fullPage: true,
+    });
+  const bystander = `infracture-delete-bystander-${suffix}`;
+  let volume = "";
+  let projectPath = "";
+  let projectId = "";
+  let scenarioId = "";
+
+  try {
+    await test.step("Run the cover scenario twice and let another container use a volume of the second run", async () => {
+      const scenario = await savedStatelessScenario(page, "remover");
+      [, projectId, scenarioId] = /projects\/(\d+)\/scenarios\/(\d+)$/.exec(
+        scenario,
+      )!;
+      projectPath = `/projects/${projectId}`;
+      await post(page, "/api/v1/projects", "Kept lab");
+      await post(page, `/api/v1${projectPath}/scenarios`, "Second");
+      await page.getByRole("button", { name: "Run" }).click();
+      await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
+      await page.getByRole("button", { name: "Stop" }).click();
+      await expect(status(page)).toHaveText("Completed", { timeout: 60_000 });
+      await page.getByRole("button", { name: "Run" }).click();
+      await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
+      const { id } = await (
+        await page.request.get(`${scenario}/executions/current`)
+      ).json();
+      volume = docker(
+        "volume",
+        "create",
+        "--label",
+        "io.infracture.instance=e2e",
+        "--label",
+        `io.infracture.execution=${id}`,
+      );
+      docker(
+        "container",
+        "run",
+        "-d",
+        "--name",
+        bystander,
+        "-v",
+        `${volume}:/data`,
+        "busybox:1.37",
+        "sleep",
+        "600",
+      );
+    });
+
+    const scenarios = page.getByRole("region", { name: "Scenarios" });
+    await test.step("Delete the scenario: it leaves the list, the cover changes and the failed cleanup is explained", async () => {
+      await page.goto(projectPath);
+      await scenarios.getByRole("button", { name: "Delete Stateless" }).click();
+      await scenarios.getByRole("button", { name: "Confirm deletion" }).click();
+      await expect(scenarios.getByText("Deleting Stateless…")).toBeVisible();
+      await expect(
+        scenarios.getByRole("list").getByRole("link"),
+      ).toHaveText([/Second/]);
+      await expect(scenarios.getByText("Cover", { exact: true })).toBeVisible();
+      await shot("1-deleting");
+      await expect(
+        scenarios.getByText(/^Stateless is not deleted yet: docker volume rm/),
+      ).toBeVisible({ timeout: 180_000 });
+      await shot("2-failed");
+    });
+
+    const projects = page.getByRole("main").getByRole("list").getByRole("link");
+    await test.step("Delete the project too: it leaves the list and the cleanup starts again", async () => {
+      await page
+        .getByRole("button", { name: "Delete Recovery lab" })
+        .click();
+      await page.getByRole("button", { name: "Confirm deletion" }).click();
+      await expect(page).toHaveURL("/projects");
+      await expect(page.getByText("Deleting Recovery lab…")).toBeVisible();
+      await expect(projects).toHaveText([/Kept lab/]);
+      await expect(
+        page.getByText(/^Recovery lab is not deleted yet: docker volume rm/),
+      ).toBeVisible({ timeout: 180_000 });
+      await shot("3-project-failed");
+    });
+
+    await test.step("Retry and restart the backend meanwhile: the deletion is still pending", async () => {
+      await page
+        .getByRole("button", { name: "Retry deleting Recovery lab" })
+        .click();
+      await expect(page.getByText("Deleting Recovery lab…")).toBeVisible();
+      docker("restart", "infracture-backend");
+      await expect
+        .poll(
+          () =>
+            page.request
+              .get("http://127.0.0.1:8080/actuator/health", { timeout: 5_000 })
+              .then((response) => response.status())
+              .catch(() => 0),
+          { timeout: 180_000, intervals: [2_000] },
+        )
+        .toBe(200);
+      await page.goto("/login");
+      await page
+        .getByLabel("Email", { exact: true })
+        .fill(`remover.${suffix}@example.test`);
+      await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+      await page.getByRole("button", { name: "Sign in" }).click();
+      await expect(page).toHaveURL("/");
+      await page.goto("/projects");
+      await expect(page.getByText("Deleting Recovery lab…")).toBeVisible();
+    });
+
+    await test.step("Free the volume: project, history and containers go on their own", async () => {
+      docker("container", "rm", "-f", bystander);
+      await expect(page.getByText("Deleted Recovery lab.")).toBeVisible({
+        timeout: 60_000,
+      });
+      expect(experimentResources()).toEqual([]);
+      expect(
+        platformSql(
+          `SELECT (SELECT count(*) FROM projects WHERE id = ${projectId})
+                + (SELECT count(*) FROM scenarios WHERE project_id = ${projectId})
+                + (SELECT count(*) FROM executions WHERE scenario_id = ${scenarioId})`,
+        ),
+      ).toBe("0");
+      await expect(projects).toHaveText([/Kept lab/]);
+      await shot("4-deleted");
+    });
+  } finally {
+    // Gone already when the test passed.
+    removeQuietly("container", bystander);
+    if (volume) removeQuietly("volume", volume);
+  }
+});
+
 // The server fixes the deadline of 30 minutes and then only reads it from its row, so the test brings the
 // stored deadline forward instead of waiting for it.
 test("ends the experiment at its time limit with the tab closed and shows why on return", async ({
