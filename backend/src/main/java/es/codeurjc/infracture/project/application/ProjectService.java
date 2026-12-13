@@ -106,6 +106,31 @@ public class ProjectService {
                 .orElseThrow(() -> new NotFoundException("Project not found"));
     }
 
+    @Transactional(readOnly = true)
+    public Page<Project> searchAdminProjects(String query, ProjectVisibility visibility, AdminProjectSort sort,
+            Pageable pageable) {
+        AdminProjectSort effectiveSort = sort == null ? AdminProjectSort.RECENT : sort;
+        Pageable sorted = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), effectiveSort.toSort());
+        String normalizedQuery = query == null ? "" : query.trim();
+        String pattern = normalizedQuery.isEmpty() ? "" : toContainsLikePattern(normalizedQuery);
+        return projectRepository.searchAdminProjects(visibility, pattern, sorted);
+    }
+
+    @Transactional(readOnly = true)
+    public Project getAdminProject(Long id) {
+        return projectRepository.findAdminProjectById(id)
+                .orElseThrow(() -> new NotFoundException("Project not found"));
+    }
+
+    @Transactional
+    public Project unpublishAsAdmin(Long id) {
+        Project project = projectRepository.findWithLockByIdAndDeletionRequestedAtIsNull(id)
+                .orElseThrow(() -> new NotFoundException("Project not found"));
+        project.makePrivate();
+        project.getOwner().getUsername();
+        return projectRepository.saveAndFlush(project);
+    }
+
     private static String toContainsLikePattern(String query) {
         String escaped = query.toLowerCase(Locale.ROOT)
                 .replace("\\", "\\\\")

@@ -11,7 +11,6 @@ import jakarta.validation.constraints.Min;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.CacheControl;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -56,11 +55,6 @@ public class PublicProjectController {
         Project project = service.getPublicProject(id);
         CoverImage cover = coverService.read(project)
                 .orElseThrow(() -> new NotFoundException("Project cover not found"));
-        return ResponseEntity.ok()
-                .cacheControl(CacheControl.noCache().cachePrivate())
-                .header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
-                .header("X-Content-Type-Options", "nosniff")
-                .contentType(MediaType.parseMediaType(cover.image().contentType()))
-                .body(cover.image().content());
+        return ProjectCoverResponses.ok(cover, CacheControl.noCache().cachePrivate());
     }
 }

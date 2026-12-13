@@ -51,7 +51,7 @@ export default function NewProjectRoute({
               {title || "New project"}
             </h1>
             <p className="type-title text-muted-foreground">
-              It starts private. Only you can see it.
+              It starts private. Only you and the administrator can see it.
             </p>
           </div>
           <Form method="post" noValidate>

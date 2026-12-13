@@ -369,6 +369,8 @@ Los conceptos visibles en el perfil se calculan reuniendo, sin duplicados, los a
 | Realizar laboratorios y guardar el progreso | No | Sí | Sí |
 | Gestionar usuarios, catálogo, laboratorios y conceptos | No | No | Sí |
 
+**Matriz administrativa de proyectos ajenos acordada el 13 de diciembre de 2026 (`#114`):** en la versión 0.1.0 de Fase 3, las facultades del administrador sobre proyectos y escenarios ajenos se acotan a consulta e inspección solo lectura del grafo, despublicación (`PUBLIC → PRIVATE`) y borrado definitivo recuperable; no incluyen edición de proyectos ni escenarios ni acceso a `Run`, `Stop`, observación o historial ajenos (ver `US115` e `ID06` en [PHASE_3_SPEC.md](PHASE_3_SPEC.md)).
+
 
 ## Imágenes
 

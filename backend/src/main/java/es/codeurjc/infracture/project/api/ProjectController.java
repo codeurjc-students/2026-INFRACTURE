@@ -19,7 +19,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -124,12 +123,7 @@ public class ProjectController {
         CacheControl cache = cover.version().equals(version)
                 ? CacheControl.maxAge(Duration.ofDays(365)).cachePrivate().immutable()
                 : CacheControl.noCache().cachePrivate();
-        return ResponseEntity.ok()
-                .cacheControl(cache)
-                .header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
-                .header("X-Content-Type-Options", "nosniff")
-                .contentType(MediaType.parseMediaType(cover.image().contentType()))
-                .body(cover.image().content());
+        return ProjectCoverResponses.ok(cover, cache);
     }
 
 }

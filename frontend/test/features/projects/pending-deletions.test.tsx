@@ -125,4 +125,75 @@ describe("pending deletions", () => {
 
     expect(loader).toHaveBeenCalledTimes(2);
   });
+
+  it("supports custom admin loader, retry target and formatted label", async () => {
+    const customLoad = vi
+      .fn()
+      .mockResolvedValueOnce([
+        { id: 9, name: "Shared Lab", ownerUsername: "alice", error: null },
+      ])
+      .mockResolvedValueOnce([]);
+    const adminAction = vi.fn();
+    const router = createMemoryRouter(
+      [
+        {
+          path: "/",
+          Component: () => (
+            <PendingDeletions
+              deletions={[
+                {
+                  id: 9,
+                  name: "Shared Lab",
+                  ownerUsername: "alice",
+                  error: "volume in use",
+                },
+              ]}
+              loadDeletions={customLoad}
+              formatName={(item) => `${item.name} (@${item.ownerUsername})`}
+              retryTarget={(item) => ({
+                action: "/admin/projects",
+                fields: { intent: "delete-project", projectId: String(item.id) },
+              })}
+            />
+          ),
+        },
+        {
+          path: "/admin/projects",
+          action: async ({ request }) => {
+            adminAction(Object.fromEntries(await request.formData()));
+            return null;
+          },
+        },
+      ],
+      { initialEntries: ["/"] },
+    );
+    render(<RouterProvider router={router} />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    expect(
+      screen.getByText(
+        "Shared Lab (@alice) is not deleted yet: volume in use",
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Retry deleting Shared Lab (@alice)",
+      }),
+    );
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(adminAction).toHaveBeenCalledWith({
+      intent: "delete-project",
+      projectId: "9",
+    });
+
+    await poll();
+    expect(customLoad).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByText("Deleting Shared Lab (@alice)…"),
+    ).toBeInTheDocument();
+    await poll();
+    expect(
+      screen.getByText("Deleted Shared Lab (@alice)."),
+    ).toBeInTheDocument();
+  });
 });

@@ -1,6 +1,7 @@
 package es.codeurjc.infracture.project.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -16,10 +17,13 @@ import es.codeurjc.infracture.identity.application.AccountProjectControl.OwnerDe
 import es.codeurjc.infracture.identity.application.UserService;
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.identity.domain.UserRole;
+import es.codeurjc.infracture.project.domain.AdminPendingProjectDeletion;
+import es.codeurjc.infracture.project.domain.PendingDeletion;
 import es.codeurjc.infracture.project.domain.Project;
 import es.codeurjc.infracture.project.domain.Scenario;
 import es.codeurjc.infracture.project.persistence.ProjectRepository;
 import es.codeurjc.infracture.project.persistence.ScenarioRepository;
+import es.codeurjc.infracture.shared.NotFoundException;
 import es.codeurjc.infracture.shared.storage.ObjectStorage;
 import es.codeurjc.infracture.shared.storage.StorageUnavailableException;
 import java.time.Clock;
@@ -48,8 +52,9 @@ class DeletionServiceTests {
     private final UserService users = mock(UserService.class);
     private final ScenarioExecutionControl executions = mock(ScenarioExecutionControl.class);
     private final ObjectStorage storage = mock(ObjectStorage.class);
+    private final PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
     private final DeletionService service = new DeletionService(projects, scenarios, projectService, covers, users,
-            executions, storage, Clock.fixed(NOW, ZoneOffset.UTC), mock(PlatformTransactionManager.class));
+            executions, storage, Clock.fixed(NOW, ZoneOffset.UTC), transactionManager);
 
     private final User alice = new User("alice", "hash", "alice@example.com", "Alice", UserRole.USER);
     private final Project project = new Project(alice, "Cache lab", null);
@@ -58,11 +63,14 @@ class DeletionServiceTests {
 
     @BeforeEach
     void ownProjectWithTheFirstScenarioAsCover() {
+        ReflectionTestUtils.setField(alice, "id", 7L);
         ReflectionTestUtils.setField(project, "id", 5L);
         project.selectCoverScenario(1L);
         project.replaceCoverImageKey(COVER_KEY);
         when(users.requireActiveLockedUser(7L)).thenReturn(alice);
-        when(projectService.lockOwnProject("alice@example.com", 5L)).thenReturn(project);
+        when(users.lockUser(7L)).thenReturn(alice);
+        when(projects.findOwnerIdById(5L)).thenReturn(Optional.of(7L));
+        when(projects.findWithLockByIdAndOwnerId(5L, 7L)).thenReturn(Optional.of(project));
         when(projects.findForDeletion(5L, 7L)).thenReturn(Optional.of(project));
         when(scenarios.findForDeletion(1L, 5L)).thenReturn(Optional.of(first));
         when(scenarios.findForDeletion(2L, 5L)).thenReturn(Optional.of(second));
@@ -200,6 +208,61 @@ class DeletionServiceTests {
         assertThat(service.pendingDeletionSummaries(List.of())).isEmpty();
         assertThat(service.pendingDeletionSummaries(List.of(7L, 8L)))
                 .isEqualTo(Map.of(7L, new OwnerDeletionSummary(2L, "volume in use")));
+    }
+
+    @Test
+    void adminDeletesProjectOfInactiveOwnerFollowingGlobalLockOrder() {
+        alice.setActive(false);
+        when(scenarios.findAllForDeletion(5L)).thenReturn(List.of(first, second));
+
+        service.requestAdminProjectDeletion(5L);
+
+        InOrder order = inOrder(projects, users, scenarios, executions);
+        order.verify(projects).findOwnerIdById(5L);
+        order.verify(users).lockUser(7L);
+        order.verify(projects).findForDeletion(5L, 7L);
+        order.verify(scenarios).findAllForDeletion(5L);
+        order.verify(executions).requestStop(List.of(1L, 2L));
+        assertThat(List.of(project, first, second)).extracting("deletionRequestedAt").containsOnly(NOW);
+        assertThat(first.getRetiredCoverKey()).isEqualTo(COVER_KEY);
+        verify(users, never()).requireActiveLockedUser(anyLong());
+    }
+
+    @Test
+    void adminDeletesCoverScenarioReplacesCoverAndRefreshesAfterCommit() {
+        alice.setActive(false);
+        when(scenarios.findFirstByProjectIdAndDeletionRequestedAtIsNullOrderByCreatedAtAscIdAsc(5L))
+                .thenReturn(Optional.of(second));
+
+        service.requestAdminScenarioDeletion(5L, 1L);
+
+        InOrder order = inOrder(projects, users, scenarios, executions, transactionManager, covers);
+        order.verify(projects).findOwnerIdById(5L);
+        order.verify(users).lockUser(7L);
+        order.verify(projects).findWithLockByIdAndOwnerId(5L, 7L);
+        order.verify(scenarios).findForDeletion(1L, 5L);
+        order.verify(executions).requestStop(Set.of(1L));
+        order.verify(transactionManager).commit(any());
+        order.verify(covers).refreshCover(5L, 2L);
+        assertThat(project.getCoverScenarioId()).isEqualTo(2L);
+        assertThat(first.getRetiredCoverKey()).isEqualTo(COVER_KEY);
+    }
+
+    @Test
+    void adminDeletionRejectsMissingProjectAndListsPendingDeletions() {
+        when(projects.findOwnerIdById(99L)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.requestAdminProjectDeletion(99L)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> service.requestAdminScenarioDeletion(99L, 1L)).isInstanceOf(NotFoundException.class);
+
+        List<AdminPendingProjectDeletion> pendingProjects = List.of(
+                new AdminPendingProjectDeletion(5L, "Cache lab", "alice", null));
+        List<PendingDeletion> pendingScenarios = List.of(new PendingDeletion(1L, "Scenario 1", "volume in use"));
+        when(projects.findAdminPendingDeletions()).thenReturn(pendingProjects);
+        when(projectService.getAdminProject(5L)).thenReturn(project);
+        when(scenarios.findPendingDeletions(5L)).thenReturn(pendingScenarios);
+
+        assertThat(service.getAdminPendingProjects()).isSameAs(pendingProjects);
+        assertThat(service.getAdminPendingScenarios(5L)).isSameAs(pendingScenarios);
     }
 
     private void pending(Scenario... found) {

@@ -119,6 +119,24 @@ public class ScenarioService {
         return publicGraphProjector.project(getPublicScenario(projectId, id));
     }
 
+    @Transactional(readOnly = true)
+    public Page<Scenario> getAdminScenarios(Long projectId, Pageable pageable) {
+        Project project = projectService.getAdminProject(projectId);
+        return scenarioRepository.findAllByProjectIdOrderByCreatedAtDescIdDesc(project.getId(), pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Scenario getAdminScenario(Long projectId, Long id) {
+        Project project = projectService.getAdminProject(projectId);
+        return scenarioRepository.findByIdAndProjectId(id, project.getId())
+                .orElseThrow(() -> new NotFoundException("Scenario not found"));
+    }
+
+    @Transactional(readOnly = true)
+    public PublicScenarioGraph getAdminGraph(Long projectId, Long id) {
+        return publicGraphProjector.project(getAdminScenario(projectId, id));
+    }
+
     // Commits the graph save first, then refreshes the automatic cover outside the transaction so S3 I/O
     // never holds a database lock and a cover failure never invalidates the saved graph.
     public ScenarioGraph saveGraph(String ownerEmail, Long projectId, Long id, int expectedRevision,

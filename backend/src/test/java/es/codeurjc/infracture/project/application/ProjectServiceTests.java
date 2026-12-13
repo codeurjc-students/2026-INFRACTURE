@@ -222,4 +222,64 @@ class ProjectServiceTests {
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Project not found");
     }
+
+    @Test
+    void searchesAdminProjectsWithEscapedQueryVisibilityAndSort() {
+        Page<Project> page = new PageImpl<>(List.of());
+        when(repository.searchAdminProjects(eq(ProjectVisibility.PRIVATE), eq("%100\\%\\_\\\\lab%"),
+                any(Pageable.class)))
+                .thenReturn(page);
+        when(repository.searchAdminProjects(eq(null), eq(""), any(Pageable.class))).thenReturn(page);
+
+        assertThat(service.searchAdminProjects(" 100%_\\Lab ", ProjectVisibility.PRIVATE, AdminProjectSort.NAME,
+                PageRequest.of(1, 10))).isSameAs(page);
+
+        ArgumentCaptor<Pageable> nameSort = ArgumentCaptor.forClass(Pageable.class);
+        verify(repository).searchAdminProjects(eq(ProjectVisibility.PRIVATE), eq("%100\\%\\_\\\\lab%"),
+                nameSort.capture());
+        assertThat(nameSort.getValue().getPageNumber()).isEqualTo(1);
+        assertThat(nameSort.getValue().getSort()).isEqualTo(
+                Sort.by(Sort.Order.asc("name").ignoreCase(), Sort.Order.asc("id")));
+
+        assertThat(service.searchAdminProjects("   ", null, null, PageRequest.of(0, 10))).isSameAs(page);
+        ArgumentCaptor<Pageable> defaultSort = ArgumentCaptor.forClass(Pageable.class);
+        verify(repository).searchAdminProjects(eq(null), eq(""), defaultSort.capture());
+        assertThat(defaultSort.getValue().getSort()).isEqualTo(
+                Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
+    }
+
+    @Test
+    void rejectsInvalidAdminProjectSortValue() {
+        assertThat(AdminProjectSort.fromValue(null)).isEqualTo(AdminProjectSort.RECENT);
+        assertThat(AdminProjectSort.fromValue(" name ")).isEqualTo(AdminProjectSort.NAME);
+        assertThatThrownBy(() -> AdminProjectSort.fromValue("owner"))
+                .isInstanceOf(InvalidDataException.class)
+                .hasMessageContaining("Invalid sort option");
+    }
+
+    @Test
+    void loadsAndIdempotentlyUnpublishesAnyProjectAsAdminPreservingOwner() {
+        Project existing = new Project(owner, "Public lab", "Description");
+        existing.publish(FIXED_NOW);
+        when(repository.findAdminProjectById(5L)).thenReturn(Optional.of(existing));
+        when(repository.findAdminProjectById(6L)).thenReturn(Optional.empty());
+        when(repository.findWithLockByIdAndDeletionRequestedAtIsNull(5L)).thenReturn(Optional.of(existing));
+        when(repository.findWithLockByIdAndDeletionRequestedAtIsNull(6L)).thenReturn(Optional.empty());
+
+        assertThat(service.getAdminProject(5L)).isSameAs(existing);
+        assertThatThrownBy(() -> service.getAdminProject(6L)).isInstanceOf(NotFoundException.class);
+
+        Project unpublished = service.unpublishAsAdmin(5L);
+        assertThat(unpublished.getVisibility()).isEqualTo(ProjectVisibility.PRIVATE);
+        assertThat(unpublished.getPublishedAt()).isNull();
+        assertThat(unpublished.getOwner()).isSameAs(owner);
+        assertThat(unpublished.getName()).isEqualTo("Public lab");
+
+        // Repeating unpublish on an already private project stays PRIVATE without error.
+        Project stillPrivate = service.unpublishAsAdmin(5L);
+        assertThat(stillPrivate.getVisibility()).isEqualTo(ProjectVisibility.PRIVATE);
+        assertThat(stillPrivate.getPublishedAt()).isNull();
+
+        assertThatThrownBy(() -> service.unpublishAsAdmin(6L)).isInstanceOf(NotFoundException.class);
+    }
 }
