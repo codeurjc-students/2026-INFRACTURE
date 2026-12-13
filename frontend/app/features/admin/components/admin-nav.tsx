@@ -16,6 +16,9 @@ export default function AdminNav() {
       <NavLink to="/admin/accounts" className={tabLinkClass}>
         Accounts
       </NavLink>
+      <NavLink to="/admin/projects" className={tabLinkClass}>
+        Projects
+      </NavLink>
       <NavLink to="/admin/catalogue" className={tabLinkClass}>
         Catalogue
       </NavLink>

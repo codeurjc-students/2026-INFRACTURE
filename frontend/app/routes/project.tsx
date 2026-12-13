@@ -261,7 +261,7 @@ export default function ProjectRoute({
           <p className="max-w-[58ch] type-small text-muted-foreground">
             {isPublic
               ? "Visitors can discover its public details read-only. Only you can edit or run its scenarios."
-              : "Only you can see this project. Publish it to share its name, description and author in Discover."}
+              : "Only you and the administrator can see this project. Publish it to share its name, description and author in Discover."}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

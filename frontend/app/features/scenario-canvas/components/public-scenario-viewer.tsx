@@ -17,6 +17,7 @@ import {
   GlobeIcon,
   InfoIcon,
   LayersIcon,
+  LockIcon,
   MaximizeIcon,
   UserIcon,
   XIcon,
@@ -54,13 +55,36 @@ import ComponentNode, { type DisplayedNode } from "./component-node";
 const nodeTypes = { component: ComponentNode };
 const PAN_STEP = 80;
 
-export interface PublicScenarioViewerProps {
-  project: ProjectDTO;
+export interface ScenarioViewerContext {
+  rootLabel: string;
+  rootTo: string;
+  projectTo: string;
+  badgeLabel: string;
+  isPrivate?: boolean;
+  ownerLabel: string;
+  ownerDisplayName: string;
+  ownerUsername: string;
+  ownerProfileTo?: string | null;
+  ownerInactive?: boolean;
+  emptyMessage: string;
+  noticeMessage: string;
+}
+
+export type PublicScenarioViewerProps = (
+  | {
+      project: ProjectDTO;
+      context?: undefined;
+    }
+  | {
+      project: Pick<ProjectDTO, "id" | "name">;
+      context: ScenarioViewerContext;
+    }
+) & {
   scenario: ScenarioDTO;
   graph: PublicScenarioGraphDTO;
   templates: ComponentTemplateDTO[];
   contracts: ComponentTypeContractDTO[];
-}
+};
 
 interface ReadOnlyConnection {
   id: string;
@@ -111,13 +135,25 @@ function PanelHeader({
   );
 }
 
-function Viewer({
-  project,
-  scenario,
-  graph,
-  templates,
-  contracts,
-}: Readonly<PublicScenarioViewerProps>) {
+function Viewer(props: Readonly<PublicScenarioViewerProps>) {
+  const { project, scenario, graph, templates, contracts } = props;
+  const viewerContext: ScenarioViewerContext = props.context
+    ? props.context
+    : {
+        rootLabel: "Discover",
+        rootTo: "/discover",
+        projectTo: `/discover/${props.project.id}`,
+        badgeLabel: "Read-only",
+        isPrivate: false,
+        ownerLabel: "Author",
+        ownerDisplayName: props.project.author.displayName,
+        ownerUsername: props.project.author.username,
+        ownerProfileTo: `/users/${encodeURIComponent(props.project.author.username)}`,
+        ownerInactive: false,
+        emptyMessage: "This public scenario does not contain any components.",
+        noticeMessage:
+          "This public scenario is read-only. Private account details, editing controls and execution history are never exposed.",
+      };
   const { getViewport, setViewport, zoomIn, zoomOut } = useReactFlow();
   const { minZoom, clampViewport, fitToBoard } = useBoardViewport();
   const inspectorRef = useRef<HTMLElement>(null);
@@ -363,8 +399,8 @@ function Viewer({
         <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
           <ol className="flex min-w-0 items-center gap-1.5 text-sm max-sm:flex-col max-sm:items-start max-sm:gap-0">
             <li className="shrink-0 text-muted-foreground max-sm:hidden">
-              <Link to="/discover" className={CRUMB_LINK}>
-                Discover
+              <Link to={viewerContext.rootTo} className={CRUMB_LINK}>
+                {viewerContext.rootLabel}
               </Link>
             </li>
             <li
@@ -374,7 +410,7 @@ function Viewer({
               /
             </li>
             <li className="max-w-full min-w-12 truncate text-muted-foreground max-sm:text-xs">
-              <Link to={`/discover/${project.id}`} className={CRUMB_LINK}>
+              <Link to={viewerContext.projectTo} className={CRUMB_LINK}>
                 {project.name}
               </Link>
             </li>
@@ -396,8 +432,12 @@ function Viewer({
         </nav>
 
         <span className="hidden items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 type-caption text-muted-foreground sm:inline-flex">
-          <GlobeIcon aria-hidden="true" className="size-3.5" />
-          Read-only
+          {viewerContext.isPrivate ? (
+            <LockIcon aria-hidden="true" className="size-3.5" />
+          ) : (
+            <GlobeIcon aria-hidden="true" className="size-3.5" />
+          )}
+          {viewerContext.badgeLabel}
         </span>
 
         <Button
@@ -507,7 +547,7 @@ function Viewer({
               <div className="flex max-w-80 flex-col items-center gap-1.5 rounded-xl border border-dashed border-input bg-background/80 px-6 py-5 text-center">
                 <h2 className="text-sm font-semibold">No components yet</h2>
                 <p className="type-small text-muted-foreground">
-                  This public scenario does not contain any components.
+                  {viewerContext.emptyMessage}
                 </p>
               </div>
             </div>
@@ -816,7 +856,7 @@ function Viewer({
                     </dt>
                     <dd>
                       <Link
-                        to={`/discover/${project.id}`}
+                        to={viewerContext.projectTo}
                         className="text-foreground underline-offset-4 hover:underline"
                       >
                         {project.name}
@@ -825,17 +865,30 @@ function Viewer({
                   </div>
                   <div className="flex flex-col gap-0.5">
                     <dt className="type-caption text-muted-foreground">
-                      Author
+                      {viewerContext.ownerLabel}
                     </dt>
                     <dd>
-                      <Link
-                        to={`/users/${encodeURIComponent(project.author.username)}`}
-                        className="inline-flex items-center gap-1.5 text-foreground underline-offset-4 hover:underline"
-                      >
-                        <UserIcon aria-hidden="true" className="size-3.5" />
-                        {project.author.displayName} (@{project.author.username}
-                        )
-                      </Link>
+                      {viewerContext.ownerProfileTo ? (
+                        <Link
+                          to={viewerContext.ownerProfileTo}
+                          className="inline-flex items-center gap-1.5 text-foreground underline-offset-4 hover:underline"
+                        >
+                          <UserIcon aria-hidden="true" className="size-3.5" />
+                          {viewerContext.ownerDisplayName} (@
+                          {viewerContext.ownerUsername})
+                        </Link>
+                      ) : (
+                        <span className="inline-flex flex-wrap items-center gap-1.5 text-foreground">
+                          <UserIcon aria-hidden="true" className="size-3.5" />
+                          {viewerContext.ownerDisplayName} (@
+                          {viewerContext.ownerUsername})
+                          {viewerContext.ownerInactive && (
+                            <span className="rounded-full border bg-muted px-2 py-0.5 type-caption text-muted-foreground">
+                              Inactive
+                            </span>
+                          )}
+                        </span>
+                      )}
                     </dd>
                   </div>
                   <div className="flex flex-col gap-0.5">
@@ -849,8 +902,7 @@ function Viewer({
                 </dl>
 
                 <p className="rounded-lg border bg-card p-3 type-small text-muted-foreground">
-                  This public scenario is read-only. Private account details,
-                  editing controls and execution history are never exposed.
+                  {viewerContext.noticeMessage}
                 </p>
               </section>
             )}

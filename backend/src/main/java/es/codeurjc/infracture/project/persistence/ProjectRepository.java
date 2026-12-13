@@ -1,7 +1,9 @@
 package es.codeurjc.infracture.project.persistence;
 
+import es.codeurjc.infracture.project.domain.AdminPendingProjectDeletion;
 import es.codeurjc.infracture.project.domain.PendingDeletion;
 import es.codeurjc.infracture.project.domain.Project;
+import es.codeurjc.infracture.project.domain.ProjectVisibility;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
@@ -17,8 +19,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
-// The owner and public queries hide a project being deleted. The lookups by id alone do not: they are for
-// internal use.
+// The owner, public and admin queries hide a project being deleted. Internal lookups by id alone (such as
+// findWithLockById, findOwnerIdById and findForDeletion) do not.
 public interface ProjectRepository extends JpaRepository<Project, Long> {
 
     @EntityGraph(attributePaths = "owner")
@@ -40,6 +42,44 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Project> findWithLockById(Long id);
+
+    // Scalar lookup so callers can acquire users -> projects lock order without loading a stale Project entity.
+    @Query("SELECT p.owner.id FROM Project p WHERE p.id = :id")
+    Optional<Long> findOwnerIdById(@Param("id") Long id);
+
+    // Locks only the projects row (no owner join, so PostgreSQL never locks users) and hides deleting projects.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Project p WHERE p.id = :id AND p.deletionRequestedAt IS NULL")
+    Optional<Project> findWithLockByIdAndDeletionRequestedAtIsNull(@Param("id") Long id);
+
+    @EntityGraph(attributePaths = "owner")
+    @Query("SELECT p FROM Project p WHERE p.id = :id AND p.deletionRequestedAt IS NULL")
+    Optional<Project> findAdminProjectById(@Param("id") Long id);
+
+    @EntityGraph(attributePaths = "owner")
+    @Query("""
+            SELECT p FROM Project p
+            WHERE p.deletionRequestedAt IS NULL
+              AND (:visibility IS NULL OR p.visibility = :visibility)
+              AND (:pattern = ''
+                   OR LOWER(p.name) LIKE :pattern ESCAPE '\\'
+                   OR LOWER(COALESCE(p.description, '')) LIKE :pattern ESCAPE '\\'
+                   OR LOWER(p.owner.username) LIKE :pattern ESCAPE '\\'
+                   OR LOWER(p.owner.displayName) LIKE :pattern ESCAPE '\\')
+            """)
+    Page<Project> searchAdminProjects(@Param("visibility") ProjectVisibility visibility,
+            @Param("pattern") String pattern, Pageable pageable);
+
+    @Query("""
+            SELECT new es.codeurjc.infracture.project.domain.AdminPendingProjectDeletion(
+                p.id, p.name, p.owner.username,
+                (SELECT MIN(s.deletionError) FROM Scenario s WHERE s.project = p))
+            FROM Project p
+            WHERE p.deletionRequestedAt IS NOT NULL
+              AND p.owner.deletionRequestedAt IS NULL
+            ORDER BY p.deletionRequestedAt, p.id
+            """)
+    List<AdminPendingProjectDeletion> findAdminPendingDeletions();
 
     interface OwnerDeletionRow {
         Long getOwnerId();

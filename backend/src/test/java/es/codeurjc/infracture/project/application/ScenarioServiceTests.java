@@ -270,4 +270,55 @@ class ScenarioServiceTests {
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Scenario not found");
     }
+
+    @Test
+    void listsAndLoadsAdminScenariosAndProjectsReadOnlyGraph() {
+        PageRequest pageable = PageRequest.of(0, 10);
+        Scenario scenario = new Scenario(project, "Private scenario", "Internal draft");
+        UUID apiKey = UUID.randomUUID();
+        scenario.replaceGraph(
+                1,
+                List.of(new ComponentDraft(
+                        apiKey,
+                        "http-service",
+                        "api",
+                        15,
+                        25,
+                        new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 10, "secret", 42)))),
+                List.of(),
+                null,
+                Map.of("http-service", new ComponentTemplate("http-service", "HTTP Service", ComponentType.HTTP_SERVICE,
+                        true, new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0)))));
+        Page<Scenario> page = new PageImpl<>(List.of(scenario), pageable, 1);
+
+        when(projectService.getAdminProject(5L)).thenReturn(project);
+        when(repository.findAllByProjectIdOrderByCreatedAtDescIdDesc(5L, pageable)).thenReturn(page);
+        when(repository.findByIdAndProjectId(3L, 5L)).thenReturn(Optional.of(scenario));
+
+        assertThat(service.getAdminScenarios(5L, pageable)).isSameAs(page);
+        assertThat(service.getAdminScenario(5L, 3L)).isSameAs(scenario);
+
+        PublicScenarioGraph graph = service.getAdminGraph(5L, 3L);
+        assertThat(graph.revision()).isEqualTo(2);
+        assertThat(graph.components()).singleElement().satisfies(component -> {
+            assertThat(component.key()).isEqualTo(apiKey);
+            assertThat(component.parameters()).containsExactly(Map.entry("responseDelayMs", 10));
+        });
+    }
+
+    @Test
+    void rejectsAdminScenarioAccessWhenProjectOrScenarioIsMissing() {
+        when(projectService.getAdminProject(9L)).thenThrow(new NotFoundException("Project not found"));
+        when(projectService.getAdminProject(5L)).thenReturn(project);
+        when(repository.findByIdAndProjectId(99L, 5L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.getAdminScenarios(9L, PageRequest.of(0, 10)))
+                .isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> service.getAdminScenario(5L, 99L))
+                .isInstanceOf(NotFoundException.class)
+                .hasMessage("Scenario not found");
+        assertThatThrownBy(() -> service.getAdminGraph(5L, 99L))
+                .isInstanceOf(NotFoundException.class)
+                .hasMessage("Scenario not found");
+    }
 }

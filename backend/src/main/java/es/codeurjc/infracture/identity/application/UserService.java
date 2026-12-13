@@ -160,6 +160,13 @@ public class UserService {
                 .orElseThrow(() -> new InsufficientAuthenticationException("Account is inactive"));
     }
 
+    // Locks any non-deleted account (active or inactive) inside an existing transaction so administrative
+    // operations follow the global users -> projects -> scenarios -> executions lock order.
+    @Transactional(propagation = Propagation.MANDATORY)
+    public User lockUser(Long userId) {
+        return lockedUser(userId);
+    }
+
     @Transactional
     public AccountDeactivationResult deactivateAccount(Long userId) {
         User user = lockedUser(userId);

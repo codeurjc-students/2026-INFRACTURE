@@ -2,7 +2,7 @@ package es.codeurjc.infracture.project.application;
 
 import es.codeurjc.infracture.identity.application.AccountProjectControl;
 import es.codeurjc.infracture.identity.application.UserService;
-import es.codeurjc.infracture.identity.domain.User;
+import es.codeurjc.infracture.project.domain.AdminPendingProjectDeletion;
 import es.codeurjc.infracture.project.domain.PendingDeletion;
 import es.codeurjc.infracture.project.domain.Project;
 import es.codeurjc.infracture.project.domain.Scenario;
@@ -30,7 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 // Deletes scenarios and projects in two steps. The request hides them and stops their experiment; the
 // scheduled step removes images, history and rows once Docker is clean. Everything it needs is in the
 // marked rows, so it continues after a failure or a restart. A cleanup that Docker keeps refusing waits for
-// its owner to repeat the request.
+// the owner or the administrator to repeat the request.
 @Service
 public class DeletionService implements AccountProjectControl {
 
@@ -65,29 +65,60 @@ public class DeletionService implements AccountProjectControl {
     // Locks users -> projects -> scenarios -> executions, the order Run and deactivation follow.
     public void requestScenarioDeletion(Long ownerId, Long projectId, Long scenarioId) {
         Long newCoverId = transactions.execute(status -> {
-            User owner = userService.requireActiveLockedUser(ownerId);
-            Project project = projectService.lockOwnProject(owner.getEmail(), projectId);
-            Scenario scenario = scenarioRepository.findForDeletion(scenarioId, projectId)
-                    .orElseThrow(() -> new NotFoundException("Scenario not found"));
-            scenario.requestDeletion(clock.instant());
-            executions.requestStop(Set.of(scenarioId));
-            if (!scenarioId.equals(project.getCoverScenarioId())) {
-                return null;
-            }
-            Long oldestId = scenarioRepository
-                    .findFirstByProjectIdAndDeletionRequestedAtIsNullOrderByCreatedAtAscIdAsc(projectId)
-                    .map(Scenario::getId).orElse(null);
-            scenario.retireCover(project.selectCoverScenario(oldestId));
-            return oldestId;
+            userService.requireActiveLockedUser(ownerId);
+            return deleteScenarioForLockedOwner(ownerId, projectId, scenarioId);
         });
         if (newCoverId != null) {
             coverService.refreshCover(projectId, newCoverId);
         }
     }
 
+    // Admin deletion follows the same global lock order (users -> projects -> scenarios -> executions) without
+    // requiring the owner account to be active.
+    public void requestAdminScenarioDeletion(Long projectId, Long scenarioId) {
+        Long newCoverId = transactions.execute(status -> {
+            Long ownerId = projectRepository.findOwnerIdById(projectId)
+                    .orElseThrow(() -> new NotFoundException("Project not found"));
+            userService.lockUser(ownerId);
+            return deleteScenarioForLockedOwner(ownerId, projectId, scenarioId);
+        });
+        if (newCoverId != null) {
+            coverService.refreshCover(projectId, newCoverId);
+        }
+    }
+
+    private Long deleteScenarioForLockedOwner(Long ownerId, Long projectId, Long scenarioId) {
+        Project project = projectRepository.findWithLockByIdAndOwnerId(projectId, ownerId)
+                .orElseThrow(() -> new NotFoundException("Project not found"));
+        Scenario scenario = scenarioRepository.findForDeletion(scenarioId, projectId)
+                .orElseThrow(() -> new NotFoundException("Scenario not found"));
+        scenario.requestDeletion(clock.instant());
+        executions.requestStop(Set.of(scenarioId));
+        if (!scenarioId.equals(project.getCoverScenarioId())) {
+            return null;
+        }
+        Long oldestId = scenarioRepository
+                .findFirstByProjectIdAndDeletionRequestedAtIsNullOrderByCreatedAtAscIdAsc(projectId)
+                .map(Scenario::getId).orElse(null);
+        scenario.retireCover(project.selectCoverScenario(oldestId));
+        return oldestId;
+    }
+
     @Transactional
     public void requestProjectDeletion(Long ownerId, Long projectId) {
         userService.requireActiveLockedUser(ownerId);
+        deleteProjectForLockedOwner(ownerId, projectId);
+    }
+
+    @Transactional
+    public void requestAdminProjectDeletion(Long projectId) {
+        Long ownerId = projectRepository.findOwnerIdById(projectId)
+                .orElseThrow(() -> new NotFoundException("Project not found"));
+        userService.lockUser(ownerId);
+        deleteProjectForLockedOwner(ownerId, projectId);
+    }
+
+    private void deleteProjectForLockedOwner(Long ownerId, Long projectId) {
         Project project = projectRepository.findForDeletion(projectId, ownerId)
                 .orElseThrow(() -> new NotFoundException("Project not found"));
         List<Scenario> scenarios = markProjectForDeletion(project, clock.instant());
@@ -130,6 +161,16 @@ public class DeletionService implements AccountProjectControl {
 
     public List<PendingDeletion> getPendingScenarios(String ownerEmail, Long projectId) {
         return scenarioRepository.findPendingDeletions(projectService.getOwnProject(ownerEmail, projectId).getId());
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdminPendingProjectDeletion> getAdminPendingProjects() {
+        return projectRepository.findAdminPendingDeletions();
+    }
+
+    @Transactional(readOnly = true)
+    public List<PendingDeletion> getAdminPendingScenarios(Long projectId) {
+        return scenarioRepository.findPendingDeletions(projectService.getAdminProject(projectId).getId());
     }
 
     @Scheduled(fixedDelay = 2000)
