@@ -265,7 +265,15 @@ test("admin deactivates and reactivates a published, executing account with revo
       await expect(soleAdminDeactivate).toHaveAttribute("aria-disabled", "true");
       await soleAdminDeactivate.click({ force: true });
       await expect(adminRow.getByRole("alert")).toContainText(
-        "The sole administrator account cannot be deactivated.",
+        "The sole administrator account cannot be deactivated or deleted.",
+      );
+      const soleAdminDelete = adminRow.getByRole("button", {
+        name: "Delete infracture_admin",
+      });
+      await expect(soleAdminDelete).toHaveAttribute("aria-disabled", "true");
+      await soleAdminDelete.click({ force: true });
+      await expect(adminRow.getByRole("alert")).toContainText(
+        "The sole administrator account cannot be deactivated or deleted.",
       );
 
       const adminMe = (await (
@@ -280,6 +288,15 @@ test("admin deactivates and reactivates a published, executing account with revo
         { headers: { "X-XSRF-TOKEN": adminXsrf! } },
       );
       expect(directAdminDeact.status()).toBe(409);
+      await adminPage.request.get("/api/v1/auth/csrf");
+      const adminDeleteXsrf = (await adminPage.context().cookies()).find(
+        (cookie) => cookie.name === "XSRF-TOKEN",
+      )?.value;
+      const directAdminDelete = await adminPage.request.delete(
+        `/api/v1/admin/users/${adminMe.id}`,
+        { headers: { "X-XSRF-TOKEN": adminDeleteXsrf! } },
+      );
+      expect(directAdminDelete.status()).toBe(409);
     });
 
     await test.step("Admin deactivates ordinary user; the active execution stops and sessions, login and public pages are invalidated", async () => {
@@ -374,6 +391,165 @@ test("admin deactivates and reactivates a published, executing account with revo
       expect(withdrawn.status()).toBe(200);
     });
   } finally {
+    await adminContext.close();
+  }
+});
+
+test("admin permanently deletes a published account with avatar and projects while preserving other accounts and the catalogue", async ({
+  browser,
+  page,
+}, testInfo) => {
+  const suffix = Date.now().toString(36);
+  const victim = {
+    displayName: "Doomed Author",
+    username: `del_ui_${suffix}`,
+    email: `del.ui.${suffix}@example.test`,
+    password: "A secure browser password 2026!",
+  };
+  const keeper = {
+    displayName: "Kept Author",
+    username: `keep_ui_${suffix}`,
+    email: `keep.ui.${suffix}@example.test`,
+    password: "A secure browser password 2026!",
+  };
+
+  let victimProjectId = 0;
+
+  const csrfOf = async (targetPage: Page) => {
+    await targetPage.request.get("/api/v1/auth/csrf");
+    const token = (await targetPage.context().cookies()).find(
+      (cookie) => cookie.name === "XSRF-TOKEN",
+    )?.value;
+    expect(token).toBeTruthy();
+    return token!;
+  };
+
+  const keeperContext = await browser.newContext();
+  const keeperPage = await keeperContext.newPage();
+  const adminContext = await browser.newContext();
+  const adminPage = await adminContext.newPage();
+
+  try {
+    await test.step("Prepare victim and keeper accounts with avatar and published projects", async () => {
+      await page.goto("/register");
+      await page.getByLabel("Name", { exact: true }).fill(victim.displayName);
+      await page.getByLabel("Username", { exact: true }).fill(victim.username);
+      await page.getByLabel("Email", { exact: true }).fill(victim.email);
+      await page.getByLabel("Password", { exact: true }).fill(victim.password);
+      await page.getByRole("button", { name: "Create account" }).click();
+      await expect(page).toHaveURL("/");
+
+      await page.goto("/account");
+      await page.locator('input[type="file"]').setInputFiles({
+        name: "avatar.png",
+        mimeType: "image/png",
+        buffer: SQUARE_PNG,
+      });
+      await page.getByRole("button", { name: "Save photo" }).click();
+      await expect(page.getByText("Photo saved")).toBeVisible();
+
+      const projectResp = await page.request.post("/api/v1/projects", {
+        headers: { "X-XSRF-TOKEN": await csrfOf(page) },
+        data: { name: `Doomed-${suffix}`, description: "Deleted with account" },
+      });
+      expect(projectResp.status()).toBe(201);
+      victimProjectId = ((await projectResp.json()) as { id: number }).id;
+      const publishResp = await page.request.put(
+        `/api/v1/projects/${victimProjectId}/visibility`,
+        {
+          headers: { "X-XSRF-TOKEN": await csrfOf(page) },
+          data: { visibility: "PUBLIC" },
+        },
+      );
+      expect(publishResp.status()).toBe(200);
+
+      await keeperPage.goto("/register");
+      await keeperPage
+        .getByLabel("Name", { exact: true })
+        .fill(keeper.displayName);
+      await keeperPage
+        .getByLabel("Username", { exact: true })
+        .fill(keeper.username);
+      await keeperPage.getByLabel("Email", { exact: true }).fill(keeper.email);
+      await keeperPage
+        .getByLabel("Password", { exact: true })
+        .fill(keeper.password);
+      await keeperPage.getByRole("button", { name: "Create account" }).click();
+      await expect(keeperPage).toHaveURL("/");
+
+      const keeperProjectResp = await keeperPage.request.post(
+        "/api/v1/projects",
+        {
+          headers: { "X-XSRF-TOKEN": await csrfOf(keeperPage) },
+          data: { name: `Kept-${suffix}`, description: "Must survive" },
+        },
+      );
+      expect(keeperProjectResp.status()).toBe(201);
+    });
+
+    await test.step("Admin confirms deletion; victim disappears, sessions and publications end, keeper and catalogue stay intact", async () => {
+      await signIn(adminPage, ADMIN_EMAIL, ADMIN_PASSWORD);
+      const templatesBefore = (await (
+        await adminPage.request.get("/api/v1/component-templates")
+      ).json()) as {
+        content: { key: string }[];
+        page: { totalElements: number };
+      };
+      await adminPage.goto(`/admin/accounts?q=${victim.username}`);
+      const row = adminPage.getByRole("article", {
+        name: `Account ${victim.username}`,
+      });
+      await expect(row).toBeVisible();
+
+      await row
+        .getByRole("button", { name: `Delete ${victim.username}` })
+        .click();
+      await expect(
+        row.getByText(
+          /profile, avatar, projects, scenarios and execution history will be permanently removed/i,
+        ),
+      ).toBeVisible();
+      await testInfo.attach("admin-account-delete-confirm.png", {
+        body: await adminPage.screenshot({ fullPage: true }),
+        contentType: "image/png",
+      });
+      await row.getByRole("button", { name: "Confirm deletion" }).click();
+
+      await expect(row).toHaveCount(0);
+      await expect(
+        adminPage.getByText(`Deleted @${victim.username}.`),
+      ).toBeVisible({ timeout: 30_000 });
+      await testInfo.attach("admin-account-deleted.png", {
+        body: await adminPage.screenshot({ fullPage: true }),
+        contentType: "image/png",
+      });
+
+      expect((await page.request.get("/api/v1/users/me")).status()).toBe(401);
+      expect(
+        (await page.request.get(`/api/v1/public/users/${victim.username}`)).status(),
+      ).toBe(404);
+      expect(
+        (await page.request.get(`/api/v1/public/projects/${victimProjectId}`)).status(),
+      ).toBe(404);
+
+      // Keeper's account, private project and shared catalogue templates remain intact.
+      await keeperPage.goto("/projects");
+      await expect(keeperPage.getByText(`Kept-${suffix}`)).toBeVisible();
+      const templatesAfter = (await (
+        await adminPage.request.get("/api/v1/component-templates")
+      ).json()) as {
+        content: { key: string }[];
+        page: { totalElements: number };
+      };
+      expect(templatesAfter.page.totalElements).toBe(
+        templatesBefore.page.totalElements,
+      );
+      expect(templatesAfter.content.map((t) => t.key)).toEqual(
+        templatesBefore.content.map((t) => t.key),
+      );
+    });
+  } finally {
+    await keeperContext.close();
     await adminContext.close();
   }
 });

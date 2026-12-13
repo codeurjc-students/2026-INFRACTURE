@@ -729,6 +729,181 @@ test("deletes a running scenario and its project through a failed cleanup and a 
   }
 });
 
+test("admin deletes a published, running account through a failed cleanup and a backend restart", async ({
+  browser,
+  page,
+}, testInfo) => {
+  const shot = (name: string) =>
+    page.screenshot({
+      path: testInfo.outputPath(`delete-account-${name}.png`),
+      fullPage: true,
+    });
+  const bystander = `infracture-acct-del-bystander-${suffix}`;
+  const adminEmail = "e2e.admin@example.test";
+  const adminPassword = "A disposable e2e admin password 2026!";
+  const victimUsername = `doomed_${suffix}`;
+  let volume = "";
+  let victimId = 0;
+  let projectId = "";
+  let scenarioId = "";
+
+  const keeperContext = await browser.newContext();
+  const keeperPage = await keeperContext.newPage();
+  const adminContext = await browser.newContext();
+  const adminPage = await adminContext.newPage();
+
+  try {
+    await test.step("Prepare keeper account and published, running victim account with a held volume", async () => {
+      await register(keeperPage, "acct_keeper");
+      await post(keeperPage, "/api/v1/projects", "Keeper lab");
+
+      const scenario = await savedStatelessScenario(page, "doomed");
+      [, projectId, scenarioId] = /projects\/(\d+)\/scenarios\/(\d+)$/.exec(
+        scenario,
+      )!;
+      const me = (await (
+        await page.request.get("/api/v1/users/me")
+      ).json()) as { id: number };
+      victimId = me.id;
+      const xsrf = (await page.context().cookies()).find(
+        (cookie) => cookie.name === "XSRF-TOKEN",
+      )!.value;
+      const pubResp = await page.request.put(
+        `/api/v1/projects/${projectId}/visibility`,
+        {
+          headers: { "X-XSRF-TOKEN": xsrf },
+          data: { visibility: "PUBLIC" },
+        },
+      );
+      expect(pubResp.status()).toBe(200);
+
+      await page.getByRole("button", { name: "Run" }).click();
+      await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
+      const { id } = await (
+        await page.request.get(`${scenario}/executions/current`)
+      ).json();
+      volume = docker(
+        "volume",
+        "create",
+        "--label",
+        "io.infracture.instance=e2e",
+        "--label",
+        `io.infracture.execution=${id}`,
+      );
+      docker(
+        "container",
+        "run",
+        "-d",
+        "--name",
+        bystander,
+        "-v",
+        `${volume}:/data`,
+        "busybox:1.37",
+        "sleep",
+        "600",
+      );
+    });
+
+    await test.step("Admin deletes the account: session and publication end immediately, cleanup failure surfaces with Retry", async () => {
+      await adminPage.goto("/login");
+      await adminPage.getByLabel("Email", { exact: true }).fill(adminEmail);
+      await adminPage
+        .getByLabel("Password", { exact: true })
+        .fill(adminPassword);
+      await adminPage.getByRole("button", { name: "Sign in" }).click();
+      await expect(adminPage).toHaveURL("/");
+      await adminPage.goto(`/admin/accounts?q=${victimUsername}`);
+
+      const row = adminPage.getByRole("article", {
+        name: `Account ${victimUsername}`,
+      });
+      await expect(row).toBeVisible();
+      await row
+        .getByRole("button", { name: `Delete ${victimUsername}` })
+        .click();
+      await row.getByRole("button", { name: "Confirm deletion" }).click();
+
+      await expect(row).toHaveCount(0);
+      await expect(
+        adminPage.getByText(new RegExp(`Deleting @${victimUsername}`)),
+      ).toBeVisible();
+      expect((await page.request.get("/api/v1/users/me")).status()).toBe(401);
+      expect(
+        (
+          await adminPage.request.get(`/api/v1/public/projects/${projectId}`)
+        ).status(),
+      ).toBe(404);
+      await shot("1-revoked");
+
+      await expect(
+        adminPage.getByText(
+          new RegExp(`@${victimUsername} is not deleted yet.*docker volume rm`),
+        ),
+      ).toBeVisible({ timeout: 180_000 });
+    });
+
+    await test.step("Retry and restart the backend, then free the volume: account and Docker resources disappear while keeper survives", async () => {
+      await adminPage
+        .getByRole("button", { name: `Retry deleting ${victimUsername}` })
+        .click();
+      docker("restart", "infracture-backend");
+      await expect
+        .poll(
+          () =>
+            adminPage.request
+              .get("http://127.0.0.1:8080/actuator/health", { timeout: 5_000 })
+              .then((response) => response.status())
+              .catch(() => 0),
+          { timeout: 180_000, intervals: [2_000] },
+        )
+        .toBe(200);
+      await adminPage.goto("/login");
+      await adminPage.getByLabel("Email", { exact: true }).fill(adminEmail);
+      await adminPage
+        .getByLabel("Password", { exact: true })
+        .fill(adminPassword);
+      await adminPage.getByRole("button", { name: "Sign in" }).click();
+      await expect(adminPage).toHaveURL("/");
+      await adminPage.goto(`/admin/accounts?q=${victimUsername}`);
+      await expect(
+        adminPage.getByText(new RegExp(`@${victimUsername}`)),
+      ).toBeVisible();
+
+      docker("container", "rm", "-f", bystander);
+      await expect(
+        adminPage.getByText(`Deleted @${victimUsername}.`),
+      ).toBeVisible({ timeout: 60_000 });
+      expect(experimentResources()).toEqual([]);
+      expect(
+        platformSql(
+          `SELECT (SELECT count(*) FROM users WHERE id = ${victimId})
+                + (SELECT count(*) FROM projects WHERE owner_id = ${victimId})
+                + (SELECT count(*) FROM scenarios WHERE project_id = ${projectId})
+                + (SELECT count(*) FROM executions WHERE scenario_id = ${scenarioId})`,
+        ),
+      ).toBe("0");
+
+      await keeperPage.goto("/login");
+      await keeperPage
+        .getByLabel("Email", { exact: true })
+        .fill(`acct_keeper.${suffix}@example.test`);
+      await keeperPage.getByLabel("Password", { exact: true }).fill(PASSWORD);
+      await keeperPage.getByRole("button", { name: "Sign in" }).click();
+      await expect(keeperPage).toHaveURL("/");
+      await keeperPage.goto("/projects");
+      await expect(keeperPage.getByText("Keeper lab")).toBeVisible();
+      expect(
+        platformSql("SELECT count(*) FROM component_template"),
+      ).toBe("6");
+    });
+  } finally {
+    await keeperContext.close();
+    await adminContext.close();
+    removeQuietly("container", bystander);
+    if (volume) removeQuietly("volume", volume);
+  }
+});
+
 // The server fixes the deadline of 30 minutes and then only reads it from its row, so the test brings the
 // stored deadline forward instead of waiting for it.
 test("ends the experiment at its time limit with the tab closed and shows why on return", async ({

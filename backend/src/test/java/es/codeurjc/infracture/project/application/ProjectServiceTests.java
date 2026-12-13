@@ -59,6 +59,7 @@ class ProjectServiceTests {
     void identifyOwner() {
         owner.setId(7L);
         when(userService.getUserByEmail(OWNER_EMAIL)).thenReturn(owner);
+        when(userService.requireActiveLockedUser(OWNER_EMAIL)).thenReturn(owner);
         when(repository.save(any(Project.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(repository.saveAndFlush(any(Project.class))).thenAnswer(invocation -> invocation.getArgument(0));
     }
@@ -72,6 +73,7 @@ class ProjectServiceTests {
         assertThat(created.getDescription()).isNull();
         assertThat(created.getVisibility()).isEqualTo(ProjectVisibility.PRIVATE);
         assertThat(created.getPublishedAt()).isNull();
+        verify(userService).requireActiveLockedUser(OWNER_EMAIL);
         verify(repository).save(created);
     }
 

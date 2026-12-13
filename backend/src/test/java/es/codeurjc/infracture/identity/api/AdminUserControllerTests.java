@@ -7,15 +7,19 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import es.codeurjc.infracture.identity.application.AccountDeletionService;
 import es.codeurjc.infracture.identity.application.AccountExecutionControl;
 import es.codeurjc.infracture.identity.application.AccountExecutionState;
 import es.codeurjc.infracture.identity.application.AdminUserSort;
 import es.codeurjc.infracture.identity.application.AvatarService;
+import es.codeurjc.infracture.identity.application.PendingAccountDeletion;
 import es.codeurjc.infracture.identity.application.UserService;
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.identity.domain.UserRole;
+import es.codeurjc.infracture.shared.ConflictException;
 import es.codeurjc.infracture.shared.InvalidDataException;
 import es.codeurjc.infracture.shared.NotFoundException;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -33,8 +37,9 @@ class AdminUserControllerTests {
     private final UserMapper userMapper = Mappers.getMapper(UserMapper.class);
     private final AvatarService avatarService = mock(AvatarService.class);
     private final AccountExecutionControl executionControl = mock(AccountExecutionControl.class);
+    private final AccountDeletionService accountDeletionService = mock(AccountDeletionService.class);
     private final AdminUserController controller =
-            new AdminUserController(userService, userMapper, avatarService, executionControl);
+            new AdminUserController(userService, userMapper, avatarService, executionControl, accountDeletionService);
 
     @Test
     void listsUsersWithAdminAvatarUrlAndDefaults() {
@@ -154,6 +159,35 @@ class AdminUserControllerTests {
         assertThatThrownBy(() -> controller.getUser(999L))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("User not found");
+    }
+
+    @Test
+    void requestsAccountDeletionAndListsPendingDeletions() {
+        Instant requestedAt = Instant.parse("2026-12-13T10:00:00Z");
+        AccountExecutionState stopping = new AccountExecutionState(43L, "STOPPING", "ACCOUNT_DEACTIVATED", 3,
+                "volume in use", true);
+        when(accountDeletionService.getPendingDeletions()).thenReturn(List.of(
+                new PendingAccountDeletion(43L, "bob", "Bob", requestedAt, 2L, "volume in use", stopping),
+                new PendingAccountDeletion(44L, "carol", "Carol", requestedAt, 0L, null, null)));
+
+        controller.deleteUser(43L);
+        verify(accountDeletionService).requestAccountDeletion(43L);
+
+        List<PendingAccountDeletionDTO> pending = controller.getPendingDeletions();
+        assertThat(pending).containsExactly(
+                new PendingAccountDeletionDTO(43L, "bob", "Bob", requestedAt, 2L, "volume in use",
+                        new AdminActiveExecutionDTO("STOPPING", "ACCOUNT_DEACTIVATED", 3, "volume in use", true)),
+                new PendingAccountDeletionDTO(44L, "carol", "Carol", requestedAt, 0L, null, null));
+    }
+
+    @Test
+    void propagatesSoleAdminConflictOnAccountDeletion() {
+        org.mockito.Mockito.doThrow(new ConflictException("The administrator cannot be deactivated or deleted"))
+                .when(accountDeletionService).requestAccountDeletion(1L);
+
+        assertThatThrownBy(() -> controller.deleteUser(1L))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("The administrator cannot be deactivated or deleted");
     }
 
     private User user(Long id, String username, String displayName, String email, UserRole role, String avatarKey) {

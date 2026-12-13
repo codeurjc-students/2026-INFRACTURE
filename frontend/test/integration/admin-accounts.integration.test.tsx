@@ -3,7 +3,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
   deactivateAdminUser,
+  deleteAdminUser,
   getAdminUser,
+  getAdminUserDeletions,
   getAdminUsers,
   reactivateAdminUser,
   removeAdminUserAvatar,
@@ -170,6 +172,37 @@ describe("admin account client against the real API", () => {
       active: true,
       displayName: "Moderated Integration",
     });
+
+    // Ordinary user cannot delete own account via admin endpoint.
+    await expect(deleteAdminUser(created.id)).rejects.toMatchObject({
+      status: 403,
+    });
+    await logout();
+
+    // Admin cannot delete sole administrator (409), can delete ordinary account and observe completion.
+    await login(ADMIN_EMAIL, ADMIN_PASSWORD);
+    await expect(deleteAdminUser(adminMe.id)).rejects.toMatchObject({
+      status: 409,
+    });
+
+    await deleteAdminUser(created.id);
+    await expect(getAdminUser(created.id)).rejects.toMatchObject({
+      status: 404,
+    });
+
+    const deadline = Date.now() + 15_000;
+    while (Date.now() < deadline) {
+      const pending = await getAdminUserDeletions();
+      if (!pending.some((item) => item.id === created.id)) {
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    expect(
+      (await getAdminUserDeletions()).some((item) => item.id === created.id),
+    ).toBe(false);
+    const afterDelete = await getAdminUsers({ q: target.username });
+    expect(afterDelete.content).toHaveLength(0);
   });
 });
 

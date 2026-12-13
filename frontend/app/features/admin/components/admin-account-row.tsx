@@ -20,6 +20,7 @@ import type {
 import { HttpError } from "~/shared/api/api-fetch";
 import {
   deactivateAdminUser,
+  deleteAdminUser,
   getAdminUser,
   reactivateAdminUser,
   removeAdminUserAvatar,
@@ -30,11 +31,12 @@ const DISPLAYED_ERROR_STATUSES = [400, 403, 404, 409, 503];
 const SAVED_FEEDBACK_MS = 3000;
 const CLEANUP_POLL_MS = 2000;
 const SOLE_ADMIN_POLICY_MESSAGE =
-  "The sole administrator account cannot be deactivated.";
+  "The sole administrator account cannot be deactivated or deleted.";
 
 type AdminAccountRowProps = {
   initialUser: AdminUserDTO;
   isCurrentUser: boolean;
+  onDeleted?: (user: AdminUserDTO) => void;
 };
 
 type RowFeedback =
@@ -42,8 +44,14 @@ type RowFeedback =
   | { kind: "error"; message: string; retryRemoveAvatar?: boolean }
   | null;
 
-type PendingAction = "name" | "avatar" | "deactivate" | "reactivate" | null;
-type FocusTarget = "name" | "avatar" | "status";
+type PendingAction =
+  | "name"
+  | "avatar"
+  | "deactivate"
+  | "reactivate"
+  | "delete"
+  | null;
+type FocusTarget = "name" | "avatar" | "status" | "delete";
 
 function describePendingExecution(execution: AdminActiveExecutionDTO): string {
   switch (execution.phase) {
@@ -63,6 +71,7 @@ function describePendingExecution(execution: AdminActiveExecutionDTO): string {
 export default function AdminAccountRow({
   initialUser,
   isCurrentUser,
+  onDeleted,
 }: AdminAccountRowProps) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -75,12 +84,14 @@ export default function AdminAccountRow({
   const [draftName, setDraftName] = useState(initialUser.displayName);
   const [confirmingAvatarRemoval, setConfirmingAvatarRemoval] = useState(false);
   const [confirmingDeactivation, setConfirmingDeactivation] = useState(false);
+  const [confirmingDeletion, setConfirmingDeletion] = useState(false);
   const [pendingAction, setPendingAction] = useState<PendingAction>(null);
   const [feedback, setFeedback] = useState<RowFeedback>(null);
 
   const nameButtonRef = useRef<HTMLButtonElement>(null);
   const avatarButtonRef = useRef<HTMLButtonElement>(null);
   const statusButtonRef = useRef<HTMLButtonElement>(null);
+  const deleteButtonRef = useRef<HTMLButtonElement>(null);
   // The control that opened an inline mode is unmounted while it is open, so focus returns to it
   // after the render that brings it back.
   const focusAfterRenderRef = useRef<FocusTarget | null>(null);
@@ -95,6 +106,8 @@ export default function AdminAccountRow({
       avatarButtonRef.current?.focus();
     } else if (target === "status") {
       statusButtonRef.current?.focus();
+    } else if (target === "delete") {
+      deleteButtonRef.current?.focus();
     } else {
       nameButtonRef.current?.focus();
     }
@@ -102,6 +115,7 @@ export default function AdminAccountRow({
     editingName,
     confirmingAvatarRemoval,
     confirmingDeactivation,
+    confirmingDeletion,
     user.avatarUrl,
     user.active,
   ]);
@@ -155,6 +169,11 @@ export default function AdminAccountRow({
           void navigate(`/login?${new URLSearchParams({ redirectTo })}`);
           return;
         }
+        if (error instanceof HttpError && error.status === 404) {
+          // Account was deleted from another tab; stop polling and refresh the list.
+          void revalidator.revalidate();
+          return;
+        }
         timer = setTimeout(() => void poll(), CLEANUP_POLL_MS);
       }
     };
@@ -201,6 +220,7 @@ export default function AdminAccountRow({
     setEditingName(true);
     setConfirmingAvatarRemoval(false);
     setConfirmingDeactivation(false);
+    setConfirmingDeletion(false);
     setFeedback(null);
   }
 
@@ -221,6 +241,12 @@ export default function AdminAccountRow({
     setConfirmingDeactivation(false);
     setFeedback(null);
     focusAfterRenderRef.current = "status";
+  }
+
+  function cancelDeletion() {
+    setConfirmingDeletion(false);
+    setFeedback(null);
+    focusAfterRenderRef.current = "delete";
   }
 
   async function handleSaveName(event: FormEvent<HTMLFormElement>) {
@@ -349,6 +375,41 @@ export default function AdminAccountRow({
     }
   }
 
+  async function handleDelete() {
+    if (pending) {
+      return;
+    }
+    setPendingAction("delete");
+    setFeedback(null);
+    try {
+      await deleteAdminUser(user.id);
+      setConfirmingDeletion(false);
+      onDeleted?.(user);
+      void revalidator.revalidate();
+    } catch (error) {
+      if (handleUnauthorized(error)) {
+        return;
+      }
+      if (error instanceof HttpError && error.status === 404) {
+        setConfirmingDeletion(false);
+        onDeleted?.(user);
+        void revalidator.revalidate();
+        return;
+      }
+      setConfirmingDeletion(false);
+      focusAfterRenderRef.current = "delete";
+      setFeedback({
+        kind: "error",
+        message: errorMessage(
+          error,
+          "Could not delete account. Try again in a moment.",
+        ),
+      });
+    } finally {
+      setPendingAction(null);
+    }
+  }
+
   const avatarTargeted = confirmingAvatarRemoval || pendingAction === "avatar";
   const avatarInteractive = !pending && !editingName;
 
@@ -357,7 +418,7 @@ export default function AdminAccountRow({
       aria-label={`Account ${user.username}`}
       className="flex flex-col gap-2.5 px-4 py-3.5 sm:px-5"
     >
-      <div className="grid grid-cols-1 items-center gap-x-4 gap-y-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_10rem_8.5rem]">
+      <div className="grid grid-cols-1 items-center gap-x-4 gap-y-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_10rem_13.5rem]">
         <div className="flex min-w-0 items-center gap-3">
           {user.avatarUrl ? (
             <button
@@ -370,6 +431,7 @@ export default function AdminAccountRow({
               onClick={() => {
                 setConfirmingAvatarRemoval(true);
                 setConfirmingDeactivation(false);
+                setConfirmingDeletion(false);
                 setFeedback(null);
               }}
               className="group/avatar relative size-10 shrink-0 rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50 enabled:cursor-pointer"
@@ -526,69 +588,163 @@ export default function AdminAccountRow({
           </span>
         </div>
 
-        <div className="pl-13 md:justify-self-end md:pl-0">
+        <div className="flex flex-wrap items-center gap-2 pl-13 md:justify-self-end md:pl-0">
           {user.role === "ADMIN" ? (
-            <Button
-              ref={statusButtonRef}
-              type="button"
-              variant="outline"
-              size="sm"
-              aria-label={`Deactivate ${user.username}`}
-              aria-disabled="true"
-              title={SOLE_ADMIN_POLICY_MESSAGE}
-              onClick={() => {
-                if (pending || editingName) {
-                  return;
-                }
-                setConfirmingAvatarRemoval(false);
-                setFeedback({
-                  kind: "error",
-                  message: SOLE_ADMIN_POLICY_MESSAGE,
-                });
-              }}
-              className="cursor-not-allowed opacity-60"
-            >
-              <PowerIcon data-icon="inline-start" className="size-3.5" />
-              Deactivate
-            </Button>
-          ) : user.active ? (
-            <Button
-              ref={statusButtonRef}
-              type="button"
-              variant="outline"
-              size="sm"
-              aria-label={`Deactivate ${user.username}`}
-              aria-expanded={confirmingDeactivation}
-              disabled={pending || editingName}
-              onClick={() => {
-                setConfirmingDeactivation(true);
-                setConfirmingAvatarRemoval(false);
-                setFeedback(null);
-              }}
-            >
-              <PowerIcon data-icon="inline-start" className="size-3.5" />
-              Deactivate
-            </Button>
+            <>
+              <Button
+                ref={statusButtonRef}
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label={`Deactivate ${user.username}`}
+                aria-disabled="true"
+                title={SOLE_ADMIN_POLICY_MESSAGE}
+                onClick={() => {
+                  if (pending || editingName) {
+                    return;
+                  }
+                  setConfirmingAvatarRemoval(false);
+                  setFeedback({
+                    kind: "error",
+                    message: SOLE_ADMIN_POLICY_MESSAGE,
+                  });
+                }}
+                className="cursor-not-allowed opacity-60"
+              >
+                <PowerIcon data-icon="inline-start" className="size-3.5" />
+                Deactivate
+              </Button>
+              <Button
+                ref={deleteButtonRef}
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label={`Delete ${user.username}`}
+                aria-disabled="true"
+                title={SOLE_ADMIN_POLICY_MESSAGE}
+                onClick={() => {
+                  if (pending || editingName) {
+                    return;
+                  }
+                  setConfirmingAvatarRemoval(false);
+                  setFeedback({
+                    kind: "error",
+                    message: SOLE_ADMIN_POLICY_MESSAGE,
+                  });
+                }}
+                className="cursor-not-allowed opacity-60"
+              >
+                <Trash2Icon data-icon="inline-start" className="size-3.5" />
+                Delete
+              </Button>
+            </>
           ) : (
-            <Button
-              ref={statusButtonRef}
-              type="button"
-              variant="outline"
-              size="sm"
-              aria-label={`Reactivate ${user.username}`}
-              disabled={pending || editingName}
-              onClick={() => void handleReactivate()}
-            >
-              {pendingAction === "reactivate" ? (
-                <Spinner data-icon="inline-start" />
+            <>
+              {user.active ? (
+                <Button
+                  ref={statusButtonRef}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-label={`Deactivate ${user.username}`}
+                  aria-expanded={confirmingDeactivation}
+                  disabled={pending || editingName}
+                  onClick={() => {
+                    setConfirmingDeactivation(true);
+                    setConfirmingDeletion(false);
+                    setConfirmingAvatarRemoval(false);
+                    setFeedback(null);
+                  }}
+                >
+                  <PowerIcon data-icon="inline-start" className="size-3.5" />
+                  Deactivate
+                </Button>
               ) : (
-                <RotateCcwIcon data-icon="inline-start" className="size-3.5" />
+                <Button
+                  ref={statusButtonRef}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-label={`Reactivate ${user.username}`}
+                  disabled={pending || editingName}
+                  onClick={() => void handleReactivate()}
+                >
+                  {pendingAction === "reactivate" ? (
+                    <Spinner data-icon="inline-start" />
+                  ) : (
+                    <RotateCcwIcon
+                      data-icon="inline-start"
+                      className="size-3.5"
+                    />
+                  )}
+                  {pendingAction === "reactivate"
+                    ? "Reactivating…"
+                    : "Reactivate"}
+                </Button>
               )}
-              {pendingAction === "reactivate" ? "Reactivating…" : "Reactivate"}
-            </Button>
+              <Button
+                ref={deleteButtonRef}
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label={`Delete ${user.username}`}
+                aria-expanded={confirmingDeletion}
+                disabled={pending || editingName}
+                onClick={() => {
+                  setConfirmingDeletion(true);
+                  setConfirmingDeactivation(false);
+                  setConfirmingAvatarRemoval(false);
+                  setFeedback(null);
+                }}
+              >
+                <Trash2Icon data-icon="inline-start" className="size-3.5" />
+                Delete
+              </Button>
+            </>
           )}
         </div>
       </div>
+
+      {confirmingDeletion && user.role !== "ADMIN" && (
+        <div
+          role="group"
+          aria-label={`Confirm deletion for ${user.username}`}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && !pending) {
+              cancelDeletion();
+            }
+          }}
+          className="flex flex-wrap items-center gap-x-3 gap-y-2 pl-13"
+        >
+          <p className="max-w-[60ch] type-small text-foreground">
+            {`Delete @${user.username} permanently? Active sessions and live streams will end, any active experiment will stop, and the profile, avatar, projects, scenarios and execution history will be permanently removed. Other accounts and the shared catalogue are preserved.`}
+          </p>
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              disabled={pending}
+              onClick={() => void handleDelete()}
+            >
+              {pendingAction === "delete" && (
+                <Spinner data-icon="inline-start" />
+              )}
+              {pendingAction === "delete" ? "Deleting…" : "Confirm deletion"}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              autoFocus
+              disabled={pending}
+              onClick={cancelDeletion}
+            >
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
 
       {confirmingDeactivation && user.active && user.role !== "ADMIN" && (
         <div

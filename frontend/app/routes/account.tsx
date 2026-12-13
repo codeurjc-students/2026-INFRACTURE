@@ -6,6 +6,7 @@ import { Input } from "~/components/ui/input";
 import {
   changeEmail,
   changePassword,
+  deleteOwnAccount,
   removeAvatar,
   updateProfile,
   uploadAvatar,
@@ -14,6 +15,7 @@ import AccountForm, {
   type AccountFormResult,
 } from "~/features/auth/components/account-form";
 import AvatarForm from "~/features/auth/components/avatar-form";
+import DeleteAccountForm from "~/features/auth/components/delete-account-form";
 import PasswordInput from "~/features/auth/components/password-input";
 import { HttpError } from "~/shared/api/api-fetch";
 import type { clientLoader as privateLoader } from "./private-layout";
@@ -54,9 +56,14 @@ const USER_ERRORS = [400, 409, 413, 503];
 // The route revalidates after this action, so the page and the header show the stored account.
 export async function clientAction({
   request,
-}: Route.ClientActionArgs): Promise<AccountFormResult> {
+}: Route.ClientActionArgs): Promise<AccountFormResult | Response> {
+  const form = await request.formData();
   try {
-    await saveAccount(await request.formData());
+    if (form.get("intent") === "delete-account") {
+      await deleteOwnAccount(String(form.get("currentPassword") ?? ""));
+      return redirect("/login");
+    }
+    await saveAccount(form);
     return { saved: true };
   } catch (error) {
     if (error instanceof HttpError && error.status === 401) {
@@ -194,6 +201,7 @@ export default function AccountRoute() {
               </FieldDescription>
             </Field>
           </AccountForm>
+          <DeleteAccountForm role={user.role} />
         </main>
       </div>
     </div>

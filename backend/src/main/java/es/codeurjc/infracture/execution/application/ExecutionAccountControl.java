@@ -30,7 +30,7 @@ public class ExecutionAccountControl implements AccountExecutionControl {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<AccountExecutionState> stopActiveForDeactivation(Long userId) {
+    public Optional<AccountExecutionState> stopActiveForAccount(Long userId) {
         wakeStreamsAfterCommit();
         Optional<Execution> active = executions.findForUpdateByReleasedAtIsNull();
         if (active.isEmpty()) {

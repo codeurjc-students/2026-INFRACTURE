@@ -1,5 +1,6 @@
 package es.codeurjc.infracture.project.application;
 
+import es.codeurjc.infracture.identity.application.AccountProjectControl;
 import es.codeurjc.infracture.identity.application.UserService;
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.project.domain.PendingDeletion;
@@ -11,7 +12,10 @@ import es.codeurjc.infracture.shared.NotFoundException;
 import es.codeurjc.infracture.shared.storage.ObjectStorage;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import org.slf4j.Logger;
@@ -19,6 +23,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -27,7 +32,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 // marked rows, so it continues after a failure or a restart. A cleanup that Docker keeps refusing waits for
 // its owner to repeat the request.
 @Service
-public class DeletionService {
+public class DeletionService implements AccountProjectControl {
 
     static final String INCOMPLETE = "Some of its data could not be removed. It is retried automatically.";
     private static final Logger log = LoggerFactory.getLogger(DeletionService.class);
@@ -85,13 +90,38 @@ public class DeletionService {
         userService.requireActiveLockedUser(ownerId);
         Project project = projectRepository.findForDeletion(projectId, ownerId)
                 .orElseThrow(() -> new NotFoundException("Project not found"));
-        Instant now = clock.instant();
+        List<Scenario> scenarios = markProjectForDeletion(project, clock.instant());
+        executions.requestStop(scenarios.stream().map(Scenario::getId).toList());
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requestDeletionForOwner(Long ownerId, Instant requestedAt) {
+        for (Project project : projectRepository.findAllForDeletionByOwnerId(ownerId)) {
+            markProjectForDeletion(project, requestedAt);
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, OwnerDeletionSummary> pendingDeletionSummaries(Collection<Long> ownerIds) {
+        if (ownerIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, OwnerDeletionSummary> summaries = new HashMap<>();
+        for (ProjectRepository.OwnerDeletionRow row : projectRepository.findOwnerDeletionSummaries(ownerIds)) {
+            summaries.put(row.getOwnerId(), new OwnerDeletionSummary(row.getRemainingProjects(), row.getError()));
+        }
+        return summaries;
+    }
+
+    private List<Scenario> markProjectForDeletion(Project project, Instant now) {
         project.requestDeletion(now);
-        List<Scenario> scenarios = scenarioRepository.findAllForDeletion(projectId);
+        List<Scenario> scenarios = scenarioRepository.findAllForDeletion(project.getId());
         scenarios.forEach(scenario -> scenario.requestDeletion(now));
         scenarios.stream().filter(scenario -> scenario.getId().equals(project.getCoverScenarioId())).findFirst()
                 .ifPresent(cover -> cover.retireCover(project.selectCoverScenario(null)));
-        executions.requestStop(scenarios.stream().map(Scenario::getId).toList());
+        return scenarios;
     }
 
     public List<PendingDeletion> getPendingProjects(String ownerEmail) {

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   changeEmail,
   changePassword,
+  deleteOwnAccount,
   getCurrentUser,
   login,
   logout,
@@ -160,6 +161,21 @@ describe("auth service", () => {
       path: "/api/v1/users/me/avatar",
       method: "DELETE",
       body: undefined,
+    });
+  });
+
+  it("requests own account deletion with the current password", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValue(new Response(null, { status: 202 }));
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(deleteOwnAccount("secret")).resolves.toBeUndefined();
+
+    expect(requestOf(fetch)).toEqual({
+      path: "/api/v1/users/me",
+      method: "DELETE",
+      body: JSON.stringify({ currentPassword: "secret" }),
     });
   });
 });

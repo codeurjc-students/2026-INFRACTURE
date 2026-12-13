@@ -144,15 +144,20 @@ public class UserService {
         return saveValid(user);
     }
 
-    // Locks the user row and enforces active status so in-flight credential changes or Run requests
-    // racing with deactivation cannot mint revivable tokens or reserve new executions.
+    // Locks the user row and enforces active status so in-flight credential changes, project creation or Run
+    // requests racing with deactivation or deletion cannot mint revivable tokens, add projects or reserve runs.
     @Transactional(propagation = Propagation.MANDATORY)
     public User requireActiveLockedUser(Long userId) {
-        User user = lockedUser(userId);
-        if (!user.isActive()) {
-            throw new InsufficientAuthenticationException("Account is inactive");
-        }
-        return user;
+        return userRepository.findWithLockById(userId)
+                .filter(User::isActive)
+                .orElseThrow(() -> new InsufficientAuthenticationException("Account is inactive"));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public User requireActiveLockedUser(String email) {
+        return userRepository.findWithLockByEmailIgnoreCase(normalizeIdentifier(email))
+                .filter(User::isActive)
+                .orElseThrow(() -> new InsufficientAuthenticationException("Account is inactive"));
     }
 
     @Transactional
@@ -160,7 +165,7 @@ public class UserService {
         User user = lockedUser(userId);
         user.deactivate();
         User saved = userRepository.saveAndFlush(user);
-        AccountExecutionState activeExecution = executionControl.stopActiveForDeactivation(saved.getId()).orElse(null);
+        AccountExecutionState activeExecution = executionControl.stopActiveForAccount(saved.getId()).orElse(null);
         return new AccountDeactivationResult(saved, activeExecution);
     }
 
@@ -172,7 +177,7 @@ public class UserService {
     }
 
     public User getUserById(Long userId) {
-        return userRepository.findById(userId)
+        return userRepository.findByIdAndDeletionRequestedAtIsNull(userId)
                 .orElseThrow(() -> new NotFoundException("User not found"));
     }
 

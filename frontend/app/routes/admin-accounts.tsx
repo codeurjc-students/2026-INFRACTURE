@@ -25,6 +25,7 @@ import {
 } from "~/components/ui/select";
 import { Spinner } from "~/components/ui/spinner";
 import {
+  getAdminUserDeletions,
   getAdminUsers,
   type AdminUserRoleFilter,
   type AdminUserSort,
@@ -32,6 +33,9 @@ import {
 } from "~/features/admin/api/admin-user-service";
 import AdminAccountRow from "~/features/admin/components/admin-account-row";
 import AdminPage from "~/features/admin/components/admin-page";
+import PendingAccountDeletions, {
+  type RequestedAccountDeletion,
+} from "~/features/admin/components/pending-account-deletions";
 import { requireUser } from "~/features/auth/session";
 import { HttpError } from "~/shared/api/api-fetch";
 
@@ -117,11 +121,15 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   const status = parseAdminUserStatus(url.searchParams.get("status"));
   const sort = parseAdminUserSort(url.searchParams.get("sort"));
   try {
-    const accounts = await getAdminUsers({ page: 0, q, role, status, sort });
+    const [accounts, pendingDeletions] = await Promise.all([
+      getAdminUsers({ page: 0, q, role, status, sort }),
+      getAdminUserDeletions(),
+    ]);
     return {
       forbidden: false as const,
       currentUser,
       accounts,
+      pendingDeletions,
       q,
       role,
       status,
@@ -145,7 +153,7 @@ function AdminAccountsPage({
   return (
     <AdminPage
       title="Account administration"
-      description="Review registered accounts. Edit display names, remove profile photos, or deactivate and reactivate accounts. Email, username, password and role remain protected."
+      description="Review registered accounts. Edit display names, remove profile photos, deactivate and reactivate accounts, or permanently delete ordinary accounts. Email, username, password and role remain protected."
       showNav={showNav}
     >
       {children}
@@ -192,7 +200,10 @@ export default function AdminAccountsRoute({
   const initialQ = loaderData.forbidden ? "" : loaderData.q;
   const [searchValue, setSearchValue] = useState(initialQ);
   const [prevQ, setPrevQ] = useState(initialQ);
+  const [requestedDeletion, setRequestedDeletion] =
+    useState<RequestedAccountDeletion | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   if (initialQ !== prevQ) {
     setPrevQ(initialQ);
@@ -229,8 +240,10 @@ export default function AdminAccountsRoute({
     );
   }
 
-  const { currentUser, accounts, q, role, status, sort } = loaderData;
+  const { currentUser, accounts, pendingDeletions, q, role, status, sort } =
+    loaderData;
   const total = accounts.page.totalElements;
+  const firstPageIds = accounts.content.map((item) => item.id).join(",");
   const hasFilters =
     q.length > 0 || role !== "ALL" || status !== "ALL" || sort !== "recent";
 
@@ -264,6 +277,10 @@ export default function AdminAccountsRoute({
 
   return (
     <AdminAccountsPage>
+      <PendingAccountDeletions
+        deletions={pendingDeletions}
+        requestedDeletion={requestedDeletion}
+      />
       <Form
         method="get"
         action="/admin/accounts"
@@ -282,6 +299,7 @@ export default function AdminAccountsRoute({
             )}
           </InputGroupAddon>
           <InputGroupInput
+            ref={searchInputRef}
             id="admin-accounts-search"
             name="q"
             type="search"
@@ -402,7 +420,7 @@ export default function AdminAccountsRoute({
         <div>
           <div
             aria-hidden="true"
-            className="hidden items-center gap-4 rounded-t-xl border border-b-0 bg-muted/40 px-5 py-2.5 type-caption font-medium text-muted-foreground md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_10rem_8.5rem]"
+            className="hidden items-center gap-4 rounded-t-xl border border-b-0 bg-muted/40 px-5 py-2.5 type-caption font-medium text-muted-foreground md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_10rem_13.5rem]"
           >
             <span>Account</span>
             <span>Email</span>
@@ -410,7 +428,7 @@ export default function AdminAccountsRoute({
             <span className="justify-self-end">Actions</span>
           </div>
           <PagedList
-            key={`${q}|${role}|${status}|${sort}`}
+            key={`${q}|${role}|${status}|${sort}|${total}|${firstPageIds}`}
             initialPage={accounts}
             loadPage={(page) =>
               getAdminUsers({ page, q, role, status, sort })
@@ -421,6 +439,14 @@ export default function AdminAccountsRoute({
               <AdminAccountRow
                 initialUser={account}
                 isCurrentUser={account.id === currentUser.id}
+                onDeleted={(deleted) => {
+                  setRequestedDeletion({
+                    id: deleted.id,
+                    username: deleted.username,
+                    displayName: deleted.displayName,
+                  });
+                  searchInputRef.current?.focus();
+                }}
               />
             )}
           />

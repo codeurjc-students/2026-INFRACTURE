@@ -314,7 +314,7 @@ class UserServiceTests {
         User account = storedAccount();
         AccountExecutionState stopping = new AccountExecutionState(7L, "RUNNING", "ACCOUNT_DEACTIVATED", 0, null,
                 false);
-        when(executionControl.stopActiveForDeactivation(7L)).thenReturn(Optional.of(stopping));
+        when(executionControl.stopActiveForAccount(7L)).thenReturn(Optional.of(stopping));
 
         UserService.AccountDeactivationResult result = service.deactivateAccount(7L);
 
@@ -322,7 +322,7 @@ class UserServiceTests {
         assertThat(result.user().getTokenVersion()).isEqualTo(1);
         assertThat(result.activeExecution()).isEqualTo(stopping);
         verify(repository).saveAndFlush(account);
-        verify(executionControl).stopActiveForDeactivation(7L);
+        verify(executionControl).stopActiveForAccount(7L);
     }
 
     @Test
@@ -383,5 +383,37 @@ class UserServiceTests {
         assertThat(updated.getDisplayName()).isEqualTo("Moderated Inactive");
         assertThat(updated.isActive()).isFalse();
         assertThat(updated.getTokenVersion()).isEqualTo(1);
+    }
+
+    @Test
+    void locksActiveAccountByNormalizedEmailOrRejectsInactiveAndDeletingAccounts() {
+        User active = new User("alice", "stored-hash", "alice@example.com", "Alice", UserRole.USER);
+        active.setId(7L);
+        when(repository.findWithLockByEmailIgnoreCase("alice@example.com")).thenReturn(Optional.of(active));
+
+        assertThat(service.requireActiveLockedUser(" ALICE@EXAMPLE.COM ")).isSameAs(active);
+
+        active.deactivate();
+        assertThatThrownBy(() -> service.requireActiveLockedUser("alice@example.com"))
+                .isInstanceOf(InsufficientAuthenticationException.class)
+                .hasMessage("Account is inactive");
+
+        when(repository.findWithLockByEmailIgnoreCase("gone@example.com")).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.requireActiveLockedUser("gone@example.com"))
+                .isInstanceOf(InsufficientAuthenticationException.class)
+                .hasMessage("Account is inactive");
+    }
+
+    @Test
+    void hidesAccountsPendingDeletionFromGetUserById() {
+        User alice = new User("alice", "stored-hash", "alice@example.com", "Alice", UserRole.USER);
+        alice.setId(7L);
+        when(repository.findByIdAndDeletionRequestedAtIsNull(7L)).thenReturn(Optional.of(alice));
+        when(repository.findByIdAndDeletionRequestedAtIsNull(8L)).thenReturn(Optional.empty());
+
+        assertThat(service.getUserById(7L)).isSameAs(alice);
+        assertThatThrownBy(() -> service.getUserById(8L))
+                .isInstanceOf(NotFoundException.class)
+                .hasMessage("User not found");
     }
 }

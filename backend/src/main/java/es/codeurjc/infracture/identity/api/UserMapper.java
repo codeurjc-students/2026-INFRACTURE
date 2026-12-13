@@ -7,6 +7,7 @@ import org.mapstruct.Named;
 
 import es.codeurjc.infracture.identity.application.AccountExecutionState;
 import es.codeurjc.infracture.identity.application.AvatarService;
+import es.codeurjc.infracture.identity.application.PendingAccountDeletion;
 import es.codeurjc.infracture.identity.domain.User;
 
 @Mapper(componentModel = MappingConstants.ComponentModel.SPRING)
@@ -29,6 +30,26 @@ public interface UserMapper {
                         : null;
         return new AdminUserDTO(user.getId(), user.getUsername(), user.getDisplayName(), user.getEmail(),
                 user.getRole(), user.isActive(), avatarUrl, user.getCreatedAt(), user.getUpdatedAt(), pendingCleanup);
+    }
+
+    default PendingAccountDeletionDTO toPendingDeletionDTO(PendingAccountDeletion pending) {
+        AccountExecutionState execution = pending.activeExecution();
+        AdminActiveExecutionDTO activeExecution = execution == null
+                ? null
+                : new AdminActiveExecutionDTO(
+                        execution.phase(),
+                        execution.stopCause(),
+                        execution.cleanupFailures(),
+                        execution.cleanupError(),
+                        execution.cleanupRetryNeeded());
+        return new PendingAccountDeletionDTO(
+                pending.id(),
+                pending.username(),
+                pending.displayName(),
+                pending.requestedAt(),
+                pending.remainingProjects(),
+                pending.error(),
+                activeExecution);
     }
 
     default PublicProfileDTO toPublicProfileDTO(User user) {

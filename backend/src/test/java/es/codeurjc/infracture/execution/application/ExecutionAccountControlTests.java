@@ -46,8 +46,8 @@ class ExecutionAccountControlTests {
 
         TransactionSynchronizationManager.initSynchronization();
         try {
-            Optional<AccountExecutionState> first = control.stopActiveForDeactivation(7L);
-            Optional<AccountExecutionState> second = control.stopActiveForDeactivation(7L);
+            Optional<AccountExecutionState> first = control.stopActiveForAccount(7L);
+            Optional<AccountExecutionState> second = control.stopActiveForAccount(7L);
 
             assertThat(first)
                     .contains(new AccountExecutionState(7L, "RESERVED", "ACCOUNT_DEACTIVATED", 0, null, false));
@@ -73,7 +73,7 @@ class ExecutionAccountControlTests {
 
         TransactionSynchronizationManager.initSynchronization();
         try {
-            Optional<AccountExecutionState> state = control.stopActiveForDeactivation(7L);
+            Optional<AccountExecutionState> state = control.stopActiveForAccount(7L);
 
             assertThat(state).isEmpty();
             assertThat(other.getStopCause()).isNull();

@@ -226,5 +226,26 @@ describe("auth client against the real API", () => {
       expect(denied).toBeInstanceOf(Response);
       expect((denied as Response).headers.get("Location")).toBe("/login?redirectTo=%2Faccount");
     });
+
+    it("deletes the own account with the current password and clears the session", async () => {
+      const currentPassword = `${newPassword}x`;
+      await login(changedEmail, currentPassword);
+
+      await expect(accountAction(submit("/account", {
+        intent: "delete-account",
+        currentPassword: "Wrong integration password 2026!",
+      }) as never)).resolves.toEqual({ error: "Current password is incorrect" });
+
+      const deleted = await accountAction(submit("/account", {
+        intent: "delete-account",
+        currentPassword,
+      }) as never);
+
+      expect(deleted).toBeInstanceOf(Response);
+      expect((deleted as Response).headers.get("Location")).toBe("/login");
+      expect(cookies.has("AuthToken")).toBe(false);
+      await expect(getCurrentUser()).rejects.toMatchObject({ status: 401 });
+      await expect(login(changedEmail, currentPassword)).rejects.toMatchObject({ status: 401 });
+    });
   });
 });

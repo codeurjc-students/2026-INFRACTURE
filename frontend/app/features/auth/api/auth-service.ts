@@ -67,3 +67,10 @@ export function uploadAvatar(image: Blob): Promise<UserDTO> {
 export function removeAvatar(): Promise<UserDTO> {
   return apiFetch<UserDTO>("/api/v1/users/me/avatar", { method: "DELETE" });
 }
+
+export function deleteOwnAccount(currentPassword: string): Promise<void> {
+  return apiFetch<void>("/api/v1/users/me", {
+    method: "DELETE",
+    body: JSON.stringify({ currentPassword }),
+  });
+}

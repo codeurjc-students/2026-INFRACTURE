@@ -1,16 +1,22 @@
 package es.codeurjc.infracture.identity.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import es.codeurjc.infracture.identity.application.AdminUserSort;
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.identity.domain.UserRole;
+import es.codeurjc.infracture.project.domain.Project;
+import es.codeurjc.infracture.project.persistence.ProjectRepository;
 import es.codeurjc.infracture.shared.TestDatabase;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceException;
+import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -32,6 +38,9 @@ class AdminAccountPersistenceIntegrationTests {
 
     @Autowired
     private UserRepository repository;
+
+    @Autowired
+    private ProjectRepository projectRepository;
 
     @Test
     void filtersOrdersAndPaginatesAccountsInDatabase() {
@@ -154,5 +163,89 @@ class AdminAccountPersistenceIntegrationTests {
         assertThat(reloaded.getTokenVersion()).isEqualTo(1);
         assertThat(repository.existsByIdAndActiveTrueAndTokenVersion(alice.getId(), 0)).isFalse();
         assertThat(repository.existsByIdAndActiveTrueAndTokenVersion(alice.getId(), 1)).isTrue();
+    }
+
+    @Test
+    void hidesPendingAccountDeletionEnforcesForeignKeyAndPreservesOtherAccounts() {
+        Instant requestedAt = Instant.parse("2026-12-13T10:00:00Z");
+        User alice = new User("alice_del", "hash", "alice.del@example.com", "Alice", UserRole.USER);
+        alice.setAvatarKey("avatars/alice/a.png");
+        User bob = new User("bob_keep", "hash", "bob.keep@example.com", "Bob", UserRole.USER);
+        bob.setAvatarKey("avatars/bob/b.png");
+        entityManager.persist(alice);
+        entityManager.persist(bob);
+        Project aliceProject = new Project(alice, "Alice lab", null);
+        Project bobProject = new Project(bob, "Bob lab", null);
+        entityManager.persist(aliceProject);
+        entityManager.persist(bobProject);
+        entityManager.flush();
+        entityManager.clear();
+
+        User locked = repository.findForDeletion(alice.getId()).orElseThrow();
+        locked.requestDeletion(requestedAt);
+        repository.saveAndFlush(locked);
+        entityManager.clear();
+
+        // Hidden from admin listing and normal lookups, still tracked for deletion and avatar orphan guard.
+        assertThat(repository.searchAccounts(null, null, "", PageRequest.of(0, 10)).getContent())
+                .extracting(User::getUsername).containsExactly("bob_keep");
+        assertThat(repository.findByIdAndDeletionRequestedAtIsNull(alice.getId())).isEmpty();
+        assertThat(repository.findWithLockById(alice.getId())).isEmpty();
+        assertThat(repository.findWithLockByEmailIgnoreCase("alice.del@example.com")).isEmpty();
+        assertThat(repository.findAllByDeletionRequestedAtIsNotNullOrderByDeletionRequestedAtAscIdAsc())
+                .extracting(User::getId).containsExactly(alice.getId());
+        assertThat(repository.findAvatarKeys()).contains("avatars/alice/a.png", "avatars/bob/b.png");
+
+        // Once the owned project is marked and removed, the user row can be deleted while Bob stays intact.
+        Project doomedProject = projectRepository.findForDeletion(aliceProject.getId(), alice.getId()).orElseThrow();
+        doomedProject.requestDeletion(requestedAt);
+        projectRepository.saveAndFlush(doomedProject);
+        projectRepository.deletePendingWithoutScenarios();
+        repository.deleteRow(alice.getId());
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(repository.findById(alice.getId())).isEmpty();
+        assertThat(repository.findById(bob.getId())).isPresent();
+        assertThat(projectRepository.findById(bobProject.getId())).isPresent();
+    }
+
+    @Test
+    void refusesDeletingUserRowWhileOwnedProjectStillExists() {
+        User alice = new User("alice_fk", "hash", "alice.fk@example.com", "Alice", UserRole.USER);
+        entityManager.persist(alice);
+        entityManager.persist(new Project(alice, "Alice lab", null));
+        entityManager.flush();
+
+        assertThatThrownBy(() -> {
+            repository.deleteRow(alice.getId());
+            entityManager.flush();
+        }).isInstanceOfAny(DataIntegrityViolationException.class, PersistenceException.class);
+    }
+
+    @Test
+    void enforcesDatabaseCheckConstraintPreventingAdminDeletion() {
+        User admin = new User("sole_admin_ck", "hash", "admin.ck@example.com", "Admin", UserRole.ADMIN);
+        entityManager.persist(admin);
+        entityManager.flush();
+
+        assertThatThrownBy(() -> entityManager.createNativeQuery(
+                "UPDATE users SET active = false, deletion_requested_at = NOW() WHERE id = :id")
+                .setParameter("id", admin.getId())
+                .executeUpdate())
+                .isInstanceOfAny(DataIntegrityViolationException.class, PersistenceException.class);
+    }
+
+    @Test
+    void enforcesDatabaseCheckConstraintPreventingActiveAccountDeletion() {
+        User ordinary = new User("active_ck", "hash", "active.ck@example.com", "Active", UserRole.USER);
+        entityManager.persist(ordinary);
+        entityManager.flush();
+
+        assertThatThrownBy(() -> entityManager.createNativeQuery(
+                "UPDATE users SET deletion_requested_at = NOW() WHERE id = :id")
+                .setParameter("id", ordinary.getId())
+                .executeUpdate())
+                .isInstanceOfAny(DataIntegrityViolationException.class, PersistenceException.class);
     }
 }

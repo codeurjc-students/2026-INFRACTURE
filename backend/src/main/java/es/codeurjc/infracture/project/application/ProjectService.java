@@ -38,8 +38,11 @@ public class ProjectService {
         this.clock = clock;
     }
 
+    // Locks the owner row so an in-flight project creation racing with account deletion cannot insert
+    // an unmarked project after the deletion has swept the owner's projects.
+    @Transactional
     public Project createProject(String ownerEmail, String name, String description) {
-        User owner = userService.getUserByEmail(ownerEmail);
+        User owner = userService.requireActiveLockedUser(ownerEmail);
         Project project = new Project(owner, normalizeText(name), normalizeDescription(description));
         validate(project);
         return projectRepository.save(project);

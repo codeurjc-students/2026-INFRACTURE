@@ -17,3 +17,13 @@ export interface AdminActiveExecutionDTO {
 export interface AdminUserDTO extends UserDTO {
   activeExecution: AdminActiveExecutionDTO | null;
 }
+
+export interface PendingAccountDeletionDTO {
+  id: number;
+  username: string;
+  displayName: string;
+  requestedAt: string;
+  remainingProjects: number;
+  error: string | null;
+  activeExecution: AdminActiveExecutionDTO | null;
+}

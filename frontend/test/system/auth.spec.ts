@@ -177,3 +177,45 @@ test("edits the profile and credentials, then signs in with the new data", async
     await expect(page.getByRole("main").getByText("Edited User", { exact: true })).toBeVisible();
   });
 });
+
+test("deletes the own account from the account page after confirming with the current password", async ({
+  page,
+}) => {
+  const id = `${Date.now().toString(36)}`;
+  const person = {
+    displayName: "Leaving User",
+    username: `leave_${id}`,
+    email: `leave.${id}@example.test`,
+    password: "A secure browser password 2026!",
+  };
+  const section = (name: string) => page.getByRole("region", { name });
+
+  await page.goto("/register");
+  await page.getByLabel("Name", { exact: true }).fill(person.displayName);
+  await page.getByLabel("Username", { exact: true }).fill(person.username);
+  await page.getByLabel("Email", { exact: true }).fill(person.email);
+  await page.getByLabel("Password", { exact: true }).fill(person.password);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL("/");
+
+  await page.goto("/account");
+  const deletion = section("Delete account");
+  await deletion.getByRole("button", { name: "Delete account" }).click();
+
+  await test.step("Rejects an incorrect current password and keeps the user signed in", async () => {
+    await deletion.getByLabel("Current password").fill("Wrong browser password 2026!");
+    await deletion.getByRole("button", { name: "Confirm deletion" }).click();
+    await expect(deletion.getByRole("alert")).toContainText("Current password is incorrect");
+    await expect(deletion.getByLabel("Current password")).toHaveValue("");
+  });
+
+  await test.step("Deletes the account, ends the session and hides the public profile", async () => {
+    await deletion.getByLabel("Current password").fill(person.password);
+    await deletion.getByRole("button", { name: "Confirm deletion" }).click();
+
+    await expect(page).toHaveURL("/login");
+    expect(await sessionCookies(page)).toEqual([]);
+    expect((await page.request.get("/api/v1/users/me")).status()).toBe(401);
+    expect((await page.request.get(`/api/v1/public/users/${person.username}`)).status()).toBe(404);
+  });
+});
