@@ -310,6 +310,11 @@
 								<goals>
 									<goal>start</goal>
 								</goals>
+								<configuration>
+									<arguments>
+										<argument>--infracture.examples=off</argument>
+									</arguments>
+								</configuration>
 							</execution>
 							<execution>
 								<id>stop-after-openapi-export</id>

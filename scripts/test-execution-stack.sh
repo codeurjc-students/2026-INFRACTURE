@@ -25,6 +25,8 @@ export INFRACTURE_ADMIN_USERNAME="e2e_admin"
 export INFRACTURE_ADMIN_EMAIL="e2e.admin@example.test"
 export INFRACTURE_ADMIN_DISPLAY_NAME="Test admin"
 export INFRACTURE_ADMIN_PASSWORD="A disposable e2e admin password 2026!"
+export INFRACTURE_EXAMPLES="load"
+export INFRACTURE_EXAMPLES_PASSWORD="A disposable e2e example password 2026!"
 
 COMPOSE=(docker compose -p "${PROJECT}" --project-directory "${REPOSITORY_ROOT}"
   -f "${REPOSITORY_ROOT}/compose.yaml" --profile app)

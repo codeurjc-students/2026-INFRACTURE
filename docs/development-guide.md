@@ -188,6 +188,35 @@ Como alternativa, tras `npm ci`, [`scripts/start-dev.sh`](../scripts/start-dev.s
 ./scripts/start-dev.sh
 ```
 
+### Datos de ejemplo
+
+La aplicación puede arrancar con dos cuentas de ejemplo, Marta (`marta@example.com`) e Iker (`iker@example.com`). Entre las dos tienen 16 proyectos, 12 de ellos públicos, y 26 escenarios listos para ejecutar. Cubren los seis tipos de componente, todos sus perfiles y las cuatro cargas. Cargarlos no lanza ningún experimento, así que el historial empieza vacío.
+
+Se configuran en `.env`, en la raíz:
+
+| Variable | Valor | Efecto |
+| --- | --- | --- |
+| `INFRACTURE_EXAMPLES` | `off` (por defecto), `load` o `remove` | Al arrancar no hace nada, carga los ejemplos o los borra. `.env.example` trae `load`. |
+| `INFRACTURE_EXAMPLES_PASSWORD` | De 15 a 128 caracteres, con mayúscula, minúscula, número y carácter especial | Primera contraseña de las dos cuentas. Solo hace falta cuando hay que crearlas; si falta, el backend no arranca y lo explica. |
+
+También vale como argumento: `./mvnw spring-boot:run -Dspring-boot.run.arguments=--infracture.examples=load`. Los ejemplos son independientes de Flyway, del catálogo y del administrador, que funcionan igual sin ellos.
+
+Cada ejemplo se carga una sola vez. Reiniciar no duplica nada ni pisa lo que hayas cambiado o borrado:
+
+| Quieres | Haz |
+| --- | --- |
+| Dejar de cargarlos, sin borrar nada | Pon `INFRACTURE_EXAMPLES=off`. |
+| Quitarlos | Arranca con `INFRACTURE_EXAMPLES=remove`. |
+| Volver a ponerlos después de quitarlos | Cuando Marta e Iker ya no salgan en `/admin/accounts`, arranca con `INFRACTURE_EXAMPLES=load`. |
+
+`remove` borra las dos cuentas que creó la carga con todo lo suyo, **también lo que hayas creado o cambiado entrando como Marta o Iker**. Si hay un experimento suyo en marcha, primero lo para. No toca ninguna otra cuenta, y dejarlo puesto en los siguientes arranques no borra nada más. El borrado sigue unos segundos después de arrancar.
+
+Si borras una de las cuentas a mano en `/admin/accounts`, `load` no la vuelve a crear. Para recuperarla hay que pasar por `remove`, que borra también la otra.
+
+Si el backend corre en contenedor, `docker restart` no lee los cambios de `.env`. Vuelve a crearlo con `docker compose --profile app up -d --wait`.
+
+Si al activarlos ya existe una cuenta real con ese nombre o correo, ese ejemplo se omite y la cuenta no se toca. Si el almacenamiento de imágenes está caído, los ejemplos se cargan sin imágenes y el siguiente arranque las completa.
+
 ### Experimentos con el backend en contenedor
 
 Para lanzar experimentos reales, el backend debe correr dentro de Docker: así se une a la red de cada ejecución y puede pedir la respuesta del servicio. Construye una vez la imagen de demostración, la de carga (k6 con sus scripts fijos) y la del balanceador (HAProxy con entrypoint fijo), y arranca la plataforma con el perfil `app`, que añade `docker-proxy` y `backend`. No arranques a la vez `./mvnw spring-boot:run`, porque los dos usan el puerto 8080.
@@ -291,7 +320,7 @@ node --test load-generator/test/*.test.js
 
 La integración cliente-servidor se ejecuta por separado con el comando siguiente.
 
-Desde la raíz, para probar el cliente contra el backend real con PostgreSQL desechable:
+Desde la raíz, para probar el cliente contra el backend real con PostgreSQL desechable. Hace dos pasadas, una sin los datos de ejemplo y otra con ellos:
 
 ```bash
 ./scripts/test-client-server-integration.sh
@@ -304,7 +333,7 @@ npx playwright install chromium
 npm run test:system
 ```
 
-La prueba de un experimento real en el navegador usa la plataforma en contenedores, como se instala Infracture, porque solo así el backend ve la respuesta del servicio. [`scripts/test-execution-stack.sh`](../scripts/test-execution-stack.sh) construye las imágenes de los experimentos, descarga las que faltan y arranca PostgreSQL, `docker-proxy` y el backend en un proyecto Compose propio, `infracture-e2e`, con su propia base de datos e identificador de instancia. Playwright registra una cuenta, guarda un HTTP Service `STATELESS`, pulsa Run, espera a que esté sano y responda, pulsa Stop y comprueba que no queda nada en Docker. Al terminar se borra el proyecto entero. Usa los puertos 8080 y 5175, así que no puede correr a la vez que el backend de desarrollo:
+La prueba de un experimento real en el navegador usa la plataforma en contenedores, como se instala Infracture, porque solo así el backend ve la respuesta del servicio. [`scripts/test-execution-stack.sh`](../scripts/test-execution-stack.sh) construye las imágenes de los experimentos, descarga las que faltan y arranca PostgreSQL, `docker-proxy` y el backend en un proyecto Compose propio, `infracture-e2e`, con su propia base de datos e identificador de instancia, y con los datos de ejemplo activados. Playwright registra una cuenta, guarda un HTTP Service `STATELESS`, pulsa Run, espera a que esté sano y responda, pulsa Stop y comprueba que no queda nada en Docker. Al terminar se borra el proyecto entero. Usa los puertos 8080 y 5175, así que no puede correr a la vez que el backend de desarrollo:
 
 ```bash
 npm run test:execution

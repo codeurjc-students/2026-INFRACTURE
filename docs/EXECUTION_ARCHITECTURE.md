@@ -920,6 +920,7 @@ Los nombres de las piezas pendientes son los previstos y pueden ajustarse al imp
 | [0029](adr/0029-tiempo-limite-fijado-por-el-servidor.md) | Tiempo límite fijado por el servidor. |
 | [0030](adr/0030-contenedores-sin-privilegios.md) | Contenedores sin privilegios para la plataforma y el experimento. |
 | [0034](adr/0034-borrado-en-dos-pasos-con-la-fila-como-trabajo.md) | Borrado en dos pasos, con la propia fila como trabajo pendiente. |
+| [0035](adr/0035-carga-de-ejemplos-con-registro-propio.md) | Carga de ejemplos configurable, con registro propio de lo ya cargado. |
 
 ### Referencias para aprender
 
