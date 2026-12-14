@@ -119,6 +119,8 @@ function renderAdminProjects(options: { path?: string; user: UserDTO }) {
           },
           {
             path: "/admin/projects/:projectId",
+            loader: () =>
+              new Promise((resolve) => setTimeout(resolve, 400, null)),
             Component: () => <p>Admin project detail</p>,
           },
           { path: "/projects", Component: () => <p>Projects page</p> },
@@ -298,5 +300,21 @@ describe("admin projects route", () => {
     fireEvent.click(screen.getByRole("link", { name: "Clear filters" }));
     expect(await screen.findByText("Private Vault")).toBeInTheDocument();
     expect(router.state.location.search).toBe("");
+  });
+
+  it("opens the clicked project even if the search has not run yet", async () => {
+    vi.mocked(getAdminProjects).mockResolvedValue({
+      content: sampleProjects,
+      page: { size: 10, number: 0, totalElements: 2, totalPages: 1 },
+    });
+    vi.mocked(getAdminProjectDeletions).mockResolvedValue([]);
+    renderAdminProjects({ user: adminUser });
+
+    fireEvent.change(await screen.findByLabelText("Search projects"), {
+      target: { value: "Private" },
+    });
+    fireEvent.click(screen.getByRole("link", { name: "Inspect Private Vault" }));
+
+    expect(await screen.findByText("Admin project detail")).toBeInTheDocument();
   });
 });

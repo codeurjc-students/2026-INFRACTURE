@@ -196,6 +196,9 @@ export default function AdminAccountsRoute({
   const loading =
     navigation.state === "loading" &&
     navigation.location?.pathname === "/admin/accounts";
+  const leaving =
+    navigation.state === "loading" &&
+    navigation.location?.pathname !== "/admin/accounts";
 
   const initialQ = loaderData.forbidden ? "" : loaderData.q;
   const [searchValue, setSearchValue] = useState(initialQ);
@@ -210,13 +213,14 @@ export default function AdminAccountsRoute({
     setSearchValue(initialQ);
   }
 
+  // A pending search would cancel the navigation to another page, so it is dropped when one starts.
   useEffect(() => {
     return () => {
       if (debounceRef.current !== null) {
         clearTimeout(debounceRef.current);
       }
     };
-  }, []);
+  }, [leaving]);
 
   if (loaderData.forbidden) {
     return (
