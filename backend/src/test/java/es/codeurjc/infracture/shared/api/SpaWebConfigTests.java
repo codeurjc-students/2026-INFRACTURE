@@ -1,9 +1,11 @@
 package es.codeurjc.infracture.shared.api;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
@@ -117,11 +119,33 @@ class SpaWebConfigTests {
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("immutable")));
     }
 
-    @Test
-    void returnsNotFoundForMissingStaticAssetInsteadOfSpaHtml() throws Exception {
-        mvc.perform(get("/assets/missing.js"))
+    @ParameterizedTest
+    @ValueSource(strings = { "/assets/missing.js", "/favicon.ico" })
+    void returnsNotFoundForMissingStaticAssetInsteadOfSpaHtml(String path) throws Exception {
+        mvc.perform(get(path))
                 .andExpect(status().isNotFound())
                 .andExpect(content().string(not(containsString("infracture-spa"))));
+    }
+
+    @Test
+    void permitsHeadRequestsOnFrontendRoutes() throws Exception {
+        mvc.perform(head("/discover"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("no-cache")));
+    }
+
+    @Test
+    void identifiesReservedBackendPathsAccurately() {
+        assertThat(SpaWebConfig.isReservedBackendPath(null)).isFalse();
+        assertThat(SpaWebConfig.isReservedBackendPath("")).isFalse();
+        assertThat(SpaWebConfig.isReservedBackendPath("/discover")).isFalse();
+        assertThat(SpaWebConfig.isReservedBackendPath("/api")).isTrue();
+        assertThat(SpaWebConfig.isReservedBackendPath("/api/v1/projects")).isTrue();
+        assertThat(SpaWebConfig.isReservedBackendPath("/actuator/health")).isTrue();
+        assertThat(SpaWebConfig.isReservedBackendPath("/v3/api-docs")).isTrue();
+        assertThat(SpaWebConfig.isReservedBackendPath("/swagger-ui.html")).isTrue();
+        assertThat(SpaWebConfig.isReservedBackendPath("/swagger-ui/index.html")).isTrue();
+        assertThat(SpaWebConfig.isReservedBackendPath("/error")).isTrue();
     }
 
     @Test
