@@ -26,11 +26,12 @@ Use focused checks during development and applicable full suites at handoff. Add
 
 ## Agent workflows and context
 
-Ponytail follows the configured default (ultra unless the student selects another level or disables it). Other engineering workflows run only when explicitly requested. Setup configures context; it does not authorize planning or implementation.
+Ponytail follows the configured default (ultra unless the student selects another level or disables it). A request to implement a functional issue, or a change to migrations, API contracts, permissions, concurrency, deletion or execution, is an explicit request for `infracture-implement`, including the independent read-only reviews it defines. Questions, exploration, documentation, small fixes and manual or paired work do not start it. Other engineering workflows run only when explicitly requested. A delegated agent performs only its brief and never starts this workflow. Setup configures context; it does not authorize planning or implementation.
 
 Use the local variants for requested workflows:
 
 - [infracture-implement](.agents/skills/infracture-implement/SKILL.md): implementation, including its local TDD, review and applicable application verification procedures.
+- [infracture-next-issue](.agents/skills/infracture-next-issue/SKILL.md): read-only selection of the next unblocked issue or parallelizable batch from live GitHub dependencies and active work.
 - [infracture-tdd](.agents/skills/infracture-tdd/SKILL.md): test-first development and academic evidence.
 - [infracture-code-review](.agents/skills/infracture-code-review/SKILL.md): review the requested changes against repository rules and acceptance.
 - [verify-infracture](.agents/skills/verify-infracture/SKILL.md): real application verification with the existing isolated harness and feature map; maintain paths affected by changed behavior.
