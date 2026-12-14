@@ -817,7 +817,8 @@ test("admin deletes a published, running account through a failed cleanup and a 
       const row = adminPage.getByRole("article", {
         name: `Account ${victimUsername}`,
       });
-      await expect(row).toBeVisible();
+      // The first visit to this page compiles it, slowly while an experiment runs.
+      await expect(row).toBeVisible({ timeout: 30_000 });
       await row
         .getByRole("button", { name: `Delete ${victimUsername}` })
         .click();

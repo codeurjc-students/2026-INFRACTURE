@@ -23,8 +23,8 @@ import org.springframework.stereotype.Component;
 public class ExampleData {
 
     private static final int SEED = 42;
-    private static final int COLUMN = 320;
-    private static final int ROW = 300;
+    private static final double COLUMN = 320;
+    private static final double ROW = 300;
 
     private final ContractCatalog contracts;
     private final List<ExampleAccount> accounts;
