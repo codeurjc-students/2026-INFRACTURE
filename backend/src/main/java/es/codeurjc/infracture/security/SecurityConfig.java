@@ -3,7 +3,9 @@ package es.codeurjc.infracture.security;
 import es.codeurjc.infracture.security.jwt.JwtRequestFilter;
 import es.codeurjc.infracture.security.jwt.JwtTokenProvider;
 import es.codeurjc.infracture.security.jwt.UnauthorizedHandlerJwt;
+import es.codeurjc.infracture.shared.api.SpaWebConfig;
 import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.HttpServletRequest;
 import java.time.Clock;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
@@ -84,6 +86,7 @@ public class SecurityConfig {
                                 "/api/v1/auth/logout")
                         .permitAll()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
+                        .requestMatchers(SecurityConfig::isFrontendRead).permitAll()
                         .anyRequest().authenticated())
 
                 .formLogin(form -> form.disable())
@@ -100,5 +103,18 @@ public class SecurityConfig {
                         UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
+    }
+
+    private static boolean isFrontendRead(HttpServletRequest request) {
+        String method = request.getMethod();
+        if (!HttpMethod.GET.matches(method) && !HttpMethod.HEAD.matches(method)) {
+            return false;
+        }
+        String path = request.getRequestURI();
+        String contextPath = request.getContextPath();
+        if (contextPath != null && !contextPath.isEmpty() && path.startsWith(contextPath)) {
+            path = path.substring(contextPath.length());
+        }
+        return !SpaWebConfig.isReservedBackendPath(path);
     }
 }

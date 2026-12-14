@@ -1,0 +1,171 @@
+# Development-channel distribution Compose for Infracture (image tag dev).
+# Runs self-contained outside the repository checkout; separate from the root compose.yaml used while coding.
+# See docker/README.md for the full environment-variable inventory and TLS trust options.
+
+services:
+  platform-postgres:
+    image: postgres:18.7-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-infracture}
+      POSTGRES_USER: ${POSTGRES_USER:-infracture}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-infracture_local}
+    volumes:
+      - infracture-postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+      start_interval: 1s
+
+  # Permanent S3-compatible image storage (avatars and project covers, ADR 0033).
+  platform-storage:
+    image: rustfs/rustfs:1.0.6
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-infracture}
+      RUSTFS_SECRET_KEY: ${STORAGE_SECRET_KEY:-infracture_local}
+      RUSTFS_CONSOLE_ENABLE: "false"
+    volumes:
+      - infracture-storage-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+      start_interval: 1s
+
+  # Only this container mounts the Docker socket; the application reaches Docker through this allow-list proxy.
+  docker-proxy:
+    image: haproxy:3.2.26-alpine
+    restart: unless-stopped
+    user: root
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    environment:
+      HAPROXY_CONFIG: |
+        global
+            log stdout format raw local0
+
+        defaults
+            mode http
+            log global
+            option httplog
+            option dontlog-normal
+            timeout connect 5s
+            timeout client 10m
+            timeout server 10m
+
+        frontend docker
+            bind :2375
+            http-request set-var(txn.api) path,regsub(^/v[0-9.]+/,/)
+
+            acl engine            var(txn.api) -m reg ^/_ping$$|^/version$$
+            acl containers        var(txn.api) -m reg ^/containers/json$$|^/containers/[^/]+/json$$|^/containers/[^/]+/logs$$
+            acl container_stats   var(txn.api) -m reg ^/containers/[^/]+/stats$$
+            acl container_create  var(txn.api) -m reg ^/containers/create$$|^/containers/[^/]+/(start|stop|kill)$$
+            acl container         var(txn.api) -m reg ^/containers/[^/]+$$
+            acl networks          var(txn.api) -m reg ^/networks$$|^/networks/[^/]+$$
+            acl network_change    var(txn.api) -m reg ^/networks/create$$|^/networks/[^/]+/(connect|disconnect)$$
+            acl network           var(txn.api) -m reg ^/networks/[^/]+$$
+            acl volumes           var(txn.api) -m reg ^/volumes$$|^/volumes/[^/]+$$
+            acl volume_create     var(txn.api) -m reg ^/volumes/create$$
+            acl volume            var(txn.api) -m reg ^/volumes/[^/]+$$
+            acl image             var(txn.api) -m reg ^/images/.+/json$$
+            acl image_pull        var(txn.api) -m reg ^/images/create$$
+
+            http-request allow if { method GET HEAD } engine
+            http-request allow if { method GET } containers or { method GET } networks or { method GET } volumes or { method GET } image
+            http-request allow if { method GET } container_stats { query -m str stream=false }
+            http-request allow if { method POST } container_create or { method POST } network_change or { method POST } volume_create or { method POST } image_pull
+            http-request allow if { method DELETE } container or { method DELETE } network or { method DELETE } volume
+            http-request deny deny_status 403
+            default_backend engine
+
+        backend engine
+            server docker /var/run/docker.sock
+    entrypoint:
+      - /bin/sh
+      - -c
+      - printf '%s\n' "$$HAPROXY_CONFIG" > /tmp/haproxy.cfg && exec haproxy -W -db -f /tmp/haproxy.cfg
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2375/_ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+      start_interval: 1s
+
+  # Combined Spring Boot API + static React SPA served over HTTPS (host port 443 -> container port 8443).
+  infracture:
+    image: pruizz/infracture:dev
+    container_name: ${INFRACTURE_BACKEND_CONTAINER:-infracture-app}
+    restart: unless-stopped
+    depends_on:
+      platform-postgres:
+        condition: service_healthy
+      platform-storage:
+        condition: service_healthy
+      docker-proxy:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: "8443"
+      SERVER_SSL_ENABLED: "true"
+      INFRACTURE_SECURITY_SECURE_COOKIES: ${INFRACTURE_SECURITY_SECURE_COOKIES:-true}
+      INFRACTURE_TLS_DIR: /var/lib/infracture/tls
+      INFRACTURE_TLS_VALIDITY_DAYS: ${INFRACTURE_TLS_VALIDITY_DAYS:-365}
+      INFRACTURE_TLS_CERT_FILE: ${INFRACTURE_TLS_CERT_FILE:-}
+      INFRACTURE_TLS_KEY_FILE: ${INFRACTURE_TLS_KEY_FILE:-}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://platform-postgres:5432/${POSTGRES_DB:-infracture}
+      POSTGRES_USER: ${POSTGRES_USER:-infracture}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-infracture_local}
+      STORAGE_ENDPOINT: http://platform-storage:9000
+      STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-infracture}
+      STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY:-infracture_local}
+      STORAGE_BUCKET: ${STORAGE_BUCKET:-infracture-images}
+      INFRACTURE_ADMIN_USERNAME: ${INFRACTURE_ADMIN_USERNAME:-}
+      INFRACTURE_ADMIN_EMAIL: ${INFRACTURE_ADMIN_EMAIL:-}
+      INFRACTURE_ADMIN_DISPLAY_NAME: ${INFRACTURE_ADMIN_DISPLAY_NAME:-}
+      INFRACTURE_ADMIN_PASSWORD: ${INFRACTURE_ADMIN_PASSWORD:-}
+      INFRACTURE_EXAMPLES: ${INFRACTURE_EXAMPLES:-off}
+      INFRACTURE_EXAMPLES_PASSWORD: ${INFRACTURE_EXAMPLES_PASSWORD:-}
+      DOCKER_HOST: tcp://docker-proxy:2375
+      DOCKER_CONFIG: /tmp/docker
+      INFRACTURE_EXECUTION_BACKEND_CONTAINER: ${INFRACTURE_BACKEND_CONTAINER:-infracture-app}
+      INFRACTURE_INSTANCE_ID: ${INFRACTURE_INSTANCE_ID:-local}
+      INFRACTURE_EXECUTION_MAX_DURATION: ${INFRACTURE_EXECUTION_MAX_DURATION:-30m}
+      INFRACTURE_EXECUTION_MAX_COMPONENTS: ${INFRACTURE_EXECUTION_MAX_COMPONENTS:-12}
+      INFRACTURE_EXECUTION_RETENTION_LOGS: ${INFRACTURE_EXECUTION_RETENTION_LOGS:-7d}
+      INFRACTURE_EXECUTION_RETENTION_EVENTS: ${INFRACTURE_EXECUTION_RETENTION_EVENTS:-30d}
+      INFRACTURE_EXECUTION_RETENTION_METRICS: ${INFRACTURE_EXECUTION_RETENTION_METRICS:-30d}
+      INFRACTURE_EXECUTION_RETENTION_PURGE_INTERVAL: ${INFRACTURE_EXECUTION_RETENTION_PURGE_INTERVAL:-1h}
+      INFRACTURE_EXECUTION_HTTP_SERVICE_IMAGE: ${INFRACTURE_EXECUTION_HTTP_SERVICE_IMAGE:-pruizz/infracture-demo-app:dev}
+      INFRACTURE_EXECUTION_LOAD_BALANCER_IMAGE: ${INFRACTURE_EXECUTION_LOAD_BALANCER_IMAGE:-pruizz/infracture-load-balancer:dev}
+      INFRACTURE_EXECUTION_LOAD_GENERATOR_IMAGE: ${INFRACTURE_EXECUTION_LOAD_GENERATOR_IMAGE:-pruizz/infracture-load-generator:dev}
+    ports:
+      - "127.0.0.1:${INFRACTURE_HTTPS_PORT:-443}:8443"
+    volumes:
+      - infracture-tls-data:/var/lib/infracture/tls
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "curl", "-kfsS", "https://127.0.0.1:8443/actuator/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+      start_interval: 1s
+
+volumes:
+  infracture-postgres-data:
+  infracture-storage-data:
+  infracture-tls-data:
