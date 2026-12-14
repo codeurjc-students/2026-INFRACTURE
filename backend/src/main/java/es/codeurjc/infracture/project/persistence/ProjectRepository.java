@@ -140,6 +140,15 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
             """)
     int selectCoverScenarioIfMissing(@Param("projectId") Long projectId, @Param("scenarioId") Long scenarioId);
 
+    @Query("""
+            SELECT p FROM Project p
+            WHERE p.id IN :ids
+              AND p.coverScenarioId IS NOT NULL
+              AND p.coverImageKey IS NULL
+              AND p.deletionRequestedAt IS NULL
+            """)
+    List<Project> findAllMissingCoverImage(@Param("ids") Collection<Long> ids);
+
     @Query("SELECT p.coverImageKey FROM Project p WHERE p.coverImageKey IS NOT NULL")
     Set<String> findCoverImageKeys();
 

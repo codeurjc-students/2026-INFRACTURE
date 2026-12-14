@@ -15,6 +15,7 @@ BACKEND_URL="http://127.0.0.1:8081"
 TEMPORARY_DIRECTORY="$(mktemp -d)"
 BACKEND_LOG="${TEMPORARY_DIRECTORY}/backend.log"
 BACKEND_PID=""
+EXAMPLES_PASSWORD="A disposable example password 2026!"
 
 log() {
   printf '[integration-test] %s\n' "$1"
@@ -90,17 +91,43 @@ if curl --silent --output /dev/null --connect-timeout 1 "${BACKEND_URL}"; then
   fail "Port 8081 is already serving another process."
 fi
 
-log "Starting Spring Boot with Testcontainers PostgreSQL and image storage"
-(
-  cd "${BACKEND_DIRECTORY}"
-  exec ./mvnw \
-    -Dspring-boot.run.main-class=es.codeurjc.infracture.TestInfractureBackendApplication \
-    -Dspring-boot.run.profiles=integration-test \
-    spring-boot:test-run
-) >"${BACKEND_LOG}" 2>&1 &
-BACKEND_PID=$!
+# Each start has its own disposable database. The examples are set here, never taken from the developer's .env.
+start_backend() {
+  log "Starting Spring Boot with Testcontainers PostgreSQL and image storage (examples: $1)"
+  (
+    cd "${BACKEND_DIRECTORY}"
+    export INFRACTURE_EXAMPLES="$1"
+    export INFRACTURE_EXAMPLES_PASSWORD="${EXAMPLES_PASSWORD}"
+    exec ./mvnw \
+      -Dspring-boot.run.main-class=es.codeurjc.infracture.TestInfractureBackendApplication \
+      -Dspring-boot.run.profiles=integration-test \
+      spring-boot:test-run
+  ) >"${BACKEND_LOG}" 2>&1 &
+  BACKEND_PID=$!
 
-wait_for_backend
+  wait_for_backend
+}
+
+stop_backend() {
+  kill "${BACKEND_PID}" >/dev/null 2>&1 || true
+  wait "${BACKEND_PID}" >/dev/null 2>&1 || true
+  BACKEND_PID=""
+  for _ in {1..30}; do
+    curl --silent --output /dev/null --connect-timeout 1 "${BACKEND_URL}" || return 0
+    sleep 1
+  done
+  fail "The backend did not release port 8081."
+}
+
+run_client() {
+  log "Running the real frontend client (examples: $1)"
+  (
+    cd "${FRONTEND_DIRECTORY}"
+    INFRACTURE_EXAMPLES="$1" npm run test:integration
+  )
+}
+
+start_backend off
 
 if [[ "${1:-}" == "--serve" ]]; then
   log "Backend ready for browser tests at ${BACKEND_URL}"
@@ -108,8 +135,7 @@ if [[ "${1:-}" == "--serve" ]]; then
   exit $?
 fi
 
-log "Running the real frontend client and catalogue view"
-(
-  cd "${FRONTEND_DIRECTORY}"
-  npm run test:integration
-)
+run_client off
+stop_backend
+start_backend load
+run_client load

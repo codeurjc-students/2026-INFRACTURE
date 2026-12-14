@@ -11,7 +11,12 @@ export default defineConfig({
         url: "http://127.0.0.1:8081",
       },
     },
-    include: ["test/integration/**/*.test.tsx"],
+    // The script runs the client twice: against a backend without examples and against one with them.
+    include: [
+      process.env.INFRACTURE_EXAMPLES === "load"
+        ? "test/integration/examples/*.test.tsx"
+        : "test/integration/*.test.tsx",
+    ],
     setupFiles: "./test/setup.ts",
   },
 });

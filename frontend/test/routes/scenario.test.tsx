@@ -2087,7 +2087,7 @@ describe("running the scenario", () => {
     expect(
       screen.getByText("Stop the experiment to add components."),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Orders API"));
+    fireEvent.click(await screen.findByText("Orders API"));
     const inspector = screen.getByRole("complementary", { name: "Inspector" });
     expect(within(inspector).getByLabelText("Name")).toBeDisabled();
     expect(

@@ -466,6 +466,8 @@ class AdminProjectApiSystemTests {
         long projectId = createProject(owner, "Dual Delete", null);
         createScenario(owner, projectId, "S1");
         ApiSession admin = signInAdmin();
+        // Each write renews the CSRF token of its session, so concurrent ones need their own.
+        ApiSession adminSecondTab = signInAdmin();
 
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
@@ -481,7 +483,7 @@ class AdminProjectApiSystemTests {
             Future<Integer> accountDelete = pool.submit(() -> {
                 ready.countDown();
                 go.await(5, TimeUnit.SECONDS);
-                return admin.write().delete("/api/v1/admin/users/" + ownerId)
+                return adminSecondTab.write().delete("/api/v1/admin/users/" + ownerId)
                         .then().extract().statusCode();
             });
 

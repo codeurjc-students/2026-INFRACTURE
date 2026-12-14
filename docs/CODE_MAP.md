@@ -28,6 +28,7 @@ api (controlador + DTO + mapper) → application (servicio) → domain (entidade
 | `catalog` | Plantillas de componentes y el contrato de cada tipo: perfiles, parámetros, puertos y capacidades. |
 | `project` | Proyectos, escenarios, el grafo (nodos y conexiones) y su validación. |
 | `execution` | Run y Stop: reserva, plan de Compose, motor de Docker y bucle de control. |
+| `examples` | Cuentas, proyectos y escenarios de ejemplo que se cargan al arrancar si están activados. Ningún otro módulo depende de él. |
 | `shared` | Excepciones comunes, su traducción a respuestas HTTP y el almacenamiento de objetos (S3). |
 
 **Frontend** ([`frontend/app`](../frontend/app)). Es una SPA de React con React Router ([ADR 0020](adr/0020-react-router-en-modo-spa.md)). Cada ruta de `routes/` carga sus datos en un `clientLoader` y guarda en un `clientAction`; la lógica de cada área vive en `features/<área>/`, con `api/` (llamadas HTTP), `model/` (tipos de los DTO) y `components/`.
@@ -77,7 +78,7 @@ Rutas relativas a `backend/src/main/java/es/codeurjc/infracture/`. Los `*DTO` so
 | `AvatarService` | Sustituye, quita y lee la foto: guarda la nueva, cambia la clave en una transacción corta y borra la anterior. Al arrancar borra las imágenes que ninguna cuenta usa. | `UserController`, Spring al iniciar. |
 | `AvatarImage` | Acepta solo PNG o JPEG cuadrados de 128 a 1024 px y hasta 2 MB, mira el tamaño antes de decodificar y los vuelve a codificar como PNG sin metadatos. | `AvatarService`. |
 | `PasswordPolicy` | Exige de 15 a 128 caracteres y rechaza las contraseñas más comunes de una lista incluida. | `UserService`. |
-| `AdminInitializer` | Crea al arrancar el único administrador con las variables `INFRACTURE_ADMIN_*`. | Spring, al iniciar. |
+| `AdminInitializer` | Crea al arrancar el único administrador con las variables `INFRACTURE_ADMIN_*`, antes que los ejemplos. | Spring, al iniciar. |
 | `PasswordPolicyException`, `UserAlreadyExistsException` | Errores de registro con su mensaje para el usuario. | `UserService`, `UserExceptionHandler`. |
 | `User`, `UserRole` | La cuenta: nombre, correo, contraseña cifrada, rol, si está activa y la clave de su foto. | Todo `identity` y `project`. |
 | `UserRepository` | Búsquedas por correo y nombre, sin distinguir mayúsculas, y las claves de foto en uso. | `UserService`, `AvatarService`, `RepositoryUserDetailsService`. |
@@ -128,6 +129,7 @@ Rutas relativas a `backend/src/main/java/es/codeurjc/infracture/`. Los `*DTO` so
 | `*DTO`, `ChangeProjectVisibilityDTO`, `SelectCoverScenarioDTO`, `PublicScenarioGraphDTO`, `ProjectMapper`, `ScenarioMapper` | Proyecto (con `visibility`, `publishedAt`, `author` público, `coverScenarioId` y `coverUrl` privada/pública), cambio de visibilidad, selección de portada, escenario, grafo privado y proyección pública solo lectura (`PublicScenarioGraphDTO`), nodo, conexión, carga (`WorkloadDTO`), posición e incidencia en JSON. | Controladores de `project`, `ExecutionExceptionHandler`. |
 | `ProjectService`, `PublicProjectSort`, `AdminProjectSort` | Reglas de proyectos: solo el dueño gestiona los propios, cambia su visibilidad (`publish`/`makePrivate`) y bloquea la fila al editar (`lockOwnProject`); consulta pública paginada (`recent`/`name`) y consulta/despublicación administrativa acotada (`searchAdminProjects`, `getAdminProject`, `unpublishAsAdmin`). | `ProjectController`, `PublicProjectController`, `AdminProjectController`, `ProjectCoverService`, `ScenarioService`. |
 | `ProjectCoverService` | Selecciona el escenario representativo, regenera o limpia la portada fuera de transacción comprobando escenario y revisión, lee la imagen desde `ObjectStorage` y elimina objetos huérfanos en `covers/` al arrancar. | `ProjectController`, `PublicProjectController`, `ScenarioService`, Spring al iniciar. |
+| `ProjectImporter`, `ProjectDraft` | Crea en una sola transacción un proyecto con sus escenarios, grafos, escenario representativo y visibilidad. No genera la portada: la pide quien lo llama, después del *commit*. | `ExampleLoader`. |
 | `ProjectCoverRenderer` | Renderiza el grafo persistido de un escenario en un SVG vectorial `800×400` con tema claro/oscuro (`prefers-color-scheme`), encuadre completo (*fit view*) y escape XML de todas las etiquetas. | `ProjectCoverService`. |
 | `ScenarioService` | Escenarios y grafo: marca el primer escenario como representativo, bloquea la fila al escribir, impide editar si hay una ejecución, dispara `refreshCover` tras guardar el grafo, devuelve el grafo con sus incidencias y sirve consultas públicas solo lectura filtradas por visibilidad y cuenta activa. | `ScenarioController`, `PublicScenarioController`, `ExecutionService`. |
 | `PublicGraphProjector`, `PublicScenarioGraph` | Proyecta un escenario guardado sobre una vista pública solo lectura exponiendo únicamente perfiles y parámetros reconocidos en `ContractCatalog`, excluyendo claves no reconocidas o datos privados. | `ScenarioService`, `PublicScenarioController`. |
@@ -141,6 +143,14 @@ Rutas relativas a `backend/src/main/java/es/codeurjc/infracture/`. Los `*DTO` so
 | `Component`, `ComponentDraft`, `Connection` | Un nodo guardado, un nodo recibido para guardar y una flecha (origen, puerto, destino). | `Scenario`, validador, `Execution`. |
 | `ValidationIssue` | Una incidencia: gravedad, código, mensaje, elemento y campo. | Validador, front. |
 | `ProjectRepository`, `ScenarioRepository` | Búsquedas por dueño, proyecto y proyectos públicos de cuentas activas (`@EntityGraph` de `owner`); bloqueo pesimista (`findWithLock…`, `findForUpdate…`), asignación atómica de primera portada (`selectCoverScenarioIfMissing`) y claves de portada en uso. | Servicios. |
+
+### `examples`
+
+| Clase | Qué hace | Quién la usa |
+| --- | --- | --- |
+| `ExampleLoader`, `ExampleMode` | Al arrancar con `load`, crea los ejemplos que nunca se cargaron y después sus avatares y portadas. Con `remove`, pide el borrado de las cuentas que cargó y las olvida. Con `off`, nada ([ADR 0035](adr/0035-carga-de-ejemplos-con-registro-propio.md)). Nunca lanza un experimento. | Spring, al iniciar. |
+| `ExampleData` | El contenido: las cuentas de Marta e Iker, sus 16 proyectos y sus 26 escenarios, con los valores por defecto de `ContractCatalog` y los cambios de cada ejemplo. | `ExampleLoader`. |
+| `ExampleRecord`, `ExampleRecordRepository` | Qué ejemplos se cargaron ya y qué cuenta o proyecto es cada uno. | `ExampleLoader`. |
 
 ### `execution`
 
