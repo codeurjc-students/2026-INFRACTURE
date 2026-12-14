@@ -81,6 +81,8 @@ function renderDiscover(options: { path?: string; user?: UserDTO | null } = {}) 
           },
           {
             path: "/discover/:projectId",
+            loader: () =>
+              new Promise((resolve) => setTimeout(resolve, 400, null)),
             Component: () => <p>Public project detail</p>,
           },
           { path: "/login", Component: () => <p>Login page</p> },
@@ -167,6 +169,20 @@ describe("discover route", () => {
       q: "Redis",
       sort: "recent",
     });
+  });
+
+  it("opens the clicked project even if the search has not run yet", async () => {
+    vi.mocked(getPublicProjects).mockResolvedValue(pageOf([12], 0, 1));
+    renderDiscover();
+
+    fireEvent.change(await screen.findByLabelText("Search projects"), {
+      target: { value: "Lab" },
+    });
+    fireEvent.click(screen.getByRole("link", { name: /Public Lab 12/ }));
+
+    expect(
+      await screen.findByText("Public project detail"),
+    ).toBeInTheDocument();
   });
 
   it("shows distinct empty states for no public projects and no search matches", async () => {

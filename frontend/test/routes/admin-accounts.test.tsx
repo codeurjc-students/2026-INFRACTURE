@@ -122,6 +122,12 @@ function renderAdminAccounts(options: { path?: string; user: UserDTO }) {
             ErrorBoundary,
           },
           { path: "/projects", Component: () => <p>Projects page</p> },
+          {
+            path: "/admin/projects",
+            loader: () =>
+              new Promise((resolve) => setTimeout(resolve, 400, null)),
+            Component: () => <p>Project administration page</p>,
+          },
           { path: "/login", Component: () => <p>Login page</p> },
         ],
       },
@@ -487,12 +493,31 @@ describe("admin accounts route", () => {
     expect(
       await screen.findByRole("heading", { name: "No matching accounts" }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Clear filters" }),
-    ).toHaveAttribute("href", "/admin/accounts");
+    expect(screen.getByRole("link", { name: "Clear filters" })).toHaveAttribute(
+      "href",
+      "/admin/accounts",
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
     expect(await screen.findByText("@alice")).toBeInTheDocument();
+  });
+
+  it("leaves the page when asked even if the search has not run yet", async () => {
+    vi.mocked(getAdminUsers).mockResolvedValue(pageOf([ordinaryUser], 0, 1));
+    renderAdminAccounts({ user: adminUser });
+
+    fireEvent.change(await screen.findByLabelText("Search accounts"), {
+      target: { value: "alice" },
+    });
+    fireEvent.click(
+      within(
+        screen.getByRole("navigation", { name: "Administration sections" }),
+      ).getByRole("link", { name: "Projects" }),
+    );
+
+    expect(
+      await screen.findByText("Project administration page"),
+    ).toBeInTheDocument();
   });
 
   it("rejects sole-admin deactivation and deletion inline by policy without calling the API", async () => {
@@ -878,7 +903,9 @@ describe("admin accounts route", () => {
     vi.mocked(getAdminUserDeletions)
       .mockResolvedValueOnce([pendingAlice])
       .mockResolvedValueOnce([]);
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
     vi.useFakeTimers({ shouldAdvanceTime: true });
     onTestFinished(() => {
       vi.useRealTimers();
@@ -939,7 +966,8 @@ describe("admin accounts route", () => {
       displayName: ordinaryUser.displayName,
       requestedAt: "2026-12-13T10:00:00Z",
       remainingProjects: 1,
-      error: "Some of its data could not be removed. It is retried automatically.",
+      error:
+        "Some of its data could not be removed. It is retried automatically.",
       activeExecution: null,
     };
     vi.mocked(getAdminUsers).mockResolvedValue(pageOf([], 0, 0));

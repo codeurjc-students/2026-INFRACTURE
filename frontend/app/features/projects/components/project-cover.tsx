@@ -20,7 +20,7 @@ export default function ProjectCover({
     <div
       aria-hidden="true"
       className={cn(
-        "grid place-items-center overflow-hidden rounded-[8px] border border-border/60 bg-background",
+        "grid grid-rows-1 place-items-center overflow-hidden rounded-[8px] border border-border/60 bg-background",
         className,
       )}
     >

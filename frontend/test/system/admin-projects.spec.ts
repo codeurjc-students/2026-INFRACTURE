@@ -168,8 +168,6 @@ test("admin inspects private projects read-only, unpublishes public ones and del
 
       // Search private project and inspect detail + read-only graph.
       await adminPage.getByLabel("Search projects").fill(privateName);
-      // The project is already listed, so a click before the search runs would be cancelled by it.
-      await expect(adminPage).toHaveURL(/[?&]q=/);
       await expect(
         adminPage.getByRole("link", { name: `Inspect ${privateName}` }),
       ).toBeVisible();

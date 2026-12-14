@@ -80,6 +80,9 @@ export default function PublicProjectBrowser({
   const loading =
     navigation.state === "loading" &&
     navigation.location?.pathname === basePath;
+  const leaving =
+    navigation.state === "loading" &&
+    navigation.location?.pathname !== basePath;
   const total = projects.page.totalElements;
   const hasFilters = q.length > 0 || sort !== "recent";
 
@@ -92,13 +95,14 @@ export default function PublicProjectBrowser({
     setSearchValue(q);
   }
 
+  // A pending search would cancel the navigation to another page, so it is dropped when one starts.
   useEffect(() => {
     return () => {
       if (debounceRef.current !== null) {
         clearTimeout(debounceRef.current);
       }
     };
-  }, []);
+  }, [leaving]);
 
   function updateQuery(nextQ: string, nextSort: PublicProjectSort) {
     if (debounceRef.current !== null) {

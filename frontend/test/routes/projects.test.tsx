@@ -109,9 +109,7 @@ describe("projects route", () => {
     expect(
       within(cards[0]).getByRole("heading", { name: "Project 12" }),
     ).toBeInTheDocument();
-    expect(cards[0]).toHaveTextContent("Not run yet");
     expect(cards[0]).toHaveTextContent("Updated");
-    expect(cards[1]).toHaveTextContent("Example runs");
     expect(cards[0]).toHaveTextContent("Private");
     expect(cards[1]).toHaveTextContent("Public");
     expect(screen.getByText("12 projects")).toBeInTheDocument();

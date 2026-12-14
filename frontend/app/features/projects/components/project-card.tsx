@@ -1,28 +1,10 @@
-import { GlobeIcon, LockIcon, PauseIcon } from "lucide-react";
+import { GlobeIcon, LockIcon } from "lucide-react";
 import { Link } from "react-router";
 import type { ProjectDTO } from "../model/ProjectDTO";
 import { formatUpdated } from "../details-form-data";
 import ProjectCover from "./project-cover";
 
-// Sample run histories until executions exist (#86): h healthy, d degraded, f failed, r recovering.
-// An empty one means the project has not run yet.
-const SAMPLE_HISTORIES = [
-  "",
-  "hhhhdhhhdhfhhdff",
-  "hhhhhhhdhhhhhhdr",
-  "hhhhhhhhhhhhhhhh",
-];
-const HISTORY_LENGTH = 16;
-const RUN_CLASS: Record<string, string> = {
-  h: "bg-accent",
-  d: "bg-degraded-fill",
-  f: "bg-failed-fill",
-  r: "bg-recovering-text",
-};
-
 export default function ProjectCard({ project }: { project: ProjectDTO }) {
-  const history = SAMPLE_HISTORIES[project.id % SAMPLE_HISTORIES.length];
-
   return (
     <Link
       to={`/projects/${project.id}`}
@@ -38,30 +20,6 @@ export default function ProjectCard({ project }: { project: ProjectDTO }) {
             {project.description}
           </p>
         )}
-        <div className="mt-auto flex flex-col gap-2 pt-3">
-          {history ? (
-            <span className="type-caption font-medium text-muted-foreground">
-              Example runs
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 type-caption font-medium text-muted-foreground">
-              <PauseIcon aria-hidden="true" className="size-3.5" />
-              Not run yet
-            </span>
-          )}
-          <div aria-hidden="true" className="grid grid-cols-16 gap-0.5">
-            {Array.from({ length: HISTORY_LENGTH }, (_, index) => (
-              <i
-                key={index}
-                className={`h-[18px] rounded-[2px] ${
-                  history
-                    ? RUN_CLASS[history[index]]
-                    : "border border-dashed border-input"
-                }`}
-              />
-            ))}
-          </div>
-        </div>
       </div>
       <div className="flex flex-wrap justify-between gap-x-3 gap-y-1.5 px-4 pt-3 pb-4 type-caption text-muted-foreground">
         <span>Updated {formatUpdated(project.updatedAt)}</span>
