@@ -3,6 +3,7 @@ package es.codeurjc.infracture.security.jwt;
 import java.text.Normalizer;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -25,13 +26,16 @@ public class UserLoginService {
     private final AuthenticationManager authenticationManager;
     private final RepositoryUserDetailsService userDetailsService;
     private final JwtTokenProvider jwtTokenProvider;
+    private final boolean secureCookies;
 
     public UserLoginService(AuthenticationManager authenticationManager,
             RepositoryUserDetailsService userDetailsService,
-            JwtTokenProvider jwtTokenProvider) {
+            JwtTokenProvider jwtTokenProvider,
+            @Value("${infracture.security.secure-cookies:${server.ssl.enabled:false}}") boolean secureCookies) {
         this.authenticationManager = authenticationManager;
         this.userDetailsService = userDetailsService;
         this.jwtTokenProvider = jwtTokenProvider;
+        this.secureCookies = secureCookies;
     }
 
     public ResponseEntity<AuthResponse> login(HttpServletResponse response, LoginRequest loginRequest) {
@@ -97,6 +101,7 @@ public class UserLoginService {
         Cookie cookie = new Cookie(type.cookieName, token);
         cookie.setMaxAge((int) type.duration.getSeconds());
         cookie.setHttpOnly(true);
+        cookie.setSecure(secureCookies);
         cookie.setPath("/");
         return cookie;
     }
@@ -105,6 +110,7 @@ public class UserLoginService {
         Cookie cookie = new Cookie(type.cookieName, "");
         cookie.setMaxAge(0);
         cookie.setHttpOnly(true);
+        cookie.setSecure(secureCookies);
         cookie.setPath("/");
         return cookie;
     }
