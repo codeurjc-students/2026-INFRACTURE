@@ -285,6 +285,19 @@ test("deletes scenarios, replaces the cover and deletes the project for good", a
     }
   });
 
+  await test.step("The card shows the whole cover", async () => {
+    await page.goto("/projects");
+    const hidden = await page
+      .getByRole("link", { name: /Doomed lab/ })
+      .locator("img")
+      .evaluate(async (img: HTMLImageElement) => {
+        await img.decode();
+        return img.offsetHeight - img.parentElement!.clientHeight;
+      });
+    expect(hidden).toBeLessThanOrEqual(0);
+    await shot("0-cards");
+  });
+
   let coverSrc = "";
   await test.step("Delete a scenario that is not the cover: the cover stays", async () => {
     await page.goto(projectPath);
