@@ -93,6 +93,9 @@ describe("component catalogue route", () => {
     expect(
       await screen.findByRole("heading", { name: "HTTP Service" }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("navigation", { name: "Main" }),
+    ).toBeInTheDocument();
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
     expect(screen.getByText("HTTP_SERVICE")).toBeInTheDocument();
     expect(screen.getByText("http-service")).toBeInTheDocument();

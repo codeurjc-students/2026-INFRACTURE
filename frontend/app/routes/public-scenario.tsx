@@ -5,7 +5,8 @@ import {
   useRevalidator,
   useRouteError,
 } from "react-router";
-import { Button, buttonVariants } from "~/components/ui/button";
+import RouteErrorView from "~/components/route-error-view";
+import { buttonVariants } from "~/components/ui/button";
 import {
   getComponentContracts,
   getComponentTemplates,
@@ -52,40 +53,32 @@ export function ErrorBoundary() {
   if (isRouteErrorResponse(error) && error.status === 404) {
     return (
       <DetailsPage>
-        <div className="flex max-w-3xl flex-col items-start gap-6">
-          <h1 className="type-headline">Scenario not found</h1>
-          <p className="type-title text-muted-foreground">
-            It does not exist, was made private, or its author account is no
-            longer active.
-          </p>
-          <Link
-            to="/discover"
-            className={buttonVariants({ size: "lg", className: "px-4" })}
-          >
-            Back to Discover
-          </Link>
-        </div>
+        <RouteErrorView
+          status="404"
+          title="Scenario not found"
+          description="It does not exist, was made private, or its author account is no longer active."
+          actions={
+            <Link
+              to="/discover"
+              className={buttonVariants({ size: "lg", className: "px-4" })}
+            >
+              Back to Discover
+            </Link>
+          }
+        />
       </DetailsPage>
     );
   }
 
   return (
     <DetailsPage>
-      <section className="flex max-w-3xl flex-col items-start gap-4 rounded-xl border bg-card p-5 sm:p-8">
-        <h1 className="type-page-title">Scenario unavailable</h1>
-        <p role="alert" className="type-body text-muted-foreground">
-          This public scenario could not be loaded. Try again in a moment.
-        </p>
-        <div className="flex flex-wrap gap-3">
-          <Button
-            type="button"
-            size="lg"
-            className="px-4"
-            onClick={() => revalidator.revalidate()}
-            disabled={revalidator.state === "loading"}
-          >
-            {revalidator.state === "loading" ? "Loading…" : "Try again"}
-          </Button>
+      <RouteErrorView
+        title="Scenario unavailable"
+        description="This public scenario could not be loaded. Try again in a moment."
+        alert
+        onRetry={() => revalidator.revalidate()}
+        retrying={revalidator.state === "loading"}
+        actions={
           <Link
             to="/discover"
             className={buttonVariants({
@@ -96,8 +89,8 @@ export function ErrorBoundary() {
           >
             Back to Discover
           </Link>
-        </div>
-      </section>
+        }
+      />
     </DetailsPage>
   );
 }

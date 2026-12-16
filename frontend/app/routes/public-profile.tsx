@@ -7,7 +7,8 @@ import {
   useRouteError,
 } from "react-router";
 import AppHeader from "~/components/app-header";
-import { Button, buttonVariants } from "~/components/ui/button";
+import RouteErrorView from "~/components/route-error-view";
+import { buttonVariants } from "~/components/ui/button";
 import UserAvatar from "~/components/user-avatar";
 import { getPublicProfile } from "~/features/auth/api/public-profile-service";
 import { getPublicProjects } from "~/features/projects/api/project-service";
@@ -53,39 +54,44 @@ export function ErrorBoundary() {
   if (isRouteErrorResponse(error) && error.status === 404) {
     return (
       <PublicProfileShell>
-        <div className="flex max-w-3xl flex-col items-start gap-6">
-          <h1 className="type-headline">Profile not found</h1>
-          <p className="type-title text-muted-foreground">
-            This profile does not exist or its account is no longer active.
-          </p>
-          <Link
-            to="/discover"
-            className={buttonVariants({ size: "lg", className: "px-4" })}
-          >
-            Back to Discover
-          </Link>
-        </div>
+        <RouteErrorView
+          status="404"
+          title="Profile not found"
+          description="This profile does not exist or its account is no longer active."
+          actions={
+            <Link
+              to="/discover"
+              className={buttonVariants({ size: "lg", className: "px-4" })}
+            >
+              Back to Discover
+            </Link>
+          }
+        />
       </PublicProfileShell>
     );
   }
 
   return (
     <PublicProfileShell>
-      <section className="flex max-w-3xl flex-col items-start gap-4 rounded-xl border bg-card p-5 sm:p-8">
-        <h1 className="type-page-title">Profile unavailable</h1>
-        <p role="alert" className="type-body text-muted-foreground">
-          This public profile could not be loaded. Try again in a moment.
-        </p>
-        <Button
-          type="button"
-          size="lg"
-          className="px-4"
-          onClick={() => revalidator.revalidate()}
-          disabled={revalidator.state === "loading"}
-        >
-          {revalidator.state === "loading" ? "Loading…" : "Try again"}
-        </Button>
-      </section>
+      <RouteErrorView
+        title="Profile unavailable"
+        description="This public profile could not be loaded. Try again in a moment."
+        alert
+        onRetry={() => revalidator.revalidate()}
+        retrying={revalidator.state === "loading"}
+        actions={
+          <Link
+            to="/discover"
+            className={buttonVariants({
+              variant: "outline",
+              size: "lg",
+              className: "px-4",
+            })}
+          >
+            Back to Discover
+          </Link>
+        }
+      />
     </PublicProfileShell>
   );
 }

@@ -6,6 +6,7 @@ import ExecutionDetailRoute, {
   ErrorBoundary,
   clientLoader,
 } from "~/routes/execution-detail";
+import { HttpError } from "~/shared/api/api-fetch";
 
 const { getExecutionDetail, getExecutionEventPage, getExecutionMetrics } =
   vi.hoisted(() => ({
@@ -373,5 +374,18 @@ describe("ExecutionDetailRoute", () => {
     expect(await screen.findByText("Could not load metrics")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText(/Latest 4\.5%/)).toBeInTheDocument();
+  });
+
+  it("links execution 404 errors back to history", async () => {
+    getExecutionDetail.mockRejectedValueOnce(new HttpError(404, "Not found"));
+
+    renderDetail();
+
+    expect(
+      await screen.findByRole("heading", { name: "Execution not found" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Back to history" }),
+    ).toHaveAttribute("href", "/history");
   });
 });

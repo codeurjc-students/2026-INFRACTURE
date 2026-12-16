@@ -389,4 +389,58 @@ describe("public scenario route", () => {
     expect(within(inspector).getByText("HTTP Service")).toBeInTheDocument();
     expect(inspector).toHaveTextContent("Cache → orders-cache");
   });
+
+  it("restores keyboard focus when closing the read-only inspector with Close or Escape", async () => {
+    mockPopulatedGraph();
+    renderPublicScenario();
+
+    const detailsButton = await screen.findByRole("button", {
+      name: "Details",
+    });
+    detailsButton.focus();
+    fireEvent.click(detailsButton);
+
+    const inspector = screen.getByRole("complementary", { name: "Inspector" });
+    await waitFor(() => expect(inspector).toHaveFocus());
+
+    fireEvent.keyDown(inspector, { key: "Escape" });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("complementary", { name: "Inspector" }),
+      ).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(detailsButton).toHaveFocus());
+
+    fireEvent.click(detailsButton);
+    const reopened = screen.getByRole("complementary", { name: "Inspector" });
+    fireEvent.click(
+      within(reopened).getByRole("button", { name: "Close details" }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("complementary", { name: "Inspector" }),
+      ).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(detailsButton).toHaveFocus());
+
+    // Selecting a node directly after opening Details and closing it returns focus to that node, not Details.
+    fireEvent.click(detailsButton);
+    const apiNode = document.querySelector<HTMLElement>(
+      '.react-flow__node[data-id="11111111-1111-4111-8111-111111111111"]',
+    )!;
+    fireEvent.click(apiNode);
+    const nodeInspector = screen.getByRole("complementary", {
+      name: "Inspector",
+    });
+    fireEvent.click(
+      within(nodeInspector).getByRole("button", { name: "Close inspector" }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("complementary", { name: "Inspector" }),
+      ).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(apiNode).toHaveFocus());
+    expect(detailsButton).not.toHaveFocus();
+  });
 });

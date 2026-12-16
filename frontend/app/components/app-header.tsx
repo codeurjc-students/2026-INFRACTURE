@@ -6,13 +6,14 @@ import type { clientLoader as privateLoader } from "~/routes/private-layout";
 import type { clientLoader as publicLoader } from "~/routes/public-layout";
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-  `rounded-md px-2.5 py-1.5 type-body no-underline active:bg-accent motion-safe:transition-colors ${
+  `rounded-md px-2.5 py-1.5 type-body no-underline outline-none focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-accent motion-safe:transition-colors ${
     isActive
       ? "bg-accent text-foreground"
       : "text-muted-foreground pointer-fine:hover:text-foreground"
   }`;
 
-// Full-width app bar: logo on the left, sections in the middle, account or sign in on the right.
+// Full-width app bar: DOM order follows desktop visual order (logo → nav → account/sign in).
+// Below md the nav wraps onto row 2 and the bar stays non-sticky so it never covers focused content.
 export default function AppHeader() {
   const inAdminSection = Boolean(useMatch("/admin/*"));
   const privateUser = useRouteLoaderData<typeof privateLoader>(
@@ -24,16 +25,19 @@ export default function AppHeader() {
   const user = privateUser ?? publicUser ?? null;
 
   return (
-    <header className="sticky top-0 z-10 border-b bg-background">
-      <div className="mx-auto grid h-14 max-w-7xl grid-cols-[1fr_auto_1fr] items-center gap-4 px-4 sm:px-6">
+    <header className="z-10 border-b bg-background md:sticky md:top-0">
+      <div className="mx-auto grid max-w-7xl grid-cols-[1fr_auto] items-center gap-x-4 px-4 sm:px-6 md:h-14 md:grid-cols-[1fr_auto_1fr]">
         <Link
           to="/"
-          className="justify-self-start text-foreground"
+          className="col-start-1 row-start-1 flex h-14 items-center justify-self-start rounded-md text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:h-auto"
           aria-label="Infracture home"
         >
           <Logo className="h-[18px] w-auto" />
         </Link>
-        <nav aria-label="Main" className="flex min-w-0 items-center gap-1">
+        <nav
+          aria-label="Main"
+          className="col-span-2 row-start-2 flex min-w-0 flex-wrap items-center gap-1 border-t py-1.5 md:col-span-1 md:col-start-2 md:row-start-1 md:flex-nowrap md:justify-self-center md:border-t-0 md:py-0"
+        >
           <NavLink to="/discover" className={navLinkClass}>
             Discover
           </NavLink>
@@ -57,12 +61,7 @@ export default function AppHeader() {
               Admin
             </NavLink>
           )}
-          <NavLink
-            to="/catalogue"
-            className={(state) =>
-              `hidden sm:inline-flex ${navLinkClass(state)}`
-            }
-          >
+          <NavLink to="/catalogue" className={navLinkClass}>
             Component catalogue
           </NavLink>
         </nav>
@@ -70,7 +69,7 @@ export default function AppHeader() {
           <Link
             to="/account"
             aria-label="Your account"
-            className="col-start-3 justify-self-end rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="col-start-2 row-start-1 justify-self-end rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:col-start-3"
           >
             <UserAvatar
               user={user}
@@ -83,7 +82,7 @@ export default function AppHeader() {
             className={buttonVariants({
               variant: "outline",
               size: "sm",
-              className: "col-start-3 justify-self-end",
+              className: "col-start-2 row-start-1 justify-self-end md:col-start-3",
             })}
           >
             Sign in

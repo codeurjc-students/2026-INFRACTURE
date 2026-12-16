@@ -1,6 +1,7 @@
 package es.codeurjc.infracture.shared.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.Mockito.when;
@@ -24,6 +25,7 @@ import es.codeurjc.infracture.security.jwt.JwtTokenProvider;
 import es.codeurjc.infracture.security.jwt.UnauthorizedHandlerJwt;
 import jakarta.servlet.http.Cookie;
 import java.io.IOException;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
@@ -177,12 +179,41 @@ class SpaWebConfigTests {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void propagatesSessionLookupFailuresOnApiRoutesWithoutBreakingSpaRoutes() throws Exception {
+        User account = new User("student", "hash", "student@example.com", "Student", UserRole.USER);
+        account.setId(9L);
+        String token = jwtTokenProvider.generateAccessToken(AuthenticatedUser.from(account));
+        when(users.findById(9L)).thenThrow(new IllegalStateException("database unavailable"));
+
+        mvc.perform(get("/projects").cookie(new Cookie("AuthToken", token)))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML))
+                .andExpect(content().string(containsString("infracture-spa")));
+
+        assertThatThrownBy(() -> mvc.perform(get("/api/v1/component-templates").cookie(new Cookie("AuthToken", token))))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("database unavailable");
+    }
+
+    @Test
+    void doesNotAllowPercentEncodedApiPathsToBypassAuthentication() throws Exception {
+        mvc.perform(get(URI.create("/%61pi/v1/secret")))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+    }
+
     @RestController
     static class TestApiController {
 
         @GetMapping("/api/v1/component-templates")
         String catalogue() {
             return "catalogue";
+        }
+
+        @GetMapping("/api/v1/secret")
+        String secret() {
+            return "secret";
         }
     }
 }
