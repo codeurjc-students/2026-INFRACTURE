@@ -1,0 +1,70 @@
+name: Publish Manual Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Repository branch to build (leave empty to use the selected ref branch).
+        required: false
+        default: ""
+        type: string
+      commit:
+        description: Exact commit SHA on that branch (leave empty for the branch tip).
+        required: false
+        default: ""
+        type: string
+      publish:
+        description: Push artifacts to DockerHub (uncheck for a full validation and build dry-run).
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    name: Resolve branch and commit
+    runs-on: ubuntu-latest
+    outputs:
+      source_branch: ${{ steps.target.outputs.source_branch }}
+      commit_sha: ${{ steps.target.outputs.commit_sha }}
+      manual_tag: ${{ steps.target.outputs.manual_tag }}
+      build_date: ${{ steps.target.outputs.build_date }}
+      app_version: ${{ steps.target.outputs.app_version }}
+
+    steps:
+      - name: Checkout full history for branch and commit validation
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve and validate branch/commit target
+        id: target
+        env:
+          BRANCH_INPUT: ${{ inputs.branch }}
+          DEFAULT_BRANCH: ${{ github.ref_name }}
+          COMMIT_INPUT: ${{ inputs.commit }}
+        run: |
+          ./scripts/ci/resolve-manual-target.sh \
+            --repo . \
+            --branch "${BRANCH_INPUT}" \
+            --default-branch "${DEFAULT_BRANCH}" \
+            --commit "${COMMIT_INPUT}" \
+            --github-output "${GITHUB_OUTPUT}"
+
+  publish:
+    name: Build and publish manual artifacts
+    needs: resolve
+    uses: ./.github/workflows/publish-distribution.yml
+    with:
+      channel: manual
+      source_branch: ${{ needs.resolve.outputs.source_branch }}
+      commit_sha: ${{ needs.resolve.outputs.commit_sha }}
+      app_version: ${{ needs.resolve.outputs.app_version }}
+      build_date: ${{ needs.resolve.outputs.build_date }}
+      tags: ${{ needs.resolve.outputs.manual_tag }}
+      publish: ${{ inputs.publish }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}

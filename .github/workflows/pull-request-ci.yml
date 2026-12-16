@@ -107,6 +107,25 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  distribution-scripts:
+    name: Distribution scripts and workflows
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up pinned Docker Compose CLI
+        uses: docker/setup-compose-action@v2
+        with:
+          version: v5.8.1
+
+      - name: Run distribution script and workflow tests
+        run: ./scripts/ci/test-publish-distribution.sh
+
   client-server:
     name: Client-server integration
     # main only needs the jobs that feed SonarQube; the PR already ran these on the same code.

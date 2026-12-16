@@ -1,0 +1,133 @@
+name: Build Infracture distribution images
+description: Builds (and optionally pushes) the combined app image and the three demonstration images from one pinned commit.
+
+inputs:
+  target_dir:
+    description: Checkout directory pinned to the resolved commit SHA.
+    required: true
+  platforms:
+    description: Target OCI platforms (comma-separated).
+    required: true
+  push:
+    description: Whether to push the built multi-arch manifests to DockerHub.
+    required: true
+  app_refs:
+    description: Comma-separated image references for pruizz/infracture.
+    required: true
+  demo_app_refs:
+    description: Comma-separated image references for pruizz/infracture-demo-app.
+    required: true
+  load_balancer_refs:
+    description: Comma-separated image references for pruizz/infracture-load-balancer.
+    required: true
+  load_generator_refs:
+    description: Comma-separated image references for pruizz/infracture-load-generator.
+    required: true
+  app_version:
+    description: Project version from backend/pom.xml at the resolved commit.
+    required: true
+  commit_sha:
+    description: Full 40-character Git commit SHA.
+    required: true
+  build_date:
+    description: ISO-8601 UTC build timestamp.
+    required: true
+  channel:
+    description: Publication channel name (manual, dev, release).
+    required: true
+  branch_label:
+    description: CSV-quoted es.codeurjc.infracture.branch=<source_branch> label line.
+    required: true
+
+outputs:
+  app_digest:
+    description: Multi-arch manifest digest of pruizz/infracture.
+    value: ${{ steps.app.outputs.digest }}
+  demo_app_digest:
+    description: Multi-arch manifest digest of pruizz/infracture-demo-app.
+    value: ${{ steps.demo_app.outputs.digest }}
+  load_balancer_digest:
+    description: Multi-arch manifest digest of pruizz/infracture-load-balancer.
+    value: ${{ steps.load_balancer.outputs.digest }}
+  load_generator_digest:
+    description: Multi-arch manifest digest of pruizz/infracture-load-generator.
+    value: ${{ steps.load_generator.outputs.digest }}
+
+runs:
+  using: composite
+  steps:
+    - name: Build combined Infracture image
+      id: app
+      uses: docker/build-push-action@v7
+      with:
+        context: ${{ inputs.target_dir }}
+        file: ${{ inputs.target_dir }}/docker/Dockerfile
+        platforms: ${{ inputs.platforms }}
+        push: ${{ inputs.push }}
+        tags: ${{ inputs.app_refs }}
+        build-args: |
+          APP_VERSION=${{ inputs.app_version }}
+          GIT_COMMIT=${{ inputs.commit_sha }}
+          BUILD_DATE=${{ inputs.build_date }}
+        labels: |
+          org.opencontainers.image.title=Infracture
+          org.opencontainers.image.source=https://github.com/codeurjc-students/2026-INFRACTURE
+          org.opencontainers.image.version=${{ inputs.app_version }}
+          org.opencontainers.image.revision=${{ inputs.commit_sha }}
+          org.opencontainers.image.created=${{ inputs.build_date }}
+          es.codeurjc.infracture.channel=${{ inputs.channel }}
+          ${{ inputs.branch_label }}
+
+    - name: Build demo-app image
+      id: demo_app
+      uses: docker/build-push-action@v7
+      with:
+        context: ${{ inputs.target_dir }}/demo-app
+        file: ${{ inputs.target_dir }}/demo-app/Dockerfile
+        platforms: ${{ inputs.platforms }}
+        push: ${{ inputs.push }}
+        tags: ${{ inputs.demo_app_refs }}
+        labels: |
+          org.opencontainers.image.title=Infracture Demo App
+          org.opencontainers.image.source=https://github.com/codeurjc-students/2026-INFRACTURE
+          org.opencontainers.image.version=${{ inputs.app_version }}
+          org.opencontainers.image.revision=${{ inputs.commit_sha }}
+          org.opencontainers.image.created=${{ inputs.build_date }}
+          es.codeurjc.infracture.channel=${{ inputs.channel }}
+          ${{ inputs.branch_label }}
+
+    - name: Build load-balancer image
+      id: load_balancer
+      uses: docker/build-push-action@v7
+      with:
+        context: ${{ inputs.target_dir }}/load-balancer
+        file: ${{ inputs.target_dir }}/load-balancer/Dockerfile
+        platforms: ${{ inputs.platforms }}
+        push: ${{ inputs.push }}
+        tags: ${{ inputs.load_balancer_refs }}
+        labels: |
+          org.opencontainers.image.title=Infracture Load Balancer
+          org.opencontainers.image.source=https://github.com/codeurjc-students/2026-INFRACTURE
+          org.opencontainers.image.version=${{ inputs.app_version }}
+          org.opencontainers.image.revision=${{ inputs.commit_sha }}
+          org.opencontainers.image.created=${{ inputs.build_date }}
+          es.codeurjc.infracture.channel=${{ inputs.channel }}
+          ${{ inputs.branch_label }}
+
+    - name: Build load-generator image
+      id: load_generator
+      uses: docker/build-push-action@v7
+      with:
+        context: ${{ inputs.target_dir }}/load-generator
+        file: ${{ inputs.target_dir }}/load-generator/Dockerfile
+        platforms: ${{ inputs.platforms }}
+        push: ${{ inputs.push }}
+        tags: ${{ inputs.load_generator_refs }}
+        labels: |
+          org.opencontainers.image.title=Infracture Load Generator
+          org.opencontainers.image.source=https://github.com/codeurjc-students/2026-INFRACTURE
+          org.opencontainers.image.version=${{ inputs.app_version }}
+          org.opencontainers.image.revision=${{ inputs.commit_sha }}
+          org.opencontainers.image.created=${{ inputs.build_date }}
+          es.codeurjc.infracture.channel=${{ inputs.channel }}
+          ${{ inputs.branch_label }}

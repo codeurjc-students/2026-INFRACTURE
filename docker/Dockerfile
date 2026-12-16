@@ -3,7 +3,7 @@
 #   docker build -f docker/Dockerfile -t pruizz/infracture:0.1.0 .
 
 # Frontend stage: build the static React Router SPA (ssr: false) without requiring Node on the user's host.
-FROM node:24.19.0-alpine AS frontend-build
+FROM --platform=$BUILDPLATFORM node:24.19.0-alpine AS frontend-build
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
@@ -13,7 +13,7 @@ COPY frontend/app app
 RUN npm run build
 
 # Backend stage: compile the Spring Boot jar with the project's own Maven wrapper.
-FROM eclipse-temurin:25-jdk-alpine AS backend-build
+FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk-alpine AS backend-build
 WORKDIR /src
 COPY backend/.mvn .mvn
 COPY backend/mvnw backend/pom.xml ./

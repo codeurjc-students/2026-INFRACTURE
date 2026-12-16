@@ -1,5 +1,5 @@
 # Build stage: compile the jar with the project's own Maven wrapper.
-FROM eclipse-temurin:25-jdk-alpine AS build
+FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk-alpine AS build
 WORKDIR /src
 COPY .mvn .mvn
 COPY mvnw pom.xml ./
@@ -18,7 +18,8 @@ COPY --from=build /app/infracture-demo-app-0.1.0.jar app.jar
 # One start at build time records the loaded classes, which halves the start of every experiment on half a CPU.
 # The cache only works with the collector it was recorded with: serial, the one Java already picks below two CPUs.
 RUN APP_ROLE=http APP_MODE=STATELESS COMPONENT_NAME=training java -XX:+UseSerialGC -XX:AOTCacheOutput=app.aot \
-    -Dspring.context.exit=onRefresh -jar app.jar
+    -Dspring.context.exit=onRefresh -jar app.jar \
+    && test -s app.aot
 USER demo
 EXPOSE 8080
 ENTRYPOINT ["java", "-XX:+UseSerialGC", "-XX:AOTCache=/app/app.aot", "-jar", "/app/app.jar"]
