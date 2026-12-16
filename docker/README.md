@@ -66,6 +66,45 @@ services:
 | Imágenes demo | `INFRACTURE_EXECUTION_LOAD_BALANCER_IMAGE` | No | `pruizz/infracture-load-balancer:0.1` (`:dev` en dev) | Imagen del Load Balancer (HAProxy). |
 | Imágenes demo | `INFRACTURE_EXECUTION_LOAD_GENERATOR_IMAGE` | No | `pruizz/infracture-load-generator:0.1` (`:dev` en dev) | Imagen del generador de carga (k6). |
 
+## Repositorios públicos en DockerHub y descarga sin credenciales
+
+La distribución oficial utiliza cinco repositorios públicos bajo el espacio de nombres `pruizz` (descargables de forma anónima, sin credenciales de publicación):
+
+| Artefacto | Repositorio DockerHub | URL pública |
+| --- | --- | --- |
+| Aplicación combinada (Spring + React) | `pruizz/infracture` | `https://hub.docker.com/r/pruizz/infracture` |
+| Artefacto OCI de `docker-compose.yml` | `pruizz/infracture-compose` | `https://hub.docker.com/r/pruizz/infracture-compose` |
+| Imagen demo HTTP Service / Worker | `pruizz/infracture-demo-app` | `https://hub.docker.com/r/pruizz/infracture-demo-app` |
+| Imagen Load Balancer (HAProxy) | `pruizz/infracture-load-balancer` | `https://hub.docker.com/r/pruizz/infracture-load-balancer` |
+| Imagen Load Generator (k6) | `pruizz/infracture-load-generator` | `https://hub.docker.com/r/pruizz/infracture-load-generator` |
+
+Para arrancar un artefacto OCI publicado desde cualquier carpeta vacía **sin clonar el repositorio** ni instalar Java o Node, se requiere Docker Compose con soporte `oci://` (probado con **Docker Compose v5.8.1**, el mismo fijado en el flujo de publicación). Usa siempre un nombre de proyecto explícito (`-p infracture-<canal>`) para aislar los volúmenes del nombre de la carpeta actual y no mezclar datos entre canales:
+
+```bash
+docker compose -p infracture-manual \
+  -f oci://docker.io/pruizz/infracture-compose:<tag> \
+  up -d
+```
+
+Para comprobar el commit exacto que se está ejecutando en el contenedor y compararlo con la procedencia del Compose descargado:
+
+```bash
+docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' infracture-app
+docker compose -f oci://docker.io/pruizz/infracture-compose:<tag> config
+```
+
+## Publicación manual desde GitHub Actions (`#121`)
+
+El flujo manual [`.github/workflows/publish-manual.yml`](../.github/workflows/publish-manual.yml) (`workflow_dispatch`) valida la rama y el commit elegidos y delega toda la construcción y publicación en el flujo compartido [`.github/workflows/publish-distribution.yml`](../.github/workflows/publish-distribution.yml) (reutilizable por `#122` y `#123` sin duplicar pasos).
+
+- **Entradas de `workflow_dispatch`:**
+  - `branch`: cualquier rama existente en `origin` (`main` o una rama de funcionalidad; vacío usa la rama seleccionada).
+  - `commit`: último commit de la rama (si se deja vacío) o un SHA hexadecimal exacto (7–40 caracteres) que pertenezca a la historia de esa rama. Las ramas inexistentes, SHAs ajenos a la rama, etiquetas que coincidan con un prefijo hexadecimal o commits sin los archivos de empaquetado se rechazan antes de compilar o publicar; nunca se sustituye en silencio el SHA pedido por el `HEAD`.
+  - `publish`: `true` publica en DockerHub; `false` ejecuta la validación completa, la compilación multi-arquitectura (`linux/amd64,linux/arm64`) y la simulación de Compose OCI sin subir nada.
+- **Formato del tag y procedencia:** `<branch-name>-<YYYYMMDD-HHMMSSZ>-<commit>` (UTC, rama normalizada en minúsculas a `[a-z0-9._-]` hasta 40 caracteres y SHA corto de 7 caracteres). Las cinco piezas (cuatro imágenes multi-arquitectura + artefacto OCI de Compose) reciben exactamente ese mismo tag y el Compose OCI fija las cuatro imágenes por `tag@sha256:...`. La rama original sin normalizar y el SHA completo de 40 caracteres se conservan en las etiquetas OCI (`org.opencontainers.image.revision`, `es.codeurjc.infracture.branch`) y en el bloque `x-infracture-provenance` del Compose.
+- **Aislamiento de canales y concurrencia:** el canal manual nunca modifica `dev` ni `latest`, ni altera el mapeo de versión estable (`0.1.0` con alias `0.1`). El flujo compartido serializa la concurrencia por canal/tag y solo publica el artefacto OCI de Compose tras compilar y verificar las cuatro imágenes, validando al final de forma anónima (sin credenciales) los cinco artefactos en DockerHub.
+- **Credenciales y marcadores públicos:** las contraseñas por defecto del Compose (`infracture_local`) son únicamente marcadores públicos locales sustituibles por `.env`. La única credencial real del registro es el secreto de GitHub Actions `DOCKERHUB_TOKEN` (PAT con permisos de publicación sobre los cinco repositorios `pruizz/*`), accesible únicamente en el paso de inicio de sesión y nunca incluido en imágenes, logs ni Compose. Para ejecutar `workflow_dispatch` sobre GitHub, el flujo debe estar integrado en `main` y contar con `DOCKERHUB_TOKEN` configurado y autorización explícita del alumno.
+
 ## Construcción local de preparación (antes de publicar en DockerHub)
 
 ```bash
@@ -81,4 +120,4 @@ docker build -t pruizz/infracture-load-balancer:0.1 load-balancer
 docker build -t pruizz/infracture-load-generator:0.1 load-generator
 ```
 
-> La publicación en DockerHub (imagen y Compose OCI) corresponde a `#121`–`#123` y `#131`. La validación formal por sistema operativo (macOS, Windows y Linux) corresponde a `#125`–`#127`.
+> La publicación automática del canal `dev` corresponde a `#122`, la preparación de release a `#123`, la publicación oficial `0.1.0`/`0.1`/`latest` a `#131` y la validación formal por sistema operativo (macOS, Windows y Linux) a `#125`–`#127`.

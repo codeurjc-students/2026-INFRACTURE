@@ -1,6 +1,6 @@
 import type { Route } from "./+types/admin-projects";
 import { ArrowUpDownIcon, SearchIcon, XIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   Form,
   Link,
@@ -14,6 +14,7 @@ import RouteErrorView, {
   isUnauthorizedError,
   SessionExpiredView,
 } from "~/components/route-error-view";
+import { useCancelPendingSearch } from "~/shared/use-cancel-pending-search";
 import { buttonVariants } from "~/components/ui/button";
 import {
   InputGroup,
@@ -181,14 +182,7 @@ export default function AdminProjectsRoute({
     setSearchValue(initialQ);
   }
 
-  // A pending search would cancel the navigation to another page, so it is dropped when one starts.
-  useEffect(() => {
-    return () => {
-      if (debounceRef.current !== null) {
-        clearTimeout(debounceRef.current);
-      }
-    };
-  }, [leaving]);
+  useCancelPendingSearch(debounceRef, leaving);
 
   if (loaderData.forbidden) {
     return (

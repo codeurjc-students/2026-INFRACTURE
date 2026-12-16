@@ -1,0 +1,280 @@
+name: Publish Distribution (Shared)
+
+on:
+  workflow_call:
+    inputs:
+      channel:
+        description: Publication channel (manual; dev and release will be enabled in #122 and #123).
+        required: true
+        type: string
+      source_branch:
+        description: Original Git branch or release ref for provenance metadata.
+        required: true
+        type: string
+      commit_sha:
+        description: Exact 40-character Git commit SHA to build and publish.
+        required: true
+        type: string
+      app_version:
+        description: Project version from backend/pom.xml at commit_sha.
+        required: true
+        type: string
+      build_date:
+        description: ISO-8601 UTC build timestamp.
+        required: true
+        type: string
+      tags:
+        description: Comma-separated OCI tags for all five artifacts; the first is referenced by Compose.
+        required: true
+        type: string
+      publish:
+        description: Push to DockerHub when true; run full validation and multi-arch build dry-run when false.
+        required: false
+        default: true
+        type: boolean
+    secrets:
+      DOCKERHUB_TOKEN:
+        description: DockerHub access token for the pruizz namespace (required when publish is true).
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ inputs.channel == 'manual' && inputs.tags || inputs.channel }}
+  cancel-in-progress: false
+
+env:
+  DOCKERHUB_NAMESPACE: pruizz
+  TARGET_PLATFORMS: linux/amd64,linux/arm64
+
+jobs:
+  build-and-publish:
+    name: Build and publish (${{ inputs.channel }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout publication helpers from workflow ref
+        uses: actions/checkout@v7
+        with:
+          path: _ci
+          sparse-checkout: |
+            scripts/ci
+            .github/actions/build-infracture-images
+          persist-credentials: false
+
+      - name: Validate channel, SHA and tag invariants
+        id: validate
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          SOURCE_BRANCH: ${{ inputs.source_branch }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+          TAGS: ${{ inputs.tags }}
+        run: |
+          ./_ci/scripts/ci/validate-publish-inputs.sh \
+            --channel "${CHANNEL}" \
+            --source-branch "${SOURCE_BRANCH}" \
+            --commit-sha "${COMMIT_SHA}" \
+            --tags "${TAGS}" \
+            --github-output "${GITHUB_OUTPUT}"
+
+      - name: Verify DockerHub token is configured for publication
+        id: check-credentials
+        if: inputs.publish
+        env:
+          HAS_TOKEN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
+        run: |
+          if [ "${HAS_TOKEN}" != "true" ]; then
+            printf 'DOCKERHUB_TOKEN secret must be configured before publishing to DockerHub.\n' >&2
+            exit 1
+          fi
+
+      - name: Checkout exact target commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit_sha }}
+          path: target
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Assert checked-out HEAD matches target commit
+        env:
+          EXPECTED_SHA: ${{ inputs.commit_sha }}
+        run: |
+          actual_sha="$(git -C target rev-parse HEAD)"
+          if [ "${actual_sha}" != "${EXPECTED_SHA}" ]; then
+            printf 'Checked-out SHA %s does not match requested SHA %s.\n' "${actual_sha}" "${EXPECTED_SHA}" >&2
+            exit 1
+          fi
+
+      - name: Set up pinned Docker Compose CLI
+        uses: docker/setup-compose-action@v2
+        with:
+          version: v5.8.1
+
+      - name: Pre-flight render and dry-run Compose OCI before building images
+        env:
+          PRIMARY_TAG: ${{ steps.validate.outputs.primary_tag }}
+          CHANNEL: ${{ inputs.channel }}
+          SOURCE_BRANCH: ${{ inputs.source_branch }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+          BUILD_DATE: ${{ inputs.build_date }}
+          APP_VERSION: ${{ inputs.app_version }}
+        run: |
+          ./_ci/scripts/ci/render-oci-compose.sh \
+            --source target/docker/docker-compose.yml \
+            --output rendered/preflight-compose.yml \
+            --namespace "${DOCKERHUB_NAMESPACE}" \
+            --image-tag "${PRIMARY_TAG}" \
+            --channel "${CHANNEL}" \
+            --branch "${SOURCE_BRANCH}" \
+            --commit "${COMMIT_SHA}" \
+            --build-date "${BUILD_DATE}" \
+            --app-version "${APP_VERSION}"
+          docker compose -f rendered/preflight-compose.yml config --quiet
+          dry_out="$(docker compose -f rendered/preflight-compose.yml publish --dry-run --yes "docker.io/${DOCKERHUB_NAMESPACE}/infracture-compose:${PRIMARY_TAG}" </dev/null 2>&1)" \
+            || { printf '%s\n' "${dry_out}" >&2; exit 1; }
+          printf '%s\n' "${dry_out}"
+          printf '%s\n' "${dry_out}" | grep -Fq "published"
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Pre-flight build all four multi-arch images without pushing
+        uses: ./_ci/.github/actions/build-infracture-images
+        with:
+          target_dir: target
+          platforms: ${{ env.TARGET_PLATFORMS }}
+          push: "false"
+          app_refs: ${{ steps.validate.outputs.app_refs }}
+          demo_app_refs: ${{ steps.validate.outputs.demo_app_refs }}
+          load_balancer_refs: ${{ steps.validate.outputs.load_balancer_refs }}
+          load_generator_refs: ${{ steps.validate.outputs.load_generator_refs }}
+          app_version: ${{ inputs.app_version }}
+          commit_sha: ${{ inputs.commit_sha }}
+          build_date: ${{ inputs.build_date }}
+          channel: ${{ inputs.channel }}
+          branch_label: ${{ steps.validate.outputs.branch_label }}
+
+      - name: Log in to DockerHub
+        if: inputs.publish
+        uses: docker/login-action@v4
+        with:
+          username: ${{ env.DOCKERHUB_NAMESPACE }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Push all four multi-arch images from builder cache
+        id: push_images
+        if: inputs.publish
+        uses: ./_ci/.github/actions/build-infracture-images
+        with:
+          target_dir: target
+          platforms: ${{ env.TARGET_PLATFORMS }}
+          push: "true"
+          app_refs: ${{ steps.validate.outputs.app_refs }}
+          demo_app_refs: ${{ steps.validate.outputs.demo_app_refs }}
+          load_balancer_refs: ${{ steps.validate.outputs.load_balancer_refs }}
+          load_generator_refs: ${{ steps.validate.outputs.load_generator_refs }}
+          app_version: ${{ inputs.app_version }}
+          commit_sha: ${{ inputs.commit_sha }}
+          build_date: ${{ inputs.build_date }}
+          channel: ${{ inputs.channel }}
+          branch_label: ${{ steps.validate.outputs.branch_label }}
+
+      - name: Render digest-pinned Compose and publish OCI artifact
+        if: inputs.publish
+        env:
+          PRIMARY_TAG: ${{ steps.validate.outputs.primary_tag }}
+          TAGS: ${{ inputs.tags }}
+          CHANNEL: ${{ inputs.channel }}
+          SOURCE_BRANCH: ${{ inputs.source_branch }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+          BUILD_DATE: ${{ inputs.build_date }}
+          APP_VERSION: ${{ inputs.app_version }}
+          APP_DIGEST: ${{ steps.push_images.outputs.app_digest }}
+          DEMO_APP_DIGEST: ${{ steps.push_images.outputs.demo_app_digest }}
+          LOAD_BALANCER_DIGEST: ${{ steps.push_images.outputs.load_balancer_digest }}
+          LOAD_GENERATOR_DIGEST: ${{ steps.push_images.outputs.load_generator_digest }}
+        run: |
+          ./_ci/scripts/ci/render-oci-compose.sh \
+            --source target/docker/docker-compose.yml \
+            --output rendered/docker-compose.yml \
+            --namespace "${DOCKERHUB_NAMESPACE}" \
+            --image-tag "${PRIMARY_TAG}" \
+            --channel "${CHANNEL}" \
+            --branch "${SOURCE_BRANCH}" \
+            --commit "${COMMIT_SHA}" \
+            --build-date "${BUILD_DATE}" \
+            --app-version "${APP_VERSION}" \
+            --app-digest "${APP_DIGEST}" \
+            --demo-app-digest "${DEMO_APP_DIGEST}" \
+            --load-balancer-digest "${LOAD_BALANCER_DIGEST}" \
+            --load-generator-digest "${LOAD_GENERATOR_DIGEST}"
+          docker compose -f rendered/docker-compose.yml config --quiet
+          IFS=',' read -r -a tag_list <<< "${TAGS}"
+          for tag in "${tag_list[@]}"; do
+            pub_out="$(docker compose -f rendered/docker-compose.yml publish --yes "docker.io/${DOCKERHUB_NAMESPACE}/infracture-compose:${tag}" </dev/null 2>&1)" \
+              || { printf '%s\n' "${pub_out}" >&2; exit 1; }
+            printf '%s\n' "${pub_out}"
+            printf '%s\n' "${pub_out}" | grep -Fq "published"
+          done
+
+      - name: Verify anonymous pullability and provenance from DockerHub
+        if: inputs.publish
+        env:
+          TAGS: ${{ inputs.tags }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+          APP_DIGEST: ${{ steps.push_images.outputs.app_digest }}
+          DEMO_APP_DIGEST: ${{ steps.push_images.outputs.demo_app_digest }}
+          LOAD_BALANCER_DIGEST: ${{ steps.push_images.outputs.load_balancer_digest }}
+          LOAD_GENERATOR_DIGEST: ${{ steps.push_images.outputs.load_generator_digest }}
+        run: |
+          ./_ci/scripts/ci/verify-published-artifacts.sh \
+            --namespace "${DOCKERHUB_NAMESPACE}" \
+            --tags "${TAGS}" \
+            --commit-sha "${COMMIT_SHA}" \
+            --app-digest "${APP_DIGEST}" \
+            --demo-app-digest "${DEMO_APP_DIGEST}" \
+            --load-balancer-digest "${LOAD_BALANCER_DIGEST}" \
+            --load-generator-digest "${LOAD_GENERATOR_DIGEST}"
+
+      - name: Write publication summary
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          SOURCE_BRANCH: ${{ inputs.source_branch }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+          BUILD_DATE: ${{ inputs.build_date }}
+          APP_VERSION: ${{ inputs.app_version }}
+          TAGS: ${{ inputs.tags }}
+          PRIMARY_TAG: ${{ steps.validate.outputs.primary_tag }}
+          PUBLISHED: ${{ inputs.publish }}
+          APP_DIGEST: ${{ steps.push_images.outputs.app_digest }}
+          DEMO_APP_DIGEST: ${{ steps.push_images.outputs.demo_app_digest }}
+          LOAD_BALANCER_DIGEST: ${{ steps.push_images.outputs.load_balancer_digest }}
+          LOAD_GENERATOR_DIGEST: ${{ steps.push_images.outputs.load_generator_digest }}
+        run: |
+          {
+            printf '## Infracture distribution (%s)\n\n' "${CHANNEL}"
+            printf -- '- **Mode:** %s\n' "$( [ "${PUBLISHED}" = "true" ] && printf 'Published to DockerHub' || printf 'Dry-run (not pushed)' )"
+            printf -- '- **Source branch:** `%s`\n' "${SOURCE_BRANCH}"
+            printf -- '- **Commit SHA:** `%s`\n' "${COMMIT_SHA}"
+            printf -- '- **Build date (UTC):** `%s`\n' "${BUILD_DATE}"
+            printf -- '- **App version:** `%s`\n' "${APP_VERSION}"
+            printf -- '- **Tags:** `%s`\n' "${TAGS}"
+            if [ "${PUBLISHED}" = "true" ]; then
+              printf '\n### Published DockerHub artifacts\n\n'
+              printf '| Artifact | Reference | Digest |\n'
+              printf '| --- | --- | --- |\n'
+              printf '| App image | `docker.io/%s/infracture:%s` | `%s` |\n' "${DOCKERHUB_NAMESPACE}" "${PRIMARY_TAG}" "${APP_DIGEST}"
+              printf '| Demo app | `docker.io/%s/infracture-demo-app:%s` | `%s` |\n' "${DOCKERHUB_NAMESPACE}" "${PRIMARY_TAG}" "${DEMO_APP_DIGEST}"
+              printf '| Load balancer | `docker.io/%s/infracture-load-balancer:%s` | `%s` |\n' "${DOCKERHUB_NAMESPACE}" "${PRIMARY_TAG}" "${LOAD_BALANCER_DIGEST}"
+              printf '| Load generator | `docker.io/%s/infracture-load-generator:%s` | `%s` |\n' "${DOCKERHUB_NAMESPACE}" "${PRIMARY_TAG}" "${LOAD_GENERATOR_DIGEST}"
+              printf '| Compose OCI | `oci://docker.io/%s/infracture-compose:%s` | verified anonymously |\n' "${DOCKERHUB_NAMESPACE}" "${PRIMARY_TAG}"
+              printf '\n### Standalone run command\n\n'
+              printf '```bash\ndocker compose -p infracture-%s -f oci://docker.io/%s/infracture-compose:%s up -d\n```\n' "${CHANNEL}" "${DOCKERHUB_NAMESPACE}" "${PRIMARY_TAG}"
+            fi
+          } >> "${GITHUB_STEP_SUMMARY}"

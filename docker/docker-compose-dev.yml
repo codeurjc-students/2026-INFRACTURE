@@ -150,7 +150,10 @@ services:
       INFRACTURE_EXECUTION_LOAD_BALANCER_IMAGE: ${INFRACTURE_EXECUTION_LOAD_BALANCER_IMAGE:-pruizz/infracture-load-balancer:dev}
       INFRACTURE_EXECUTION_LOAD_GENERATOR_IMAGE: ${INFRACTURE_EXECUTION_LOAD_GENERATOR_IMAGE:-pruizz/infracture-load-generator:dev}
     ports:
-      - "127.0.0.1:${INFRACTURE_HTTPS_PORT:-443}:8443"
+      - target: 8443
+        published: "${INFRACTURE_HTTPS_PORT:-443}"
+        host_ip: 127.0.0.1
+        protocol: tcp
     volumes:
       - infracture-tls-data:/var/lib/infracture/tls
     read_only: true

@@ -228,6 +228,7 @@ Rutas relativas a `frontend/app/`. Los ficheros de `features/*/model/` son los t
 | Fichero | Qué hace |
 | --- | --- |
 | `shared/api/api-fetch.ts` | Todas las llamadas HTTP: añade CSRF, renueva la sesión ante un 401 y convierte los errores en `HttpError`. |
+| `shared/use-cancel-pending-search.ts` | Cancela de forma síncrona una búsqueda diferida al pulsar cualquier enlace (`click` en fase de captura) o al abandonar la ruta. |
 | `components/app-header.tsx`, `components/route-error-view.tsx`, `logo.tsx`, `paged-list.tsx`, `user-avatar.tsx` | Barra superior compartida responsive (Discover, Projects y History con sesión, Admin, catálogo y cuenta/acceso), vista uniforme de errores 404/403/500 con reintento y recuperación, isotipo, lista paginada y la foto de la cuenta en círculo, con las iniciales si no hay. `components/ui/` son los componentes de shadcn sin cambios. |
 
 ### `features/auth`, `features/admin` y `features/projects`
@@ -291,7 +292,8 @@ Rutas relativas a `frontend/app/`. Los ficheros de `features/*/model/` son los t
 | `docker/Dockerfile`, `docker/entrypoint.sh`, `docker/docker-compose.yml`, `docker/docker-compose-dev.yml`, `docker/docker-proxy/haproxy.cfg`, `docker/README.md` | Imagen conjunta multi-etapa (React estático + Spring + CLI de Docker), arranque TLS local (autofirmado persistido o PEM propio), Compose de distribución estable (`0.1`) y desarrollo (`dev`) autocontenidos con `docker-proxy` e inventario de variables. | Distribución local HTTPS/443 y perfil `app` de desarrollo. |
 | `compose.yaml` | Postgres de desarrollo y, con `--profile app`, el proxy y el backend en contenedor. |
 | `backend/eclipse-formatter.xml`, `.zed/settings.json` | El formato único del código Java: Spotless lo comprueba en `./mvnw verify` y jdtls lo aplica al guardar en Zed. |
-| `scripts/` | Arranque de desarrollo y los entornos desechables de las pruebas de integración y de navegador. |
+| `scripts/` | Arranque de desarrollo, entornos desechables de las pruebas de integración y de navegador, y utilidades de publicación OCI en `scripts/ci/` (`resolve-manual-target.sh`, `validate-publish-inputs.sh`, `render-oci-compose.sh`, `verify-published-artifacts.sh` y su suite `test-publish-distribution.sh`). |
+| `.github/workflows/publish-distribution.yml`, `.github/workflows/publish-manual.yml`, `.github/actions/build-infracture-images/` | Flujo compartido de compilación multi-arquitectura (`linux/amd64,linux/arm64`) y publicación en DockerHub (imagen combinada, tres imágenes demo y Compose OCI) con validación anónima final, invocado por el disparador manual `workflow_dispatch`. |
 | `docs/models/execution-lifecycle/` | El modelo TLA+ del ciclo de vida de una ejecución. |
 
 ## Explicaciones visuales
