@@ -228,6 +228,7 @@ Rutas relativas a `frontend/app/`. Los ficheros de `features/*/model/` son los t
 | Fichero | Qué hace |
 | --- | --- |
 | `shared/api/api-fetch.ts` | Todas las llamadas HTTP: añade CSRF, renueva la sesión ante un 401 y convierte los errores en `HttpError`. |
+| `shared/use-cancel-pending-search.ts` | Cancela de forma síncrona una búsqueda diferida al pulsar cualquier enlace (`click` en fase de captura) o al abandonar la ruta. |
 | `components/app-header.tsx`, `components/route-error-view.tsx`, `logo.tsx`, `paged-list.tsx`, `user-avatar.tsx` | Barra superior compartida responsive (Discover, Projects y History con sesión, Admin, catálogo y cuenta/acceso), vista uniforme de errores 404/403/500 con reintento y recuperación, isotipo, lista paginada y la foto de la cuenta en círculo, con las iniciales si no hay. `components/ui/` son los componentes de shadcn sin cambios. |
 
 ### `features/auth`, `features/admin` y `features/projects`

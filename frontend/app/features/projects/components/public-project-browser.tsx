@@ -1,7 +1,8 @@
 import { ArrowUpDownIcon, SearchIcon, XIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Form, Link, useNavigate, useNavigation } from "react-router";
 import PagedList from "~/components/paged-list";
+import { useCancelPendingSearch } from "~/shared/use-cancel-pending-search";
 import { buttonVariants } from "~/components/ui/button";
 import {
   InputGroup,
@@ -95,14 +96,7 @@ export default function PublicProjectBrowser({
     setSearchValue(q);
   }
 
-  // A pending search would cancel the navigation to another page, so it is dropped when one starts.
-  useEffect(() => {
-    return () => {
-      if (debounceRef.current !== null) {
-        clearTimeout(debounceRef.current);
-      }
-    };
-  }, [leaving]);
+  useCancelPendingSearch(debounceRef, leaving);
 
   function updateQuery(nextQ: string, nextSort: PublicProjectSort) {
     if (debounceRef.current !== null) {
