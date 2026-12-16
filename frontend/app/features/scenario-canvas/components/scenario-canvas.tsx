@@ -424,6 +424,11 @@ function Editor({
   const { minZoom, fitToBoard } = useBoardViewport();
   // Screen state that is not part of the graph.
   const area = useRef<HTMLDivElement>(null);
+  const inspectorRef = useRef<HTMLElement>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const focusInspectorOnOpenRef = useRef(false);
+  const restoreFocusOnCloseRef = useRef(false);
+  const wasPanelOpenRef = useRef(false);
   const [resolving, setResolving] = useState(false);
   const [dragging, setDragging] = useState(false);
   // What the side panel shows when no node is selected.
@@ -596,15 +601,96 @@ function Editor({
     (issue) => issue.severity === "ERROR",
   ).length;
 
-  // Selecting a component replaces the details or the issues in the side panel.
+  // Selecting a component replaces the details or the issues in the side panel and clears any stale header trigger.
   useEffect(() => {
-    if (selected) setPanel(null);
+    if (selected) {
+      setPanel(null);
+      returnFocusRef.current = null;
+    }
   }, [selected]);
 
+  // Move focus into the side panel only when opened from a header button and without stealing
+  // focus from an auto-focused field (such as ScenarioDetails). On close or node deletion,
+  // restore focus so it never falls orphaned onto document.body.
+  useEffect(() => {
+    const wasOpen = wasPanelOpenRef.current;
+    wasPanelOpenRef.current = panelOpen;
+    if (!panelOpen) {
+      if (
+        wasOpen &&
+        (restoreFocusOnCloseRef.current ||
+          document.activeElement === document.body)
+      ) {
+        restoreFocusOnCloseRef.current = false;
+        const target = returnFocusRef.current;
+        returnFocusRef.current = null;
+        if (target && target.isConnected) {
+          target.focus();
+        } else {
+          area.current?.focus();
+        }
+      } else {
+        restoreFocusOnCloseRef.current = false;
+        returnFocusRef.current = null;
+      }
+      return;
+    }
+    if (focusInspectorOnOpenRef.current) {
+      focusInspectorOnOpenRef.current = false;
+      const aside = inspectorRef.current;
+      if (aside && !aside.contains(document.activeElement)) {
+        aside.focus();
+      }
+      if (
+        typeof window !== "undefined" &&
+        window.matchMedia?.("(max-width: 1023px)").matches
+      ) {
+        aside?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+      }
+    }
+  }, [panelOpen, panel]);
+
   // Opens the details or the issues in the side panel, or closes them when already open.
-  function togglePanel(next: "details" | "issues" | "load" | "activity") {
+  function togglePanel(
+    next: "details" | "issues" | "load" | "activity",
+    trigger?: HTMLElement | null,
+  ) {
+    const closing = panel === next && !selected;
+    if (closing) {
+      closeInspector();
+      return;
+    }
+    if (trigger) {
+      returnFocusRef.current = trigger;
+    } else if (document.activeElement instanceof HTMLElement) {
+      returnFocusRef.current = document.activeElement;
+    }
+    focusInspectorOnOpenRef.current = true;
     if (selected) select(null);
-    setPanel(panel === next && !selected ? null : next);
+    setPanel(next);
+  }
+
+  // Closes any open inspector panel (via Escape or Close button) and restores focus safely.
+  function closeInspector() {
+    if (selected) {
+      const nodeEl = area.current?.querySelector<HTMLElement>(
+        `.react-flow__node[data-id="${CSS.escape(selected.id)}"]`,
+      );
+      returnFocusRef.current = nodeEl ?? null;
+    }
+    restoreFocusOnCloseRef.current = true;
+    focusInspectorOnOpenRef.current = false;
+    if (selected) select(null);
+    setPanel(null);
+  }
+
+  // Ensures deleting the inspected component restores focus to the canvas rather than document.body.
+  function dispatchFromInspector(action: Parameters<typeof dispatch>[0]) {
+    if (action.type === "removed") {
+      returnFocusRef.current = null;
+      restoreFocusOnCloseRef.current = true;
+    }
+    dispatch(action);
   }
 
   // Selects one node, or none with null, the same way a click on the canvas does.
@@ -795,7 +881,7 @@ function Editor({
   return (
     <div className="flex min-h-svh flex-col bg-background lg:h-svh">
       {/* Top bar: logo, breadcrumb, issues, details and save. */}
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b px-2 sm:gap-3 sm:px-3">
+      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-2 py-2 sm:h-14 sm:flex-nowrap sm:gap-3 sm:px-3 sm:py-0">
         <Link
           to="/"
           aria-label="Infracture home"
@@ -803,7 +889,10 @@ function Editor({
         >
           <Logo markOnly className="h-[18px] w-auto" />
         </Link>
-        <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
+        <nav
+          aria-label="Breadcrumb"
+          className="min-w-0 flex-1 max-sm:basis-40"
+        >
           <ol className="flex min-w-0 items-center gap-1.5 text-sm max-sm:flex-col max-sm:items-start max-sm:gap-0">
             <li className="max-w-full min-w-12 truncate text-muted-foreground max-sm:text-xs">
               <Link to={`/projects/${project.id}`} className={CRUMB_LINK}>
@@ -826,98 +915,100 @@ function Editor({
             </li>
           </ol>
         </nav>
-        {state.issues.length > 0 && (
+        <div className="ml-auto flex flex-wrap items-center gap-1.5 sm:flex-nowrap sm:gap-2">
+          {state.issues.length > 0 && (
+            <Button
+              type="button"
+              variant="ghost"
+              aria-pressed={panel === "issues" && !selected}
+              onClick={(event) => togglePanel("issues", event.currentTarget)}
+              aria-label={`${
+                state.issues.length === 1
+                  ? "1 issue"
+                  : `${state.issues.length} issues`
+              }${state.dirty ? ", from the last save" : ""}`}
+              title={
+                state.dirty
+                  ? "Issues from the last save; save to check your changes"
+                  : "Show the issues"
+              }
+              className={`font-mono tabular-nums aria-pressed:bg-accent dark:aria-pressed:bg-accent ${
+                errorCount > 0
+                  ? "text-destructive pointer-fine:hover:text-destructive"
+                  : "text-degraded-text pointer-fine:hover:text-degraded-text"
+              } ${state.dirty ? "opacity-60" : ""}`}
+            >
+              {errorCount > 0 ? (
+                <CircleXIcon data-icon="inline-start" />
+              ) : (
+                <TriangleAlertIcon data-icon="inline-start" />
+              )}
+              {state.issues.length}
+            </Button>
+          )}
           <Button
             type="button"
             variant="ghost"
-            aria-pressed={panel === "issues" && !selected}
-            onClick={() => togglePanel("issues")}
-            aria-label={`${
-              state.issues.length === 1
-                ? "1 issue"
-                : `${state.issues.length} issues`
-            }${state.dirty ? ", from the last save" : ""}`}
-            title={
-              state.dirty
-                ? "Issues from the last save; save to check your changes"
-                : "Show the issues"
-            }
-            className={`font-mono tabular-nums aria-pressed:bg-accent dark:aria-pressed:bg-accent ${
-              errorCount > 0
-                ? "text-destructive pointer-fine:hover:text-destructive"
-                : "text-degraded-text pointer-fine:hover:text-degraded-text"
-            } ${state.dirty ? "opacity-60" : ""}`}
-          >
-            {errorCount > 0 ? (
-              <CircleXIcon data-icon="inline-start" />
-            ) : (
-              <TriangleAlertIcon data-icon="inline-start" />
-            )}
-            {state.issues.length}
-          </Button>
-        )}
-        <Button
-          type="button"
-          variant="ghost"
-          aria-pressed={panel === "load" && !selected}
-          onClick={() => togglePanel("load")}
-          aria-label="Load"
-          title="Scenario load"
-          size="icon"
-          className="text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground dark:aria-pressed:bg-accent"
-        >
-          <GaugeIcon />
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          aria-pressed={panel === "details" && !selected}
-          onClick={() => togglePanel("details")}
-          aria-label="Details"
-          title="Scenario details"
-          size="icon"
-          className="text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground dark:aria-pressed:bg-accent"
-        >
-          <InfoIcon />
-        </Button>
-        {experiment.execution && (
-          <Button
-            type="button"
-            variant="ghost"
-            aria-pressed={panel === "activity" && !selected}
-            onClick={() => togglePanel("activity")}
-            aria-label="Activity"
-            title="What happened in the experiment"
+            aria-pressed={panel === "load" && !selected}
+            onClick={(event) => togglePanel("load", event.currentTarget)}
+            aria-label="Load"
+            title="Scenario load"
             size="icon"
             className="text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground dark:aria-pressed:bg-accent"
           >
-            <ActivityIcon />
+            <GaugeIcon />
           </Button>
-        )}
-        {experiment.execution && (
-          <ExecutionBadge execution={experiment.execution} />
-        )}
-        <SaveStatus state={state} />
-        <Button
-          type="button"
-          onClick={() => save()}
-          disabled={!canSave}
-          aria-keyshortcuts="Meta+S Control+S"
-          title={`Save the graph (${isMac ? "⌘S" : "Ctrl S"})`}
-          className="min-w-20 px-3"
-        >
-          <SaveButtonContent saving={saving} dirty={state.dirty} />
-        </Button>
-        <RunButton
-          active={experiment.active}
-          stopping={experiment.stopping}
-          retryCleanup={experiment.retryCleanup}
-          pending={experiment.pending}
-          blockedBy={runBlocker}
-          unsaved={state.dirty}
-          onRun={() => void run()}
-          onStop={experiment.stop}
-        />
+          <Button
+            type="button"
+            variant="ghost"
+            aria-pressed={panel === "details" && !selected}
+            onClick={(event) => togglePanel("details", event.currentTarget)}
+            aria-label="Details"
+            title="Scenario details"
+            size="icon"
+            className="text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground dark:aria-pressed:bg-accent"
+          >
+            <InfoIcon />
+          </Button>
+          {experiment.execution && (
+            <Button
+              type="button"
+              variant="ghost"
+              aria-pressed={panel === "activity" && !selected}
+              onClick={(event) => togglePanel("activity", event.currentTarget)}
+              aria-label="Activity"
+              title="What happened in the experiment"
+              size="icon"
+              className="text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground dark:aria-pressed:bg-accent"
+            >
+              <ActivityIcon />
+            </Button>
+          )}
+          {experiment.execution && (
+            <ExecutionBadge execution={experiment.execution} />
+          )}
+          <SaveStatus state={state} />
+          <Button
+            type="button"
+            onClick={() => save()}
+            disabled={!canSave}
+            aria-keyshortcuts="Meta+S Control+S"
+            title={`Save the graph (${isMac ? "⌘S" : "Ctrl S"})`}
+            className="min-w-20 px-3"
+          >
+            <SaveButtonContent saving={saving} dirty={state.dirty} />
+          </Button>
+          <RunButton
+            active={experiment.active}
+            stopping={experiment.stopping}
+            retryCleanup={experiment.retryCleanup}
+            pending={experiment.pending}
+            blockedBy={runBlocker}
+            unsaved={state.dirty}
+            onRun={() => void run()}
+            onStop={experiment.stop}
+          />
+        </div>
       </header>
 
       <div
@@ -940,6 +1031,7 @@ function Editor({
         {/* Centre: the canvas. The wrapper receives templates dragged from the list. */}
         <div
           ref={area}
+          tabIndex={-1}
           onDragOver={(event) => {
             if (!readOnly && event.dataTransfer.types.includes(TEMPLATE_MIME)) {
               event.preventDefault();
@@ -955,7 +1047,7 @@ function Editor({
             }
           }}
           onDrop={drop}
-          className="relative min-h-0 max-lg:h-[60svh]"
+          className="relative min-h-0 outline-none max-lg:h-[60svh]"
         >
           {/* Controlled React Flow: it reports moves, selections and deletions through onNodesChange,
               and the reducer decides. The extents and zoom limits keep everything on the board. */}
@@ -1295,8 +1387,21 @@ function Editor({
         {/* Right: the selected node's configuration, the issues, the scenario details or the load. */}
         {panelOpen && (
           <aside
+            ref={inspectorRef}
+            tabIndex={-1}
             aria-label="Inspector"
-            className="min-h-0 overflow-y-auto border-t p-4 lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:border-t-0 lg:border-l lg:p-5"
+            onKeyDown={(event) => {
+              if (event.key !== "Escape") return;
+              if (
+                event.target instanceof HTMLInputElement ||
+                event.target instanceof HTMLTextAreaElement
+              ) {
+                return;
+              }
+              event.preventDefault();
+              closeInspector();
+            }}
+            className="min-h-0 overflow-y-auto border-t p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:border-t-0 lg:border-l lg:p-5"
           >
             {selected && (
               <NodeInspector
@@ -1322,8 +1427,8 @@ function Editor({
                 counters={selectedCounters}
                 backends={selectedBackends}
                 readOnly={readOnly}
-                dispatch={dispatch}
-                onClose={() => select(null)}
+                dispatch={dispatchFromInspector}
+                onClose={closeInspector}
               />
             )}
             {!selected && panel === "issues" && (
@@ -1332,7 +1437,7 @@ function Editor({
                 stale={state.dirty}
                 onLocate={locate}
                 onLocateLoad={() => setPanel("load")}
-                onClose={() => setPanel(null)}
+                onClose={closeInspector}
               />
             )}
             {!selected && panel === "load" && (
@@ -1347,8 +1452,8 @@ function Editor({
                 )}
                 execution={experiment.execution}
                 readOnly={readOnly}
-                dispatch={dispatch}
-                onClose={() => setPanel(null)}
+                dispatch={dispatchFromInspector}
+                onClose={closeInspector}
               />
             )}
             {!selected && panel === "activity" && experiment.execution && (
@@ -1357,7 +1462,7 @@ function Editor({
                 events={experiment.events}
                 stream={experiment.stream}
                 resetNotice={experiment.resetNotice}
-                onClose={() => setPanel(null)}
+                onClose={closeInspector}
               />
             )}
             {!selected && panel === "details" && (
@@ -1365,7 +1470,7 @@ function Editor({
                 scenario={scenario}
                 revision={state.revision}
                 readOnly={readOnly}
-                onClose={() => setPanel(null)}
+                onClose={closeInspector}
               />
             )}
           </aside>

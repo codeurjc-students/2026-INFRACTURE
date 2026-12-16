@@ -110,7 +110,6 @@ public class SecurityConfig {
         if (!HttpMethod.GET.matches(method) && !HttpMethod.HEAD.matches(method)) {
             return false;
         }
-        String path = request.getRequestURI().substring(request.getContextPath().length());
-        return !SpaWebConfig.isReservedBackendPath(path);
+        return !SpaWebConfig.isReservedBackendPath(SpaWebConfig.applicationPath(request));
     }
 }

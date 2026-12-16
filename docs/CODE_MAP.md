@@ -92,7 +92,7 @@ Rutas relativas a `backend/src/main/java/es/codeurjc/infracture/`. Los `*DTO` so
 | `RepositoryUserDetailsService` | Carga el usuario por correo en el login y por id y versión desde un token. | Autenticación. |
 | `AuthenticatedUser` | La cuenta autenticada: id, versión de token y correo actual. | Filtro JWT, controladores. |
 | `JwtTokenProvider` | Crea, firma, lee y valida los tokens de acceso y renovación. | `UserLoginService`, `JwtRequestFilter`. |
-| `JwtRequestFilter` | Autentica cada petición con el token de la cookie. | `SecurityConfig`. |
+| `JwtRequestFilter` | Autentica cada petición a rutas reservadas de backend con el token de la cookie; ignora rutas SPA y deja propagar fallos ajenos a autenticación para responder 500 en lugar de 401. | `SecurityConfig`. |
 | `UserLoginService` | Inicia sesión, renueva y cierra, escribiendo o borrando las cookies `HttpOnly` (con `Secure` en HTTPS mediante `infracture.security.secure-cookies`). | `AuthController`. |
 | `UnauthorizedHandlerJwt` | Responde 401 cuando falta una sesión válida. | `SecurityConfig`. |
 | `LoginRequest`, `AuthResponse`, `TokenType` | Cuerpo del login, respuesta y tipo de token. | `AuthController`, `UserLoginService`. |
@@ -200,6 +200,7 @@ Rutas relativas a `backend/src/main/java/es/codeurjc/infracture/`. Los `*DTO` so
 | --- | --- | --- |
 | `ConflictException`, `InvalidDataException`, `NotFoundException` | Errores de negocio comunes: 409, 400 y 404. | Todos los servicios. |
 | `ApiExceptionHandler` | Traduce cualquier error a `application/problem+json` con un mensaje claro ([ADR 0024](adr/0024-errores-de-la-api-como-problemdetail.md)); el almacenamiento caído es un 503. | Spring. |
+| `ApiErrorController` | Sustituye al `BasicErrorController` de Spring Boot en `/error` (`@Hidden`) para que despachos de error de contenedor respondan `application/problem+json` sin HTML Whitelabel ni detalles internos. | Contenedor / Spring MVC. |
 | `SpaWebConfig` | Sirve los ficheros estáticos de React (`/assets/**` con caché inmutable y rutas profundas a `index.html` con `no-cache`) sin interceptar `/api`, `/actuator`, `/v3`, `/swagger-ui` ni `/error`, y comparte esa guarda con `SecurityConfig`. | Spring MVC, `SecurityConfig`. |
 | `storage/ObjectStorage`, `StoredObject` | Guarda, lee, borra y lista ficheros por clave; el resto del código no sabe qué servidor hay detrás ([ADR 0033](adr/0033-rustfs-como-almacenamiento-s3.md)). | `AvatarService`, `ProjectCoverService`. |
 | `storage/S3ObjectStorage`, `StorageConfiguration` | Implementación con el SDK de AWS sobre un bucket que crea en la primera escritura, y el único `S3Client` con *timeouts* acotados, configurado con `infracture.storage.*`. | Spring. |
@@ -214,7 +215,7 @@ Rutas relativas a `frontend/app/`. Los ficheros de `features/*/model/` son los t
 
 | Fichero | Qué hace |
 | --- | --- |
-| `home.tsx`, `component-catalogue.tsx` | Portada con estado actual y accesos coherentes, y catálogo público de plantillas. |
+| `home.tsx`, `component-catalogue.tsx`, `not-found.tsx` | Portada con estado actual y accesos coherentes por actor, catálogo público de plantillas dentro de `public-layout` y página 404 integrada para URLs desconocidas. |
 | `public-layout.tsx`, `discover.tsx`, `public-project.tsx`, `public-scenario.tsx`, `public-profile.tsx` | Layout público con sesión opcional, descubrimiento paginado con búsqueda dinámica y orden (`recent`/`name`), detalle público solo lectura con escenarios paginados, visor de grafos públicos solo lectura (`/discover/:projectId/scenarios/:scenarioId`) y perfil público de cuentas activas con avatar y proyectos publicados. |
 | `register.tsx`, `login.tsx`, `logout.tsx`, `account.tsx`, `admin-accounts.tsx`, `admin-projects.tsx`, `admin-project.tsx`, `admin-scenario.tsx`, `admin-catalogue.tsx` | Alta, inicio y cierre de sesión, página de cuenta propia y paneles administrativos de cuentas (`/admin/accounts`), proyectos ajenos acotados (`/admin/projects`, detalle y visor de grafo solo lectura) y catálogo fijo (`/admin/catalogue`) con guarda de rol `ADMIN`. |
 | `private-layout.tsx` | Envuelve las páginas privadas y exige sesión (`requireUser`). |
@@ -227,7 +228,7 @@ Rutas relativas a `frontend/app/`. Los ficheros de `features/*/model/` son los t
 | Fichero | Qué hace |
 | --- | --- |
 | `shared/api/api-fetch.ts` | Todas las llamadas HTTP: añade CSRF, renueva la sesión ante un 401 y convierte los errores en `HttpError`. |
-| `components/app-header.tsx`, `logo.tsx`, `paged-list.tsx`, `user-avatar.tsx` | Barra superior compartida (Discover, Projects y History con sesión, catálogo y cuenta/acceso), isotipo, lista paginada y la foto de la cuenta en círculo, con las iniciales si no hay. `components/ui/` son los componentes de shadcn sin cambios. |
+| `components/app-header.tsx`, `components/route-error-view.tsx`, `logo.tsx`, `paged-list.tsx`, `user-avatar.tsx` | Barra superior compartida responsive (Discover, Projects y History con sesión, Admin, catálogo y cuenta/acceso), vista uniforme de errores 404/403/500 con reintento y recuperación, isotipo, lista paginada y la foto de la cuenta en círculo, con las iniciales si no hay. `components/ui/` son los componentes de shadcn sin cambios. |
 
 ### `features/auth`, `features/admin` y `features/projects`
 

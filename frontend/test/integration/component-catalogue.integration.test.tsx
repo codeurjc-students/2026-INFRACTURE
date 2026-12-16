@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import ComponentCatalogueRoute, { clientLoader } from "~/routes/component-catalogue";
@@ -35,7 +36,16 @@ it("renders catalogue data persisted by the real backend", async () => {
   expect(loaderData.componentTemplates.page)
     .toEqual({ size: 10, number: 0, totalElements: 12, totalPages: 2 });
 
-  render(<ComponentCatalogueRoute loaderData={loaderData} />);
+  const router = createMemoryRouter(
+    [
+      {
+        path: "/catalogue",
+        Component: () => <ComponentCatalogueRoute loaderData={loaderData} />,
+      },
+    ],
+    { initialEntries: ["/catalogue"] },
+  );
+  render(<RouterProvider router={router} />);
 
   expect(
     screen.getByRole("heading", { name: "HTTP Service" }),

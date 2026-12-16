@@ -1,9 +1,13 @@
 import type { Route } from "./+types/execution-history";
 import { ArrowUpDownIcon, XIcon } from "lucide-react";
-import { Link, useNavigate, useRevalidator } from "react-router";
+import { Link, useNavigate, useRevalidator, useRouteError } from "react-router";
 import AppHeader from "~/components/app-header";
 import PagedList from "~/components/paged-list";
-import { Button, buttonVariants } from "~/components/ui/button";
+import RouteErrorView, {
+  isUnauthorizedError,
+  SessionExpiredView,
+} from "~/components/route-error-view";
+import { buttonVariants } from "~/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -162,28 +166,35 @@ function HistoryPage({
 }
 
 export function ErrorBoundary() {
+  const error = useRouteError();
   const revalidator = useRevalidator();
 
   return (
     <HistoryPage>
-      <section className="flex flex-col items-start gap-4 rounded-xl border bg-card p-5 sm:p-8">
-        <h2 className="type-page-title">History unavailable</h2>
-        <p
-          role="alert"
-          className="max-w-[52ch] type-body text-muted-foreground"
-        >
-          Your execution history could not be loaded. Try again in a moment.
-        </p>
-        <Button
-          type="button"
-          size="lg"
-          className="px-4"
-          onClick={() => revalidator.revalidate()}
-          disabled={revalidator.state === "loading"}
-        >
-          {revalidator.state === "loading" ? "Loading…" : "Try again"}
-        </Button>
-      </section>
+      {isUnauthorizedError(error) ? (
+        <SessionExpiredView headingLevel="h2" />
+      ) : (
+        <RouteErrorView
+          title="History unavailable"
+          description="Your execution history could not be loaded. Try again in a moment."
+          alert
+          headingLevel="h2"
+          onRetry={() => revalidator.revalidate()}
+          retrying={revalidator.state === "loading"}
+          actions={
+            <Link
+              to="/projects"
+              className={buttonVariants({
+                variant: "outline",
+                size: "lg",
+                className: "px-4",
+              })}
+            >
+              Go to your projects
+            </Link>
+          }
+        />
+      )}
     </HistoryPage>
   );
 }

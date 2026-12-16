@@ -1,5 +1,6 @@
 package es.codeurjc.infracture.shared.api;
 
+import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.Arrays;
@@ -11,11 +12,13 @@ import org.springframework.http.CacheControl;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.resource.PathResourceResolver;
+import org.springframework.web.util.UrlPathHelper;
 
 @Configuration
 public class SpaWebConfig implements WebMvcConfigurer {
 
     private static final List<String> RESERVED_PREFIXES = List.of("api", "actuator", "v3", "swagger-ui", "error");
+    private static final UrlPathHelper URL_PATH_HELPER = new UrlPathHelper();
 
     private final String[] staticLocations;
 
@@ -26,6 +29,10 @@ public class SpaWebConfig implements WebMvcConfigurer {
                 .filter(location -> !location.isEmpty())
                 .map(location -> location.endsWith("/") ? location : location + "/")
                 .toArray(String[]::new);
+    }
+
+    public static String applicationPath(HttpServletRequest request) {
+        return URL_PATH_HELPER.getPathWithinApplication(request);
     }
 
     public static boolean isReservedBackendPath(String rawPath) {

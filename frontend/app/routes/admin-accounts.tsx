@@ -7,9 +7,14 @@ import {
   useNavigate,
   useNavigation,
   useRevalidator,
+  useRouteError,
 } from "react-router";
 import PagedList from "~/components/paged-list";
-import { Button, buttonVariants } from "~/components/ui/button";
+import RouteErrorView, {
+  isUnauthorizedError,
+  SessionExpiredView,
+} from "~/components/route-error-view";
+import { buttonVariants } from "~/components/ui/button";
 import {
   InputGroup,
   InputGroupAddon,
@@ -33,6 +38,7 @@ import {
 } from "~/features/admin/api/admin-user-service";
 import AdminAccountRow from "~/features/admin/components/admin-account-row";
 import AdminPage from "~/features/admin/components/admin-page";
+import { AdminForbiddenSection } from "~/features/admin/components/admin-project-error";
 import PendingAccountDeletions, {
   type RequestedAccountDeletion,
 } from "~/features/admin/components/pending-account-deletions";
@@ -143,18 +149,11 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   }
 }
 
-function AdminAccountsPage({
-  children,
-  showNav = true,
-}: {
-  children: React.ReactNode;
-  showNav?: boolean;
-}) {
+function AdminAccountsPage({ children }: { children: React.ReactNode }) {
   return (
     <AdminPage
       title="Account administration"
       description="Review registered accounts. Edit display names, remove profile photos, deactivate and reactivate accounts, or permanently delete ordinary accounts. Email, username, password and role remain protected."
-      showNav={showNav}
     >
       {children}
     </AdminPage>
@@ -162,28 +161,23 @@ function AdminAccountsPage({
 }
 
 export function ErrorBoundary() {
+  const error = useRouteError();
   const revalidator = useRevalidator();
 
   return (
     <AdminAccountsPage>
-      <section className="flex flex-col items-start gap-4 rounded-xl border bg-card p-5 sm:p-8">
-        <h2 className="type-page-title">Accounts unavailable</h2>
-        <p
-          role="alert"
-          className="max-w-[52ch] type-body text-muted-foreground"
-        >
-          Account administration could not be loaded. Try again in a moment.
-        </p>
-        <Button
-          type="button"
-          size="lg"
-          className="px-4"
-          onClick={() => revalidator.revalidate()}
-          disabled={revalidator.state === "loading"}
-        >
-          {revalidator.state === "loading" ? "Loading…" : "Try again"}
-        </Button>
-      </section>
+      {isUnauthorizedError(error) ? (
+        <SessionExpiredView headingLevel="h2" />
+      ) : (
+        <RouteErrorView
+          title="Accounts unavailable"
+          description="Account administration could not be loaded. Try again in a moment."
+          alert
+          headingLevel="h2"
+          onRetry={() => revalidator.revalidate()}
+          retrying={revalidator.state === "loading"}
+        />
+      )}
     </AdminAccountsPage>
   );
 }
@@ -224,23 +218,11 @@ export default function AdminAccountsRoute({
 
   if (loaderData.forbidden) {
     return (
-      <AdminAccountsPage showNav={false}>
-        <section className="flex flex-col items-start gap-4 rounded-xl border bg-card p-5 sm:p-8">
-          <h2 className="type-page-title">Administrator access required</h2>
-          <p
-            role="alert"
-            className="max-w-[52ch] type-body text-muted-foreground"
-          >
-            You do not have permission to access account administration.
-          </p>
-          <Link
-            to="/projects"
-            className={buttonVariants({ variant: "outline" })}
-          >
-            Back to projects
-          </Link>
-        </section>
-      </AdminAccountsPage>
+      <AdminForbiddenSection
+        title="Account administration"
+        description="Review registered accounts. Edit display names, remove profile photos, deactivate and reactivate accounts, or permanently delete ordinary accounts. Email, username, password and role remain protected."
+        message="You do not have permission to access account administration."
+      />
     );
   }
 

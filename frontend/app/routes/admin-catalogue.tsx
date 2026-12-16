@@ -1,8 +1,12 @@
 import type { Route } from "./+types/admin-catalogue";
-import { Link, useRevalidator } from "react-router";
-import { Button, buttonVariants } from "~/components/ui/button";
+import { useRevalidator, useRouteError } from "react-router";
+import RouteErrorView, {
+  isUnauthorizedError,
+  SessionExpiredView,
+} from "~/components/route-error-view";
 import { getAdminComponentTemplates } from "~/features/admin/api/admin-catalogue-service";
 import AdminPage from "~/features/admin/components/admin-page";
+import { AdminForbiddenSection } from "~/features/admin/components/admin-project-error";
 import AdminTemplateRow from "~/features/admin/components/admin-template-row";
 import { requireUser } from "~/features/auth/session";
 import { HttpError } from "~/shared/api/api-fetch";
@@ -30,18 +34,11 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   }
 }
 
-function AdminCataloguePage({
-  children,
-  showNav = true,
-}: {
-  children: React.ReactNode;
-  showNav?: boolean;
-}) {
+function AdminCataloguePage({ children }: { children: React.ReactNode }) {
   return (
     <AdminPage
       title="Catalogue administration"
       description="Manage the system component catalogue. Rename templates or disable them to block new nodes and Run while preserving existing saved scenarios and history."
-      showNav={showNav}
     >
       {children}
     </AdminPage>
@@ -49,28 +46,23 @@ function AdminCataloguePage({
 }
 
 export function ErrorBoundary() {
+  const error = useRouteError();
   const revalidator = useRevalidator();
 
   return (
     <AdminCataloguePage>
-      <section className="flex flex-col items-start gap-4 rounded-xl border bg-card p-5 sm:p-8">
-        <h2 className="type-page-title">Catalogue unavailable</h2>
-        <p
-          role="alert"
-          className="max-w-[52ch] type-body text-muted-foreground"
-        >
-          Catalogue administration could not be loaded. Try again in a moment.
-        </p>
-        <Button
-          type="button"
-          size="lg"
-          className="px-4"
-          onClick={() => revalidator.revalidate()}
-          disabled={revalidator.state === "loading"}
-        >
-          {revalidator.state === "loading" ? "Loading…" : "Try again"}
-        </Button>
-      </section>
+      {isUnauthorizedError(error) ? (
+        <SessionExpiredView headingLevel="h2" />
+      ) : (
+        <RouteErrorView
+          title="Catalogue unavailable"
+          description="Catalogue administration could not be loaded. Try again in a moment."
+          alert
+          headingLevel="h2"
+          onRetry={() => revalidator.revalidate()}
+          retrying={revalidator.state === "loading"}
+        />
+      )}
     </AdminCataloguePage>
   );
 }
@@ -80,23 +72,11 @@ export default function AdminCatalogueRoute({
 }: Pick<Route.ComponentProps, "loaderData">) {
   if (loaderData.forbidden) {
     return (
-      <AdminCataloguePage showNav={false}>
-        <section className="flex flex-col items-start gap-4 rounded-xl border bg-card p-5 sm:p-8">
-          <h2 className="type-page-title">Administrator access required</h2>
-          <p
-            role="alert"
-            className="max-w-[52ch] type-body text-muted-foreground"
-          >
-            You do not have permission to access catalogue administration.
-          </p>
-          <Link
-            to="/projects"
-            className={buttonVariants({ variant: "outline" })}
-          >
-            Back to projects
-          </Link>
-        </section>
-      </AdminCataloguePage>
+      <AdminForbiddenSection
+        title="Catalogue administration"
+        description="Manage the system component catalogue. Rename templates or disable them to block new nodes and Run while preserving existing saved scenarios and history."
+        message="You do not have permission to access catalogue administration."
+      />
     );
   }
 

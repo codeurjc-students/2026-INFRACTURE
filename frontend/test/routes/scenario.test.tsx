@@ -2960,4 +2960,109 @@ describe("running the scenario", () => {
     expect(lbBackends).toHaveTextContent("api-1DOWN10 · 0/s");
     expect(lbBackends).toHaveTextContent("api-2UP35 · 5/s");
   });
+
+  it("manages inspector keyboard focus, preserves typed details on Escape, and respects open Select popups", async () => {
+    renderScenario();
+    const loadButton = await screen.findByRole("button", { name: "Load" });
+    loadButton.focus();
+    fireEvent.click(loadButton);
+
+    const inspector = screen.getByRole("complementary", { name: "Inspector" });
+    await waitFor(() => expect(inspector).toHaveFocus());
+
+    // Pressing Escape inside the inspector closes it and returns focus to the triggering button.
+    fireEvent.keyDown(inspector, { key: "Escape" });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("complementary", { name: "Inspector" }),
+      ).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(loadButton).toHaveFocus());
+
+    // Opening Details keeps focus on the auto-focused Name input and Escape inside textarea preserves typed text.
+    const detailsButton = screen.getByRole("button", { name: "Details" });
+    detailsButton.focus();
+    fireEvent.click(detailsButton);
+    const detailsInspector = screen.getByRole("complementary", {
+      name: "Inspector",
+    });
+    const descriptionField = within(detailsInspector).getByLabelText("Description");
+    fireEvent.change(descriptionField, {
+      target: { value: "Unsaved note kept on Escape" },
+    });
+    fireEvent.keyDown(descriptionField, { key: "Escape" });
+    expect(
+      screen.getByRole("complementary", { name: "Inspector" }),
+    ).toBeInTheDocument();
+    expect(descriptionField).toHaveValue("Unsaved note kept on Escape");
+
+    // Clicking Close restores focus back to Details button (never orphaned on document.body).
+    fireEvent.click(
+      within(detailsInspector).getByRole("button", { name: "Close details" }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("complementary", { name: "Inspector" }),
+      ).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(detailsButton).toHaveFocus());
+
+    // With a Base UI Select popup open inside NodeInspector, Escape closes the popup without closing the inspector.
+    fireEvent.click(screen.getByRole("button", { name: "Add HTTP Service" }));
+    const nodeInspector = screen.getByRole("complementary", {
+      name: "Inspector",
+    });
+    const profileTrigger = within(nodeInspector).getByLabelText("Profile");
+    fireEvent.click(profileTrigger);
+    expect(
+      await screen.findByRole("option", { name: "CACHE_ASIDE" }),
+    ).toBeInTheDocument();
+    fireEvent.keyDown(profileTrigger, { key: "Escape" });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("option", { name: "CACHE_ASIDE" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(
+      screen.getByRole("complementary", { name: "Inspector" }),
+    ).toBeInTheDocument();
+
+    // Opening Load, then selecting a node directly, then closing focuses the node rather than the stale Load button.
+    loadButton.focus();
+    fireEvent.click(loadButton);
+    const addedNode = document.querySelector<HTMLElement>(".react-flow__node")!;
+    fireEvent.click(addedNode);
+    const reopenedNodeInspector = screen.getByRole("complementary", {
+      name: "Inspector",
+    });
+    fireEvent.click(
+      within(reopenedNodeInspector).getByRole("button", {
+        name: "Close configuration",
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("complementary", { name: "Inspector" }),
+      ).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(addedNode).toHaveFocus());
+    expect(loadButton).not.toHaveFocus();
+
+    // Deleting a selected component via the inspector restores focus to the canvas area rather than document.body.
+    fireEvent.click(addedNode);
+    const deleteInspector = screen.getByRole("complementary", {
+      name: "Inspector",
+    });
+    fireEvent.click(
+      within(deleteInspector).getByRole("button", {
+        name: "Delete component",
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("complementary", { name: "Inspector" }),
+      ).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
 });

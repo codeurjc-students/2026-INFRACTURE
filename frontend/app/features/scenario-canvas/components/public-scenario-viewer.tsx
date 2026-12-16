@@ -260,11 +260,50 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
     ? (componentsByKey.get(selectedKey) ?? null)
     : null;
   const panelOpen = Boolean(selectedComponent) || panel !== null;
+  const canvasAreaRef = useRef<HTMLDivElement>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const focusInspectorOnOpenRef = useRef(false);
+  const restoreFocusOnCloseRef = useRef(false);
+  const wasPanelOpenRef = useRef(false);
 
-  // On stacked mobile viewports, scroll the inspector into view when a node or panel opens.
   useEffect(() => {
+    if (selectedComponent) {
+      returnFocusRef.current = null;
+    }
+  }, [selectedComponent]);
+
+  // Move focus when opened from a header button, scroll on mobile, and restore focus on close.
+  useEffect(() => {
+    const wasOpen = wasPanelOpenRef.current;
+    wasPanelOpenRef.current = panelOpen;
+    if (!panelOpen) {
+      if (
+        wasOpen &&
+        (restoreFocusOnCloseRef.current ||
+          document.activeElement === document.body)
+      ) {
+        restoreFocusOnCloseRef.current = false;
+        const target = returnFocusRef.current;
+        returnFocusRef.current = null;
+        if (target && target.isConnected) {
+          target.focus();
+        } else {
+          canvasAreaRef.current?.focus();
+        }
+      } else {
+        restoreFocusOnCloseRef.current = false;
+        returnFocusRef.current = null;
+      }
+      return;
+    }
+    if (focusInspectorOnOpenRef.current) {
+      focusInspectorOnOpenRef.current = false;
+      const aside = inspectorRef.current;
+      if (aside && !aside.contains(document.activeElement)) {
+        aside.focus();
+      }
+    }
     if (
-      panelOpen &&
       typeof window !== "undefined" &&
       window.matchMedia?.("(max-width: 1023px)").matches
     ) {
@@ -313,9 +352,36 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
     }
   }
 
-  function togglePanel(next: "components" | "load" | "details") {
+  function togglePanel(
+    next: "components" | "load" | "details",
+    trigger?: HTMLElement | null,
+  ) {
+    const closing = panel === next && !selectedKey;
+    if (closing) {
+      closeInspector();
+      return;
+    }
+    if (trigger) {
+      returnFocusRef.current = trigger;
+    } else if (document.activeElement instanceof HTMLElement) {
+      returnFocusRef.current = document.activeElement;
+    }
+    focusInspectorOnOpenRef.current = true;
     if (selectedKey) setSelectedKey(null);
-    setPanel(panel === next && !selectedKey ? null : next);
+    setPanel(next);
+  }
+
+  function closeInspector() {
+    if (selectedComponent) {
+      const nodeEl = canvasAreaRef.current?.querySelector<HTMLElement>(
+        `.react-flow__node[data-id="${CSS.escape(selectedComponent.key)}"]`,
+      );
+      returnFocusRef.current = nodeEl ?? null;
+    }
+    restoreFocusOnCloseRef.current = true;
+    focusInspectorOnOpenRef.current = false;
+    setSelectedKey(null);
+    setPanel(null);
   }
 
   function handleNodesChange(changes: NodeChange<DisplayedNode>[]) {
@@ -388,7 +454,7 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
 
   return (
     <div className="flex min-h-svh flex-col bg-background lg:h-svh">
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b px-2 sm:gap-3 sm:px-3">
+      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-2 py-2 sm:h-14 sm:flex-nowrap sm:gap-3 sm:px-3 sm:py-0">
         <Link
           to="/"
           aria-label="Infracture home"
@@ -396,7 +462,10 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
         >
           <Logo markOnly className="h-[18px] w-auto" />
         </Link>
-        <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
+        <nav
+          aria-label="Breadcrumb"
+          className="min-w-0 flex-1 max-sm:basis-40"
+        >
           <ol className="flex min-w-0 items-center gap-1.5 text-sm max-sm:flex-col max-sm:items-start max-sm:gap-0">
             <li className="shrink-0 text-muted-foreground max-sm:hidden">
               <Link to={viewerContext.rootTo} className={CRUMB_LINK}>
@@ -431,55 +500,57 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
           </ol>
         </nav>
 
-        <span className="hidden items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 type-caption text-muted-foreground sm:inline-flex">
-          {viewerContext.isPrivate ? (
-            <LockIcon aria-hidden="true" className="size-3.5" />
-          ) : (
-            <GlobeIcon aria-hidden="true" className="size-3.5" />
-          )}
-          {viewerContext.badgeLabel}
-        </span>
-
-        <Button
-          type="button"
-          variant="ghost"
-          aria-pressed={panel === "components" && !selectedComponent}
-          onClick={() => togglePanel("components")}
-          aria-label={`Components (${graph.components.length})`}
-          title="List components"
-          className="gap-1.5 px-2.5 text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground dark:aria-pressed:bg-accent"
-        >
-          <LayersIcon className="size-4" />
-          <span className="font-mono text-xs tabular-nums">
-            {graph.components.length}
+        <div className="ml-auto flex flex-wrap items-center gap-1.5 sm:flex-nowrap sm:gap-2">
+          <span className="hidden items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 type-caption text-muted-foreground sm:inline-flex">
+            {viewerContext.isPrivate ? (
+              <LockIcon aria-hidden="true" className="size-3.5" />
+            ) : (
+              <GlobeIcon aria-hidden="true" className="size-3.5" />
+            )}
+            {viewerContext.badgeLabel}
           </span>
-        </Button>
 
-        <Button
-          type="button"
-          variant="ghost"
-          aria-pressed={panel === "load" && !selectedComponent}
-          onClick={() => togglePanel("load")}
-          aria-label="Load"
-          title="Scenario load"
-          size="icon"
-          className="text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground dark:aria-pressed:bg-accent"
-        >
-          <GaugeIcon />
-        </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            aria-pressed={panel === "components" && !selectedComponent}
+            onClick={(event) => togglePanel("components", event.currentTarget)}
+            aria-label={`Components (${graph.components.length})`}
+            title="List components"
+            className="gap-1.5 px-2.5 text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground dark:aria-pressed:bg-accent"
+          >
+            <LayersIcon className="size-4" />
+            <span className="font-mono text-xs tabular-nums">
+              {graph.components.length}
+            </span>
+          </Button>
 
-        <Button
-          type="button"
-          variant="ghost"
-          aria-pressed={panel === "details" && !selectedComponent}
-          onClick={() => togglePanel("details")}
-          aria-label="Details"
-          title="Scenario details"
-          size="icon"
-          className="text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground dark:aria-pressed:bg-accent"
-        >
-          <InfoIcon />
-        </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            aria-pressed={panel === "load" && !selectedComponent}
+            onClick={(event) => togglePanel("load", event.currentTarget)}
+            aria-label="Load"
+            title="Scenario load"
+            size="icon"
+            className="text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground dark:aria-pressed:bg-accent"
+          >
+            <GaugeIcon />
+          </Button>
+
+          <Button
+            type="button"
+            variant="ghost"
+            aria-pressed={panel === "details" && !selectedComponent}
+            onClick={(event) => togglePanel("details", event.currentTarget)}
+            aria-label="Details"
+            title="Scenario details"
+            size="icon"
+            className="text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground dark:aria-pressed:bg-accent"
+          >
+            <InfoIcon />
+          </Button>
+        </div>
       </header>
 
       <main
@@ -488,6 +559,7 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
         }`}
       >
         <div
+          ref={canvasAreaRef}
           tabIndex={0}
           aria-label="Read-only scenario canvas"
           onKeyDown={handleCanvasKeyDown}
@@ -557,8 +629,20 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
         {panelOpen && (
           <aside
             ref={inspectorRef}
+            tabIndex={-1}
             aria-label="Inspector"
-            className="min-h-0 overflow-y-auto border-t p-4 lg:border-t-0 lg:border-l lg:p-5"
+            onKeyDown={(event) => {
+              if (event.key !== "Escape") return;
+              if (
+                event.target instanceof HTMLInputElement ||
+                event.target instanceof HTMLTextAreaElement
+              ) {
+                return;
+              }
+              event.preventDefault();
+              closeInspector();
+            }}
+            className="min-h-0 overflow-y-auto border-t p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 lg:border-t-0 lg:border-l lg:p-5"
           >
             {selectedComponent && (
               <section
@@ -574,7 +658,7 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
                   title={selectedComponent.name}
                   headingId="public-inspector-heading"
                   closeLabel="Close inspector"
-                  onClose={() => selectComponent(null)}
+                  onClose={closeInspector}
                 />
 
                 <section
@@ -700,7 +784,7 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
                   title="Components"
                   headingId="public-components-heading"
                   closeLabel="Close components"
-                  onClose={() => setPanel(null)}
+                  onClose={closeInspector}
                 />
 
                 {graph.components.length === 0 ? (
@@ -759,7 +843,7 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
                   title="Load"
                   headingId="public-load-heading"
                   closeLabel="Close load"
-                  onClose={() => setPanel(null)}
+                  onClose={closeInspector}
                 />
 
                 {graph.workload === null ? (
@@ -837,7 +921,7 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
                   title="Details"
                   headingId="public-details-heading"
                   closeLabel="Close details"
-                  onClose={() => setPanel(null)}
+                  onClose={closeInspector}
                 />
 
                 <div className="flex flex-col gap-2">

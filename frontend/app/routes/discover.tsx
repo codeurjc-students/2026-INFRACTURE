@@ -1,7 +1,8 @@
 import type { Route } from "./+types/discover";
-import { useRevalidator } from "react-router";
+import { Link, useRevalidator } from "react-router";
 import AppHeader from "~/components/app-header";
-import { Button } from "~/components/ui/button";
+import RouteErrorView from "~/components/route-error-view";
+import { buttonVariants } from "~/components/ui/button";
 import { getPublicProjects } from "~/features/projects/api/project-service";
 import PublicProjectBrowser, {
   parsePublicProjectSort,
@@ -51,24 +52,26 @@ export function ErrorBoundary() {
 
   return (
     <DiscoverPage>
-      <section className="flex flex-col items-start gap-4 rounded-xl border bg-card p-5 sm:p-8">
-        <h2 className="type-page-title">Public projects unavailable</h2>
-        <p
-          role="alert"
-          className="max-w-[52ch] type-body text-muted-foreground"
-        >
-          Published projects could not be loaded. Try again in a moment.
-        </p>
-        <Button
-          type="button"
-          size="lg"
-          className="px-4"
-          onClick={() => revalidator.revalidate()}
-          disabled={revalidator.state === "loading"}
-        >
-          {revalidator.state === "loading" ? "Loading…" : "Try again"}
-        </Button>
-      </section>
+      <RouteErrorView
+        title="Public projects unavailable"
+        description="Published projects could not be loaded. Try again in a moment."
+        alert
+        headingLevel="h2"
+        onRetry={() => revalidator.revalidate()}
+        retrying={revalidator.state === "loading"}
+        actions={
+          <Link
+            to="/"
+            className={buttonVariants({
+              variant: "outline",
+              size: "lg",
+              className: "px-4",
+            })}
+          >
+            Go to home
+          </Link>
+        }
+      />
     </DiscoverPage>
   );
 }

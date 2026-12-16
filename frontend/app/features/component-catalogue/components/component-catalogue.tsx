@@ -1,4 +1,8 @@
+import { CircleAlertIcon } from "lucide-react";
 import { useState } from "react";
+import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
+import { Button } from "~/components/ui/button";
+import { Spinner } from "~/components/ui/spinner";
 import type { PageDTO } from "~/shared/model/PageDTO";
 import { getComponentTemplates } from "../api/component-template-service";
 import type { ComponentTemplateDTO } from "../model/ComponentTemplateDTO";
@@ -45,46 +49,43 @@ export default function ComponentCatalogue({
 
   return (
     <section aria-labelledby="component-catalogue-heading">
-      <header className="mb-8 border-b border-gray-200 pb-6 dark:border-gray-800">
-        <p className="mb-2 font-mono text-sm font-medium uppercase tracking-wider text-blue-700 dark:text-blue-300">
+      <div className="mb-8 flex flex-col gap-3 border-b pb-6 sm:mb-10 sm:pb-8">
+        <p className="font-mono type-caption uppercase tracking-wider text-muted-foreground">
           Infrastructure building blocks
         </p>
-        <h1
-          id="component-catalogue-heading"
-          className="text-3xl font-semibold tracking-tight text-gray-950 dark:text-white"
-        >
+        <h1 id="component-catalogue-heading" className="type-headline">
           Component catalogue
         </h1>
-        <p className="mt-3 max-w-2xl text-gray-600 dark:text-gray-300">
+        <p className="max-w-[54ch] type-title text-muted-foreground">
           Choose from the component templates currently available in the
           platform catalogue.
         </p>
-      </header>
+      </div>
 
       {componentTemplates.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-gray-300 p-6 text-gray-600 dark:border-gray-700 dark:text-gray-300">
-          No component templates are currently available.
-        </p>
+        <section className="flex flex-col items-start gap-2 rounded-xl border bg-card p-5 sm:p-8">
+          <p className="type-body text-muted-foreground">
+            No component templates are currently available.
+          </p>
+        </section>
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {componentTemplates.map((template) => (
             <li
               key={template.key}
-              className="rounded-lg border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900"
+              className="rounded-xl border bg-card p-5"
             >
-              <h2 className="text-lg font-semibold text-gray-950 dark:text-white">
-                {template.name}
-              </h2>
-              <dl className="mt-4 space-y-3 text-sm">
+              <h2 className="type-title text-foreground">{template.name}</h2>
+              <dl className="mt-4 space-y-3 type-small">
                 <div>
-                  <dt className="text-gray-500 dark:text-gray-400">Type</dt>
-                  <dd className="mt-1 font-medium text-gray-800 dark:text-gray-200">
+                  <dt className="text-muted-foreground">Type</dt>
+                  <dd className="mt-0.5 font-medium text-foreground">
                     {template.type}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-gray-500 dark:text-gray-400">Key</dt>
-                  <dd className="mt-1 font-mono text-gray-800 dark:text-gray-200">
+                  <dt className="text-muted-foreground">Key</dt>
+                  <dd className="mt-0.5 font-mono text-foreground">
                     {template.key}
                   </dd>
                 </div>
@@ -95,27 +96,38 @@ export default function ComponentCatalogue({
       )}
 
       {error && (
-        <p role="alert" className="mt-6 text-red-700 dark:text-red-300">
-          Could not load more component templates. Please try again.
-        </p>
+        <Alert variant="destructive" className="enter-soft mt-6 max-w-xl">
+          <CircleAlertIcon />
+          <AlertTitle>Could not load more component templates.</AlertTitle>
+          <AlertDescription>
+            The templates already shown are still here. Please try again.
+          </AlertDescription>
+        </Alert>
       )}
 
-      <p role="status" className="mt-6 text-gray-600 dark:text-gray-300">
-        {loading
-          ? "Loading more component templates…"
-          : `${componentTemplates.length} of ${catalogue.page.totalElements} component templates`}
-      </p>
-
-      {hasMore && (
-        <button
-          type="button"
-          onClick={loadMore}
-          disabled={loading}
-          className="mt-4 rounded-lg bg-blue-700 px-4 py-2 font-medium text-white hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:cursor-wait disabled:opacity-60 dark:bg-blue-600 dark:hover:bg-blue-500"
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 pt-6">
+        {hasMore && (
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            onClick={loadMore}
+            disabled={loading}
+            className="w-full px-4 sm:w-auto"
+          >
+            {loading && <Spinner data-icon="inline-start" aria-hidden="true" />}
+            {loading ? "Loading…" : error ? "Try again" : "More results"}
+          </Button>
+        )}
+        <p
+          role="status"
+          className="type-small text-muted-foreground tabular-nums"
         >
-          {loading ? "Loading…" : error ? "Try again" : "More results"}
-        </button>
-      )}
+          {loading
+            ? "Loading more component templates…"
+            : `${componentTemplates.length} of ${catalogue.page.totalElements} component templates`}
+        </p>
+      </div>
     </section>
   );
 }

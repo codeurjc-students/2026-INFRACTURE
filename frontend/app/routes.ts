@@ -7,11 +7,11 @@ import {
 
 export default [
   index("routes/home.tsx"),
-  route("catalogue", "routes/component-catalogue.tsx"),
   route("login", "routes/login.tsx"),
   route("register", "routes/register.tsx"),
   route("logout", "routes/logout.tsx"),
   layout("routes/public-layout.tsx", [
+    route("catalogue", "routes/component-catalogue.tsx"),
     route("discover", "routes/discover.tsx"),
     route("discover/:projectId", "routes/public-project.tsx"),
     route(
@@ -19,6 +19,7 @@ export default [
       "routes/public-scenario.tsx",
     ),
     route("users/:username", "routes/public-profile.tsx"),
+    route("*", "routes/not-found.tsx"),
   ]),
   layout("routes/private-layout.tsx", [
     route("account", "routes/account.tsx"),

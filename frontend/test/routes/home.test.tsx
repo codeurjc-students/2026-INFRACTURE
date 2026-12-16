@@ -69,6 +69,7 @@ describe("home route", () => {
   it("signs the user out and opens the sign-in page", async () => {
     vi.mocked(getCurrentUser).mockResolvedValue({
       displayName: "Alice",
+      role: "USER",
     } as UserDTO);
     vi.mocked(logout).mockResolvedValue();
     renderHome();
@@ -80,9 +81,30 @@ describe("home route", () => {
     expect(
       screen.getByRole("link", { name: "Open your projects" }),
     ).toHaveAttribute("href", "/projects");
+    expect(
+      screen.getByRole("link", { name: "Execution history" }),
+    ).toHaveAttribute("href", "/history");
+    expect(
+      screen.queryByRole("link", { name: "Administration" }),
+    ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
 
     expect(await screen.findByText("Login page")).toBeInTheDocument();
     expect(logout).toHaveBeenCalledOnce();
+  });
+
+  it("links administrators to the administration panel", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue({
+      displayName: "Admin",
+      role: "ADMIN",
+    } as UserDTO);
+    renderHome();
+
+    expect(
+      await screen.findByRole("link", { name: "Administration" }),
+    ).toHaveAttribute("href", "/admin/accounts");
+    expect(
+      screen.getByRole("link", { name: "Execution history" }),
+    ).toHaveAttribute("href", "/history");
   });
 });

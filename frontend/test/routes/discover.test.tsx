@@ -227,15 +227,41 @@ describe("discover route", () => {
     ).toBeInTheDocument();
   });
 
-  it("skips revalidating the public layout session on GET navigations and search forms", () => {
+  it("skips revalidating the public layout session on GET navigations and revalidates on retry or mutations", () => {
+    const discoverUrl = new URL("https://localhost/discover");
+    const searchUrl = new URL("https://localhost/discover?q=cache");
+
     expect(
-      shouldRevalidate({ formMethod: undefined, formAction: undefined } as never),
+      shouldRevalidate({
+        formMethod: undefined,
+        formAction: undefined,
+        currentUrl: discoverUrl,
+        nextUrl: searchUrl,
+      } as never),
     ).toBe(false);
     expect(
-      shouldRevalidate({ formMethod: "GET", formAction: "/discover" } as never),
+      shouldRevalidate({
+        formMethod: "GET",
+        formAction: "/discover",
+        currentUrl: discoverUrl,
+        nextUrl: searchUrl,
+      } as never),
     ).toBe(false);
     expect(
-      shouldRevalidate({ formMethod: "POST", formAction: "/logout" } as never),
+      shouldRevalidate({
+        formMethod: undefined,
+        formAction: undefined,
+        currentUrl: discoverUrl,
+        nextUrl: new URL("https://localhost/discover"),
+      } as never),
+    ).toBe(true);
+    expect(
+      shouldRevalidate({
+        formMethod: "POST",
+        formAction: "/logout",
+        currentUrl: discoverUrl,
+        nextUrl: searchUrl,
+      } as never),
     ).toBe(true);
   });
 });

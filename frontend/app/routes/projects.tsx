@@ -1,9 +1,13 @@
 import type { Route } from "./+types/projects";
 import { PlusIcon } from "lucide-react";
-import { Link, useRevalidator } from "react-router";
+import { Link, useRevalidator, useRouteError } from "react-router";
 import AppHeader from "~/components/app-header";
 import PagedList from "~/components/paged-list";
-import { Button, buttonVariants } from "~/components/ui/button";
+import RouteErrorView, {
+  isUnauthorizedError,
+  SessionExpiredView,
+} from "~/components/route-error-view";
+import { buttonVariants } from "~/components/ui/button";
 import {
   getProjectDeletions,
   getProjects,
@@ -62,28 +66,23 @@ const newProjectLink = buttonVariants({
 });
 
 export function ErrorBoundary() {
+  const error = useRouteError();
   const revalidator = useRevalidator();
 
   return (
     <ProjectsPage>
-      <section className="flex flex-col items-start gap-4 rounded-xl border bg-card p-5 sm:p-8">
-        <h2 className="type-page-title">Projects unavailable</h2>
-        <p
-          role="alert"
-          className="max-w-[52ch] type-body text-muted-foreground"
-        >
-          Your projects could not be loaded. Try again in a moment.
-        </p>
-        <Button
-          type="button"
-          size="lg"
-          className="px-4"
-          onClick={() => revalidator.revalidate()}
-          disabled={revalidator.state === "loading"}
-        >
-          {revalidator.state === "loading" ? "Loading…" : "Try again"}
-        </Button>
-      </section>
+      {isUnauthorizedError(error) ? (
+        <SessionExpiredView headingLevel="h2" />
+      ) : (
+        <RouteErrorView
+          title="Projects unavailable"
+          description="Your projects could not be loaded. Try again in a moment."
+          alert
+          headingLevel="h2"
+          onRetry={() => revalidator.revalidate()}
+          retrying={revalidator.state === "loading"}
+        />
+      )}
     </ProjectsPage>
   );
 }

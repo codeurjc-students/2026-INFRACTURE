@@ -46,8 +46,30 @@ export default function Home({
 
       <div className="flex flex-wrap gap-3">
         {user && (
-          <Link to="/projects" className={buttonVariants({ size: "lg" })}>
-            Open your projects
+          <>
+            <Link to="/projects" className={buttonVariants({ size: "lg" })}>
+              Open your projects
+            </Link>
+            <Link
+              to="/history"
+              className={buttonVariants({
+                size: "lg",
+                variant: "outline",
+              })}
+            >
+              Execution history
+            </Link>
+          </>
+        )}
+        {user?.role === "ADMIN" && (
+          <Link
+            to="/admin/accounts"
+            className={buttonVariants({
+              size: "lg",
+              variant: "outline",
+            })}
+          >
+            Administration
           </Link>
         )}
         <Link

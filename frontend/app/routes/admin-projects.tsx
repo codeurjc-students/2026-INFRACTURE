@@ -7,9 +7,14 @@ import {
   useNavigate,
   useNavigation,
   useRevalidator,
+  useRouteError,
 } from "react-router";
 import PagedList from "~/components/paged-list";
-import { Button, buttonVariants } from "~/components/ui/button";
+import RouteErrorView, {
+  isUnauthorizedError,
+  SessionExpiredView,
+} from "~/components/route-error-view";
+import { buttonVariants } from "~/components/ui/button";
 import {
   InputGroup,
   InputGroupAddon,
@@ -121,18 +126,11 @@ export async function clientAction({ request }: Route.ClientActionArgs) {
   return null;
 }
 
-function AdminProjectsPage({
-  children,
-  showNav = true,
-}: {
-  children: React.ReactNode;
-  showNav?: boolean;
-}) {
+function AdminProjectsPage({ children }: { children: React.ReactNode }) {
   return (
     <AdminPage
       title="Project administration"
       description="Inspect public and private projects across accounts. Unpublish public projects or remove projects and scenarios through recoverable deletion without editing designs or accessing execution history."
-      showNav={showNav}
     >
       {children}
     </AdminPage>
@@ -140,28 +138,23 @@ function AdminProjectsPage({
 }
 
 export function ErrorBoundary() {
+  const error = useRouteError();
   const revalidator = useRevalidator();
 
   return (
     <AdminProjectsPage>
-      <section className="flex flex-col items-start gap-4 rounded-xl border bg-card p-5 sm:p-8">
-        <h2 className="type-page-title">Projects unavailable</h2>
-        <p
-          role="alert"
-          className="max-w-[52ch] type-body text-muted-foreground"
-        >
-          Project administration could not be loaded. Try again in a moment.
-        </p>
-        <Button
-          type="button"
-          size="lg"
-          className="px-4"
-          onClick={() => revalidator.revalidate()}
-          disabled={revalidator.state === "loading"}
-        >
-          {revalidator.state === "loading" ? "Loading…" : "Try again"}
-        </Button>
-      </section>
+      {isUnauthorizedError(error) ? (
+        <SessionExpiredView headingLevel="h2" />
+      ) : (
+        <RouteErrorView
+          title="Projects unavailable"
+          description="Project administration could not be loaded. Try again in a moment."
+          alert
+          headingLevel="h2"
+          onRetry={() => revalidator.revalidate()}
+          retrying={revalidator.state === "loading"}
+        />
+      )}
     </AdminProjectsPage>
   );
 }
