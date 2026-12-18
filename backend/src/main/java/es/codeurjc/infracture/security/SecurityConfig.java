@@ -21,6 +21,7 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 @Configuration
@@ -95,7 +96,11 @@ public class SecurityConfig {
                 // disable the /logout endpoint since we are using REST endpoints
                 .logout(logout -> logout.disable())
 
-                .csrf(csrf -> csrf.spa())
+                // Stateless JWT authenticates every request in JwtRequestFilter; without a no-op strategy,
+                // Spring's default CsrfAuthenticationStrategy rotates XSRF-TOKEN on every authenticated read/write.
+                .csrf(csrf -> csrf
+                        .spa()
+                        .sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy()))
 
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 

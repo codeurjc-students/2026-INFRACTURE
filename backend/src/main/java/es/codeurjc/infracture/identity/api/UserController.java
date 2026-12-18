@@ -1,6 +1,6 @@
 package es.codeurjc.infracture.identity.api;
 
-import static org.springframework.web.servlet.support.ServletUriComponentsBuilder.fromCurrentRequest;
+import static org.springframework.web.servlet.support.ServletUriComponentsBuilder.fromCurrentContextPath;
 
 import es.codeurjc.infracture.identity.application.AccountDeletionService;
 import es.codeurjc.infracture.identity.application.AvatarService;
@@ -53,10 +53,14 @@ public class UserController {
     }
 
     @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
     public ResponseEntity<UserDTO> registerUser(@RequestBody RegisterUserDTO userDTO) {
         User registeredUser = userService.registerUser(userDTO.username(), userDTO.displayName(),
                 userDTO.email(), userDTO.password());
-        URI location = fromCurrentRequest().path("/{id}").buildAndExpand(registeredUser.getId()).toUri();
+        URI location = fromCurrentContextPath()
+                .path("/api/v1/public/users/{username}")
+                .buildAndExpand(registeredUser.getUsername())
+                .toUri();
 
         return ResponseEntity.created(location).body(userMapper.toDTO(registeredUser));
     }

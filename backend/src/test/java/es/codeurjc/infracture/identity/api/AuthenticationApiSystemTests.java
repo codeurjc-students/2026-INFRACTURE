@@ -105,10 +105,15 @@ class AuthenticationApiSystemTests {
     void registersAuthenticatesRefreshesAndLogsOutThroughRealHttp() {
         CookieFilter cookies = new CookieFilter();
         String csrf = csrf(cookies);
-        Response registration = write(cookies, csrf).body(registration("flowuser", "FlowUser@example.com"))
+        Response registration = write(cookies, csrf).body(registration("FlowUser", "FlowUser@example.com"))
                 .post("/api/v1/users");
         registration.then().statusCode(201).body("role", equalTo("USER"))
                 .body("password", nullValue()).body("encodedPassword", nullValue());
+        String location = registration.header("Location");
+        assertThat(location).endsWith("/api/v1/public/users/flowuser");
+        given().port(port).get(location).then().statusCode(200)
+                .body("username", equalTo("flowuser"))
+                .body("email", nullValue()).body("password", nullValue()).body("encodedPassword", nullValue());
         Long id = registration.jsonPath().getLong("id");
         User saved = repository.findById(id).orElseThrow();
         assertThat(saved.getEncodedPassword()).startsWith("$argon2id$").isNotEqualTo(PASSWORD);
@@ -130,9 +135,8 @@ class AuthenticationApiSystemTests {
                 .body("id", equalTo(id.intValue())).body("email", equalTo("FlowUser@example.com"))
                 .body("role", equalTo("USER")).body("password", nullValue()).body("encodedPassword", nullValue());
 
-        csrf = csrf(cookies);
+        // The original CSRF cookie survives authenticated reads and writes without re-fetching /api/v1/auth/csrf.
         write(cookies, csrf).post("/api/v1/auth/refresh").then().statusCode(200);
-        csrf = csrf(cookies);
         Response logout = write(cookies, csrf).post("/api/v1/auth/logout");
         logout.then().statusCode(204);
         assertThat(logout.getHeaders().getValues("Set-Cookie")).anySatisfy(

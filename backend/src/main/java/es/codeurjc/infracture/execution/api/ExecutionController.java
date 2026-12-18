@@ -1,17 +1,22 @@
 package es.codeurjc.infracture.execution.api;
 
+import static org.springframework.web.servlet.support.ServletUriComponentsBuilder.fromCurrentRequest;
+
 import es.codeurjc.infracture.execution.application.ExecutionEventCategory;
 import es.codeurjc.infracture.execution.application.ExecutionHistoryService;
 import es.codeurjc.infracture.execution.application.ExecutionService;
 import es.codeurjc.infracture.execution.application.ExecutionView;
 import es.codeurjc.infracture.security.AuthenticatedUser;
 import es.codeurjc.infracture.security.jwt.JwtRequestFilter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import java.net.URI;
 import java.security.Principal;
 import java.time.Instant;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -22,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -44,27 +50,32 @@ public class ExecutionController {
 
     // 202: the request is accepted and reserved; starting the containers happens afterwards.
     @PostMapping
+    @ResponseStatus(HttpStatus.ACCEPTED)
     public ResponseEntity<ExecutionDTO> run(
             @PathVariable Long projectId,
             @PathVariable Long scenarioId,
             @Valid @RequestBody RunExecutionDTO runDTO,
             @AuthenticationPrincipal AuthenticatedUser user) {
-        return ResponseEntity.accepted().body(mapper.toDTO(
-                service.run(user.getId(), projectId, scenarioId, runDTO.revision())));
+        ExecutionView execution = service.run(user.getId(), projectId, scenarioId, runDTO.revision());
+        URI location =
+                fromCurrentRequest().path("/{executionId}").buildAndExpand(execution.execution().getId()).toUri();
+        return ResponseEntity.accepted().location(location).body(mapper.toDTO(execution));
     }
 
     // 202: Stop is recorded; the cleanup runs afterwards and the phase shows when it ends.
     @PostMapping("/{executionId}/stop")
-    public ResponseEntity<ExecutionDTO> stop(
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public ExecutionDTO stop(
             @PathVariable Long projectId,
             @PathVariable Long scenarioId,
             @PathVariable Long executionId,
             Principal principal) {
-        return ResponseEntity.accepted().body(mapper.toDTO(
-                service.stop(principal.getName(), projectId, scenarioId, executionId)));
+        return mapper.toDTO(service.stop(principal.getName(), projectId, scenarioId, executionId));
     }
 
     @GetMapping("/current")
+    @ApiResponse(responseCode = "200")
+    @ApiResponse(responseCode = "204", description = "No current execution")
     public ResponseEntity<ExecutionDTO> getCurrent(
             @PathVariable Long projectId,
             @PathVariable Long scenarioId,

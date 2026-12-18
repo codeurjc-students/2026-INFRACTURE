@@ -147,10 +147,12 @@ class ExecutionApiSystemTests {
     @Test
     void reservesTheSavedRevisionAndKeepsOnlyThatScenarioReadOnly() {
         ApiSession alice = ApiSession.signUp(port);
+        ApiSession bob = ApiSession.signUp(port);
         String scenario = statelessScenario(alice);
         String other = createScenario(alice);
 
-        long id = alice.write().body(run(2)).post(scenario + "/executions").then().statusCode(202)
+        var created = alice.write().body(run(2)).post(scenario + "/executions");
+        long id = created.then().statusCode(202)
                 .body("phase", equalTo("RESERVED"))
                 .body("scenarioRevision", equalTo(2))
                 .body("stopCause", nullValue())
@@ -159,6 +161,11 @@ class ExecutionApiSystemTests {
                 .body("plan.nodes[0].container.image", equalTo("infracture/demo-app:0.1.0"))
                 .body("plan.nodes[0].wiring.environment.COMPONENT_NAME", equalTo("orders-api"))
                 .extract().jsonPath().getLong("id");
+        String location = created.header("Location");
+        assertThat(location).endsWith(scenario + "/executions/" + id);
+        alice.read().get(location).then().statusCode(200)
+                .body("id", equalTo((int) id)).body("phase", equalTo("RESERVED"));
+        bob.read().get(location).then().statusCode(404);
 
         alice.read().get(scenario + "/executions/current").then().statusCode(200)
                 .body("id", equalTo((int) id)).body("phase", equalTo("RESERVED"))

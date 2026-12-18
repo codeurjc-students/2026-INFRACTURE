@@ -295,4 +295,145 @@ test("supports narrow mobile widths and keyboard navigation across header, catal
     await expect(detailsInspector).toHaveCount(0);
     await expect(detailsBtn).toBeFocused();
   });
+
+  await test.step("Remaining screens fit at 390px without overflow and support keyboard interaction", async () => {
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    // 1. Discover
+    await page.goto("/discover");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Discover" }),
+    ).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    const discoverSearch = page.getByPlaceholder("Search published projects…");
+    await discoverSearch.focus();
+    await page.keyboard.type("Mobile");
+    await page.keyboard.press("Enter");
+    await expect(discoverSearch).toHaveValue("Mobile");
+    await expect(
+      page.getByRole("heading", { name: "No matching public projects" }),
+    ).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await testInfo.attach("mobile-discover-390.png", {
+      body: await page.screenshot({ fullPage: true }),
+      contentType: "image/png",
+    });
+
+    // 2. Projects list -> Project detail -> Scenario canvas via keyboard Enter
+    await page.goto("/projects");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Projects" }),
+    ).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await testInfo.attach("mobile-projects-390.png", {
+      body: await page.screenshot({ fullPage: true }),
+      contentType: "image/png",
+    });
+    const projectLink = page.getByRole("link", {
+      name: new RegExp(`Mobile Lab ${suffix}`),
+    });
+    await projectLink.focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("heading", { level: 1, name: `Mobile Lab ${suffix}` }),
+    ).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await testInfo.attach("mobile-project-detail-390.png", {
+      body: await page.screenshot({ fullPage: true }),
+      contentType: "image/png",
+    });
+    const scenarioLink = page.getByRole("link", { name: /Mobile Canvas/ });
+    await scenarioLink.focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Mobile Canvas" }),
+    ).toBeVisible();
+
+    // 3. Execution history (keyboard select filter updates URL and trigger)
+    await page.goto("/history");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Execution history" }),
+    ).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    const resultFilter = page.getByRole("combobox", { name: "Result" });
+    await resultFilter.focus();
+    await page.keyboard.press("Enter");
+    const failedOption = page.getByRole("option", { name: "Failed" });
+    await expect(failedOption).toBeVisible();
+    for (let step = 0; step < 5; step++) {
+      const active = await failedOption.evaluate(
+        (el) =>
+          el.hasAttribute("data-highlighted") || document.activeElement === el,
+      );
+      if (active) break;
+      await page.keyboard.press("ArrowDown");
+    }
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/result=FAILED/);
+    await expect(resultFilter).toContainText("Failed");
+    await expectNoHorizontalOverflow(page);
+    await testInfo.attach("mobile-history-390.png", {
+      body: await page.screenshot({ fullPage: true }),
+      contentType: "image/png",
+    });
+
+    // 4. Administration panels (accounts, projects, catalogue)
+    await page.goto("/admin/accounts");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Account administration" }),
+    ).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    const accountSearch = page.getByLabel("Search accounts");
+    await accountSearch.focus();
+    await page.keyboard.type("admin");
+    await expect(accountSearch).toHaveValue("admin");
+    await expect(page.getByText("admin@example.com")).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await testInfo.attach("mobile-admin-accounts-390.png", {
+      body: await page.screenshot({ fullPage: true }),
+      contentType: "image/png",
+    });
+
+    await page.goto("/admin/projects");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Project administration" }),
+    ).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    const adminProjectSearch = page.getByLabel("Search projects");
+    await adminProjectSearch.focus();
+    await page.keyboard.type(`Mobile Lab ${suffix}`);
+    await expect(adminProjectSearch).toHaveValue(`Mobile Lab ${suffix}`);
+    await expect(page.getByText(`Mobile Lab ${suffix}`)).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await testInfo.attach("mobile-admin-projects-390.png", {
+      body: await page.screenshot({ fullPage: true }),
+      contentType: "image/png",
+    });
+
+    await page.goto("/admin/catalogue");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Catalogue administration" }),
+    ).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    const firstTemplateRow = page
+      .getByRole("main")
+      .getByRole("listitem")
+      .first();
+    const firstTemplateEdit = firstTemplateRow.getByRole("button", {
+      name: /^Edit name of /,
+    });
+    await firstTemplateEdit.focus();
+    await page.keyboard.press("Enter");
+    const nameInput = firstTemplateRow.getByRole("textbox", {
+      name: "Template name",
+    });
+    await expect(nameInput).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(nameInput).toHaveCount(0);
+    await expect(firstTemplateEdit).toBeFocused();
+    await testInfo.attach("mobile-admin-catalogue-390.png", {
+      body: await page.screenshot({ fullPage: true }),
+      contentType: "image/png",
+    });
+  });
 });
