@@ -1,0 +1,85 @@
+name: Publish Dev Channel
+run-name: Publish dev ${{ github.event.workflow_run.head_sha }}
+
+on:
+  workflow_run:
+    workflows:
+      - Full CI
+    types:
+      - completed
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    name: Resolve integrated main commit
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    outputs:
+      should_publish: ${{ steps.target.outputs.should_publish }}
+      source_branch: ${{ steps.target.outputs.source_branch }}
+      commit_sha: ${{ steps.target.outputs.commit_sha }}
+      build_date: ${{ steps.target.outputs.build_date }}
+      app_version: ${{ steps.target.outputs.app_version }}
+
+    steps:
+      - name: Checkout main history for target validation
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve and validate integrated main target
+        id: target
+        env:
+          TRIGGER_EVENT: ${{ github.event.workflow_run.event }}
+          SOURCE_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          TRIGGER_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          TARGET_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          ./scripts/ci/resolve-dev-target.sh \
+            --repo . \
+            --event-name "${TRIGGER_EVENT}" \
+            --source-branch "${SOURCE_BRANCH}" \
+            --conclusion "${TRIGGER_CONCLUSION}" \
+            --commit-sha "${TARGET_SHA}" \
+            --github-output "${GITHUB_OUTPUT}"
+
+      - name: Summarize skipped superseded commit
+        if: steps.target.outputs.should_publish != 'true'
+        env:
+          TARGET_SHA: ${{ steps.target.outputs.commit_sha }}
+          CURRENT_MAIN_SHA: ${{ steps.target.outputs.current_main_sha }}
+          SKIP_REASON: ${{ steps.target.outputs.skip_reason }}
+        run: |
+          {
+            printf '## Infracture dev publication skipped\n\n'
+            printf -- '- **Reason:** `%s`\n' "${SKIP_REASON}"
+            printf -- '- **Triggering commit:** `%s`\n' "${TARGET_SHA}"
+            printf -- '- **Current `main` tip:** `%s`\n' "${CURRENT_MAIN_SHA}"
+            printf '\nThe `dev` channel was not modified to prevent moving it backwards.\n'
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+  publish:
+    name: Build and publish dev artifacts
+    needs: resolve
+    if: needs.resolve.outputs.should_publish == 'true'
+    uses: ./.github/workflows/publish-distribution.yml
+    with:
+      channel: dev
+      source_branch: ${{ needs.resolve.outputs.source_branch }}
+      commit_sha: ${{ needs.resolve.outputs.commit_sha }}
+      app_version: ${{ needs.resolve.outputs.app_version }}
+      build_date: ${{ needs.resolve.outputs.build_date }}
+      tags: dev
+      publish: true
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}

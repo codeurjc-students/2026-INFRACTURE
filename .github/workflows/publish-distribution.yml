@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       channel:
-        description: Publication channel (manual; dev and release will be enabled in #122 and #123).
+        description: Publication channel (manual or dev; release will be enabled in #123).
         required: true
         type: string
       source_branch:
@@ -79,6 +79,18 @@ jobs:
             --tags "${TAGS}" \
             --github-output "${GITHUB_OUTPUT}"
 
+      - name: Assert target commit is still the live tip of main (dev anti-regression)
+        if: inputs.channel == 'dev'
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          SOURCE_BRANCH: ${{ inputs.source_branch }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+        run: |
+          ./_ci/scripts/ci/assert-branch-tip.sh \
+            --repo-url "${REPO_URL}" \
+            --branch "${SOURCE_BRANCH}" \
+            --commit-sha "${COMMIT_SHA}"
+
       - name: Verify DockerHub token is configured for publication
         id: check-credentials
         if: inputs.publish
@@ -115,6 +127,7 @@ jobs:
 
       - name: Pre-flight render and dry-run Compose OCI before building images
         env:
+          COMPOSE_SOURCE: ${{ steps.validate.outputs.compose_source }}
           PRIMARY_TAG: ${{ steps.validate.outputs.primary_tag }}
           CHANNEL: ${{ inputs.channel }}
           SOURCE_BRANCH: ${{ inputs.source_branch }}
@@ -123,7 +136,7 @@ jobs:
           APP_VERSION: ${{ inputs.app_version }}
         run: |
           ./_ci/scripts/ci/render-oci-compose.sh \
-            --source target/docker/docker-compose.yml \
+            --source "target/${COMPOSE_SOURCE}" \
             --output rendered/preflight-compose.yml \
             --namespace "${DOCKERHUB_NAMESPACE}" \
             --image-tag "${PRIMARY_TAG}" \
@@ -188,6 +201,7 @@ jobs:
       - name: Render digest-pinned Compose and publish OCI artifact
         if: inputs.publish
         env:
+          COMPOSE_SOURCE: ${{ steps.validate.outputs.compose_source }}
           PRIMARY_TAG: ${{ steps.validate.outputs.primary_tag }}
           TAGS: ${{ inputs.tags }}
           CHANNEL: ${{ inputs.channel }}
@@ -201,7 +215,7 @@ jobs:
           LOAD_GENERATOR_DIGEST: ${{ steps.push_images.outputs.load_generator_digest }}
         run: |
           ./_ci/scripts/ci/render-oci-compose.sh \
-            --source target/docker/docker-compose.yml \
+            --source "target/${COMPOSE_SOURCE}" \
             --output rendered/docker-compose.yml \
             --namespace "${DOCKERHUB_NAMESPACE}" \
             --image-tag "${PRIMARY_TAG}" \
