@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Validates channel/tag/SHA invariants for the shared distribution publication workflow (#121).
+# Validates channel/tag/SHA invariants for the shared distribution publication workflow (#121, #122).
 
 set -euo pipefail
 
@@ -61,6 +61,13 @@ if channel == "manual":
         raise SystemExit(
             f"Manual tag short SHA ({match.group(1)}) does not match commit_sha prefix ({commit_sha[:7]})"
         )
+    compose_source = "docker/docker-compose.yml"
+elif channel == "dev":
+    if source_branch != "main":
+        raise SystemExit(f"Dev channel must publish from branch 'main', got: {source_branch!r}")
+    if tags != ["dev"]:
+        raise SystemExit(f"Dev channel must publish strictly the single tag 'dev', got: {tags}")
+    compose_source = "docker/docker-compose-dev.yml"
 else:
     raise SystemExit(f"Unsupported distribution channel: {channel!r}")
 
@@ -80,6 +87,7 @@ load_generator_refs = ",".join(f"docker.io/{namespace}/infracture-load-generator
 if github_output:
     with open(github_output, "a", encoding="utf-8") as fh:
         fh.write(f"primary_tag={primary_tag}\n")
+        fh.write(f"compose_source={compose_source}\n")
         fh.write(f"app_refs={app_refs}\n")
         fh.write(f"demo_app_refs={demo_app_refs}\n")
         fh.write(f"load_balancer_refs={load_balancer_refs}\n")
@@ -87,6 +95,7 @@ if github_output:
         fh.write(f"branch_label<<__INFRACTURE_EOF__\n{branch_label}\n__INFRACTURE_EOF__\n")
 else:
     print(f"primary_tag={primary_tag}")
+    print(f"compose_source={compose_source}")
     print(f"app_refs={app_refs}")
     print(f"demo_app_refs={demo_app_refs}")
     print(f"load_balancer_refs={load_balancer_refs}")

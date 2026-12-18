@@ -109,7 +109,7 @@ jobs:
 
   distribution-scripts:
     name: Distribution scripts and workflows
-    if: github.event_name == 'pull_request'
+    # Runs on push to main too (~15s) so Full CI directly gates Publish Dev Channel on distribution invariants.
     runs-on: ubuntu-latest
 
     steps:
@@ -128,7 +128,7 @@ jobs:
 
   client-server:
     name: Client-server integration
-    # main only needs the jobs that feed SonarQube; the PR already ran these on the same code.
+    # The PR already ran these on the same code.
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
 
