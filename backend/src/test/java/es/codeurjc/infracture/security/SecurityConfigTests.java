@@ -121,6 +121,28 @@ class SecurityConfigTests {
     }
 
     @Test
+    void doesNotRotateTheCsrfCookieOnAuthenticatedRequests() throws Exception {
+        User admin = new User("admin", "stored-hash", "admin@example.com", "Admin", UserRole.ADMIN);
+        admin.setId(9L);
+        when(users.findById(9L)).thenReturn(Optional.of(admin));
+        String accessToken = jwtTokenProvider.generateAccessToken(AuthenticatedUser.from(admin));
+        Cookie csrfCookie = csrfCookie();
+
+        mvc.perform(get("/api/v1/security-test/private")
+                .cookie(csrfCookie, new Cookie("AuthToken", accessToken)))
+                .andExpect(status().isOk())
+                .andExpect(cookie().doesNotExist("XSRF-TOKEN"));
+
+        mvc.perform(patch("/api/v1/admin/component-templates/redis")
+                .cookie(csrfCookie, new Cookie("AuthToken", accessToken))
+                .header("X-XSRF-TOKEN", csrfCookie.getValue())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"enabled\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(cookie().doesNotExist("XSRF-TOKEN"));
+    }
+
+    @Test
     void authenticatesWithEncodedPasswordAndIssuedJwtCookie() throws Exception {
         storedAccount(passwordEncoder.encode("un bosque con café"));
 

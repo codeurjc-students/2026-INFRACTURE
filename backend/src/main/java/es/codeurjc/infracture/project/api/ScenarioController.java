@@ -43,6 +43,7 @@ public class ScenarioController {
     }
 
     @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
     public ResponseEntity<ScenarioDTO> createScenario(
             @PathVariable Long projectId,
             @RequestBody SaveScenarioDTO scenarioDTO,

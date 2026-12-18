@@ -50,6 +50,7 @@ public class ProjectController {
     }
 
     @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
     public ResponseEntity<ProjectDTO> createProject(@RequestBody SaveProjectDTO projectDTO, Principal principal) {
         Project project = service.createProject(principal.getName(), projectDTO.name(), projectDTO.description());
         URI location = fromCurrentRequest().path("/{id}").buildAndExpand(project.getId()).toUri();

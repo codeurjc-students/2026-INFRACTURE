@@ -11,9 +11,9 @@ React consume la API REST de Infracture con JWT en cookies de autenticación `Ht
 
 ## Decisión
 
-Mantener CSRF en las operaciones de escritura de la API, incluidos registro, login, renovación y logout, con la configuración `.csrf(csrf -> csrf.spa())` de Spring Security.
+Mantener CSRF en las operaciones de escritura de la API, incluidos registro, login, renovación y logout, con `.csrf(csrf -> csrf.spa().sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy()))` en Spring Security.
 
-El cliente leerá la cookie `XSRF-TOKEN` y enviará su valor en la cabecera `X-XSRF-TOKEN`. Esta cookie es legible por JavaScript para preparar la petición; las cookies JWT conservan `HttpOnly`. El token CSRF y los JWT tienen funciones independientes.
+El cliente leerá la cookie `XSRF-TOKEN` y enviará su valor en la cabecera `X-XSRF-TOKEN`. Esta cookie es legible por JavaScript para preparar la petición; las cookies JWT conservan `HttpOnly`. El token CSRF y los JWT tienen funciones independientes. Al usar sesiones sin estado (`STATELESS`), `NullAuthenticatedSessionStrategy` evita que Spring rote `XSRF-TOKEN` en cada petición autenticada (lo que causaba rechazos `403` por carrera entre lecturas y escrituras concurrentes o multi-pestaña); como compromiso explícito, el token CSRF se mantiene igual al iniciar y cerrar sesión y la protección descansa en la coincidencia entre cookie y cabecera.
 
 Antes de la primera escritura, el cliente obtendrá la cookie mediante un `GET` público. La obtención del token y el envío de la cabecera se centralizarán en el cliente HTTP de React.
 

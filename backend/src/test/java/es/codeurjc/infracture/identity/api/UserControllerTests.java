@@ -167,7 +167,7 @@ class UserControllerTests {
 
         mvc.perform(registrationRequest())
                 .andExpect(status().isCreated())
-                .andExpect(header().string("Location", "http://localhost/api/v1/users/1"))
+                .andExpect(header().string("Location", "http://localhost/api/v1/public/users/alice"))
                 .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.username").value("alice"))
                 .andExpect(jsonPath("$.displayName").value("Alice"))
