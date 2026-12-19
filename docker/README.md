@@ -144,6 +144,95 @@ docker compose -f oci://docker.io/pruizz/infracture-compose:dev config
 | Corte transitorio de DockerHub a mitad de la subida de imágenes | Las etiquetas `:dev` de las cuatro imágenes pueden quedar temporalmente de commits distintos, pero `infracture-compose:dev` (publicado al final y fijado por `dev@sha256:...`) sigue siendo el artefacto autoritativo coherente. | Ejecutar **Re-run all jobs** en `Publish Dev Channel` mientras el commit siga siendo la punta de `main` (la guarda de punta viva impide retrocesos). |
 | Falla la verificación anónima final (`verify-published-artifacts.sh`) | El job falla indicando el artefacto, plataforma o digest incoherente sin mostrar secretos. | Verificar visibilidad pública de los cinco repositorios `pruizz/*` y propagación en DockerHub; repetir con **Re-run all jobs**. |
 
+## Publicación de release estable y `latest` (`#123`)
+
+El flujo de release [`.github/workflows/publish-release.yml`](../.github/workflows/publish-release.yml) convierte una **GitHub Release publicada** en la distribución versionada y actualiza `latest` reutilizando íntegramente [`.github/workflows/publish-distribution.yml`](../.github/workflows/publish-distribution.yml) sin duplicar pasos de compilación ni publicación.
+
+> **Estado actual:** `#123` prepara y verifica el workflow, sus validaciones y el procedimiento. **Todavía no se ha creado ningún tag ni GitHub Release real ni se han publicado `0.1.0`/`0.1`/`latest` en DockerHub**; la publicación oficial corresponde a `#131` previa autorización expresa del alumno.
+
+### Mapeo fijo de versiones (`#60` ID41) y aislamiento de canales
+
+| Etapa | Ficheros en Git (`main` / commit etiquetado) | Artefactos en DockerHub |
+| --- | --- | --- |
+| **PR 1 — Pre-release** | `backend/pom.xml`: `0.1.0`<br>`frontend/package.json` y `package-lock.json`: `0.1.0`<br>`docker/docker-compose.yml`: las 4 imágenes en `:0.1` | Ninguno todavía (su merge solo actualiza `:dev`). |
+| **GitHub Release / tag `0.1`** *(en `#131`)* | Tag Git `0.1` sobre el SHA integrado de la PR 1 (ancestro de `origin/main`). | **4 imágenes** (`pruizz/infracture`, `infracture-demo-app`, `infracture-load-balancer`, `infracture-load-generator`): `0.1.0`, alias `0.1` y `latest` con **idéntico digest multi-arch**.<br>**Compose OCI** (`pruizz/infracture-compose`): `0.1` y `latest` (fijando `:0.1@sha256:...` y `app_version: 0.1.0`). |
+| **PR 2 — Post-release** *(en `#131`)* | `backend/pom.xml`: `0.2.0-SNAPSHOT`<br>`frontend/package.json` y `package-lock.json`: `0.2.0`<br>`docker/docker-compose.yml`: las 4 imágenes en `:0.2` | **No mueve el tag `0.1` ni modifica `0.1.0`, `0.1` ni `latest`.** Su merge actualiza únicamente `:dev`. La referencia `:0.2` en `main` es preparación para desarrollo y no implica una release `0.2`. |
+
+- **Validación previa a compilar o publicar ([`scripts/ci/resolve-release-target.sh`](../scripts/ci/resolve-release-target.sh)):**
+  - Acepta únicamente eventos `release` con `types: [published]`, `draft == false` y `prerelease == false`, y tags en formato estricto `X.Y` (rechaza `v0.1`, `0.1.0`, sufijos `-SNAPSHOT` o entradas multilínea).
+  - Resuelve el SHA exacto desde `refs/tags/<X.Y>^{commit}` (compatible con tags ligeros y anotados), exige que pertenezca a la historia de `origin/main` (GitHub Flow) **sin exigir que siga siendo la punta actual de `main`**: aunque `main` avance inmediatamente después (PR 2 a `0.2.0-SNAPSHOT`), el commit de la release `0.1` permanece fijado y nunca se sustituye.
+  - Comprueba sobre ese commit exacto (`git show <sha>:...`) que `backend/pom.xml` y `frontend/package.json` declaran `X.Y.0` (`0.1.0`) y que las cuatro referencias de `docker/docker-compose.yml` apuntan a `:X.Y` (`:0.1`). Cualquier desajuste aborta antes de compilar o subir nada.
+- **Concurrencia, anti-regresión y verificación anónima:**
+  - Las publicaciones reales se serializan en `publish-release` (`cancel-in-progress: false`); las simulaciones `dry-run` usan su propio grupo (`publish-release-dry-run`) para no bloquear publicaciones reales.
+  - Dentro del bloqueo `publish-release` (antes de compilar o iniciar sesión), [`scripts/ci/assert-tag-commit.sh`](../scripts/ci/assert-tag-commit.sh) consulta los tags remotos sin credenciales para confirmar que `refs/tags/<X.Y>` sigue resolviendo a `commit_sha` y que no existe un tag `X.Y` numéricamente superior (p. ej. `0.2` o `0.10 > 0.9`), impidiendo que un *re-run* antiguo mueva `latest` hacia atrás.
+  - [`scripts/ci/validate-publish-inputs.sh`](../scripts/ci/validate-publish-inputs.sh) aísla los tres canales: `manual` y `dev` no pueden tocar `latest` ni tags estables; `release` no puede tocar `dev` ni tags manuales.
+  - Tras empujar las 4 imágenes multi-arquitectura (`0.1.0,0.1,latest`) y el Compose OCI (`0.1,latest`), [`scripts/ci/verify-published-artifacts.sh`](../scripts/ci/verify-published-artifacts.sh) comprueba de forma anónima que `0.1.0`, `0.1` y `latest` resuelven al mismo digest y mismo `org.opencontainers.image.revision` en `linux/amd64` y `linux/arm64`, y que tanto `infracture-compose:0.1` como `infracture-compose:latest` fijan esos 4 digests y ese SHA.
+
+### Requisitos de credenciales y aprobación previa
+
+- **Único secreto necesario:** `DOCKERHUB_TOKEN` en *Settings → Secrets and variables → Actions* con permisos de escritura sobre los cinco repositorios públicos `pruizz/*` (el mismo ya validado en `#121` y `#122`). Nunca se guarda en el repositorio ni se expone en logs, artefactos ni en el job `dry-run` (que no declara `secrets:`).
+- **Descarga de usuarios:** 100 % anónima; nadie que instale Infracture necesita credenciales de DockerHub.
+- **Condiciones de aprobación:** no se crea ninguna PR de versión, tag Git, GitHub Release ni publicación estable sin revisión y autorización explícita del alumno (ver también el procedimiento de notas y changelog en [`docs/tracking.md`](../docs/tracking.md#publicación-de-una-versión)).
+
+### Procedimiento completo de las dos PRs de `#60` ID41 (para ejecutar en `#131`)
+
+1. **PR 1 — Preparación pre-release (`0.1.0` / `:0.1`):**
+   - Confirmar en rama de PR que `backend/pom.xml` tiene `<version>0.1.0</version>`, `frontend/package.json` (y `frontend/package-lock.json`) tiene `"version": "0.1.0"` y las cuatro referencias de `docker/docker-compose.yml` usan `:0.1`.
+   - Preparar `CHANGELOG.md` y las notas de versión siguiendo [`docs/tracking.md#publicación-de-una-versión`](../docs/tracking.md#publicación-de-una-versión).
+   - Verificar que `Full CI` pasa en verde e integrar la PR 1 en `main` mediante GitHub Flow (nunca commits directos a `main`). Anotar el SHA integrado en `main` (debe contener ya `#123`).
+2. **Publicación autorizada de la GitHub Release / tag `0.1`:**
+   - Con autorización explícita del alumno, crear y publicar en GitHub la release **no borrador y no pre-release** con tag **`0.1`** apuntando exactamente al SHA integrado de la PR 1.
+   - GitHub Actions ejecutará `Publish Release` → `Publish Distribution (Shared)` y verificará anónimamente los cinco repositorios (`0.1.0`/`0.1`/`latest` en imágenes y `0.1`/`latest` en Compose OCI).
+   - Comprobar fuera del repositorio la instalación y el SHA tanto en versión fija como en `latest`:
+
+```bash
+# Versión fija 0.1 (desde una carpeta vacía fuera del repositorio):
+docker compose -p infracture-release \
+  -f oci://docker.io/pruizz/infracture-compose:0.1 \
+  up -d --wait
+
+# Canal estable latest (con puerto/nombre distintos si convive con otra instancia):
+INFRACTURE_HTTPS_PORT=8444 \
+INFRACTURE_BACKEND_CONTAINER=infracture-latest-app \
+INFRACTURE_INSTANCE_ID=latest \
+  docker compose -p infracture-latest \
+  -f oci://docker.io/pruizz/infracture-compose:latest \
+  up -d --wait
+
+# Verificar digest compartido (0.1.0 == 0.1 == latest) y procedencia:
+docker buildx imagetools inspect --format '{{.Manifest.Digest}}' docker.io/pruizz/infracture:0.1.0
+docker buildx imagetools inspect --format '{{.Manifest.Digest}}' docker.io/pruizz/infracture:0.1
+docker buildx imagetools inspect --format '{{.Manifest.Digest}}' docker.io/pruizz/infracture:latest
+docker compose -f oci://docker.io/pruizz/infracture-compose:0.1 config
+```
+
+3. **PR 2 — Preparación post-release (`0.2.0-SNAPSHOT` / `0.2.0` / `:0.2`):**
+   - Inmediatamente después de validar la publicación `0.1`, abrir una segunda PR hacia `main` (sin añadir funcionalidad de fases posteriores) que actualice:
+     - `backend/pom.xml`: `<version>0.2.0-SNAPSHOT</version>`
+     - `frontend/package.json` y `frontend/package-lock.json`: `0.2.0` (p. ej. `cd frontend && npm version 0.2.0 --no-git-tag-version`)
+     - `docker/docker-compose.yml`: las cuatro imágenes `pruizz/infracture*:0.2` (actualizando el comentario de cabecera y añadiendo un aviso explícito de que `:0.2` en `main` es preparación para desarrollo y que la instalación estable se realiza mediante el artefacto OCI `0.1` o `latest`)
+   - Integrar la PR 2 con autorización del alumno: su merge actualiza únicamente `:dev` y deja intactos el tag Git `0.1`, las imágenes `0.1.0`/`0.1`/`latest` y el Compose OCI `0.1`/`latest`.
+
+### Simulación controlada de preparación (sin publicar ni crear tags)
+
+- **Desde GitHub Actions (`Publish Release` → *Run workflow*):** el disparador `workflow_dispatch` está fijado estructuralmente en el YAML a `publish: false` y **no recibe `DOCKERHUB_TOKEN`**. Permite validar `tag_name` (`0.1`) y un commit concreto (o la punta de la rama elegida), ejecutar el *pre-flight* de Compose OCI y compilar las cuatro imágenes multi-arquitectura etiquetando el resumen como **Preparation dry-run (NOT an actual release publication)**.
+- **Desde local (sin subir nada):**
+
+```bash
+./scripts/ci/test-publish-distribution.sh
+./scripts/ci/resolve-release-target.sh --repo . --event-name workflow_dispatch --tag-name 0.1 --default-branch main
+```
+
+### Diagnóstico y recuperación ante fallos de publicación (`release`, sin secretos)
+
+| Situación | Comportamiento del flujo | Recuperación segura |
+| --- | --- | --- |
+| Desajuste de versión en `pom.xml`, `package.json`, `docker/docker-compose.yml` o formato de tag (`v0.1`, `0.1.0`, `SNAPSHOT`) | `resolve-release-target.sh` falla antes de compilar o autenticar en DockerHub. | No publicar; corregir en PR hacia `main` y etiquetar el nuevo SHA integrado antes de publicar la release. |
+| Release guardada como borrador (*draft*) o *pre-release*, o promoción posterior de una *pre-release* | El flujo ignora borradores y *pre-releases* (`draft == false && prerelease == false`). Promocionar una *pre-release* emite `released`, no `published`, por lo que tampoco publica. | Publicar directamente como release completa (o publicar un borrador normal sin marcar *pre-release*). |
+| El commit etiquetado no contiene el workflow de `#123` o tiene un bug en el propio flujo | En `on: release`, GitHub ejecuta los ficheros del commit del tag; una corrección posterior en `main` no llega a un *re-run* del tag antiguo. | Asegurarse antes de etiquetar de que el SHA elegido ya integra `#123` y las correcciones necesarias. |
+| Falta o caducó `DOCKERHUB_TOKEN`, o corte transitorio de DockerHub durante una publicación fallida | Si falla antes del push no se sube nada; si corta a mitad, `infracture-compose` (publicado al final con digests) mantiene coherencia hasta completar la publicación. | Actualizar `DOCKERHUB_TOKEN` si procede y ejecutar **Re-run all jobs** solo mientras la release siga pendiente de quedar publicada y sea el tag `X.Y` más alto. |
+| *Re-run* sobre una release ya completada en verde o sobre una versión anterior cuando ya existe una mayor | Si ya existe un tag `X.Y` superior, `assert-tag-commit.sh` bloquea el job para no retroceder `latest`. Re-ejecutar una release ya verde regeneraría `build_date` y cambiaría los digests registrados en `#131`. | **No re-ejecutar una release ya publicada en verde** ni intentar republicar versiones anteriores. |
+
 ## Construcción local de preparación (antes de publicar en DockerHub)
 
 ```bash
@@ -159,4 +248,4 @@ docker build -t pruizz/infracture-load-balancer:0.1 load-balancer
 docker build -t pruizz/infracture-load-generator:0.1 load-generator
 ```
 
-> La preparación de release corresponde a `#123`, la publicación oficial `0.1.0`/`0.1`/`latest` a `#131` y la validación formal por sistema operativo (macOS, Windows y Linux) a `#125`–`#127`.
+> La preparación de release (`#123`) ya está lista; la publicación oficial `0.1.0`/`0.1`/`latest` y las dos PRs de `#60` ID41 se ejecutan en `#131`, y la validación formal por sistema operativo (macOS, Windows y Linux) en `#125`–`#127`.

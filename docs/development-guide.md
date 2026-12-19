@@ -345,4 +345,4 @@ Los informes HTML de cobertura quedan en `backend/target/site/jacoco/index.html`
 
 ## Creación de una release
 
-Todavía no se ha creado ninguna release de Infracture Local. El desarrollo se ha iniciado, pero la aplicación completa aún no es funcional; este apartado se completará cuando se publique la primera release.
+Todavía no se ha publicado ninguna release oficial de Infracture (`0.1` / `0.1.0` corresponde a `#131`, previa autorización del alumno). El flujo automatizado de publicación de releases ([`.github/workflows/publish-release.yml`](../.github/workflows/publish-release.yml)), sus validaciones de versión/SHA y el procedimiento completo de las dos PRs de `#60` ID41 (pre-release `0.1.0`/`0.1` y post-release `0.2.0-SNAPSHOT`/`0.2.0`/`0.2`) están preparados y documentados en [`docker/README.md`](../docker/README.md#publicación-de-release-estable-y-latest-123) y en [`docs/tracking.md`](tracking.md#publicación-de-una-versión).

@@ -6,6 +6,7 @@ set -euo pipefail
 
 NAMESPACE="pruizz"
 TAGS=""
+COMPOSE_TAGS=""
 COMMIT_SHA=""
 APP_DIGEST=""
 DEMO_APP_DIGEST=""
@@ -16,6 +17,7 @@ while [ "$#" -gt 0 ]; do
     case "$1" in
         --namespace) NAMESPACE="$2"; shift 2 ;;
         --tags) TAGS="$2"; shift 2 ;;
+        --compose-tags) COMPOSE_TAGS="$2"; shift 2 ;;
         --commit-sha) COMMIT_SHA="$2"; shift 2 ;;
         --app-digest) APP_DIGEST="$2"; shift 2 ;;
         --demo-app-digest) DEMO_APP_DIGEST="$2"; shift 2 ;;
@@ -28,6 +30,10 @@ while [ "$#" -gt 0 ]; do
     esac
 done
 
+if [ -z "${COMPOSE_TAGS}" ]; then
+    COMPOSE_TAGS="${TAGS}"
+fi
+
 ORIG_DOCKER_CONFIG="${DOCKER_CONFIG:-${HOME}/.docker}"
 ANON_DOCKER_CONFIG="$(mktemp -d)"
 trap 'rm -rf "${ANON_DOCKER_CONFIG}"' EXIT
@@ -37,12 +43,25 @@ if [ -d "${ORIG_DOCKER_CONFIG}/cli-plugins" ]; then
 fi
 export DOCKER_CONFIG="${ANON_DOCKER_CONFIG}"
 
-IFS=',' read -r -a TAG_ARRAY <<< "${TAGS}"
-if [ "${#TAG_ARRAY[@]}" -eq 0 ]; then
-    printf 'At least one tag must be provided.\n' >&2
+IFS=',' read -r -a IMAGE_TAG_ARRAY <<< "${TAGS}"
+IFS=',' read -r -a COMPOSE_TAG_ARRAY <<< "${COMPOSE_TAGS}"
+if [ "${#IMAGE_TAG_ARRAY[@]}" -eq 0 ] || [ "${#COMPOSE_TAG_ARRAY[@]}" -eq 0 ]; then
+    printf 'At least one image tag and one Compose tag must be provided.\n' >&2
     exit 1
 fi
-PRIMARY_TAG="${TAG_ARRAY[0]}"
+PRIMARY_TAG="${COMPOSE_TAG_ARRAY[0]}"
+
+PRIMARY_FOUND="false"
+for img_tag in "${IMAGE_TAG_ARRAY[@]}"; do
+    if [ "${img_tag}" = "${PRIMARY_TAG}" ]; then
+        PRIMARY_FOUND="true"
+        break
+    fi
+done
+if [ "${PRIMARY_FOUND}" != "true" ]; then
+    printf 'Primary Compose tag %s must be present in image tags (%s).\n' "${PRIMARY_TAG}" "${TAGS}" >&2
+    exit 1
+fi
 
 IMAGE_REPOS=(
     "infracture:${APP_DIGEST}"
@@ -51,23 +70,24 @@ IMAGE_REPOS=(
     "infracture-load-generator:${LOAD_GENERATOR_DIGEST}"
 )
 
-for tag in "${TAG_ARRAY[@]}"; do
-    for entry in "${IMAGE_REPOS[@]}"; do
-        repo="${entry%%:*}"
-        expected_digest="${entry#*:}"
-        tag_ref="docker.io/${NAMESPACE}/${repo}:${tag}"
-        digest_ref="docker.io/${NAMESPACE}/${repo}@${expected_digest}"
+for entry in "${IMAGE_REPOS[@]}"; do
+    repo="${entry%%:*}"
+    expected_digest="${entry#*:}"
+    digest_ref="docker.io/${NAMESPACE}/${repo}@${expected_digest}"
 
+    for tag in "${IMAGE_TAG_ARRAY[@]}"; do
+        tag_ref="docker.io/${NAMESPACE}/${repo}:${tag}"
         printf 'Checking anonymous tag digest for %s...\n' "${tag_ref}"
         actual_digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "${tag_ref}")"
         if [ "${actual_digest}" != "${expected_digest}" ]; then
             printf 'Tag %s resolved to digest %s, expected %s.\n' "${tag_ref}" "${actual_digest}" "${expected_digest}" >&2
             exit 1
         fi
+    done
 
-        printf 'Checking anonymous multi-arch revision provenance for %s...\n' "${digest_ref}"
-        images_json="$(docker buildx imagetools inspect --format '{{json .Image}}' "${digest_ref}")"
-        python3 - "${images_json}" "${COMMIT_SHA}" "${digest_ref}" <<'PY'
+    printf 'Checking anonymous multi-arch revision provenance for %s...\n' "${digest_ref}"
+    images_json="$(docker buildx imagetools inspect --format '{{json .Image}}' "${digest_ref}")"
+    python3 - "${images_json}" "${COMMIT_SHA}" "${digest_ref}" <<'PY'
 import json
 import sys
 
@@ -88,8 +108,9 @@ for required in ("linux/amd64", "linux/arm64"):
             f"Platform {required} of {ref} has revision {actual_sha!r}, expected {expected_sha!r}"
         )
 PY
-    done
+done
 
+for tag in "${COMPOSE_TAG_ARRAY[@]}"; do
     compose_ref="oci://docker.io/${NAMESPACE}/infracture-compose:${tag}"
     printf 'Checking anonymous Compose OCI artifact %s...\n' "${compose_ref}"
     compose_json="$(docker compose -f "${compose_ref}" config --format json)"
@@ -111,6 +132,8 @@ ns, primary_tag, expected_sha, d_app, d_demo, d_lb, d_lg = sys.argv[2:9]
 prov = cfg.get("x-infracture-provenance") or {}
 if prov.get("commit") != expected_sha:
     raise SystemExit(f"Compose provenance commit {prov.get('commit')!r} != {expected_sha!r}")
+if prov.get("tag") != primary_tag:
+    raise SystemExit(f"Compose provenance tag {prov.get('tag')!r} != {primary_tag!r}")
 
 svc = (cfg.get("services") or {}).get("infracture") or {}
 expected_app = f"{ns}/infracture:{primary_tag}@{d_app}"

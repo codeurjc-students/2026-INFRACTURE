@@ -74,13 +74,20 @@ setup_git_fixture() {
     git -C "${work}" config user.name "Test User"
     git -C "${work}" checkout -q -b main
 
-    mkdir -p "${work}/backend" "${work}/docker" "${work}/demo-app" "${work}/load-balancer" "${work}/load-generator"
+    mkdir -p "${work}/backend" "${work}/frontend" "${work}/docker" "${work}/demo-app" "${work}/load-balancer" "${work}/load-generator"
     cat > "${work}/backend/pom.xml" <<'EOF'
 <project>
     <groupId>es.codeurjc</groupId>
     <artifactId>infracture-backend</artifactId>
     <version>0.1.0</version>
 </project>
+EOF
+    cat > "${work}/frontend/package.json" <<'EOF'
+{
+  "name": "frontend",
+  "version": "0.1.0",
+  "private": true
+}
 EOF
     printf 'FROM scratch\n' > "${work}/docker/Dockerfile"
     printf 'FROM scratch\n' > "${work}/demo-app/Dockerfile"
@@ -92,8 +99,15 @@ EOF
     git -C "${work}" commit -q -m "pre-compose commit"
     SHA_NO_COMPOSE="$(git -C "${work}" rev-parse HEAD)"
 
-    # Commit 2: older valid main commit with legacy short-syntax ports.
-    cp "${ROOT_DIR}/docker/docker-compose.yml" "${work}/docker/docker-compose.yml"
+    # Commit 2: older valid main commit with normalized :0.1 refs so tests stay independent
+    # of post-release version bumps on docker/docker-compose.yml (#131).
+    python3 -c '
+import pathlib, re, sys
+text = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+for repo in ("infracture", "infracture-demo-app", "infracture-load-balancer", "infracture-load-generator"):
+    text = re.sub(rf"(pruizz/{repo}:)[^\s}}@]+", r"\g<1>0.1", text)
+pathlib.Path(sys.argv[2]).write_text(text, encoding="utf-8")
+' "${ROOT_DIR}/docker/docker-compose.yml" "${work}/docker/docker-compose.yml"
     git -C "${work}" add docker/docker-compose.yml
     git -C "${work}" commit -q -m "add compose"
     SHA_MAIN_OLDER="$(git -C "${work}" rev-parse HEAD)"
@@ -263,14 +277,38 @@ test_validate_publish_inputs() {
     assert_eq "$(get_kv "${out}" load_generator_refs)" "docker.io/pruizz/infracture-load-generator:dev" "validate dev formats load_generator_refs"
     assert_eq "$(get_kv "${out}" branch_label)" '"es.codeurjc.infracture.branch=main"' "validate dev sets branch_label=main"
 
-    # Verify --github-output writes compose_source for both manual and dev channels
+    # release channel valid case (distinct image tags vs Compose OCI tags, #123 / #60 ID41)
+    out="$("${script}" \
+        --channel "release" \
+        --source-branch "refs/tags/0.1" \
+        --commit-sha "${SHA_MAIN_LATEST}" \
+        --app-version "0.1.0" \
+        --tags "0.1.0,0.1,latest" \
+        --compose-tags "0.1,latest")"
+    assert_eq "$(get_kv "${out}" primary_tag)" "0.1" "validate release sets primary_tag=0.1"
+    assert_eq "$(get_kv "${out}" compose_tags)" "0.1,latest" "validate release returns compose_tags=0.1,latest"
+    assert_eq "$(get_kv "${out}" compose_source)" "docker/docker-compose.yml" "validate release selects stable docker-compose.yml"
+    assert_eq "$(get_kv "${out}" app_refs)" "docker.io/pruizz/infracture:0.1.0,docker.io/pruizz/infracture:0.1,docker.io/pruizz/infracture:latest" "validate release formats 3 app_refs"
+    assert_eq "$(get_kv "${out}" demo_app_refs)" "docker.io/pruizz/infracture-demo-app:0.1.0,docker.io/pruizz/infracture-demo-app:0.1,docker.io/pruizz/infracture-demo-app:latest" "validate release formats 3 demo_app_refs"
+    assert_eq "$(get_kv "${out}" load_balancer_refs)" "docker.io/pruizz/infracture-load-balancer:0.1.0,docker.io/pruizz/infracture-load-balancer:0.1,docker.io/pruizz/infracture-load-balancer:latest" "validate release formats 3 load_balancer_refs"
+    assert_eq "$(get_kv "${out}" load_generator_refs)" "docker.io/pruizz/infracture-load-generator:0.1.0,docker.io/pruizz/infracture-load-generator:0.1,docker.io/pruizz/infracture-load-generator:latest" "validate release formats 3 load_generator_refs"
+    assert_eq "$(get_kv "${out}" branch_label)" '"es.codeurjc.infracture.branch=refs/tags/0.1"' "validate release sets branch_label=refs/tags/0.1"
+
+    # Verify --github-output writes compose_source and compose_tags for manual, dev and release channels
     local val_gh_out="${TMP_ROOT}/validate-github-output.txt"
     : > "${val_gh_out}"
     "${script}" --channel "manual" --source-branch "main" --commit-sha "${SHA_MAIN_LATEST}" --tags "${valid_tag}" --github-output "${val_gh_out}"
     assert_eq "$(get_kv "$(cat "${val_gh_out}")" compose_source)" "docker/docker-compose.yml" "validate --github-output writes compose_source for manual"
+    assert_eq "$(get_kv "$(cat "${val_gh_out}")" compose_tags)" "${valid_tag}" "validate --github-output defaults compose_tags to tags for manual"
     : > "${val_gh_out}"
     "${script}" --channel "dev" --source-branch "main" --commit-sha "${SHA_MAIN_LATEST}" --tags "dev" --github-output "${val_gh_out}"
     assert_eq "$(get_kv "$(cat "${val_gh_out}")" compose_source)" "docker/docker-compose-dev.yml" "validate --github-output writes compose_source for dev"
+    assert_eq "$(get_kv "$(cat "${val_gh_out}")" compose_tags)" "dev" "validate --github-output writes compose_tags=dev for dev"
+    : > "${val_gh_out}"
+    "${script}" --channel "release" --source-branch "refs/tags/0.1" --commit-sha "${SHA_MAIN_LATEST}" --app-version "0.1.0" --tags "0.1.0,0.1,latest" --compose-tags "0.1,latest" --github-output "${val_gh_out}"
+    assert_eq "$(get_kv "$(cat "${val_gh_out}")" primary_tag)" "0.1" "validate --github-output writes primary_tag=0.1 for release"
+    assert_eq "$(get_kv "$(cat "${val_gh_out}")" compose_tags)" "0.1,latest" "validate --github-output writes compose_tags=0.1,latest for release"
+    assert_eq "$(get_kv "$(cat "${val_gh_out}")" compose_source)" "docker/docker-compose.yml" "validate --github-output writes compose_source for release"
 
     assert_fails "reject dev tag in manual channel" \
         "${script}" --channel "manual" --source-branch "main" --commit-sha "${SHA_MAIN_LATEST}" --tags "dev"
@@ -280,16 +318,34 @@ test_validate_publish_inputs() {
         "${script}" --channel "manual" --source-branch "main" --commit-sha "${SHA_MAIN_LATEST}" --tags "0.1"
     assert_fails "reject multiple tags in manual channel" \
         "${script}" --channel "manual" --source-branch "main" --commit-sha "${SHA_MAIN_LATEST}" --tags "${valid_tag},latest"
+    assert_fails "reject mismatched compose_tags in manual channel" \
+        "${script}" --channel "manual" --source-branch "main" --commit-sha "${SHA_MAIN_LATEST}" --tags "${valid_tag}" --compose-tags "latest"
     assert_fails "reject latest tag in dev channel" \
         "${script}" --channel "dev" --source-branch "main" --commit-sha "${SHA_MAIN_LATEST}" --tags "latest"
     assert_fails "reject dev,latest multi-tag in dev channel" \
         "${script}" --channel "dev" --source-branch "main" --commit-sha "${SHA_MAIN_LATEST}" --tags "dev,latest"
+    assert_fails "reject mismatched compose_tags in dev channel" \
+        "${script}" --channel "dev" --source-branch "main" --commit-sha "${SHA_MAIN_LATEST}" --tags "dev" --compose-tags "dev,latest"
     assert_fails "reject 0.1 tag in dev channel" \
         "${script}" --channel "dev" --source-branch "main" --commit-sha "${SHA_MAIN_LATEST}" --tags "0.1"
     assert_fails "reject manual tag in dev channel" \
         "${script}" --channel "dev" --source-branch "main" --commit-sha "${SHA_MAIN_LATEST}" --tags "${valid_tag}"
     assert_fails "reject non-main branch in dev channel" \
         "${script}" --channel "dev" --source-branch "feature/other" --commit-sha "${SHA_MAIN_LATEST}" --tags "dev"
+    assert_fails "reject release with non-refs/tags source_branch" \
+        "${script}" --channel "release" --source-branch "main" --commit-sha "${SHA_MAIN_LATEST}" --app-version "0.1.0" --tags "0.1.0,0.1,latest" --compose-tags "0.1,latest"
+    assert_fails "reject release with v-prefixed tag ref" \
+        "${script}" --channel "release" --source-branch "refs/tags/v0.1" --commit-sha "${SHA_MAIN_LATEST}" --app-version "0.1.0" --tags "0.1.0,0.1,latest" --compose-tags "0.1,latest"
+    assert_fails "reject release with mismatched app_version" \
+        "${script}" --channel "release" --source-branch "refs/tags/0.1" --commit-sha "${SHA_MAIN_LATEST}" --app-version "0.2.0-SNAPSHOT" --tags "0.1.0,0.1,latest" --compose-tags "0.1,latest"
+    assert_fails "reject release with missing app_version" \
+        "${script}" --channel "release" --source-branch "refs/tags/0.1" --commit-sha "${SHA_MAIN_LATEST}" --tags "0.1.0,0.1,latest" --compose-tags "0.1,latest"
+    assert_fails "reject release publishing 0.1.0 in compose_tags" \
+        "${script}" --channel "release" --source-branch "refs/tags/0.1" --commit-sha "${SHA_MAIN_LATEST}" --app-version "0.1.0" --tags "0.1.0,0.1,latest" --compose-tags "0.1.0,0.1,latest"
+    assert_fails "reject release omitting latest" \
+        "${script}" --channel "release" --source-branch "refs/tags/0.1" --commit-sha "${SHA_MAIN_LATEST}" --app-version "0.1.0" --tags "0.1.0,0.1" --compose-tags "0.1"
+    assert_fails "reject release with dev tag" \
+        "${script}" --channel "release" --source-branch "refs/tags/0.1" --commit-sha "${SHA_MAIN_LATEST}" --app-version "0.1.0" --tags "0.1.0,0.1,dev" --compose-tags "0.1,latest"
     assert_fails "reject unknown channel" \
         "${script}" --channel "staging" --source-branch "main" --commit-sha "${SHA_MAIN_LATEST}" --tags "${valid_tag}"
     assert_fails "reject short commit SHA" \
@@ -440,6 +496,285 @@ test_assert_branch_tip() {
     else
         fail "assert-branch-tip should pass for new tip B"
     fi
+}
+
+test_resolve_release_target() {
+    local script="${SCRIPTS_DIR}/resolve-release-target.sh"
+    if [ ! -x "${script}" ]; then
+        fail "resolve-release-target.sh exists and is executable"
+        return
+    fi
+
+    local fixed_now="2026-12-18T21:00:00Z"
+
+    # Build an isolated release fixture with:
+    # - Commit A on main: valid 0.1.0 / Compose :0.1 (tagged 0.1 lightweight and 0.1 annotated in separate repos)
+    # - Commit B on main (after A): post-release 0.2.0-SNAPSHOT / frontend 0.2.0 / Compose :0.2 (#60 ID41)
+    # - Unmerged feature branch with valid 0.1.0 / Compose :0.1 (tagged 0.1 in a separate repo -> must fail)
+    # - Bad version commits on main for negative validation checks
+    local rel_origin="${TMP_ROOT}/release-origin.git"
+    local rel_work="${TMP_ROOT}/release-work"
+    local rel_clone="${TMP_ROOT}/release-clone"
+
+    git init --bare -b main -q "${rel_origin}"
+    git clone -q "${ORIGIN_DIR}" "${rel_work}"
+    git -C "${rel_work}" config user.email "test@example.com"
+    git -C "${rel_work}" config user.name "Test User"
+    git -C "${rel_work}" checkout -q -B main "${SHA_MAIN_LATEST}"
+    git -C "${rel_work}" remote set-url origin "${rel_origin}"
+
+    local sha_rel_01="${SHA_MAIN_LATEST}"
+    git -C "${rel_work}" tag -a "0.1" -m "Infracture 0.1.0" "${sha_rel_01}"
+
+    # Advance main to post-release ID41 state (0.2.0-SNAPSHOT / 0.2.0 / :0.2)
+    sed -i.bak 's/<version>0\.1\.0<\/version>/<version>0.2.0-SNAPSHOT<\/version>/' "${rel_work}/backend/pom.xml" && rm -f "${rel_work}/backend/pom.xml.bak"
+    sed -i.bak 's/"version": "0\.1\.0"/"version": "0.2.0"/' "${rel_work}/frontend/package.json" && rm -f "${rel_work}/frontend/package.json.bak"
+    python3 -c '
+import pathlib, re, sys
+p = pathlib.Path(sys.argv[1])
+text = p.read_text(encoding="utf-8")
+for repo in ("infracture", "infracture-demo-app", "infracture-load-balancer", "infracture-load-generator"):
+    text = re.sub(rf"(pruizz/{repo}:)0\.1\b", r"\g<1>0.2", text)
+p.write_text(text, encoding="utf-8")
+' "${rel_work}/docker/docker-compose.yml"
+    git -C "${rel_work}" add backend/pom.xml frontend/package.json docker/docker-compose.yml
+    git -C "${rel_work}" commit -q -m "chore: bump main to 0.2.0-SNAPSHOT"
+    local sha_post_release
+    sha_post_release="$(git -C "${rel_work}" rev-parse HEAD)"
+
+    # Branch with valid 0.9.0/:0.9 commit NOT merged into main so ancestry is the ONLY failure reason (F4-M2)
+    git -C "${rel_work}" checkout -q -b "feature/unmerged-release" "${sha_rel_01}"
+    sed -i.bak 's/<version>0\.1\.0<\/version>/<version>0.9.0<\/version>/' "${rel_work}/backend/pom.xml" && rm -f "${rel_work}/backend/pom.xml.bak"
+    sed -i.bak 's/"version": "0\.1\.0"/"version": "0.9.0"/' "${rel_work}/frontend/package.json" && rm -f "${rel_work}/frontend/package.json.bak"
+    python3 -c '
+import pathlib, re, sys
+p = pathlib.Path(sys.argv[1])
+text = p.read_text(encoding="utf-8")
+for repo in ("infracture", "infracture-demo-app", "infracture-load-balancer", "infracture-load-generator"):
+    text = re.sub(rf"(pruizz/{repo}:)0\.1\b", r"\g<1>0.9", text)
+p.write_text(text, encoding="utf-8")
+' "${rel_work}/docker/docker-compose.yml"
+    git -C "${rel_work}" add backend/pom.xml frontend/package.json docker/docker-compose.yml
+    git -C "${rel_work}" commit -q -m "unmerged 0.9.0 commit"
+    local sha_unmerged
+    sha_unmerged="$(git -C "${rel_work}" rev-parse HEAD)"
+    git -C "${rel_work}" tag "0.9" "${sha_unmerged}"
+
+    # Branch with mismatched package.json version (0.1.1 vs pom 0.1.0)
+    git -C "${rel_work}" checkout -q -b "bad/pkg-mismatch" "${sha_rel_01}"
+    sed -i.bak 's/"version": "0\.1\.0"/"version": "0.1.1"/' "${rel_work}/frontend/package.json" && rm -f "${rel_work}/frontend/package.json.bak"
+    git -C "${rel_work}" add frontend/package.json
+    git -C "${rel_work}" commit -q -m "bad package.json version"
+    local sha_bad_pkg
+    sha_bad_pkg="$(git -C "${rel_work}" rev-parse HEAD)"
+
+    # Branch with one mismatched Compose image ref (demo-app:0.2 instead of :0.1)
+    git -C "${rel_work}" checkout -q -b "bad/compose-demo-mismatch" "${sha_rel_01}"
+    sed -i.bak 's/infracture-demo-app:0\.1/infracture-demo-app:0.2/' "${rel_work}/docker/docker-compose.yml" && rm -f "${rel_work}/docker/docker-compose.yml.bak"
+    git -C "${rel_work}" add docker/docker-compose.yml
+    git -C "${rel_work}" commit -q -m "bad demo-app compose tag"
+    local sha_bad_compose_demo
+    sha_bad_compose_demo="$(git -C "${rel_work}" rev-parse HEAD)"
+
+    # Branch with mismatched load-balancer Compose tag (F4-O2)
+    git -C "${rel_work}" checkout -q -b "bad/compose-lb-mismatch" "${sha_rel_01}"
+    sed -i.bak 's/infracture-load-balancer:0\.1/infracture-load-balancer:0.2/' "${rel_work}/docker/docker-compose.yml" && rm -f "${rel_work}/docker/docker-compose.yml.bak"
+    git -C "${rel_work}" add docker/docker-compose.yml
+    git -C "${rel_work}" commit -q -m "bad load-balancer compose tag"
+    local sha_bad_compose_lb
+    sha_bad_compose_lb="$(git -C "${rel_work}" rev-parse HEAD)"
+
+    # Branch with mismatched load-generator Compose tag (F4-O2)
+    git -C "${rel_work}" checkout -q -b "bad/compose-lg-mismatch" "${sha_rel_01}"
+    sed -i.bak 's/infracture-load-generator:0\.1/infracture-load-generator:0.2/' "${rel_work}/docker/docker-compose.yml" && rm -f "${rel_work}/docker/docker-compose.yml.bak"
+    git -C "${rel_work}" add docker/docker-compose.yml
+    git -C "${rel_work}" commit -q -m "bad load-generator compose tag"
+    local sha_bad_compose_lg
+    sha_bad_compose_lg="$(git -C "${rel_work}" rev-parse HEAD)"
+
+    # Branch with infracture:0.1.0 instead of :0.1 in Compose
+    git -C "${rel_work}" checkout -q -b "bad/compose-app-010" "${sha_rel_01}"
+    sed -i.bak 's/pruizz\/infracture:0\.1$/pruizz\/infracture:0.1.0/' "${rel_work}/docker/docker-compose.yml" && rm -f "${rel_work}/docker/docker-compose.yml.bak"
+    git -C "${rel_work}" add docker/docker-compose.yml
+    git -C "${rel_work}" commit -q -m "bad app compose tag 0.1.0"
+    local sha_bad_compose_app
+    sha_bad_compose_app="$(git -C "${rel_work}" rev-parse HEAD)"
+
+    # Branch missing frontend/package.json
+    git -C "${rel_work}" checkout -q -b "bad/no-pkg" "${sha_rel_01}"
+    git -C "${rel_work}" rm -q frontend/package.json
+    git -C "${rel_work}" commit -q -m "missing package.json"
+    local sha_no_pkg
+    sha_no_pkg="$(git -C "${rel_work}" rev-parse HEAD)"
+
+    git -C "${rel_work}" push -q --all origin
+    git -C "${rel_work}" push -q --tags origin
+    git clone -q "${rel_origin}" "${rel_clone}"
+
+    # 1. Annotated tag 0.1 resolves exact pinned commit even AFTER main advanced to 0.2.0-SNAPSHOT/0.2.0/:0.2
+    #    Pass --default-branch "0.1" (matching github.ref_name on real release events, F4-M1) to prove it is ignored.
+    local out
+    out="$("${script}" \
+        --repo "${rel_clone}" \
+        --event-name "release" \
+        --tag-name "0.1" \
+        --default-branch "0.1" \
+        --now "${fixed_now}")"
+    assert_eq "$(get_kv "${out}" source_branch)" "refs/tags/0.1" "resolve-release sets source_branch=refs/tags/0.1"
+    assert_eq "$(get_kv "${out}" commit_sha)" "${sha_rel_01}" "resolve-release peels annotated tag 0.1 to exact pinned SHA even after main advances"
+    assert_eq "$(get_kv "${out}" app_version)" "0.1.0" "resolve-release confirms app_version=0.1.0"
+    assert_eq "$(get_kv "${out}" build_date)" "${fixed_now}" "resolve-release preserves UTC build_date"
+    assert_eq "$(get_kv "${out}" image_tags)" "0.1.0,0.1,latest" "resolve-release emits image_tags=0.1.0,0.1,latest"
+    assert_eq "$(get_kv "${out}" compose_tags)" "0.1,latest" "resolve-release emits compose_tags=0.1,latest"
+
+    # Also test lightweight tag 0.1 and --github-output
+    local lw_origin="${TMP_ROOT}/release-lw-origin.git"
+    local lw_work="${TMP_ROOT}/release-lw-work"
+    local lw_clone="${TMP_ROOT}/release-lw-clone"
+    git init --bare -b main -q "${lw_origin}"
+    git clone -q "${ORIGIN_DIR}" "${lw_work}"
+    git -C "${lw_work}" checkout -q -B main "${sha_rel_01}"
+    git -C "${lw_work}" tag "0.1" "${sha_rel_01}"
+    git -C "${lw_work}" remote set-url origin "${lw_origin}"
+    git -C "${lw_work}" push -q origin main
+    git -C "${lw_work}" push -q --tags origin
+    git clone -q "${lw_origin}" "${lw_clone}"
+
+    local rel_gh_out="${TMP_ROOT}/release-github-output.txt"
+    : > "${rel_gh_out}"
+    "${script}" \
+        --repo "${lw_clone}" \
+        --event-name "release" \
+        --tag-name "0.1" \
+        --now "${fixed_now}" \
+        --github-output "${rel_gh_out}"
+    out="$(cat "${rel_gh_out}")"
+    assert_eq "$(get_kv "${out}" commit_sha)" "${sha_rel_01}" "resolve-release handles lightweight tag and writes --github-output"
+    assert_eq "$(get_kv "${out}" image_tags)" "0.1.0,0.1,latest" "resolve-release --github-output writes image_tags"
+    assert_eq "$(get_kv "${out}" compose_tags)" "0.1,latest" "resolve-release --github-output writes compose_tags"
+
+    # 2. Controlled workflow_dispatch dry-run works BEFORE any Git tag exists (on branch tip or explicit SHA)
+    out="$("${script}" \
+        --repo "${CLONE_DIR}" \
+        --event-name "workflow_dispatch" \
+        --tag-name "0.1" \
+        --default-branch "main" \
+        --now "${fixed_now}")"
+    assert_eq "$(get_kv "${out}" commit_sha)" "${SHA_MAIN_LATEST}" "resolve-release workflow_dispatch resolves branch tip without needing a Git tag"
+    assert_eq "$(get_kv "${out}" image_tags)" "0.1.0,0.1,latest" "resolve-release workflow_dispatch emits image_tags"
+    assert_eq "$(get_kv "${out}" compose_tags)" "0.1,latest" "resolve-release workflow_dispatch emits compose_tags"
+
+    out="$("${script}" \
+        --repo "${rel_clone}" \
+        --event-name "workflow_dispatch" \
+        --tag-name "0.1" \
+        --default-branch "main" \
+        --commit "${sha_rel_01:0:10}" \
+        --now "${fixed_now}")"
+    assert_eq "$(get_kv "${out}" commit_sha)" "${sha_rel_01}" "resolve-release workflow_dispatch resolves explicit ancestor SHA after main advanced"
+
+    # 3. Negative cases (all fail closed before build/publish)
+    assert_fails "resolve-release rejects post-release 0.2.0-SNAPSHOT main tip for tag 0.1" \
+        "${script}" --repo "${rel_clone}" --event-name "workflow_dispatch" --tag-name "0.1" --default-branch "main" --now "${fixed_now}"
+    assert_fails "resolve-release rejects post-release 0.2.0-SNAPSHOT main tip for tag 0.2" \
+        "${script}" --repo "${rel_clone}" --event-name "workflow_dispatch" --tag-name "0.2" --default-branch "main" --now "${fixed_now}"
+    assert_fails "resolve-release rejects v-prefixed tag v0.1" \
+        "${script}" --repo "${rel_clone}" --event-name "release" --tag-name "v0.1" --now "${fixed_now}"
+    assert_fails "resolve-release rejects 3-part Git tag 0.1.0" \
+        "${script}" --repo "${rel_clone}" --event-name "release" --tag-name "0.1.0" --now "${fixed_now}"
+    assert_fails "resolve-release rejects multi-line tag input (O6)" \
+        "${script}" --repo "${rel_clone}" --event-name "workflow_dispatch" --tag-name $'0.1\nevil=1' --default-branch "main" --commit "${sha_rel_01}" --now "${fixed_now}"
+    assert_fails "resolve-release rejects --commit on release event" \
+        "${script}" --repo "${rel_clone}" --event-name "release" --tag-name "0.1" --commit "${sha_rel_01}" --now "${fixed_now}"
+    assert_fails "resolve-release rejects unsupported event name" \
+        "${script}" --repo "${rel_clone}" --event-name "push" --tag-name "0.1" --now "${fixed_now}"
+    assert_fails "resolve-release rejects tag on unmerged branch (not ancestor of origin/main)" \
+        "${script}" --repo "${rel_clone}" --event-name "release" --tag-name "0.9" --now "${fixed_now}"
+    assert_fails "resolve-release rejects missing tag in release mode" \
+        "${script}" --repo "${CLONE_DIR}" --event-name "release" --tag-name "0.1" --now "${fixed_now}"
+    assert_fails "resolve-release rejects package.json version mismatch" \
+        "${script}" --repo "${rel_clone}" --event-name "workflow_dispatch" --tag-name "0.1" --default-branch "bad/pkg-mismatch" --commit "${sha_bad_pkg}" --now "${fixed_now}"
+    assert_fails "resolve-release rejects mismatched demo-app Compose tag" \
+        "${script}" --repo "${rel_clone}" --event-name "workflow_dispatch" --tag-name "0.1" --default-branch "bad/compose-demo-mismatch" --commit "${sha_bad_compose_demo}" --now "${fixed_now}"
+    assert_fails "resolve-release rejects mismatched load-balancer Compose tag (F4-O2)" \
+        "${script}" --repo "${rel_clone}" --event-name "workflow_dispatch" --tag-name "0.1" --default-branch "bad/compose-lb-mismatch" --commit "${sha_bad_compose_lb}" --now "${fixed_now}"
+    assert_fails "resolve-release rejects mismatched load-generator Compose tag (F4-O2)" \
+        "${script}" --repo "${rel_clone}" --event-name "workflow_dispatch" --tag-name "0.1" --default-branch "bad/compose-lg-mismatch" --commit "${sha_bad_compose_lg}" --now "${fixed_now}"
+    assert_fails "resolve-release rejects Compose app tag 0.1.0 instead of 0.1" \
+        "${script}" --repo "${rel_clone}" --event-name "workflow_dispatch" --tag-name "0.1" --default-branch "bad/compose-app-010" --commit "${sha_bad_compose_app}" --now "${fixed_now}"
+    assert_fails "resolve-release rejects commit missing frontend/package.json" \
+        "${script}" --repo "${rel_clone}" --event-name "workflow_dispatch" --tag-name "0.1" --default-branch "bad/no-pkg" --commit "${sha_no_pkg}" --now "${fixed_now}"
+}
+
+test_assert_tag_commit() {
+    local script="${SCRIPTS_DIR}/assert-tag-commit.sh"
+    if [ ! -x "${script}" ]; then
+        fail "assert-tag-commit.sh exists and is executable"
+        return
+    fi
+
+    local tag_origin="${TMP_ROOT}/tag-origin.git"
+    local tag_work="${TMP_ROOT}/tag-work"
+    git init --bare -b main -q "${tag_origin}"
+    git clone -q "${ORIGIN_DIR}" "${tag_work}"
+    git -C "${tag_work}" config user.email "test@example.com"
+    git -C "${tag_work}" config user.name "Test User"
+    git -C "${tag_work}" checkout -q -B main "${SHA_MAIN_OLDER}"
+    git -C "${tag_work}" remote set-url origin "${tag_origin}"
+    git -C "${tag_work}" tag -a "0.1" -m "annotated 0.1" "${SHA_MAIN_OLDER}"
+    git -C "${tag_work}" push -q origin main
+    git -C "${tag_work}" push -q --tags origin
+
+    # 1. Annotated tag 0.1 passes, even after main advances to a newer commit
+    if "${script}" --repo-url "file://${tag_origin}" --tag "0.1" --commit-sha "${SHA_MAIN_OLDER}" >/dev/null 2>&1; then
+        pass "assert-tag-commit passes for annotated tag 0.1"
+    else
+        fail "assert-tag-commit should pass for annotated tag 0.1"
+    fi
+
+    git -C "${tag_work}" checkout -q -B main "${SHA_MAIN_LATEST}"
+    git -C "${tag_work}" push -q origin main
+    if "${script}" --repo-url "file://${tag_origin}" --tag "0.1" --commit-sha "${SHA_MAIN_OLDER}" >/dev/null 2>&1; then
+        pass "assert-tag-commit still passes for tag 0.1 after main advances"
+    else
+        fail "assert-tag-commit should still pass after main advances"
+    fi
+
+    # 2. Rejects wrong SHA, missing tag, invalid tag, and multi-line tag (O6)
+    assert_fails "assert-tag-commit rejects wrong commit SHA for tag 0.1" \
+        "${script}" --repo-url "file://${tag_origin}" --tag "0.1" --commit-sha "${SHA_MAIN_LATEST}"
+    assert_fails "assert-tag-commit rejects nonexistent tag 0.2" \
+        "${script}" --repo-url "file://${tag_origin}" --tag "0.2" --commit-sha "${SHA_MAIN_LATEST}"
+    assert_fails "assert-tag-commit rejects v-prefixed tag" \
+        "${script}" --repo-url "file://${tag_origin}" --tag "v0.1" --commit-sha "${SHA_MAIN_OLDER}"
+    assert_fails "assert-tag-commit rejects multi-line tag input (O6)" \
+        "${script}" --repo-url "file://${tag_origin}" --tag $'0.1\nevil=1' --commit-sha "${SHA_MAIN_OLDER}"
+
+    # 3. M1 anti-regression: pushing higher release tags (including numeric 0.10 > 0.9) blocks older re-runs
+    git -C "${tag_work}" tag "0.9" "${SHA_MAIN_OLDER}"
+    git -C "${tag_work}" push -q origin "refs/tags/0.9"
+    assert_fails "assert-tag-commit rejects older tag 0.1 when higher tag 0.9 exists (M1)" \
+        "${script}" --repo-url "file://${tag_origin}" --tag "0.1" --commit-sha "${SHA_MAIN_OLDER}"
+    if "${script}" --repo-url "file://${tag_origin}" --tag "0.9" --commit-sha "${SHA_MAIN_OLDER}" >/dev/null 2>&1; then
+        pass "assert-tag-commit passes for lightweight highest tag 0.9"
+    else
+        fail "assert-tag-commit should pass for lightweight highest tag 0.9"
+    fi
+
+    git -C "${tag_work}" tag "0.10" "${SHA_MAIN_LATEST}"
+    git -C "${tag_work}" push -q origin "refs/tags/0.10"
+    assert_fails "assert-tag-commit treats 0.10 as numerically higher than 0.9 (M1)" \
+        "${script}" --repo-url "file://${tag_origin}" --tag "0.9" --commit-sha "${SHA_MAIN_OLDER}"
+    if "${script}" --repo-url "file://${tag_origin}" --tag "0.10" --commit-sha "${SHA_MAIN_LATEST}" >/dev/null 2>&1; then
+        pass "assert-tag-commit passes for numerically highest tag 0.10"
+    else
+        fail "assert-tag-commit should pass for numerically highest tag 0.10"
+    fi
+
+    # 4. Fails closed if tag is deleted or moved
+    git -C "${tag_work}" push -q origin ":refs/tags/0.10"
+    assert_fails "assert-tag-commit rejects deleted tag" \
+        "${script}" --repo-url "file://${tag_origin}" --tag "0.10" --commit-sha "${SHA_MAIN_LATEST}"
 }
 
 test_render_oci_compose() {
@@ -627,6 +962,52 @@ assert strip_header(sys.argv[7]) == strip_header(sys.argv[8]), "dev and stable c
     dev_dry="$(docker compose -f "${rendered_dev}" publish --dry-run --yes "docker.io/pruizz/infracture-compose:dev" </dev/null 2>&1)" \
         || { printf '%s\n' "${dev_dry}" >&2; fail "rendered dev Compose publish dry-run failed"; return; }
     assert_contains "${dev_dry}" "published" "rendered dev Compose passes publish --dry-run --yes"
+
+    # Render release channel (0.1 image tag, 0.1.0 app_version, refs/tags/0.1 provenance) and dry-run both 0.1 and latest
+    local rendered_rel="${TMP_ROOT}/rendered-release-compose.yml"
+    "${script}" \
+        --source "${ROOT_DIR}/docker/docker-compose.yml" \
+        --output "${rendered_rel}" \
+        --namespace "pruizz" \
+        --image-tag "0.1" \
+        --channel "release" \
+        --branch "refs/tags/0.1" \
+        --commit "${SHA_MAIN_LATEST}" \
+        --build-date "2026-12-18T21:00:00Z" \
+        --app-version "0.1.0" \
+        --app-digest "${d_app}" \
+        --demo-app-digest "${d_demo}" \
+        --load-balancer-digest "${d_lb}" \
+        --load-generator-digest "${d_lg}"
+
+    local cfg_rel_json
+    cfg_rel_json="$(docker compose -f "${rendered_rel}" config --format json)"
+    python3 -c '
+import json, sys
+cfg = json.loads(sys.argv[1])
+sha, d_app, d_demo, d_lb, d_lg = sys.argv[2:7]
+svc = cfg["services"]["infracture"]
+assert svc["image"] == f"pruizz/infracture:0.1@{d_app}", svc["image"]
+env = svc["environment"]
+assert env["INFRACTURE_EXECUTION_HTTP_SERVICE_IMAGE"] == f"pruizz/infracture-demo-app:0.1@{d_demo}", env
+assert env["INFRACTURE_EXECUTION_LOAD_BALANCER_IMAGE"] == f"pruizz/infracture-load-balancer:0.1@{d_lb}", env
+assert env["INFRACTURE_EXECUTION_LOAD_GENERATOR_IMAGE"] == f"pruizz/infracture-load-generator:0.1@{d_lg}", env
+prov = cfg["x-infracture-provenance"]
+assert prov["channel"] == "release", prov
+assert prov["branch"] == "refs/tags/0.1", prov
+assert prov["commit"] == sha, prov
+assert prov["tag"] == "0.1", prov
+assert prov["app_version"] == "0.1.0", prov
+' "${cfg_rel_json}" "${SHA_MAIN_LATEST}" "${d_app}" "${d_demo}" "${d_lb}" "${d_lg}" \
+        && pass "release Compose render pins :0.1@digest and records 0.1.0 app_version + refs/tags/0.1 provenance" \
+        || fail "release Compose render check failed"
+
+    local rel_dry
+    for rel_tag in "0.1" "latest"; do
+        rel_dry="$(docker compose -f "${rendered_rel}" publish --dry-run --yes "docker.io/pruizz/infracture-compose:${rel_tag}" </dev/null 2>&1)" \
+            || { printf '%s\n' "${rel_dry}" >&2; fail "rendered release Compose publish dry-run failed for :${rel_tag}"; return; }
+        assert_contains "${rel_dry}" "published" "rendered release Compose passes publish --dry-run --yes for :${rel_tag}"
+    done
 }
 
 test_verify_published_artifacts_logic() {
@@ -821,6 +1202,172 @@ EOF
             FAKE_CFG_OK="${cfg_ok}" FAKE_CFG_BAD="${cfg_bad_arm64}" FAKE_COMPOSE_JSON="${compose_json}" \
             "${script}" --namespace "pruizz" --tags "${tag}" --commit-sha "${SHA_MAIN_LATEST}" \
                 --app-digest "${d_demo}" --demo-app-digest "${d_app}" --load-balancer-digest "${d_lb}" --load-generator-digest "${d_lg}"
+
+    # Release multi-tag verification with distinct image tags (0.1.0,0.1,latest) vs Compose tags (0.1,latest)
+    # and per-tag digest / Compose JSON resolution (M3).
+    local rendered_rel="${TMP_ROOT}/verify-release-compose.yml"
+    "${SCRIPTS_DIR}/render-oci-compose.sh" \
+        --source "${ROOT_DIR}/docker/docker-compose.yml" \
+        --output "${rendered_rel}" \
+        --namespace "pruizz" \
+        --image-tag "0.1" \
+        --channel "release" \
+        --branch "refs/tags/0.1" \
+        --commit "${SHA_MAIN_LATEST}" \
+        --build-date "2026-12-18T21:00:00Z" \
+        --app-version "0.1.0" \
+        --app-digest "${d_app}" \
+        --demo-app-digest "${d_demo}" \
+        --load-balancer-digest "${d_lb}" \
+        --load-generator-digest "${d_lg}"
+    local rel_compose_json="${TMP_ROOT}/verify-release-compose.json"
+    docker compose -f "${rendered_rel}" config --format json > "${rel_compose_json}"
+
+    local rel_compose_wrong_commit="${TMP_ROOT}/verify-release-compose-wrong-commit.json"
+    python3 -c '
+import json, pathlib, sys
+cfg = json.loads(pathlib.Path(sys.argv[1]).read_text())
+cfg["x-infracture-provenance"]["commit"] = "0" * 40
+pathlib.Path(sys.argv[2]).write_text(json.dumps(cfg))
+' "${rel_compose_json}" "${rel_compose_wrong_commit}"
+
+    local rel_compose_wrong_tag="${TMP_ROOT}/verify-release-compose-wrong-tag.json"
+    python3 -c '
+import json, pathlib, sys
+cfg = json.loads(pathlib.Path(sys.argv[1]).read_text())
+cfg["x-infracture-provenance"]["tag"] = "0.1.0"
+pathlib.Path(sys.argv[2]).write_text(json.dumps(cfg))
+' "${rel_compose_json}" "${rel_compose_wrong_tag}"
+
+    local fake_rel_bin="${TMP_ROOT}/fake-rel-bin"
+    local rel_state="${TMP_ROOT}/fake-rel-state"
+    mkdir -p "${fake_rel_bin}" "${rel_state}"
+
+    reset_rel_state() {
+        rm -rf "${rel_state}"
+        mkdir -p "${rel_state}"
+        for t in "0.1.0" "0.1" "latest"; do
+            printf '%s\n' "${d_app}" > "${rel_state}/img_infracture_${t}"
+            printf '%s\n' "${d_demo}" > "${rel_state}/img_infracture-demo-app_${t}"
+            printf '%s\n' "${d_lb}" > "${rel_state}/img_infracture-load-balancer_${t}"
+            printf '%s\n' "${d_lg}" > "${rel_state}/img_infracture-load-generator_${t}"
+        done
+        cp "${rel_compose_json}" "${rel_state}/compose_0.1.json"
+        cp "${rel_compose_json}" "${rel_state}/compose_latest.json"
+    }
+
+    cat > "${fake_rel_bin}/docker" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+if [ -z "${DOCKER_CONFIG:-}" ] || [ -f "${DOCKER_CONFIG}/config.json" ] || [ ! -L "${DOCKER_CONFIG}/cli-plugins" ]; then
+    echo "expected isolated anonymous DOCKER_CONFIG with cli-plugins preserved" >&2
+    exit 99
+fi
+if [ "$1" = "buildx" ] && [ "$2" = "imagetools" ] && [ "$3" = "inspect" ] && [ "$4" = "--format" ]; then
+    fmt="$5"
+    ref="$6"
+    printf 'inspect|%s|%s\n' "${fmt}" "${ref}" >> "${FAKE_CALL_LOG}"
+    if [ "${fmt}" = "{{.Manifest.Digest}}" ]; then
+        repo_tag="${ref#docker.io/pruizz/}"
+        repo="${repo_tag%:*}"
+        tag="${repo_tag##*:}"
+        f="${FAKE_STATE_DIR}/img_${repo}_${tag}"
+        [ -f "${f}" ] || { echo "unexpected tag ref: ${ref}" >&2; exit 2; }
+        cat "${f}"
+        exit 0
+    fi
+    if [ "${fmt}" = "{{json .Image}}" ]; then
+        cat "${FAKE_CFG_OK}"
+        exit 0
+    fi
+    exit 2
+fi
+if [ "$1" = "compose" ] && [ "$2" = "-f" ] && [ "$4" = "config" ] && [ "$5" = "--format" ] && [ "$6" = "json" ]; then
+    ref="$3"
+    printf 'compose|%s\n' "${ref}" >> "${FAKE_CALL_LOG}"
+    tag="${ref#oci://docker.io/pruizz/infracture-compose:}"
+    f="${FAKE_STATE_DIR}/compose_${tag}.json"
+    [ -f "${f}" ] || { echo "unexpected compose ref: ${ref}" >&2; exit 2; }
+    cat "${f}"
+    exit 0
+fi
+echo "unexpected docker invocation: $*" >&2
+exit 2
+EOF
+    chmod +x "${fake_rel_bin}/docker"
+
+    reset_rel_state
+    local rel_call_log="${TMP_ROOT}/verify-rel-calls.log"
+    : > "${rel_call_log}"
+    if PATH="${fake_rel_bin}:${PATH}" \
+        DOCKER_CONFIG="${orig_docker_cfg}" \
+        FAKE_CALL_LOG="${rel_call_log}" \
+        FAKE_STATE_DIR="${rel_state}" \
+        FAKE_CFG_OK="${cfg_ok}" \
+        "${script}" \
+            --namespace "pruizz" \
+            --tags "0.1.0,0.1,latest" \
+            --compose-tags "0.1,latest" \
+            --commit-sha "${SHA_MAIN_LATEST}" \
+            --app-digest "${d_app}" \
+            --demo-app-digest "${d_demo}" \
+            --load-balancer-digest "${d_lb}" \
+            --load-generator-digest "${d_lg}" >/dev/null 2>&1; then
+        local rel_calls
+        rel_calls="$(wc -l < "${rel_call_log}" | tr -d ' ')"
+        assert_eq "${rel_calls}" "18" "verify-published-artifacts.sh checks 12 image tag digests + 4 multi-arch revisions + 2 Compose OCI tags (0.1, latest)"
+        if grep -Fq "infracture-compose:0.1.0" "${rel_call_log}"; then
+            fail "verify-published-artifacts.sh must NOT inspect infracture-compose:0.1.0"
+        else
+            pass "verify-published-artifacts.sh inspects only 0.1 and latest for Compose OCI"
+        fi
+    else
+        fail "verify-published-artifacts.sh failed on valid release multi-tag fixtures"
+    fi
+
+    # Alias :0.1 diverges from :0.1.0 digest -> must fail
+    reset_rel_state
+    printf 'sha256:9999999999999999999999999999999999999999999999999999999999999999\n' > "${rel_state}/img_infracture_0.1"
+    assert_fails "verify-published-artifacts.sh rejects alias 0.1 with different digest than 0.1.0" \
+        env PATH="${fake_rel_bin}:${PATH}" DOCKER_CONFIG="${orig_docker_cfg}" FAKE_CALL_LOG="${rel_call_log}" \
+            FAKE_STATE_DIR="${rel_state}" FAKE_CFG_OK="${cfg_ok}" \
+            "${script}" --namespace "pruizz" --tags "0.1.0,0.1,latest" --compose-tags "0.1,latest" --commit-sha "${SHA_MAIN_LATEST}" \
+                --app-digest "${d_app}" --demo-app-digest "${d_demo}" --load-balancer-digest "${d_lb}" --load-generator-digest "${d_lg}"
+
+    # :latest diverges from :0.1.0 digest -> must fail
+    reset_rel_state
+    printf 'sha256:9999999999999999999999999999999999999999999999999999999999999999\n' > "${rel_state}/img_infracture-demo-app_latest"
+    assert_fails "verify-published-artifacts.sh rejects image latest with different digest than 0.1.0" \
+        env PATH="${fake_rel_bin}:${PATH}" DOCKER_CONFIG="${orig_docker_cfg}" FAKE_CALL_LOG="${rel_call_log}" \
+            FAKE_STATE_DIR="${rel_state}" FAKE_CFG_OK="${cfg_ok}" \
+            "${script}" --namespace "pruizz" --tags "0.1.0,0.1,latest" --compose-tags "0.1,latest" --commit-sha "${SHA_MAIN_LATEST}" \
+                --app-digest "${d_app}" --demo-app-digest "${d_demo}" --load-balancer-digest "${d_lb}" --load-generator-digest "${d_lg}"
+
+    # Compose :latest diverges from :0.1 -> must fail (M3)
+    reset_rel_state
+    cp "${rel_compose_wrong_commit}" "${rel_state}/compose_latest.json"
+    assert_fails "verify-published-artifacts.sh rejects Compose latest with stale commit while 0.1 is valid (M3)" \
+        env PATH="${fake_rel_bin}:${PATH}" DOCKER_CONFIG="${orig_docker_cfg}" FAKE_CALL_LOG="${rel_call_log}" \
+            FAKE_STATE_DIR="${rel_state}" FAKE_CFG_OK="${cfg_ok}" \
+            "${script}" --namespace "pruizz" --tags "0.1.0,0.1,latest" --compose-tags "0.1,latest" --commit-sha "${SHA_MAIN_LATEST}" \
+                --app-digest "${d_app}" --demo-app-digest "${d_demo}" --load-balancer-digest "${d_lb}" --load-generator-digest "${d_lg}"
+
+    # Compose :0.1 has wrong provenance tag -> must fail
+    reset_rel_state
+    cp "${rel_compose_wrong_tag}" "${rel_state}/compose_0.1.json"
+    assert_fails "verify-published-artifacts.sh rejects Compose provenance tag mismatch" \
+        env PATH="${fake_rel_bin}:${PATH}" DOCKER_CONFIG="${orig_docker_cfg}" FAKE_CALL_LOG="${rel_call_log}" \
+            FAKE_STATE_DIR="${rel_state}" FAKE_CFG_OK="${cfg_ok}" \
+            "${script}" --namespace "pruizz" --tags "0.1.0,0.1,latest" --compose-tags "0.1,latest" --commit-sha "${SHA_MAIN_LATEST}" \
+                --app-digest "${d_app}" --demo-app-digest "${d_demo}" --load-balancer-digest "${d_lb}" --load-generator-digest "${d_lg}"
+
+    # Primary compose tag absent from image tags -> must fail
+    reset_rel_state
+    assert_fails "verify-published-artifacts.sh rejects compose primary tag absent from image tags" \
+        env PATH="${fake_rel_bin}:${PATH}" DOCKER_CONFIG="${orig_docker_cfg}" FAKE_CALL_LOG="${rel_call_log}" \
+            FAKE_STATE_DIR="${rel_state}" FAKE_CFG_OK="${cfg_ok}" \
+            "${script}" --namespace "pruizz" --tags "0.1.0,latest" --compose-tags "0.1,latest" --commit-sha "${SHA_MAIN_LATEST}" \
+                --app-digest "${d_app}" --demo-app-digest "${d_demo}" --load-balancer-digest "${d_lb}" --load-generator-digest "${d_lg}"
 }
 
 test_workflows_security_and_structure() {
@@ -829,16 +1376,18 @@ root = ARGV[0]
 dist_path = File.join(root, ".github/workflows/publish-distribution.yml")
 manual_path = File.join(root, ".github/workflows/publish-manual.yml")
 dev_path = File.join(root, ".github/workflows/publish-dev.yml")
+release_path = File.join(root, ".github/workflows/publish-release.yml")
 action_path = File.join(root, ".github/actions/build-infracture-images/action.yml")
 pr_ci_path = File.join(root, ".github/workflows/pull-request-ci.yml")
 
-[dist_path, manual_path, dev_path, action_path, pr_ci_path].each do |p|
+[dist_path, manual_path, dev_path, release_path, action_path, pr_ci_path].each do |p|
   abort "Missing file: #{p}" unless File.exist?(p)
 end
 
 dist = YAML.safe_load(File.read(dist_path), aliases: true)
 manual = YAML.safe_load(File.read(manual_path), aliases: true)
 dev_wf = YAML.safe_load(File.read(dev_path), aliases: true)
+rel_wf = YAML.safe_load(File.read(release_path), aliases: true)
 action = YAML.safe_load(File.read(action_path), aliases: true)
 pr_ci = YAML.safe_load(File.read(pr_ci_path), aliases: true)
 
@@ -846,9 +1395,18 @@ pr_ci = YAML.safe_load(File.read(pr_ci_path), aliases: true)
 dist_on = dist["on"] || dist[true]
 manual_on = manual["on"] || manual[true]
 dev_on = dev_wf["on"] || dev_wf[true]
+rel_on = rel_wf["on"] || rel_wf[true]
 abort "publish-distribution must trigger on workflow_call" unless dist_on.is_a?(Hash) && dist_on.key?("workflow_call")
+abort "publish-distribution must declare optional compose_tags input" unless dist_on.dig("workflow_call", "inputs", "compose_tags", "required") == false
 abort "publish-manual must trigger on workflow_dispatch" unless manual_on.is_a?(Hash) && manual_on.key?("workflow_dispatch")
 abort "publish-dev must trigger ONLY on workflow_run" unless dev_on.is_a?(Hash) && dev_on.keys == ["workflow_run"]
+abort "publish-release must trigger on release and workflow_dispatch only" unless rel_on.is_a?(Hash) && rel_on.keys.sort == %w[release workflow_dispatch]
+abort "publish-release release trigger types must be [published]" unless rel_on.dig("release", "types") == ["published"]
+rel_dispatch_inputs = rel_on.dig("workflow_dispatch", "inputs") || {}
+abort "publish-release workflow_dispatch must NOT expose a publish input" if rel_dispatch_inputs.key?("publish")
+abort "publish-release workflow_dispatch must default tag_name to 0.1" unless rel_dispatch_inputs.dig("tag_name", "default") == "0.1"
+abort "publish-release permissions must be contents: read" unless rel_wf["permissions"] == { "contents" => "read" }
+abort "publish-release must NOT declare top-level concurrency" if rel_wf.key?("concurrency")
 wf_run = dev_on["workflow_run"]
 abort "publish-dev workflow_run.workflows must match Full CI name" unless wf_run["workflows"] == [pr_ci["name"]]
 abort "publish-dev workflow_run.types must be [completed]" unless wf_run["types"] == ["completed"]
@@ -920,6 +1478,71 @@ abort "publish-dev must never mention latest (other than ubuntu-latest runner)" 
 abort "publish-dev must not duplicate build-push-action" if dev_text.include?("build-push-action")
 abort "publish-dev must not duplicate docker compose publish" if dev_text.include?("compose publish")
 
+# 3a. publish-release wiring: non-draft/non-prerelease live publish vs secret-free dry-run preparation (F4-M1)
+rel_resolve = rel_wf.dig("jobs", "resolve") || {}
+rel_resolve_if = rel_resolve["if"].to_s.gsub(/\s+/, " ").strip
+expected_rel_resolve_if = "github.event_name == '\''workflow_dispatch'\'' || (github.event_name == '\''release'\'' && github.event.release.draft == false && github.event.release.prerelease == false)"
+abort "publish-release resolve guard mismatch (got #{rel_resolve_if.inspect})" unless rel_resolve_if == expected_rel_resolve_if
+rel_resolve_steps = rel_resolve["steps"] || []
+rel_checkout = rel_resolve_steps.find { |s| s["uses"].to_s.start_with?("actions/checkout@") }
+abort "publish-release resolve must checkout with fetch-depth: 0" unless rel_checkout && rel_checkout.dig("with", "fetch-depth") == 0
+abort "publish-release resolve checkout must set persist-credentials: false" unless rel_checkout.dig("with", "persist-credentials") == false
+abort "publish-release resolve must not access secrets.*" if JSON.generate(rel_resolve).include?("secrets.")
+
+rel_target_step = rel_resolve_steps.find { |s| s["id"] == "target" }
+abort "publish-release resolve must define step id: target" unless rel_target_step
+abort "publish-release target step must invoke resolve-release-target.sh" unless rel_target_step["run"].to_s.include?("./scripts/ci/resolve-release-target.sh")
+abort "publish-release target step must bind EVENT_NAME" unless rel_target_step.dig("env", "EVENT_NAME") == "${{ github.event_name }}"
+abort "publish-release target step must bind TAG_NAME from release.tag_name or inputs.tag_name" unless rel_target_step.dig("env", "TAG_NAME") == "${{ github.event_name == '\''release'\'' && github.event.release.tag_name || inputs.tag_name }}"
+abort "publish-release target step must bind COMMIT_INPUT only on workflow_dispatch" unless rel_target_step.dig("env", "COMMIT_INPUT") == "${{ github.event_name == '\''workflow_dispatch'\'' && inputs.commit || '\'''\'' }}"
+abort "publish-release target step must bind DEFAULT_BRANCH from github.ref_name" unless rel_target_step.dig("env", "DEFAULT_BRANCH") == "${{ github.ref_name }}"
+
+rel_resolve_outputs = rel_resolve["outputs"] || {}
+%w[source_branch commit_sha app_version build_date image_tags compose_tags].each do |out_key|
+  expected_expr = "${{ steps.target.outputs.#{out_key} }}"
+  abort "publish-release resolve output #{out_key} must map to #{expected_expr}" unless rel_resolve_outputs[out_key] == expected_expr
+end
+
+rel_pub_job = rel_wf.dig("jobs", "publish") || {}
+abort "publish-release publish job must depend on resolve" unless rel_pub_job["needs"] == "resolve" || rel_pub_job["needs"] == ["resolve"]
+rel_pub_if = rel_pub_job["if"].to_s
+abort "publish-release publish job must not use || in guard expression" if rel_pub_if.include?("||")
+rel_pub_clauses = rel_pub_if.split("&&").map(&:strip)
+[
+  "github.event_name == '\''release'\''",
+  "github.event.release.draft == false",
+  "github.event.release.prerelease == false"
+].each do |guard|
+  abort "publish-release publish job missing && guard clause: #{guard}" unless rel_pub_clauses.include?(guard)
+end
+abort "publish-release publish must delegate to ./.github/workflows/publish-distribution.yml" unless rel_pub_job["uses"] == "./.github/workflows/publish-distribution.yml"
+abort "publish-release publish must pass channel: release" unless rel_pub_job.dig("with", "channel") == "release"
+abort "publish-release publish must pass source_branch from resolve" unless rel_pub_job.dig("with", "source_branch") == "${{ needs.resolve.outputs.source_branch }}"
+abort "publish-release publish must pass commit_sha from resolve" unless rel_pub_job.dig("with", "commit_sha") == "${{ needs.resolve.outputs.commit_sha }}"
+abort "publish-release publish must pass app_version from resolve" unless rel_pub_job.dig("with", "app_version") == "${{ needs.resolve.outputs.app_version }}"
+abort "publish-release publish must pass build_date from resolve" unless rel_pub_job.dig("with", "build_date") == "${{ needs.resolve.outputs.build_date }}"
+abort "publish-release publish must pass tags from resolve.image_tags" unless rel_pub_job.dig("with", "tags") == "${{ needs.resolve.outputs.image_tags }}"
+abort "publish-release publish must pass compose_tags from resolve.compose_tags" unless rel_pub_job.dig("with", "compose_tags") == "${{ needs.resolve.outputs.compose_tags }}"
+abort "publish-release publish must pass publish: true" unless rel_pub_job.dig("with", "publish") == true
+abort "publish-release publish must forward secrets.DOCKERHUB_TOKEN" unless rel_pub_job.dig("secrets", "DOCKERHUB_TOKEN") == "${{ secrets.DOCKERHUB_TOKEN }}"
+
+rel_dry_job = rel_wf.dig("jobs", "dry-run") || {}
+abort "publish-release dry-run job must depend on resolve" unless rel_dry_job["needs"] == "resolve" || rel_dry_job["needs"] == ["resolve"]
+abort "publish-release dry-run job must run ONLY on workflow_dispatch" unless rel_dry_job["if"].to_s.strip == "github.event_name == '\''workflow_dispatch'\''"
+abort "publish-release dry-run must delegate to ./.github/workflows/publish-distribution.yml" unless rel_dry_job["uses"] == "./.github/workflows/publish-distribution.yml"
+abort "publish-release dry-run must pass channel: release" unless rel_dry_job.dig("with", "channel") == "release"
+abort "publish-release dry-run must pass source_branch from resolve" unless rel_dry_job.dig("with", "source_branch") == "${{ needs.resolve.outputs.source_branch }}"
+abort "publish-release dry-run must pass commit_sha from resolve" unless rel_dry_job.dig("with", "commit_sha") == "${{ needs.resolve.outputs.commit_sha }}"
+abort "publish-release dry-run must pass app_version from resolve" unless rel_dry_job.dig("with", "app_version") == "${{ needs.resolve.outputs.app_version }}"
+abort "publish-release dry-run must pass build_date from resolve" unless rel_dry_job.dig("with", "build_date") == "${{ needs.resolve.outputs.build_date }}"
+abort "publish-release dry-run must pass tags from resolve.image_tags" unless rel_dry_job.dig("with", "tags") == "${{ needs.resolve.outputs.image_tags }}"
+abort "publish-release dry-run must pass compose_tags from resolve.compose_tags" unless rel_dry_job.dig("with", "compose_tags") == "${{ needs.resolve.outputs.compose_tags }}"
+abort "publish-release dry-run must hardcode publish: false" unless rel_dry_job.dig("with", "publish") == false
+abort "publish-release dry-run must NOT declare secrets" if rel_dry_job.key?("secrets") || JSON.generate(rel_dry_job).include?("secrets.")
+rel_text = File.read(release_path)
+abort "publish-release must not duplicate build-push-action" if rel_text.include?("build-push-action")
+abort "publish-release must not duplicate docker compose publish" if rel_text.include?("compose publish")
+
 # 3b. distribution-scripts runs on push to main as well as PRs
 pr_dist_job = pr_ci.dig("jobs", "distribution-scripts") || {}
 abort "pull-request-ci distribution-scripts must run on push to main as well (remove pull_request-only if)" if pr_dist_job.key?("if")
@@ -938,8 +1561,8 @@ job = dist.dig("jobs", "build-and-publish")
 abort "build-and-publish must set timeout-minutes" unless job["timeout-minutes"].is_a?(Integer) && job["timeout-minutes"] > 0
 conc = dist["concurrency"] || job["concurrency"]
 abort "publish-distribution must configure concurrency with cancel-in-progress: false" unless conc.is_a?(Hash) && conc["cancel-in-progress"] == false
-expected_conc_group = "publish-${{ inputs.channel == '\''manual'\'' && inputs.tags || inputs.channel }}"
-abort "publish-distribution concurrency.group must serialize by channel (got #{conc["group"].inspect})" unless conc["group"] == expected_conc_group
+expected_conc_group = "publish-${{ inputs.channel == '\''manual'\'' && inputs.tags || (inputs.publish && inputs.channel || format('\''{0}-dry-run'\'', inputs.channel)) }}"
+abort "publish-distribution concurrency.group must serialize by channel and isolate dry-runs (got #{conc["group"].inspect})" unless conc["group"] == expected_conc_group
 
 # 6. M3: zero ${{ ... }} interpolation inside any run: block
 check_no_expr_in_run = lambda do |steps, label|
@@ -952,6 +1575,7 @@ check_no_expr_in_run = lambda do |steps, label|
 end
 check_no_expr_in_run.call(resolve_steps, "publish-manual/resolve")
 check_no_expr_in_run.call(dev_resolve_steps, "publish-dev/resolve")
+check_no_expr_in_run.call(rel_resolve_steps, "publish-release/resolve")
 check_no_expr_in_run.call(dist_steps, "publish-distribution/build-and-publish")
 check_no_expr_in_run.call(action.dig("runs", "steps"), "build-infracture-images")
 
@@ -965,19 +1589,35 @@ dist_steps.each do |s|
   abort "B3 violation: unexpected step #{s["name"].inspect} accesses secrets.*" unless allowed
 end
 
-# 8. dev live-tip assertion runs before pre-flight build; pre-flight build runs before DockerHub login; both renders use COMPOSE_SOURCE
+# 8. dev live-tip and release tag-commit assertions run before pre-flight build; pre-flight runs before DockerHub login;
+#    validate/publish/verify steps wire compose_tags and app_version properly (M3)
+validate_step = dist_steps.find { |s| s["id"] == "validate" }
+abort "validate step missing in publish-distribution.yml" unless validate_step
+abort "validate step must bind COMPOSE_TAGS from inputs.compose_tags" unless validate_step.dig("env", "COMPOSE_TAGS") == "${{ inputs.compose_tags }}"
+abort "validate step must bind APP_VERSION from inputs.app_version" unless validate_step.dig("env", "APP_VERSION") == "${{ inputs.app_version }}"
+abort "validate step must pass --compose-tags to validate-publish-inputs.sh" unless validate_step["run"].to_s.include?("--compose-tags \"${COMPOSE_TAGS}\"")
+abort "validate step must pass --app-version to validate-publish-inputs.sh" unless validate_step["run"].to_s.include?("--app-version \"${APP_VERSION}\"")
+
 tip_idx = dist_steps.index { |s| s["run"].to_s.include?("assert-branch-tip.sh") && s["if"].to_s.strip == "inputs.channel == '\''dev'\''" }
+tag_idx = dist_steps.index { |s| s["run"].to_s.include?("assert-tag-commit.sh") && s["if"].to_s.strip == "inputs.channel == '\''release'\'' && inputs.publish" }
 preflight_idx = dist_steps.index { |s| s["uses"] == "./_ci/.github/actions/build-infracture-images" && s.dig("with", "push") == "false" }
 login_idx = dist_steps.index { |s| s["uses"].to_s.start_with?("docker/login-action@") }
 abort "dev assert-branch-tip.sh step missing in publish-distribution.yml" unless tip_idx
+abort "release assert-tag-commit.sh step missing in publish-distribution.yml" unless tag_idx
 tip_step = dist_steps[tip_idx]
 abort "assert-branch-tip.sh step must not set continue-on-error" if tip_step["continue-on-error"]
 abort "assert-branch-tip.sh must check inputs.commit_sha" unless tip_step.dig("env", "COMMIT_SHA") == "${{ inputs.commit_sha }}"
 abort "assert-branch-tip.sh must check inputs.source_branch" unless tip_step.dig("env", "SOURCE_BRANCH") == "${{ inputs.source_branch }}"
 abort "assert-branch-tip.sh must query github.server_url/github.repository.git" unless tip_step.dig("env", "REPO_URL") == "${{ github.server_url }}/${{ github.repository }}.git"
+tag_step = dist_steps[tag_idx]
+abort "assert-tag-commit.sh step must not set continue-on-error" if tag_step["continue-on-error"]
+abort "assert-tag-commit.sh must check inputs.commit_sha" unless tag_step.dig("env", "COMMIT_SHA") == "${{ inputs.commit_sha }}"
+abort "assert-tag-commit.sh must check steps.validate.outputs.primary_tag" unless tag_step.dig("env", "RELEASE_TAG") == "${{ steps.validate.outputs.primary_tag }}"
+abort "assert-tag-commit.sh must query github.server_url/github.repository.git" unless tag_step.dig("env", "REPO_URL") == "${{ github.server_url }}/${{ github.repository }}.git"
 abort "pre-flight build-infracture-images step with push: \"false\" missing" unless preflight_idx
 abort "login step missing" unless login_idx
 abort "assert-branch-tip.sh must run before pre-flight build" unless tip_idx < preflight_idx
+abort "assert-tag-commit.sh must run before pre-flight build" unless tag_idx < preflight_idx
 abort "pre-flight build must run before DockerHub login" unless preflight_idx < login_idx
 
 render_steps = dist_steps.select { |s| s["run"].to_s.include?("render-oci-compose.sh") }
@@ -985,6 +1625,25 @@ abort "expected 2 render-oci-compose.sh steps in publish-distribution.yml, found
 render_steps.each do |s|
   abort "render step #{s["name"].inspect} must bind COMPOSE_SOURCE from steps.validate.outputs.compose_source" unless s.dig("env", "COMPOSE_SOURCE") == "${{ steps.validate.outputs.compose_source }}"
   abort "render step #{s["name"].inspect} must pass --source \"target/${COMPOSE_SOURCE}\"" unless s["run"].to_s.include?("--source \"target/${COMPOSE_SOURCE}\"")
+end
+
+compose_pub_step = dist_steps.find { |s| s["run"].to_s.include?("docker compose -f rendered/docker-compose.yml publish") }
+abort "compose publish step missing in publish-distribution.yml" unless compose_pub_step
+abort "compose publish step must bind COMPOSE_TAGS from steps.validate.outputs.compose_tags" unless compose_pub_step.dig("env", "COMPOSE_TAGS") == "${{ steps.validate.outputs.compose_tags }}"
+abort "compose publish step must loop over COMPOSE_TAGS, not TAGS" unless compose_pub_step["run"].to_s.include?("<<< \"${COMPOSE_TAGS}\"")
+
+verify_step = dist_steps.find { |s| s["run"].to_s.include?("verify-published-artifacts.sh") }
+abort "verify-published-artifacts.sh step missing in publish-distribution.yml" unless verify_step
+abort "verify step must bind COMPOSE_TAGS from steps.validate.outputs.compose_tags" unless verify_step.dig("env", "COMPOSE_TAGS") == "${{ steps.validate.outputs.compose_tags }}"
+abort "verify step must pass --compose-tags \"${COMPOSE_TAGS}\"" unless verify_step["run"].to_s.include?("--compose-tags \"${COMPOSE_TAGS}\"")
+
+# 9. F4-O1: every credential/push/publish/verify step is strictly gated by inputs.publish
+push_images_step = dist_steps.find { |s| s["uses"] == "./_ci/.github/actions/build-infracture-images" && s.dig("with", "push") == "true" }
+check_creds_step = dist_steps.find { |s| s["id"] == "check-credentials" }
+login_step = dist_steps[login_idx]
+[check_creds_step, login_step, push_images_step, compose_pub_step, verify_step].each do |s|
+  abort "missing publish-gated step" unless s
+  abort "step #{s["name"].inspect} must be gated by if: inputs.publish" unless s["if"].to_s.strip == "inputs.publish"
 end
 ' "${ROOT_DIR}" \
         && pass "workflow YAML structure, wiring, fetch-depth: 0, Compose v5.8.1, secret isolation, anti-regression guards, and zero run: expressions verified" \
@@ -995,6 +1654,8 @@ setup_git_fixture
 test_resolve_manual_target
 test_resolve_dev_target
 test_assert_branch_tip
+test_resolve_release_target
+test_assert_tag_commit
 test_validate_publish_inputs
 test_render_oci_compose
 test_verify_published_artifacts_logic
