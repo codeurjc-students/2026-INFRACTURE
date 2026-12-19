@@ -1,0 +1,98 @@
+name: Publish Release
+run-name: Publish release ${{ github.event_name == 'release' && github.event.release.tag_name || format('dry-run {0}', inputs.tag_name) }}
+
+on:
+  release:
+    types:
+      - published
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: Release tag in X.Y format to validate in preparation dry-run (never publishes).
+        required: false
+        default: "0.1"
+        type: string
+      commit:
+        description: Optional commit SHA on the selected branch for preparation dry-run (empty uses branch tip).
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    name: Resolve and validate release commit
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'release' &&
+       github.event.release.draft == false &&
+       github.event.release.prerelease == false)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      source_branch: ${{ steps.target.outputs.source_branch }}
+      commit_sha: ${{ steps.target.outputs.commit_sha }}
+      app_version: ${{ steps.target.outputs.app_version }}
+      build_date: ${{ steps.target.outputs.build_date }}
+      image_tags: ${{ steps.target.outputs.image_tags }}
+      compose_tags: ${{ steps.target.outputs.compose_tags }}
+
+    steps:
+      - name: Checkout full history and tags for release validation
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve and validate release target against #60 ID41
+        id: target
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          TAG_NAME: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag_name }}
+          COMMIT_INPUT: ${{ github.event_name == 'workflow_dispatch' && inputs.commit || '' }}
+          DEFAULT_BRANCH: ${{ github.ref_name }}
+        run: |
+          ./scripts/ci/resolve-release-target.sh \
+            --repo . \
+            --event-name "${EVENT_NAME}" \
+            --tag-name "${TAG_NAME}" \
+            --commit "${COMMIT_INPUT}" \
+            --default-branch "${DEFAULT_BRANCH}" \
+            --github-output "${GITHUB_OUTPUT}"
+
+  publish:
+    name: Build and publish release artifacts
+    needs: resolve
+    if: >-
+      github.event_name == 'release' &&
+      github.event.release.draft == false &&
+      github.event.release.prerelease == false
+    uses: ./.github/workflows/publish-distribution.yml
+    with:
+      channel: release
+      source_branch: ${{ needs.resolve.outputs.source_branch }}
+      commit_sha: ${{ needs.resolve.outputs.commit_sha }}
+      app_version: ${{ needs.resolve.outputs.app_version }}
+      build_date: ${{ needs.resolve.outputs.build_date }}
+      tags: ${{ needs.resolve.outputs.image_tags }}
+      compose_tags: ${{ needs.resolve.outputs.compose_tags }}
+      publish: true
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+
+  dry-run:
+    name: Preparation dry-run (no push, no secrets)
+    needs: resolve
+    if: github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/publish-distribution.yml
+    with:
+      channel: release
+      source_branch: ${{ needs.resolve.outputs.source_branch }}
+      commit_sha: ${{ needs.resolve.outputs.commit_sha }}
+      app_version: ${{ needs.resolve.outputs.app_version }}
+      build_date: ${{ needs.resolve.outputs.build_date }}
+      tags: ${{ needs.resolve.outputs.image_tags }}
+      compose_tags: ${{ needs.resolve.outputs.compose_tags }}
+      publish: false

@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       channel:
-        description: Publication channel (manual or dev; release will be enabled in #123).
+        description: Publication channel (manual, dev, or release).
         required: true
         type: string
       source_branch:
@@ -24,8 +24,13 @@ on:
         required: true
         type: string
       tags:
-        description: Comma-separated OCI tags for all five artifacts; the first is referenced by Compose.
+        description: Comma-separated OCI tags for the four container images (and Compose OCI when compose_tags is empty).
         required: true
+        type: string
+      compose_tags:
+        description: Optional comma-separated OCI tags for infracture-compose (defaults to tags); the first is referenced by Compose.
+        required: false
+        default: ""
         type: string
       publish:
         description: Push to DockerHub when true; run full validation and multi-arch build dry-run when false.
@@ -41,7 +46,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: publish-${{ inputs.channel == 'manual' && inputs.tags || inputs.channel }}
+  group: publish-${{ inputs.channel == 'manual' && inputs.tags || (inputs.publish && inputs.channel || format('{0}-dry-run', inputs.channel)) }}
   cancel-in-progress: false
 
 env:
@@ -71,12 +76,16 @@ jobs:
           SOURCE_BRANCH: ${{ inputs.source_branch }}
           COMMIT_SHA: ${{ inputs.commit_sha }}
           TAGS: ${{ inputs.tags }}
+          COMPOSE_TAGS: ${{ inputs.compose_tags }}
+          APP_VERSION: ${{ inputs.app_version }}
         run: |
           ./_ci/scripts/ci/validate-publish-inputs.sh \
             --channel "${CHANNEL}" \
             --source-branch "${SOURCE_BRANCH}" \
             --commit-sha "${COMMIT_SHA}" \
             --tags "${TAGS}" \
+            --compose-tags "${COMPOSE_TAGS}" \
+            --app-version "${APP_VERSION}" \
             --github-output "${GITHUB_OUTPUT}"
 
       - name: Assert target commit is still the live tip of main (dev anti-regression)
@@ -89,6 +98,18 @@ jobs:
           ./_ci/scripts/ci/assert-branch-tip.sh \
             --repo-url "${REPO_URL}" \
             --branch "${SOURCE_BRANCH}" \
+            --commit-sha "${COMMIT_SHA}"
+
+      - name: Assert release tag still points to target commit and is latest X.Y tag
+        if: inputs.channel == 'release' && inputs.publish
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          RELEASE_TAG: ${{ steps.validate.outputs.primary_tag }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+        run: |
+          ./_ci/scripts/ci/assert-tag-commit.sh \
+            --repo-url "${REPO_URL}" \
+            --tag "${RELEASE_TAG}" \
             --commit-sha "${COMMIT_SHA}"
 
       - name: Verify DockerHub token is configured for publication
@@ -203,7 +224,7 @@ jobs:
         env:
           COMPOSE_SOURCE: ${{ steps.validate.outputs.compose_source }}
           PRIMARY_TAG: ${{ steps.validate.outputs.primary_tag }}
-          TAGS: ${{ inputs.tags }}
+          COMPOSE_TAGS: ${{ steps.validate.outputs.compose_tags }}
           CHANNEL: ${{ inputs.channel }}
           SOURCE_BRANCH: ${{ inputs.source_branch }}
           COMMIT_SHA: ${{ inputs.commit_sha }}
@@ -229,8 +250,8 @@ jobs:
             --load-balancer-digest "${LOAD_BALANCER_DIGEST}" \
             --load-generator-digest "${LOAD_GENERATOR_DIGEST}"
           docker compose -f rendered/docker-compose.yml config --quiet
-          IFS=',' read -r -a tag_list <<< "${TAGS}"
-          for tag in "${tag_list[@]}"; do
+          IFS=',' read -r -a compose_tag_list <<< "${COMPOSE_TAGS}"
+          for tag in "${compose_tag_list[@]}"; do
             pub_out="$(docker compose -f rendered/docker-compose.yml publish --yes "docker.io/${DOCKERHUB_NAMESPACE}/infracture-compose:${tag}" </dev/null 2>&1)" \
               || { printf '%s\n' "${pub_out}" >&2; exit 1; }
             printf '%s\n' "${pub_out}"
@@ -241,6 +262,7 @@ jobs:
         if: inputs.publish
         env:
           TAGS: ${{ inputs.tags }}
+          COMPOSE_TAGS: ${{ steps.validate.outputs.compose_tags }}
           COMMIT_SHA: ${{ inputs.commit_sha }}
           APP_DIGEST: ${{ steps.push_images.outputs.app_digest }}
           DEMO_APP_DIGEST: ${{ steps.push_images.outputs.demo_app_digest }}
@@ -250,6 +272,7 @@ jobs:
           ./_ci/scripts/ci/verify-published-artifacts.sh \
             --namespace "${DOCKERHUB_NAMESPACE}" \
             --tags "${TAGS}" \
+            --compose-tags "${COMPOSE_TAGS}" \
             --commit-sha "${COMMIT_SHA}" \
             --app-digest "${APP_DIGEST}" \
             --demo-app-digest "${DEMO_APP_DIGEST}" \
@@ -264,6 +287,7 @@ jobs:
           BUILD_DATE: ${{ inputs.build_date }}
           APP_VERSION: ${{ inputs.app_version }}
           TAGS: ${{ inputs.tags }}
+          COMPOSE_TAGS: ${{ steps.validate.outputs.compose_tags }}
           PRIMARY_TAG: ${{ steps.validate.outputs.primary_tag }}
           PUBLISHED: ${{ inputs.publish }}
           APP_DIGEST: ${{ steps.push_images.outputs.app_digest }}
@@ -273,22 +297,35 @@ jobs:
         run: |
           {
             printf '## Infracture distribution (%s)\n\n' "${CHANNEL}"
-            printf -- '- **Mode:** %s\n' "$( [ "${PUBLISHED}" = "true" ] && printf 'Published to DockerHub' || printf 'Dry-run (not pushed)' )"
-            printf -- '- **Source branch:** `%s`\n' "${SOURCE_BRANCH}"
+            if [ "${PUBLISHED}" = "true" ]; then
+              printf -- '- **Mode:** Published to DockerHub\n'
+              printf -- '- **Source ref:** `%s`\n' "${SOURCE_BRANCH}"
+            elif [ "${CHANNEL}" = "release" ]; then
+              printf -- '- **Mode:** Preparation dry-run (NOT an actual release publication; no Git tag/release or DockerHub artifact was published)\n'
+              printf -- '- **Simulated release ref:** `%s`\n' "${SOURCE_BRANCH}"
+            else
+              printf -- '- **Mode:** Dry-run (not pushed)\n'
+              printf -- '- **Source branch:** `%s`\n' "${SOURCE_BRANCH}"
+            fi
             printf -- '- **Commit SHA:** `%s`\n' "${COMMIT_SHA}"
             printf -- '- **Build date (UTC):** `%s`\n' "${BUILD_DATE}"
             printf -- '- **App version:** `%s`\n' "${APP_VERSION}"
-            printf -- '- **Tags:** `%s`\n' "${TAGS}"
+            printf -- '- **Image tags:** `%s`\n' "${TAGS}"
+            printf -- '- **Compose OCI tags:** `%s`\n' "${COMPOSE_TAGS}"
             if [ "${PUBLISHED}" = "true" ]; then
               printf '\n### Published DockerHub artifacts\n\n'
               printf '| Artifact | Reference | Digest |\n'
               printf '| --- | --- | --- |\n'
-              printf '| App image | `docker.io/%s/infracture:%s` | `%s` |\n' "${DOCKERHUB_NAMESPACE}" "${PRIMARY_TAG}" "${APP_DIGEST}"
-              printf '| Demo app | `docker.io/%s/infracture-demo-app:%s` | `%s` |\n' "${DOCKERHUB_NAMESPACE}" "${PRIMARY_TAG}" "${DEMO_APP_DIGEST}"
-              printf '| Load balancer | `docker.io/%s/infracture-load-balancer:%s` | `%s` |\n' "${DOCKERHUB_NAMESPACE}" "${PRIMARY_TAG}" "${LOAD_BALANCER_DIGEST}"
-              printf '| Load generator | `docker.io/%s/infracture-load-generator:%s` | `%s` |\n' "${DOCKERHUB_NAMESPACE}" "${PRIMARY_TAG}" "${LOAD_GENERATOR_DIGEST}"
-              printf '| Compose OCI | `oci://docker.io/%s/infracture-compose:%s` | verified anonymously |\n' "${DOCKERHUB_NAMESPACE}" "${PRIMARY_TAG}"
+              printf '| App image | `docker.io/%s/infracture:%s` (tags: `%s`) | `%s` |\n' "${DOCKERHUB_NAMESPACE}" "${PRIMARY_TAG}" "${TAGS}" "${APP_DIGEST}"
+              printf '| Demo app | `docker.io/%s/infracture-demo-app:%s` (tags: `%s`) | `%s` |\n' "${DOCKERHUB_NAMESPACE}" "${PRIMARY_TAG}" "${TAGS}" "${DEMO_APP_DIGEST}"
+              printf '| Load balancer | `docker.io/%s/infracture-load-balancer:%s` (tags: `%s`) | `%s` |\n' "${DOCKERHUB_NAMESPACE}" "${PRIMARY_TAG}" "${TAGS}" "${LOAD_BALANCER_DIGEST}"
+              printf '| Load generator | `docker.io/%s/infracture-load-generator:%s` (tags: `%s`) | `%s` |\n' "${DOCKERHUB_NAMESPACE}" "${PRIMARY_TAG}" "${TAGS}" "${LOAD_GENERATOR_DIGEST}"
+              printf '| Compose OCI | `oci://docker.io/%s/infracture-compose:%s` (tags: `%s`) | verified anonymously |\n' "${DOCKERHUB_NAMESPACE}" "${PRIMARY_TAG}" "${COMPOSE_TAGS}"
               printf '\n### Standalone run command\n\n'
-              printf '```bash\ndocker compose -p infracture-%s -f oci://docker.io/%s/infracture-compose:%s up -d\n```\n' "${CHANNEL}" "${DOCKERHUB_NAMESPACE}" "${PRIMARY_TAG}"
+              if [ "${CHANNEL}" = "release" ]; then
+                printf '```bash\n# Option A — fixed version:\ndocker compose -p infracture-release -f oci://docker.io/%s/infracture-compose:%s up -d\n\n# Option B — stable latest (stop Option A first, or override INFRACTURE_HTTPS_PORT and INFRACTURE_BACKEND_CONTAINER):\ndocker compose -p infracture-latest -f oci://docker.io/%s/infracture-compose:latest up -d\n```\n' "${DOCKERHUB_NAMESPACE}" "${PRIMARY_TAG}" "${DOCKERHUB_NAMESPACE}"
+              else
+                printf '```bash\ndocker compose -p infracture-%s -f oci://docker.io/%s/infracture-compose:%s up -d\n```\n' "${CHANNEL}" "${DOCKERHUB_NAMESPACE}" "${PRIMARY_TAG}"
+              fi
             fi
           } >> "${GITHUB_STEP_SUMMARY}"
