@@ -122,6 +122,7 @@ test("admin manages fixed catalogue names and reversible availability while keep
       await signIn(adminPage, ADMIN_EMAIL, ADMIN_PASSWORD);
       await adminPage.goto("/admin/accounts");
       await adminPage
+        .getByRole("navigation", { name: "Administration sections" })
         .getByRole("link", { name: "Catalogue", exact: true })
         .click();
       await expect(adminPage).toHaveURL("/admin/catalogue");

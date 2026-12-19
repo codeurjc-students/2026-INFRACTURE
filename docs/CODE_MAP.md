@@ -215,7 +215,7 @@ Rutas relativas a `frontend/app/`. Los ficheros de `features/*/model/` son los t
 
 | Fichero | Qué hace |
 | --- | --- |
-| `home.tsx`, `component-catalogue.tsx`, `not-found.tsx` | Portada con estado actual y accesos coherentes por actor, catálogo público de plantillas dentro de `public-layout` y página 404 integrada para URLs desconocidas. |
+| `home.tsx`, `component-catalogue.tsx`, `not-found.tsx` | Landing con la explicación del producto y accesos coherentes por actor (monta las piezas de `features/landing`), catálogo público de plantillas dentro de `public-layout` y página 404 integrada para URLs desconocidas. |
 | `public-layout.tsx`, `discover.tsx`, `public-project.tsx`, `public-scenario.tsx`, `public-profile.tsx` | Layout público con sesión opcional, descubrimiento paginado con búsqueda dinámica y orden (`recent`/`name`), detalle público solo lectura con escenarios paginados, visor de grafos públicos solo lectura (`/discover/:projectId/scenarios/:scenarioId`) y perfil público de cuentas activas con avatar y proyectos publicados. |
 | `register.tsx`, `login.tsx`, `logout.tsx`, `account.tsx`, `admin-accounts.tsx`, `admin-projects.tsx`, `admin-project.tsx`, `admin-scenario.tsx`, `admin-catalogue.tsx` | Alta, inicio y cierre de sesión, página de cuenta propia y paneles administrativos de cuentas (`/admin/accounts`), proyectos ajenos acotados (`/admin/projects`, detalle y visor de grafo solo lectura) y catálogo fijo (`/admin/catalogue`) con guarda de rol `ADMIN`. |
 | `private-layout.tsx` | Envuelve las páginas privadas y exige sesión (`requireUser`). |
@@ -230,6 +230,19 @@ Rutas relativas a `frontend/app/`. Los ficheros de `features/*/model/` son los t
 | `shared/api/api-fetch.ts` | Todas las llamadas HTTP: añade CSRF, renueva la sesión ante un 401 y convierte los errores en `HttpError`. |
 | `shared/use-cancel-pending-search.ts` | Cancela de forma síncrona una búsqueda diferida al pulsar cualquier enlace (`click` en fase de captura) o al abandonar la ruta. |
 | `components/app-header.tsx`, `components/route-error-view.tsx`, `logo.tsx`, `paged-list.tsx`, `user-avatar.tsx` | Barra superior compartida responsive (Discover, Projects y History con sesión, Admin, catálogo y cuenta/acceso), vista uniforme de errores 404/403/500 con reintento y recuperación, isotipo, lista paginada y la foto de la cuenta en círculo, con las iniciales si no hay. `components/ui/` son los componentes de shadcn sin cambios. |
+
+### `features/landing`
+
+Todo son ejemplos fijos: la landing no llama a la API, y sabe si hay sesión por `public-layout`.
+
+| Fichero | Qué hace |
+| --- | --- |
+| `components/fault-demo.tsx`, `fault-scenario.ts` | Escenario de ejemplo que se ejecuta, falla y se recupera al bajar por la página o con sus botones. El reducer decide qué componentes se degradan según sus dependencias. |
+| `components/component-parts.tsx`, `machines.ts`, `machine-stage.ts` | Los seis tipos de componente dibujados en SVG: qué hace cada uno, cómo se rompe y cómo vuelve. `MachineStage` lleva el reloj y las animaciones de cada dibujo. |
+| `components/state-list.tsx`, `components/runs-board.tsx` | Lista de estados con su color e icono, y tabla de ejecuciones de ejemplo desplegables. |
+| `components/landing-header.tsx` | La barra común de la aplicación (`AppHeader`) a todo el ancho arriba del todo; en escritorio se cierra en un panel flotante al bajar y se abre al volver arriba. |
+| `globe.ts`, `globe-geography.ts`, `horizon.ts` | Los dos dibujos en canvas: el planeta de puntos con sus ciudades en la portada y su amanecer tras el nombre en el pie. Son decorativos y devuelven su función de limpieza. |
+| `use-reveal.ts`, `landing.css` | Aparición de los bloques al entrar en pantalla, preferencia de movimiento reducido y los estilos, todos dentro de `.landing`. |
 
 ### `features/auth`, `features/admin` y `features/projects`
 

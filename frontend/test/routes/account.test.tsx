@@ -9,6 +9,7 @@ import {
   changePassword,
   deleteOwnAccount,
   getCurrentUser,
+  logout,
   removeAvatar,
   updateProfile,
   uploadAvatar,
@@ -16,6 +17,7 @@ import {
 import { cropToSquare } from "~/features/auth/crop-image";
 import type { UserDTO } from "~/features/auth/model/UserDTO";
 import AccountRoute, { clientAction as accountAction } from "~/routes/account";
+import { clientAction as logoutAction } from "~/routes/logout";
 import PrivateLayout, { clientLoader } from "~/routes/private-layout";
 import { HttpError } from "~/shared/api/api-fetch";
 
@@ -67,6 +69,7 @@ function renderAccount() {
           },
         ],
       },
+      { path: "/logout", action: logoutAction },
       { path: "/login", Component: LoginPage },
     ],
     { initialEntries: ["/account"] },
@@ -105,6 +108,17 @@ async function section(name: string) {
 }
 
 describe("account forms", () => {
+  it("signs the user out and opens the sign-in page", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue(account);
+    vi.mocked(logout).mockResolvedValue();
+    renderAccount();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+
+    expect(await screen.findByText("Login page")).toBeInTheDocument();
+    expect(logout).toHaveBeenCalledOnce();
+  });
+
   it("saves the profile and shows the refreshed account", async () => {
     const saved = { ...account, displayName: "Alice Cooper", username: "alice_2" };
     vi.mocked(getCurrentUser).mockResolvedValueOnce(account).mockResolvedValue(saved);

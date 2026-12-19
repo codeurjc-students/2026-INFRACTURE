@@ -6,11 +6,11 @@ import {
 } from "@react-router/dev/routes";
 
 export default [
-  index("routes/home.tsx"),
   route("login", "routes/login.tsx"),
   route("register", "routes/register.tsx"),
   route("logout", "routes/logout.tsx"),
   layout("routes/public-layout.tsx", [
+    index("routes/home.tsx"),
     route("catalogue", "routes/component-catalogue.tsx"),
     route("discover", "routes/discover.tsx"),
     route("discover/:projectId", "routes/public-project.tsx"),

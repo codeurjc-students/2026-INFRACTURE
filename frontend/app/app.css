@@ -65,7 +65,7 @@
   --ink-muted: light-dark(#595a64, #a6a7b0);
   --connection: light-dark(#858590, #62626f);
   --healthy-text: light-dark(#007654, #6bd2a8);
-  --recovering-text: light-dark(#7444b4, #be9df7);
+  --recovering-text: light-dark(#0a5ab5, #7db4ff);
   --degraded-text: light-dark(#9a5a00, #fbc456);
   --failed-text: light-dark(#ca0f4d, #ff6c86);
   --degraded-fill: #f9b73f;

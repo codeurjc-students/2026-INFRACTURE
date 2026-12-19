@@ -33,7 +33,7 @@ La paleta se diseñó en OKLCH. Los neutros llevan un sesgo violeta muy bajo (to
 | `connection` | `#858590` | `#62626F` | Conexiones del lienzo en reposo |
 | `action` | `ink` | `ink` | Fondo del botón principal; su texto usa `surface` |
 | `healthy-text` | `#007654` | `#6BD2A8` | Texto e iconos de estado sano |
-| `recovering-text` | `#7444B4` | `#BE9DF7` | Texto, iconos y borde de estado recuperando |
+| `recovering-text` | `#0A5AB5` | `#7DB4FF` | Texto, iconos y borde de estado recuperando |
 | `degraded-text` | `#9A5A00` | `#FBC456` | Texto e iconos de estado degradado |
 | `failed-text` | `#CA0F4D` | `#FF6C86` | Texto e iconos de fallo y error |
 | `degraded-fill` | `#F9B73F` | `#F9B73F` | Relleno del nodo y la conexión degradados |
@@ -49,7 +49,7 @@ Contraste medido con la fórmula de WCAG 2.2, sobre `ground` de cada tema (claro
 | `ink-muted` | 5,86:1 / 7,96:1 |
 | `connection` (gráfico) | 3,13:1 / 3,17:1 |
 | `healthy-text` | 4,84:1 / 10,4:1 |
-| `recovering-text` | 5,57:1 / 8,48:1 |
+| `recovering-text` | 5,73:1 / 8,93:1 |
 | `degraded-text` | 4,69:1 / 11,9:1 |
 | `failed-text` | 4,88:1 / 7,02:1 |
 | `on-degraded` sobre `degraded-fill` | 9,76:1 |
@@ -168,7 +168,7 @@ Todo se define en `frontend/app/app.css`, el único archivo de estilos globales.
 
 Los tokens sin equivalente en shadcn (`connection`, `healthy-text`, `recovering-text`, `degraded-fill`, `degraded-text`, `failed-fill`, `on-degraded`, `on-failed` y los niveles `heat-1` a `heat-4` de la escala térmica) se declaran como variables propias y se registran en `@theme inline` (por ejemplo, `--color-failed-fill`), para usarlos como `bg-failed-fill`.
 
-- **Modo oscuro**: cada token se define una sola vez con `light-dark(claro, oscuro)` y `:root` declara `color-scheme: light dark`. La clase `.theme-dark` fuerza el tema oscuro en una zona concreta. La variante `dark:` de Tailwind se activa con `@media (prefers-color-scheme: dark)` o dentro de `.theme-dark`, para que los componentes de shadcn también la respeten.
+- **Modo oscuro**: cada token se define una sola vez con `light-dark(claro, oscuro)` y `:root` declara `color-scheme: light dark`. La clase `.theme-dark` fuerza el tema oscuro en una zona concreta. La variante `dark:` de Tailwind se activa con `@media (prefers-color-scheme: dark)` o dentro de `.theme-dark`, para que los componentes de shadcn también la respeten. Por ahora la aplicación se ve solo en oscuro: `<html>` lleva `.theme-dark` en `root.tsx`. Los valores claros se conservan; para volver a seguir al sistema basta con quitar esa clase y revisar antes las zonas que fuerzan el oscuro, porque el CSS compilado para navegadores antiguos resuelve `light-dark()` en `:root` y las ignora.
 - **Radios**: se fijan uno a uno en `@theme inline`, sin derivarlos de `--radius`: `--radius-md: 6px` (elementos de menú), `--radius-lg: 6px` (botones, campos, pestañas) y `--radius-xl: 12px` (cards y diálogos). El resto se queda como lo trae shadcn.
 - **Fuentes**: `--font-sans`, `--font-heading` y `--font-display` apuntan a Geologica y `--font-mono` a JetBrains Mono. La voz afilada la ponen la clase `font-display` y las utilidades de titular (`type-hero`, `type-headline`), que fijan sus `font-variation-settings` en un solo sitio; nunca se repiten los valores en cada componente. `font-mono` activa el cero con barra.
 - **Escala tipográfica**: como utilidades `@utility type-*`, no como claves `--text-*`, para que no choquen con las clases de color.
@@ -203,7 +203,7 @@ La composición de cada página se diseña desde cero:
 
 ## Decisiones abiertas
 
-- Tema de las páginas de acceso: hoy fuerzan el oscuro (`.theme-dark`) mientras el resto sigue al sistema.
+- Cuándo recuperar el modo claro, hoy desactivado en toda la aplicación, y si la landing y las páginas de acceso siguen siempre en oscuro.
 - Uso del isotipo en momentos de marca, por ejemplo dejando ver Infrarrojo a través de su grieta.
 - Presencia y forma del Lab Mentor (el mock usaba una mascota).
 

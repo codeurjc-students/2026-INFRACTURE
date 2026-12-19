@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { ErrorBoundary } from "~/root";
+import { ErrorBoundary, Layout } from "~/root";
 import { HttpError } from "~/shared/api/api-fetch";
 
 function renderError(error: unknown) {
@@ -13,6 +13,12 @@ function renderError(error: unknown) {
 }
 
 describe("application root", () => {
+  it("always uses the dark theme", () => {
+    expect(Layout({ children: null }).props).toMatchObject({
+      className: "theme-dark",
+    });
+  });
+
   it("renders a not-found message for a 404 route response with recovery links", () => {
     renderError({
       status: 404,
