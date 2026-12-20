@@ -28,7 +28,13 @@ interface Card {
 }
 
 // An object in oblique projection: front face, depth to the right and down, light from the top left.
-function box(x: number, y: number, w: number, h: number, o: ShapeOptions = {}) {
+export function box(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  o: ShapeOptions = {},
+) {
   const d = o.d ?? 14,
     k = o.k ? ` data-k="${o.k}"` : "",
     extra = o.attrs || "";
@@ -43,17 +49,15 @@ function box(x: number, y: number, w: number, h: number, o: ShapeOptions = {}) {
     ${o.inner || ""}
   </g>`;
 }
-const wire = (k: string, d: string, cls = "") =>
+export const wire = (k: string, d: string, cls = "") =>
   `<path class="wire ${cls}" data-k="${k}" d="${d}"/>`;
-const port = (x: number, y: number) =>
+export const port = (x: number, y: number) =>
   `<circle class="port" cx="${x}" cy="${y}" r="3"/>`;
-const led = (k: string, x: number, y: number) =>
+export const led = (k: string, x: number, y: number) =>
   `<rect class="led" data-k="${k}" x="${x}" y="${y}" width="4" height="4" rx="1"/>`;
-const lbl = (x: number, y: number, t: string) =>
-  `<text class="lbl" x="${x}" y="${y}">${t}</text>`;
-const tag = (x: number, y: number) =>
+export const tag = (x: number, y: number) =>
   `<g class="tag" data-k="tag" transform="translate(${x} ${y})"><rect x="-20" y="-10" width="40" height="20" rx="4"/><text x="0" y="0.5"></text></g>`;
-const marks = (x: number, y: number) =>
+export const marks = (x: number, y: number) =>
   `<g class="mark ok" data-k="ok" transform="translate(${x} ${y})"><circle r="9"/><path d="m-4 0 3 3 5-6"/></g><g class="mark err" data-k="err" transform="translate(${x} ${y})"><circle r="9"/><path d="m-3.5-3.5 7 7m0-7-7 7"/></g>`;
 const chev = (d: string) => `<path class="chev" d="${d}"/>`;
 // A cylinder seen slightly from above: round body, lit top, bands where the platters meet.
@@ -100,7 +104,7 @@ const surf = (
     return `${i ? "L" : "M"}${x.toFixed(1)} ${(yc + ry * Math.sqrt(Math.max(0, 1 - ((x - cx) / rx) ** 2))).toFixed(1)}`;
   }).join("");
 // A browser window: tab bar, a heading, two lines of text and the pointer.
-const browser = (
+export const browser = (
   x: number,
   y: number,
   w: number,
@@ -137,7 +141,6 @@ const http = (): Machine => ({
     ${wire("w-req", "M112 112H222")}${wire("w-res", "M222 136H112")}${wire("w-call", "M310 112H419")}${wire("w-back", "M419 136H310")}
     ${port(112, 112)}${port(222, 112)}${port(112, 136)}${port(222, 136)}${port(310, 112)}${port(419, 112)}${port(310, 136)}${port(419, 136)}
     ${chev("m163 108 4 4-4 4")}${chev("m171 132-4 4 4 4")}${chev("m358 108 4 4-4 4")}${chev("m364 132-4 4 4 4")}
-    ${lbl(78, 238, "client")}${lbl(270, 238, "api")}${lbl(447, 238, "orders")}
     ${marks(74, 75)}${tag(266, 40)}`,
   loops: [
     async (s) => {
@@ -250,7 +253,6 @@ const worker = (): Machine => {
     ${wire("w-out", "M316 124H404")}${port(316, 124)}${port(404, 124)}${chev("m357 120 4 4-4 4")}
     ${box(404, 109, 84, 30, { d: 8, k: "tray", inner: `<text class="count" data-k="done" x="446" y="128">128</text>` })}
     <g data-k="stack"></g>
-    ${lbl(117, 238, "queue")}${lbl(268, 238, "worker")}${lbl(446, 238, "results")}
     ${tag(117, 50)}`,
     setup: refill,
     loops: [
@@ -386,7 +388,6 @@ const pg = (): Machine => {
     ${box(422, 100, 50, 48, { d: 8, k: "writer", inner: `<rect class="glyph" x="437" y="114" width="20" height="20" rx="2"/><path class="glyph" d="M442 114v-4m10 4v-4m-10 28v-4m10 4v-4M437 119h-4m4 10h-4m28-10h-4m4 10h-4"/>` })}
     ${wire("w-q", "M100 124H200")}${port(100, 124)}${port(200, 124)}
     ${wire("w-write", "M422 124H316", "dash")}${port(316, 124)}${port(422, 124)}
-    ${lbl(66, 238, "api")}${lbl(260, 238, "postgres")}${lbl(447, 238, "worker")}
     ${tag(260, 32)}`,
     loops: [
       async (s) => {
@@ -490,7 +491,6 @@ const redis = (): Machine => ({
     ${wire("w-hit", "M92 117H174")}${wire("w-ret", "M174 131H92")}${port(92, 117)}${port(174, 117)}${port(92, 131)}${port(174, 131)}
     ${wire("w-miss", "M344 124H427", "dash")}${port(344, 124)}${port(427, 124)}
     ${wire("w-bypass", "M60 100V34H457V94", "dash bypass")}
-    ${lbl(60, 238, "api")}${lbl(265, 238, "cache")}${lbl(457, 238, "database")}
     ${tag(265, 52)}`,
   loops: [
     async (s) => {
@@ -608,7 +608,6 @@ const rabbit = (): Machine => {
     ${box(140, 96, 244, 56, { k: "tube", inner: `<rect class="well" x="150" y="110" width="224" height="28" rx="3"/><g data-k="msgs"></g>` })}
     ${box(438, 100, 58, 48, { d: 8, k: "cons", inner: `<path class="glyph" d="M467 110v10m-4-4 4 4 4-4M454 125h6l2 3.5h10l2-3.5h6v8.5a1.5 1.5 0 0 1-1.5 1.5h-23a1.5 1.5 0 0 1-1.5-1.5z"/>${led("ledc", 484, 108)}` })}
     ${wire("w-in", "M84 124H140")}${wire("w-out", "M384 124H438")}${port(84, 124)}${port(140, 124)}${port(384, 124)}${port(438, 124)}
-    ${lbl(58, 238, "producer")}${lbl(269, 238, "orders queue")}${lbl(471, 238, "consumer")}
     ${tag(269, 78)}`,
     frame(dt) {
       // Messages move at the queue's speed but never overlap the one ahead.
@@ -699,7 +698,6 @@ const rabbit = (): Machine => {
 const lb = (): Machine => {
   let down = [false, false, false];
   let turn = 0;
-  let automatic = 0;
   const healthy = () =>
     `${down.filter((isDown) => !isDown).length} of 3 healthy`;
   function failReplica(s: MachineStage, i: number) {
@@ -754,7 +752,6 @@ const lb = (): Machine => {
     ${wire("w-in", "M80 124H168")}${port(80, 124)}${port(168, 124)}
     ${[0, 1, 2].map((i) => wire(`w-r${i}`, `M248 124C318 124 330 ${58 + i * 66} 400 ${58 + i * 66}`)).join("")}
     ${port(248, 124)}${[0, 1, 2].map((i) => port(400, 58 + i * 66)).join("")}
-    ${lbl(55, 238, "client")}${lbl(212, 238, "balancer")}${lbl(441, 238, "replicas")}
     ${tag(212, 70)}`,
     loops: [
       async (s) => {
@@ -774,12 +771,6 @@ const lb = (): Machine => {
         }
       },
     ],
-    // On its own it alternates: one replica drops, then the balancer itself.
-    autoBreak(s) {
-      automatic += 1;
-      if (automatic % 2) failReplica(s, (Math.random() * 3) | 0);
-      else s.fail();
-    },
     click(s, target) {
       const replica = target.closest<SVGElement>("[data-replica]");
       if (!replica || s.mode !== "healthy") return false;

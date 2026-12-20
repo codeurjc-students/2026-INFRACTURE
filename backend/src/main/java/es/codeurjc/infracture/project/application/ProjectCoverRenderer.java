@@ -41,6 +41,8 @@ public class ProjectCoverRenderer {
     private static final double WORKLOAD_LEAD = 84.0;
     private static final double PADDING = 24.0;
     private static final double MAX_SCALE = 1.35;
+    // Below this scale the names are too small to read on a card, so only a larger cover shows them.
+    private static final double READABLE_SCALE = 0.85;
     private static final int MAX_NAME_CHARS = 16;
 
     private static final String[] HEAT = { "#1f3e7a", "#33346f", "#4a2a86", "#6a2399", "#8a1c96", "#b20d8f" };
@@ -98,6 +100,9 @@ public class ProjectCoverRenderer {
                 .append("\" width=\"").append(WIDTH).append("\" height=\"").append(HEIGHT).append("\">\n");
         svg.append(STYLE_BLOCK);
         appendGround(svg, nodes.size());
+        if (viewport.scale < READABLE_SCALE) {
+            svg.append("<style>@media (max-width: 480px) { text { display: none; } }</style>\n");
+        }
 
         svg.append("<g transform=\"translate(").append(fmt(viewport.offsetX)).append(',')
                 .append(fmt(viewport.offsetY)).append(") scale(").append(fmtScale(viewport.scale)).append(")\">\n");
@@ -147,7 +152,8 @@ public class ProjectCoverRenderer {
     // Two sizes of dots over bands of colour that rise from the bottom like the horizon of the landing.
     private static void appendGround(StringBuilder svg, int components) {
         int bands = Math.min(HEAT.length, components + 1);
-        svg.append("<defs>\n<radialGradient id=\"heat\" gradientUnits=\"userSpaceOnUse\" cx=\"400\" cy=\"520\" r=\"640\" gradientTransform=\"translate(400 520) scale(1 0.8) translate(-400 -520)\">\n");
+        svg.append(
+                "<defs>\n<radialGradient id=\"heat\" gradientUnits=\"userSpaceOnUse\" cx=\"400\" cy=\"520\" r=\"640\" gradientTransform=\"translate(400 520) scale(1 0.8) translate(-400 -520)\">\n");
         for (int index = 0; index < bands; index++) {
             String color = HEAT[bands - 1 - index];
             for (double edge : new double[] { index, index + 1.0 }) {

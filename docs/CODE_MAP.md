@@ -106,7 +106,7 @@ Rutas relativas a `backend/src/main/java/es/codeurjc/infracture/`. Los `*DTO` so
 | `ComponentContractController` | `GET /api/v1/component-contracts` (público): contratos reconocidos de todos los tipos admitidos en `ContractCatalog`, independientemente de si una ficha está deshabilitada. | Front: `component-template-service` (lienzo y visor público). |
 | `WorkloadProfileController`, `WorkloadProfileDTO` | `GET /api/v1/workload-profiles`: cada perfil de carga con su versión de contrato, sus límites, la semilla, lo que pide al objetivo, sus valores iniciales y sus reglas de suma entre campos. | Front: lienzo (panel Load). |
 | `ComponentTemplateDTO`, `AdminComponentTemplateDTO`, `AdminUpdateComponentTemplateDTO`, `TemplateContractDTO`, `ComponentTypeContractDTO`, `ComponentConfigurationDTO`, `ComponentTemplateMapper` | Plantilla pública y administrativa, contratos por tipo y actualización administrativa (`name`, `enabled`) con rechazo de campos desconocidos (`@JsonAnySetter`); el mapper también convierte los perfiles de carga. | Controladores de `catalog`. |
-| `ComponentTemplateService` | Lista las plantillas activas para el catálogo público, devuelve el catálogo completo ordenado para administración y actualiza nombre (NFC, ≤30 *code points*) y disponibilidad reversible sin tocar nodos guardados. | Controladores, `ScenarioService`. |
+| `ComponentTemplateService` | Lista las plantillas activas para el canvas, devuelve el catálogo completo ordenado para administración y actualiza nombre (NFC, ≤30 *code points*) y disponibilidad reversible sin tocar nodos guardados. | Controladores, `ScenarioService`. |
 | `ContractCatalog` | Reúne el contrato de cada tipo y cada perfil de carga, cada uno de su bean. No deja arrancar si a un tipo le falta o le sobra uno, o si dos beans declaran el mismo perfil de carga. | Validación, `ExecutionService`, controladores de `catalog`. |
 | `HttpServiceDefinition`, `WorkerDefinition`, `PostgresqlDefinition`, `RedisDefinition`, `RabbitmqDefinition`, `LoadBalancerDefinition` | El contrato de cada tipo: perfiles, parámetros con su rango, puertos y capacidades (`LoadBalancerDefinition` declara `ROUND_ROBIN`, `LEAST_CONNECTIONS`, salud `500–30000 ms` / `1–10` / `1–10` y puerto `backends` `1..10`). | `ContractCatalog`. |
 | `ConstantHttpDefinition`, `RepeatedReadDefinition`, `WeightedCrudDefinition`, `TaskProducerDefinition` | Los cuatro perfiles de carga (`CONSTANT_HTTP`, `REPEATED_READ`, `WEIGHTED_CRUD` y `TASK_PRODUCER`), cada uno con sus límites, capacidades requeridas, valores iniciales y reglas de suma. | `ContractCatalog`. |
@@ -215,7 +215,7 @@ Rutas relativas a `frontend/app/`. Los ficheros de `features/*/model/` son los t
 
 | Fichero | Qué hace |
 | --- | --- |
-| `home.tsx`, `component-catalogue.tsx`, `not-found.tsx` | Landing con la explicación del producto y accesos coherentes por actor (monta las piezas de `features/landing`), catálogo público de plantillas dentro de `public-layout` y página 404 integrada para URLs desconocidas. |
+| `home.tsx`, `not-found.tsx` | Landing con la explicación del producto y accesos coherentes por actor (monta las piezas de `features/landing`) y página 404 integrada para URLs desconocidas. |
 | `public-layout.tsx`, `discover.tsx`, `public-project.tsx`, `public-scenario.tsx`, `public-profile.tsx` | Layout público con sesión opcional, descubrimiento paginado con búsqueda dinámica y orden (`recent`/`name`), detalle público solo lectura con escenarios paginados, visor de grafos públicos solo lectura (`/discover/:projectId/scenarios/:scenarioId`) y perfil público de cuentas activas con avatar y proyectos publicados. |
 | `register.tsx`, `login.tsx`, `logout.tsx`, `account.tsx`, `admin-accounts.tsx`, `admin-projects.tsx`, `admin-project.tsx`, `admin-scenario.tsx`, `admin-catalogue.tsx` | Alta, inicio y cierre de sesión, página de cuenta propia y paneles administrativos de cuentas (`/admin/accounts`), proyectos ajenos acotados (`/admin/projects`, detalle y visor de grafo solo lectura) y catálogo fijo (`/admin/catalogue`) con guarda de rol `ADMIN`. |
 | `private-layout.tsx` | Envuelve las páginas privadas y exige sesión (`requireUser`). |
@@ -229,7 +229,9 @@ Rutas relativas a `frontend/app/`. Los ficheros de `features/*/model/` son los t
 | --- | --- |
 | `shared/api/api-fetch.ts` | Todas las llamadas HTTP: añade CSRF, renueva la sesión ante un 401 y convierte los errores en `HttpError`. |
 | `shared/use-cancel-pending-search.ts` | Cancela de forma síncrona una búsqueda diferida al pulsar cualquier enlace (`click` en fase de captura) o al abandonar la ruta. |
-| `components/app-header.tsx`, `components/route-error-view.tsx`, `logo.tsx`, `paged-list.tsx`, `user-avatar.tsx` | Barra superior compartida responsive (Discover, Projects y History con sesión, Admin, catálogo y cuenta/acceso), vista uniforme de errores 404/403/500 con reintento y recuperación, isotipo, lista paginada y la foto de la cuenta en círculo, con las iniciales si no hay. `components/ui/` son los componentes de shadcn sin cambios. |
+| `components/app-header.tsx`, `components/route-error-view.tsx`, `logo.tsx`, `paged-list.tsx`, `user-avatar.tsx` | Barra superior compartida responsive (Discover, Projects y History con sesión, Admin y cuenta/acceso), vista uniforme de errores 404/403/500 con reintento y recuperación, isotipo, lista paginada y la foto de la cuenta en círculo, con las iniciales si no hay. `components/ui/` son los componentes de shadcn sin cambios. |
+| `components/heat-columns.tsx` | Gráfico de una magnitud en el tiempo con columnas de puntos y la escala térmica. Lo usa la demo de la landing. |
+| `components/fractured-text.tsx` | Titular cortado por una grieta que se abre dentro de `data-broken="true"`. Lo usan la landing y el acceso. |
 
 ### `features/landing`
 
@@ -238,10 +240,10 @@ Todo son ejemplos fijos: la landing no llama a la API, y sabe si hay sesión por
 | Fichero | Qué hace |
 | --- | --- |
 | `components/fault-demo.tsx`, `fault-scenario.ts` | Escenario de ejemplo que se ejecuta, falla y se recupera al bajar por la página o con sus botones. El reducer decide qué componentes se degradan según sus dependencias. |
-| `components/component-parts.tsx`, `machines.ts`, `machine-stage.ts` | Los seis tipos de componente dibujados en SVG: qué hace cada uno, cómo se rompe y cómo vuelve. `MachineStage` lleva el reloj y las animaciones de cada dibujo. |
-| `components/state-list.tsx`, `components/runs-board.tsx` | Lista de estados con su color e icono, y tabla de ejecuciones de ejemplo desplegables. |
+| `components/component-parts.tsx`, `machines.ts`, `machine-stage.ts` | Los seis tipos de componente dibujados en SVG, en una parrilla y todos en marcha: qué hace cada uno, cómo se rompe y cómo vuelve. `MachineStage` lleva el reloj y las animaciones de cada dibujo. |
+| `components/spare-comparison.tsx`, `spare-scene.ts` | El mismo servicio caído, solo y con otro de repuesto, a la vez. Se reproduce una vez al llegar a ella y deja el resultado a la vista. Usa el mismo motor y las mismas piezas que los componentes, y dibuja una barra por petición. Es un ejemplo fijo. |
 | `components/landing-header.tsx` | La barra común de la aplicación (`AppHeader`) a todo el ancho arriba del todo; en escritorio se cierra en un panel flotante al bajar y se abre al volver arriba. |
-| `globe.ts`, `globe-geography.ts`, `horizon.ts` | Los dos dibujos en canvas: el planeta de puntos con sus ciudades en la portada y su amanecer tras el nombre en el pie. Son decorativos y devuelven su función de limpieza. |
+| `globe.ts`, `globe-geography.ts`, `horizon.ts` | Los dos dibujos en canvas: el planeta de puntos con sus ciudades en la portada, que bajo ella cae en columnas de calor, y su amanecer tras el nombre en el pie. Son decorativos y devuelven su función de limpieza. |
 | `use-reveal.ts`, `landing.css` | Aparición de los bloques al entrar en pantalla, preferencia de movimiento reducido y los estilos, todos dentro de `.landing`. |
 
 ### `features/auth`, `features/admin` y `features/projects`
@@ -249,7 +251,8 @@ Todo son ejemplos fijos: la landing no llama a la API, y sabe si hay sesión por
 | Fichero | Qué hace |
 | --- | --- |
 | `auth/api/auth-service.ts`, `auth/api/public-profile-service.ts`, `auth/session.ts` | Llamadas de cuenta, sesión y perfil público; `requireUser` y la redirección segura tras iniciar sesión. |
-| `auth/components/*` | Formularios de acceso, registro y cuenta, campo de contraseña y la banda térmica de la portada de acceso. `avatar-form.tsx` elige, recorta en círculo y sube o quita la foto; `delete-account-form.tsx` permite a un usuario ordinario eliminar su cuenta confirmando la contraseña actual y explica la protección del administrador. |
+| `auth/components/*` | Formularios de acceso, registro y cuenta, y campo de contraseña. `auth-layout.tsx` es la página centrada que comparten acceso y registro. `avatar-form.tsx` elige, recorta en círculo y sube o quita la foto; `delete-account-form.tsx` permite a un usuario ordinario eliminar su cuenta confirmando la contraseña actual y explica la protección del administrador. |
+| `auth/heat-valley.ts`, `auth/auth.css` | El valle de columnas de calor, en canvas, que hay detrás del acceso y el registro, y los estilos de las dos páginas, dentro de `.auth`. Es decorativo. |
 | `auth/crop-image.ts` | Dibuja el recorte elegido en un PNG de 512 px antes de subirlo. |
 | `admin/api/admin-user-service.ts`, `admin/api/admin-project-service.ts`, `admin/api/admin-catalogue-service.ts`, `admin/admin-loader.ts`, `admin/components/*` | Llamadas administrativas de cuentas (`/api/v1/admin/users`), proyectos/escenarios acotados (`/api/v1/admin/projects`) y catálogo (`/api/v1/admin/component-templates`), guarda compartida `loadAsAdmin`, layout y navegación (`admin-page.tsx`, `admin-nav.tsx`), filas (`admin-account-row.tsx`, `admin-project-row.tsx`, `admin-template-row.tsx`), errores dedicados (`admin-project-error.tsx`) y panel de borrados pendientes de cuentas (`pending-account-deletions.tsx`). |
 | `projects/api/*` | Llamadas de proyectos y escenarios. |

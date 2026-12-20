@@ -1,5 +1,11 @@
 import { CircleAlertIcon, CircleCheckIcon } from "lucide-react";
-import { useId, useLayoutEffect, useRef, type ReactNode, type Ref } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { useFetcher } from "react-router";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
@@ -90,7 +96,7 @@ export default function AccountForm({
   return (
     <section
       aria-labelledby={titleId}
-      className="flex flex-col gap-5 rounded-xl border bg-card p-5 sm:p-6"
+      className="grid gap-x-14 gap-y-6 border-t py-9 md:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]"
     >
       <div className="flex flex-col gap-1">
         <h2 id={titleId} className="type-title">
@@ -100,24 +106,30 @@ export default function AccountForm({
           <p className="type-body text-muted-foreground">{description}</p>
         )}
       </div>
-      {result && (
-        <FormResult ref={resultRef} result={result} savedMessage={savedMessage} />
-      )}
-      <fetcher.Form ref={formRef} method="post" noValidate>
-        <input type="hidden" name="intent" value={intent} />
-        <FieldGroup className="gap-5">
-          {children}
-          <Button
-            type="submit"
-            size="lg"
-            disabled={pending}
-            className="h-11 w-full px-4 sm:h-10 sm:w-auto sm:self-start"
-          >
-            {pending && <Spinner data-icon="inline-start" />}
-            {pending ? pendingLabel : submitLabel}
-          </Button>
-        </FieldGroup>
-      </fetcher.Form>
+      <div className="flex min-w-0 max-w-xl flex-col gap-5">
+        {result && (
+          <FormResult
+            ref={resultRef}
+            result={result}
+            savedMessage={savedMessage}
+          />
+        )}
+        <fetcher.Form ref={formRef} method="post" noValidate>
+          <input type="hidden" name="intent" value={intent} />
+          <FieldGroup className="gap-5">
+            {children}
+            <Button
+              type="submit"
+              size="lg"
+              disabled={pending}
+              className="h-11 w-full px-4 sm:h-10 sm:w-auto sm:self-start"
+            >
+              {pending && <Spinner data-icon="inline-start" />}
+              {pending ? pendingLabel : submitLabel}
+            </Button>
+          </FieldGroup>
+        </fetcher.Form>
+      </div>
     </section>
   );
 }

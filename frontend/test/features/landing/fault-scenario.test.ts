@@ -8,14 +8,12 @@ import {
   type ScenarioAction,
 } from "~/features/landing/fault-scenario";
 
-const at = "02:10";
-
 function play(...actions: ScenarioAction[]) {
   return actions.reduce(scenarioReducer, DRAFT);
 }
 
 function broken(id: NodeId) {
-  return play({ type: "inject", id, at }, { type: "spread", at });
+  return play({ type: "inject", id }, { type: "spread" });
 }
 
 describe("landing example scenario", () => {
@@ -48,10 +46,9 @@ describe("landing example scenario", () => {
       ...Array(5).fill("healthy"),
     ]);
     expect(formatP95(state)).toBe("0.18 s");
-    expect(state.log.at(-1)).toMatchObject({
-      what: "nothing else is down",
-      detail: "orders wait in the queue",
-    });
+    expect(state.note).toBe(
+      "orders is down: its work waits in the queue and nobody else notices. Press Stop fault to bring it back.",
+    );
   });
 
   it("reports errors instead of a latency while the catalog is down", () => {
@@ -59,36 +56,29 @@ describe("landing example scenario", () => {
   });
 
   it("recovers through Recovering and returns to the baseline", () => {
-    const recovering = scenarioReducer(broken("db"), { type: "stop", at });
+    const recovering = scenarioReducer(broken("db"), { type: "stop" });
     expect(recovering.health.db).toBe("recovering");
     expect(recovering.health.catalog).toBe("healthy");
     expect(recovering.failed).toBeNull();
 
-    const healthy = scenarioReducer(recovering, { type: "recovered", at });
+    const healthy = scenarioReducer(recovering, { type: "recovered" });
     expect(healthy.health.db).toBe("healthy");
     expect(formatP95(healthy)).toBe("0.18 s");
   });
 
   it("ignores late events of a fault that is already over", () => {
-    const running = play({ type: "run", at });
+    const running = play({ type: "run" });
 
     for (const type of ["spread", "stop", "recovered"] as const) {
-      expect(scenarioReducer(running, { type, at })).toBe(running);
+      expect(scenarioReducer(running, { type })).toBe(running);
     }
-  });
-
-  it("keeps the last three log lines with distinct ids", () => {
-    const { log } = scenarioReducer(broken("db"), { type: "stop", at });
-
-    expect(log).toHaveLength(3);
-    expect(new Set(log.map(({ id }) => id)).size).toBe(3);
   });
 
   it("guides the visitor to the next button for the selected component", () => {
     const select: ScenarioAction = { type: "toggle", id: "cache" };
 
     expect(play(select).note).toBe("cache selected. Press Run.");
-    expect(play({ type: "run", at }, select).note).toBe(
+    expect(play({ type: "run" }, select).note).toBe(
       "cache selected. Press Inject fault.",
     );
     expect(scenarioReducer(broken("db"), select).note).toBe(

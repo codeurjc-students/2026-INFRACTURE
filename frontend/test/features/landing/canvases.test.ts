@@ -1,3 +1,4 @@
+import { fireEvent } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mountGlobe } from "~/features/landing/globe";
 import { mountHorizon } from "~/features/landing/horizon";
@@ -19,11 +20,11 @@ function section() {
   return element;
 }
 
-function globe(reduceMotion: boolean, onFault = vi.fn()) {
+function globe(reduceMotion: boolean, onFault = vi.fn(), hero = section()) {
   const canvas = document.createElement("canvas");
   canvas.getBoundingClientRect = () => new DOMRect(0, 0, 400, 300);
   return mountGlobe({
-    hero: section(),
+    hero,
     canvas,
     copy: section(),
     header: section(),
@@ -75,7 +76,7 @@ afterEach(() => {
 
 describe("landing canvases", () => {
   it("draws the globe while it is visible and stops when it unmounts", () => {
-    const { unmount } = globe(false);
+    const unmount = globe(false);
     vi.advanceTimersByTime(2000);
     const drawn = drawing.calls.clearRect;
     expect(drawn).toBeGreaterThan(1);
@@ -87,7 +88,7 @@ describe("landing canvases", () => {
   });
 
   it("draws a still globe with reduced motion", () => {
-    const { unmount } = globe(true);
+    const unmount = globe(true);
     vi.advanceTimersByTime(500);
     const drawn = drawing.calls.clearRect;
     expect(drawn).toBeGreaterThan(0);
@@ -97,22 +98,21 @@ describe("landing canvases", () => {
     unmount();
   });
 
-  it("reports the city that fails and recovers it on demand", () => {
+  it("breaks the city that is clicked and recovers it with a second click", () => {
     const onFault = vi.fn();
-    const { toggle, unmount } = globe(false, onFault);
+    const hero = section();
+    const unmount = globe(false, onFault, hero);
     vi.advanceTimersByTime(2000);
-    expect(onFault).toHaveBeenLastCalledWith(
-      expect.objectContaining({ city: "Frankfurt" }),
-    );
-    expect(onFault.mock.lastCall![0].affected).toBeGreaterThan(0);
+    expect(onFault).toHaveBeenLastCalledWith("Frankfurt");
 
-    toggle();
-    expect(onFault).toHaveBeenLastCalledWith(
-      expect.objectContaining({ city: null }),
-    );
+    const click = () => fireEvent.click(hero, { clientX: 10, clientY: 290 });
+    click();
+    const city = onFault.mock.lastCall![0];
+    expect(city).toEqual(expect.any(String));
+    expect(city).not.toBe("Frankfurt");
 
-    toggle();
-    expect(onFault.mock.lastCall![0].city).not.toBeNull();
+    click();
+    expect(onFault).toHaveBeenLastCalledWith(null);
     unmount();
   });
 

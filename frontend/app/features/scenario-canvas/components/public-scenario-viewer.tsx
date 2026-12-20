@@ -651,7 +651,7 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
                 className="flex flex-col gap-5"
               >
                 <PanelHeader
-                  icon={<ComponentIcon type={selectedComponent.type} className="h-14 w-16.5" />}
+                  icon={<ComponentIcon type={selectedComponent.type} />}
                   caption={
                     templatesByKey.get(selectedComponent.templateKey)?.name ??
                     formatComponentType(selectedComponent.type)
@@ -804,7 +804,7 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
                         >
                           <ComponentIcon
                             type={component.type}
-                            className="h-10! w-12!"
+                            className="size-7"
                           />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-sm font-medium text-foreground">

@@ -90,7 +90,7 @@ export default function AccountRoute() {
     <div className="min-h-svh">
       <AppHeader />
       <div className="mx-auto max-w-7xl px-4 pb-20 sm:px-6">
-        <main className="flex max-w-3xl flex-col gap-6 pt-8">
+        <main className="flex flex-col pt-8 sm:pt-14">
           <div className="flex items-center justify-between gap-4">
             <h1 className="type-headline">Your account</h1>
             <Form method="post" action="/logout">
@@ -99,7 +99,7 @@ export default function AccountRoute() {
               </Button>
             </Form>
           </div>
-          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-3 rounded-xl border bg-card p-5 type-body sm:p-6">
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2 pt-6 pb-12 type-title">
             <dt className="text-muted-foreground">Name</dt>
             <dd className="[overflow-wrap:anywhere]">{user.displayName}</dd>
             <dt className="text-muted-foreground">Username</dt>

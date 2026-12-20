@@ -210,22 +210,56 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 
-  .f { fill: var(--m-face); }
-  .h { fill: var(--m-lit); }
-  .s { fill: var(--m-side); }
-  .p { fill: var(--m-top); }
-  .g { fill: var(--m-hollow); }
-  .c { fill: var(--m-lit); }
-  .m { fill: var(--m-line); }
-  .l { fill: var(--m-light); }
-  .e { stroke: var(--m-edge); stroke-width: 1.5; }
-  .v { stroke: var(--m-line); stroke-width: 2; }
-  .k { stroke: var(--m-side); stroke-width: 2; }
-  .t { stroke: var(--m-line); stroke-width: 5; }
-  .a { stroke: var(--m-light); stroke-width: 5; }
-  .w { stroke: var(--m-line); stroke-width: 2.5; }
+  .f {
+    fill: var(--m-face);
+  }
+  .h {
+    fill: var(--m-lit);
+  }
+  .s {
+    fill: var(--m-side);
+  }
+  .p {
+    fill: var(--m-top);
+  }
+  .g {
+    fill: var(--m-hollow);
+  }
+  .c {
+    fill: var(--m-lit);
+  }
+  .m {
+    fill: var(--m-line);
+  }
+  .l {
+    fill: var(--m-light);
+  }
+  .e {
+    stroke: var(--m-edge);
+    stroke-width: 1.5;
+  }
+  .v {
+    stroke: var(--m-line);
+    stroke-width: 2;
+  }
+  .k {
+    stroke: var(--m-side);
+    stroke-width: 2;
+  }
+  .t {
+    stroke: var(--m-line);
+    stroke-width: 5;
+  }
+  .a {
+    stroke: var(--m-light);
+    stroke-width: 5;
+  }
+  .w {
+    stroke: var(--m-line);
+    stroke-width: 2.5;
+  }
 }
-[data-tone="failed"] .machine,
+
 [data-health="failed"] .machine {
   --m-face: #b40f43;
   --m-lit: #ef3a70;
@@ -236,32 +270,106 @@
   --m-line: #ff8ea8;
 }
 
-/* The dotted ground under a machine, cold like the far side of the globe. */
-.machine-stage {
-  position: relative;
-  background: #12121e;
+/* The status of an error page, in the dots and heat of the globe. */
+.dotted-status {
+  font-family: var(--font-display);
+  font-size: clamp(8rem, 42cqi, 24rem);
+  font-weight: 800;
+  line-height: 0.8;
+  letter-spacing: -0.05em;
+  color: transparent;
+  background: linear-gradient(
+      100deg,
+      #ffd27a,
+      #ff6a3d 28%,
+      #e01757 52%,
+      #8a1c96 78%,
+      #4a2a86
+    )
+    text;
+  mask: radial-gradient(circle, #000 3.3px, transparent 3.9px) 0 0 / 9px 9px;
 }
-.machine-stage::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(
-    120% 100% at 50% 120%,
-    #5b35a3 0 34%,
-    #33419a 34% 56%,
-    #27508f 56% 76%,
-    #1d2b4d 76%
+@media (forced-colors: active) {
+  .dotted-status {
+    color: CanvasText;
+    background: none;
+    mask: none;
+  }
+}
+
+/* Both pieces follow the same crack. The upper one overlaps it slightly so no seam shows while closed. */
+.fracture {
+  display: grid;
+}
+.fracture .piece {
+  grid-area: 1 / 1;
+  display: block;
+  padding: 0.06em 0.08em 0.14em 0;
+}
+.fracture .upper {
+  clip-path: polygon(
+    -2% -5%,
+    104% -5%,
+    104% 21.4%,
+    88% 35.4%,
+    83% 30.4%,
+    66% 51.4%,
+    59.5% 46.4%,
+    44% 67.4%,
+    37% 61.4%,
+    19% 85.4%,
+    12% 80.4%,
+    -2% 99%
   );
-  mask: radial-gradient(circle, #000 1.7px, transparent 2.2px) 0 0 / 8px 8px;
+}
+.fracture .lower {
+  clip-path: polygon(
+    104% 20%,
+    88% 34%,
+    83% 29%,
+    66% 50%,
+    59.5% 45%,
+    44% 66%,
+    37% 60%,
+    19% 84%,
+    12% 79%,
+    -2% 98.4%,
+    -2% 112%,
+    104% 112%
+  );
+  transform-origin: 0 100%;
+  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+[data-broken="true"] .fracture .lower {
+  transform: translate(-0.035em, 0.06em);
+}
+.fracture .line {
+  display: block;
+  overflow: clip;
+  overflow-clip-margin: 0.04em;
+  padding-bottom: 0.12em;
+  margin-bottom: -0.12em;
+}
+.fracture [data-line] {
+  display: inline-block;
 }
 
 /* The length of a run in history: rows of dots like the globe's, in the colour of its result. */
+.run-track {
+  background: radial-gradient(
+      circle,
+      color-mix(in oklch, var(--foreground) 16%, transparent) 2.6px,
+      transparent 3.1px
+    )
+    0 0 / 8px 8px;
+}
 .run-dots {
+  display: block;
   block-size: 24px;
   inline-size: round(up, var(--share), 8px);
   max-inline-size: 100%;
-  background: radial-gradient(circle, currentColor 2.6px, transparent 3.1px) 0 0 /
-    8px 8px;
+  background: radial-gradient(circle, currentColor 2.6px, transparent 3.1px) 0
+    0 / 8px 8px;
 }
 
 /* Requests travelling into the load's target. At rest they sit along the lane; they only move while k6

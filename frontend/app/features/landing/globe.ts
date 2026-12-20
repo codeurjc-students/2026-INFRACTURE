@@ -19,19 +19,6 @@ interface CityDot {
   hot: boolean;
 }
 
-export interface GlobeFault {
-  // City that is down, or null when every city answers.
-  city: string | null;
-  // Cities close enough to feel it.
-  affected: number;
-}
-
-export interface Globe {
-  // Breaks the city, or brings back the one that is down.
-  toggle: () => void;
-  unmount: () => void;
-}
-
 export interface GlobeParts {
   hero: HTMLElement;
   canvas: HTMLCanvasElement;
@@ -39,7 +26,8 @@ export interface GlobeParts {
   copy: HTMLElement;
   header: HTMLElement;
   reduceMotion: boolean;
-  onFault: (fault: GlobeFault) => void;
+  // The city that is down, or null when every city answers.
+  onFault: (city: string | null) => void;
 }
 
 const FIRST_CITY = "Frankfurt";
@@ -57,9 +45,9 @@ export function mountGlobe({
   header,
   reduceMotion: reduce,
   onFault,
-}: GlobeParts): Globe {
+}: GlobeParts): () => void {
   const context = cv.getContext("2d");
-  if (!context) return { toggle: () => {}, unmount: () => {} };
+  if (!context) return () => {};
   const ctx = context;
   const listeners = new AbortController();
 
@@ -83,8 +71,11 @@ export function mountGlobe({
   const LEVELS = 6,
     COVER = [0, 0.14, 0.27, 0.42, 0.6, 0.8, 1],
     CELL = 6;
+  // H is the height of the hero. Below it the canvas goes on and the globe falls in columns.
   let W = 0,
     H = 0,
+    fall = 0,
+    fallRow = 0,
     dpr = 1,
     cs = CELL,
     cols = 0,
@@ -96,6 +87,7 @@ export function mountGlobe({
   let lBuf = new Uint8Array(0),
     cBuf = new Uint8Array(0),
     fade = new Float32Array(0),
+    edge = new Float32Array(0),
     ga = 1;
   const atlas = document.createElement("canvas");
   const styles = getComputedStyle(hero);
@@ -103,7 +95,7 @@ export function mountGlobe({
   const inkMuted = "#a6a7b0";
   const labelFont = `500 11px ${styles.fontFamily}`;
   const put = (i: number, j: number, lv: number, c: number) => {
-    if (i < 0 || j < 0 || i >= cols || j >= rows || lv <= 0) return;
+    if (i < 0 || j < 0 || i >= cols || j >= fallRow || lv <= 0) return;
     const k = j * cols + i;
     if (lv >= lBuf[k]) {
       lBuf[k] = Math.min(LEVELS, lv);
@@ -111,7 +103,7 @@ export function mountGlobe({
     }
   };
   const putF = (i: number, j: number, lv: number, c: number) => {
-    if (i < 0 || j < 0 || i >= cols || j >= rows || lv <= 0) return;
+    if (i < 0 || j < 0 || i >= cols || j >= fallRow || lv <= 0) return;
     const k = j * cols + i;
     lBuf[k] = Math.min(LEVELS, Math.max(lv, c === cBuf[k] ? lBuf[k] : 0));
     cBuf[k] = c;
@@ -190,10 +182,7 @@ export function mountGlobe({
       }),
       { l: 1e9, t: 1e9, r: -1e9, b: -1e9 },
     );
-    const nav = [
-      ...header.querySelectorAll("a"),
-      ...hero.querySelectorAll(".fault-switch, .hero-foot p"),
-    ]
+    const nav = [...header.querySelectorAll("a")]
       .map((e) => e.getBoundingClientRect())
       .filter((r) => r.width);
     horizon = Math.max(box.b - hr.top + 30, H * 0.36);
@@ -217,14 +206,17 @@ export function mountGlobe({
     const r = cv.getBoundingClientRect();
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     W = r.width;
-    H = r.height;
+    H = Math.min(r.height, hero.getBoundingClientRect().height);
+    fall = r.height - H;
     cv.width = Math.max(1, Math.round(W * dpr));
-    cv.height = Math.max(1, Math.round(H * dpr));
+    cv.height = Math.max(1, Math.round(r.height * dpr));
     cs = CELL;
     cols = Math.floor(W / cs);
-    rows = Math.floor(H / cs);
+    rows = Math.floor(r.height / cs);
     ox = (W - cols * cs) / 2;
-    oy = (H - rows * cs) / 2;
+    oy = (r.height - rows * cs) / 2;
+    fallRow = Math.ceil((H - oy) / cs);
+    edge = new Float32Array(cols);
     lBuf = new Uint8Array(cols * rows);
     cBuf = new Uint8Array(cols * rows);
     buildFade();
@@ -305,13 +297,7 @@ export function mountGlobe({
     Math.acos(clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1));
   function setFault(next: boolean) {
     down = next;
-    const from = origin();
-    const affected = NODES.filter(
-      (n, i) =>
-        i !== target &&
-        angle(vec(CITIES[n.k][1], CITIES[n.k][2]), from) < HEAT_REACH * 0.8,
-    ).length;
-    onFault({ city: down ? NODES[target].name : null, affected });
+    onFault(down ? NODES[target].name : null);
     if (reduce) heat = down ? 1 : 0;
     wake();
   }
@@ -353,6 +339,18 @@ export function mountGlobe({
     const GR = 15,
       GW = 0.3;
     const air = toView(from)[0] * 0.9;
+    // The columns grow as the visitor scrolls towards them.
+    const grown = reduce
+      ? 1
+      : 0.3 + 0.7 * sstep(0, 0.75, -hero.getBoundingClientRect().top / H);
+    const drop = (i: number, j: number) => {
+      const size =
+        (0.16 + 0.34 * hash(i, 3.3) + 0.5 * Math.min(1, edge[i] * 1.5)) *
+        // Every other column stops early, so the ground opens into separate lines.
+        (i & 1 ? 0.3 + 0.2 * hash(i, 8.1) : 1) *
+        (1 + 0.05 * Math.sin(t * 0.8 + i * 1.7));
+      return ((j - fallRow) * cs) / (fall * size * grown);
+    };
     for (let j = 0; j < rows; j++)
       for (let i = 0; i < cols; i++) {
         const k = j * cols + i,
@@ -365,6 +363,10 @@ export function mountGlobe({
         let b = 0,
           c = 0,
           lv = -1;
+        const fallen = j < fallRow ? 0 : drop(i, j);
+        if (fallen >= 1) continue;
+        // The columns brighten little by little, so no line shows where they start.
+        const lit = sstep(0, 0.35, fallen);
         if (r2 < 1) {
           const vz = Math.sqrt(1 - r2);
           const y1 = dy * cp + vz * sp,
@@ -417,19 +419,26 @@ export function mountGlobe({
             c = 12 + (vz < 0.09 + bj * 0.05 ? 1 : 0);
           }
           const near = wx * from[0] + y1 * from[1] + wz * from[2];
-          if (reach > 0.01 && near > 0.6) {
+          let warm = 0;
+          if (fallen) warm = edge[i] * (1 + 0.25 * lit) * (1 - fallen * fallen);
+          else if (reach > 0.01 && near > 0.6) {
             const h = 1 - Math.acos(Math.min(1, near)) / reach;
-            const warm = h + warp(wx, y1, wz) * (1.15 - h);
-            if (warm > 0) {
-              const step = clamp(
-                Math.floor(Math.pow(warm, 0.82) * 9.4 + bj * 1.1),
-                0,
-                9,
-              );
-              const solid = landR[ri] ? (coastR[ri] ? 1 : 0.74) : 0.4;
-              b = Math.max(b * 0.6, solid * (0.62 + 0.5 * Math.min(1, warm)));
-              c = HEAT[step];
-            }
+            warm = Math.max(0, h + warp(wx, y1, wz) * (1.15 - h));
+          }
+          if (j === fallRow - 1) edge[i] = warm;
+          if (fallen) {
+            b = Math.max(b, 0.3 * lit) * (1 - 0.5 * fallen);
+          }
+          if (warm > 0) {
+            const step = clamp(
+              Math.floor(Math.pow(warm, 0.82) * 9.4 + bj * 1.1),
+              0,
+              9,
+            );
+            const ground = landR[ri] ? (coastR[ri] ? 1 : 0.74) : 0.4;
+            const solid = ground + (1.05 - 0.35 * fallen - ground) * lit;
+            b = Math.max(b * 0.6, solid * (0.62 + 0.5 * Math.min(1, warm)));
+            c = HEAT[step];
           }
         } else {
           const rr = Math.sqrt(r2),
@@ -437,14 +446,13 @@ export function mountGlobe({
           // The air warms above the fault.
           const side = Math.abs(Math.atan2(dx - air, Math.max(0.01, dy)));
           const warm = heat * Math.exp(-((side / 0.42) ** 2));
-          const glow = Math.exp(-ra / (0.008 + 0.034 * warm)) * (0.5 + 0.5 * warm);
+          const glow =
+            Math.exp(-ra / (0.008 + 0.034 * warm)) * (0.5 + 0.5 * warm);
           if (glow > 0.1) {
             b = 0.04 + glow * 0.72;
             c =
               warm * glow > 0.16
-                ? HEAT[
-                    clamp(Math.floor(warm * glow * 6.2 + bj * 1.6), 0, 5)
-                  ]
+                ? HEAT[clamp(Math.floor(warm * glow * 6.2 + bj * 1.6), 0, 5)]
                 : 12 + (glow > 0.4 + bj * 0.3 ? 1 : 0);
           } else if (hash(i * 1.7, j * 2.3) > 0.995) {
             b = 0.18 + hash(j, i) * 0.3;
@@ -496,7 +504,7 @@ export function mountGlobe({
     const pts: CityDot[] = [];
     NODES.forEach((n, idx) => {
       const [x, y, vis, vz] = proj(vec(CITIES[n.k][1], CITIES[n.k][2]));
-      if (!vis || vz < 0.04) return;
+      if (!vis || vz < 0.04 || y > H) return;
       const [i, j] = cell(x, y),
         f = fk(i, j),
         face = clamp((vz - 0.02) / 0.1, 0, 1);
@@ -518,15 +526,7 @@ export function mountGlobe({
       }
       if (broken && !reduce)
         for (const lag of [0, 0.5])
-          ring(
-            from,
-            (t * 0.28 + lag) % 1,
-            proj,
-            cell,
-            19,
-            0.012,
-            0.15,
-          );
+          ring(from, (t * 0.28 + lag) % 1, proj, cell, 19, 0.012, 0.15);
       pts.push({
         idx,
         x,
@@ -544,7 +544,10 @@ export function mountGlobe({
       .filter(
         (p) =>
           p.f > 0.4 &&
-          angle(vec(CITIES[NODES[p.idx].k][1], CITIES[NODES[p.idx].k][2]), from) >
+          angle(
+            vec(CITIES[NODES[p.idx].k][1], CITIES[NODES[p.idx].k][2]),
+            from,
+          ) >
             reach * 0.7,
       )
       .map((p) => p.idx);
@@ -620,15 +623,7 @@ export function mountGlobe({
       putF(i, j, Math.round(lv * fk(i, j)), near < 4 ? cHead : cPath);
     }
     if (ph > 0.48 && ph < 0.95)
-      ring(
-        B,
-        (ph - 0.48) / 0.47,
-        proj,
-        cell,
-        23,
-        0.004,
-        0.028,
-      );
+      ring(B, (ph - 0.48) / 0.47, proj, cell, 23, 0.004, 0.028);
   }
   function blit(pts: CityDot[]) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -803,14 +798,11 @@ export function mountGlobe({
   heatAt = performance.now() + 900;
   setFault(true);
 
-  return {
-    toggle: () => setFault(!down),
-    unmount: () => {
-      listeners.abort();
-      resized.disconnect();
-      seen.disconnect();
-      clearTimeout(settled);
-      cancelAnimationFrame(raf);
-    },
+  return () => {
+    listeners.abort();
+    resized.disconnect();
+    seen.disconnect();
+    clearTimeout(settled);
+    cancelAnimationFrame(raf);
   };
 }

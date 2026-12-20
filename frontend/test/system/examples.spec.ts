@@ -27,6 +27,10 @@ test("starts without examples and keeps registration and the catalogue usable", 
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page).toHaveURL("/");
 
-  await page.goto("/catalogue");
-  await expect(page.getByText("Load Balancer", { exact: true })).toBeVisible();
+  const templates = await page.request.get("/api/v1/component-templates");
+  expect(await templates.json()).toMatchObject({
+    content: expect.arrayContaining([
+      expect.objectContaining({ name: "Load Balancer" }),
+    ]),
+  });
 });

@@ -1,4 +1,11 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import Cropper from "react-easy-crop";
 import { useFetcher } from "react-router";
 import { Button } from "~/components/ui/button";
@@ -32,8 +39,11 @@ export default function AvatarForm({ user }: AvatarFormProps) {
   const [localError, setLocalError] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState<AccountFormResult>();
   const pending = fetcher.state !== "idle";
-  const serverResult = pending || fetcher.data === dismissed ? undefined : fetcher.data;
-  const result: AccountFormResult | undefined = localError ? { error: localError } : serverResult;
+  const serverResult =
+    pending || fetcher.data === dismissed ? undefined : fetcher.data;
+  const result: AccountFormResult | undefined = localError
+    ? { error: localError }
+    : serverResult;
 
   // The object URL holds the whole file in memory until it is released.
   useEffect(() => {
@@ -89,9 +99,14 @@ export default function AvatarForm({ user }: AvatarFormProps) {
       form.append("avatar", avatar, "avatar.png");
       setLocalError(null);
       setIntent("avatar");
-      await fetcher.submit(form, { method: "post", encType: "multipart/form-data" });
+      await fetcher.submit(form, {
+        method: "post",
+        encType: "multipart/form-data",
+      });
     } catch {
-      setLocalError("This browser could not prepare the photo. Try another browser.");
+      setLocalError(
+        "This browser could not prepare the photo. Try another browser.",
+      );
     }
   }
 
@@ -104,7 +119,7 @@ export default function AvatarForm({ user }: AvatarFormProps) {
   return (
     <section
       aria-labelledby={titleId}
-      className="flex flex-col gap-5 rounded-xl border bg-card p-5 sm:p-6"
+      className="grid gap-x-14 gap-y-6 border-t py-9 md:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]"
     >
       <div className="flex flex-col gap-1">
         <h2 id={titleId} className="type-title">
@@ -114,119 +129,124 @@ export default function AvatarForm({ user }: AvatarFormProps) {
           A PNG, JPEG or WebP image. You choose the part that is shown.
         </p>
       </div>
-      {result && (
-        <FormResult
-          ref={resultRef}
-          result={result}
-          savedMessage={intent === "avatar" ? "Photo saved" : "Photo removed"}
+      <div className="flex min-w-0 max-w-xl flex-col gap-5">
+        {result && (
+          <FormResult
+            ref={resultRef}
+            result={result}
+            savedMessage={intent === "avatar" ? "Photo saved" : "Photo removed"}
+          />
+        )}
+        <input
+          ref={fileRef}
+          type="file"
+          accept={ACCEPTED_TYPES.join(",")}
+          hidden
+          onChange={(event) => {
+            choose(event.target.files?.[0]);
+            event.target.value = "";
+          }}
         />
-      )}
-      <input
-        ref={fileRef}
-        type="file"
-        accept={ACCEPTED_TYPES.join(",")}
-        hidden
-        onChange={(event) => {
-          choose(event.target.files?.[0]);
-          event.target.value = "";
-        }}
-      />
-      {source ? (
-        <div className="flex flex-col gap-4">
-          <div className="relative aspect-square w-full max-w-80 overflow-hidden rounded-lg bg-muted">
-            <Cropper
-              image={source}
-              crop={crop}
-              zoom={zoom}
-              aspect={1}
-              cropShape="round"
-              showGrid={false}
-              onCropChange={setCrop}
-              onZoomChange={setZoom}
-              onCropComplete={(_, pixels) => setArea(pixels)}
-              setImageRef={(ref) => {
-                imageRef.current = ref;
-              }}
-              mediaProps={{
-                onError: () => {
-                  setSource(null);
-                  setLocalError("This image could not be read. Choose another one.");
-                },
-              }}
-              cropperProps={{
-                role: "group",
-                "aria-label": "Visible part of the photo",
-                "aria-describedby": helpId,
-              }}
-            />
-          </div>
-          <p id={helpId} className="type-body text-muted-foreground">
-            Drag the photo, or focus it and use the arrow keys, to choose what the circle shows.
-          </p>
-          <div className="flex max-w-80 items-center gap-3">
-            <label htmlFor={zoomId} className="type-body">
-              Zoom
-            </label>
-            <input
-              id={zoomId}
-              type="range"
-              min={1}
-              max={3}
-              step={0.05}
-              value={zoom}
-              onChange={(event) => setZoom(Number(event.target.value))}
-              className="w-full accent-primary"
-            />
-          </div>
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <Button
-              size="lg"
-              disabled={pending || !area}
-              onClick={save}
-              className="h-11 px-4 sm:h-10"
-            >
-              {pending && <Spinner data-icon="inline-start" />}
-              {pending ? "Saving…" : "Save photo"}
-            </Button>
-            <Button
-              variant="outline"
-              size="lg"
-              disabled={pending}
-              onClick={cancel}
-              className="h-11 px-4 sm:h-10"
-            >
-              Cancel
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center gap-4">
-          <UserAvatar user={user} className="size-20 type-title" />
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <Button
-              variant="outline"
-              size="lg"
-              disabled={pending}
-              onClick={() => fileRef.current?.click()}
-              className="h-11 px-4 sm:h-10"
-            >
-              {user.avatarUrl ? "Change photo" : "Upload photo"}
-            </Button>
-            {user.avatarUrl && (
+        {source ? (
+          <div className="flex flex-col gap-4">
+            <div className="relative aspect-square w-full max-w-80 overflow-hidden rounded-lg bg-muted">
+              <Cropper
+                image={source}
+                crop={crop}
+                zoom={zoom}
+                aspect={1}
+                cropShape="round"
+                showGrid={false}
+                onCropChange={setCrop}
+                onZoomChange={setZoom}
+                onCropComplete={(_, pixels) => setArea(pixels)}
+                setImageRef={(ref) => {
+                  imageRef.current = ref;
+                }}
+                mediaProps={{
+                  onError: () => {
+                    setSource(null);
+                    setLocalError(
+                      "This image could not be read. Choose another one.",
+                    );
+                  },
+                }}
+                cropperProps={{
+                  role: "group",
+                  "aria-label": "Visible part of the photo",
+                  "aria-describedby": helpId,
+                }}
+              />
+            </div>
+            <p id={helpId} className="type-body text-muted-foreground">
+              Drag the photo, or focus it and use the arrow keys, to choose what
+              the circle shows.
+            </p>
+            <div className="flex max-w-80 items-center gap-3">
+              <label htmlFor={zoomId} className="type-body">
+                Zoom
+              </label>
+              <input
+                id={zoomId}
+                type="range"
+                min={1}
+                max={3}
+                step={0.05}
+                value={zoom}
+                onChange={(event) => setZoom(Number(event.target.value))}
+                className="w-full accent-primary"
+              />
+            </div>
+            <div className="flex flex-col gap-3 sm:flex-row">
               <Button
-                variant="ghost"
                 size="lg"
-                disabled={pending}
-                onClick={remove}
+                disabled={pending || !area}
+                onClick={save}
                 className="h-11 px-4 sm:h-10"
               >
                 {pending && <Spinner data-icon="inline-start" />}
-                {pending ? "Removing…" : "Remove photo"}
+                {pending ? "Saving…" : "Save photo"}
               </Button>
-            )}
+              <Button
+                variant="outline"
+                size="lg"
+                disabled={pending}
+                onClick={cancel}
+                className="h-11 px-4 sm:h-10"
+              >
+                Cancel
+              </Button>
+            </div>
           </div>
-        </div>
-      )}
+        ) : (
+          <div className="flex flex-wrap items-center gap-4">
+            <UserAvatar user={user} className="size-20 type-title" />
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <Button
+                variant="outline"
+                size="lg"
+                disabled={pending}
+                onClick={() => fileRef.current?.click()}
+                className="h-11 px-4 sm:h-10"
+              >
+                {user.avatarUrl ? "Change photo" : "Upload photo"}
+              </Button>
+              {user.avatarUrl && (
+                <Button
+                  variant="ghost"
+                  size="lg"
+                  disabled={pending}
+                  onClick={remove}
+                  className="h-11 px-4 sm:h-10"
+                >
+                  {pending && <Spinner data-icon="inline-start" />}
+                  {pending ? "Removing…" : "Remove photo"}
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
     </section>
   );
 }

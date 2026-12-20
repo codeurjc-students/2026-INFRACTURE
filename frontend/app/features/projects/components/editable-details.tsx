@@ -53,8 +53,8 @@ export default function EditableDetails({
           </AlertDescription>
         </Alert>
       )}
-      <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
-        <div className="flex min-w-0 flex-[1_1_360px] flex-col gap-3.5">
+      <div className="flex flex-col items-start gap-6">
+        <div className="flex min-w-0 flex-col gap-3.5">
           <h1 className="type-headline">{title}</h1>
           {!editing && description && (
             <p className="max-w-[52ch] type-title text-muted-foreground">

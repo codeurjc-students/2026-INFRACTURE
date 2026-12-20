@@ -9,7 +9,10 @@ import {
   counterReadings,
   formatCounter,
 } from "~/features/scenario-canvas/execution-counters";
-import { nodeView, toneText } from "~/features/scenario-canvas/execution-status";
+import {
+  nodeView,
+  toneText,
+} from "~/features/scenario-canvas/execution-status";
 import type { ExecutionDTO } from "~/features/scenario-canvas/model/ExecutionDTO";
 import type { ExecutionEventDTO } from "~/features/scenario-canvas/model/ExecutionEventDTO";
 import { useExecutionMetrics } from "~/features/scenario-canvas/use-execution-metrics";
@@ -44,15 +47,14 @@ function EventCategoryFeed({
   emptyLabel: string;
 }>) {
   const initialCategory =
-    category === "LOGS"
-      ? execution.evidence?.logs
-      : execution.evidence?.events;
+    category === "LOGS" ? execution.evidence?.logs : execution.evidence?.events;
   const [feed, setFeed] = useState<FeedState>({
     items: [],
     hasMore: false,
     nextAfter: 0,
     expiredAt: initialCategory?.expiredAt ?? null,
-    retentionDays: initialCategory?.retentionDays ?? (category === "LOGS" ? 7 : 30),
+    retentionDays:
+      initialCategory?.retentionDays ?? (category === "LOGS" ? 7 : 30),
     loading: false,
     error: false,
     loadedOnce: false,
@@ -118,7 +120,7 @@ function EventCategoryFeed({
   return (
     <section
       aria-label={title}
-      className="flex flex-col gap-3 rounded-xl border bg-card p-5"
+      className="flex flex-col gap-3 rounded-xl bg-card p-5"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="font-display text-base font-semibold">{title}</h3>
@@ -157,19 +159,25 @@ function EventCategoryFeed({
       )}
 
       {feed.loading && !feed.loadedOnce && (
-        <p role="status" className="flex items-center gap-2 type-small text-muted-foreground">
+        <p
+          role="status"
+          className="flex items-center gap-2 type-small text-muted-foreground"
+        >
           <Spinner />
           {`Loading ${title.toLowerCase()}…`}
         </p>
       )}
 
-      {feed.loadedOnce && !feed.expiredAt && feed.items.length === 0 && !feed.error && (
-        <p className="type-small text-muted-foreground">
-          {execution.phase === "RELEASED"
-            ? emptyLabel
-            : `None yet — execution is still ${execution.phase.toLowerCase()}.`}
-        </p>
-      )}
+      {feed.loadedOnce &&
+        !feed.expiredAt &&
+        feed.items.length === 0 &&
+        !feed.error && (
+          <p className="type-small text-muted-foreground">
+            {execution.phase === "RELEASED"
+              ? emptyLabel
+              : `None yet — execution is still ${execution.phase.toLowerCase()}.`}
+          </p>
+        )}
 
       {feed.items.length > 0 && (
         <ol
@@ -240,9 +248,9 @@ function RetainedMetricsBody({
     execution.id,
     false,
   );
-  const componentsWithCounters = (metricsSeries.metrics?.components ?? []).filter(
-    (component) => component.counters.length > 0,
-  );
+  const componentsWithCounters = (
+    metricsSeries.metrics?.components ?? []
+  ).filter((component) => component.counters.length > 0);
 
   return (
     <>
@@ -252,12 +260,7 @@ function RetainedMetricsBody({
           <AlertTitle>Could not load metrics</AlertTitle>
           <AlertDescription className="flex flex-wrap items-center gap-3">
             <span>Metric readings could not be retrieved.</span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={onRetry}
-            >
+            <Button type="button" variant="outline" size="sm" onClick={onRetry}>
               Try again
             </Button>
           </AlertDescription>
@@ -347,7 +350,7 @@ export default function ExecutionEvidencePanel({
 
       <section
         aria-label="Metrics"
-        className="flex flex-col gap-3 rounded-xl border bg-card p-5"
+        className="flex flex-col gap-3 rounded-xl bg-card p-5"
       >
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h3 className="font-display text-base font-semibold">Metrics</h3>

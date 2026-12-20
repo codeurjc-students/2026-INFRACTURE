@@ -79,7 +79,7 @@ Escala ordinal para magnitudes en visualizaciones: mapas de calor de latencia o 
 
 - Solo para magnitudes, nunca para estados ni para decorar.
 - Se usa por niveles, en celdas o barras, no como degradado continuo.
-- Siempre con una leyenda que diga qué es frío y qué es caliente.
+- Con una leyenda que diga qué es frío y qué es caliente, o con una altura que ya lo muestre.
 
 ## Tipografía
 
@@ -113,6 +113,23 @@ Las superficies se separan por tono y por un borde de 1 px derivado de la tinta.
 Las conexiones del lienzo son trazos de 1,5 px en reposo y de 2,5 px cuando están degradadas o rotas.
 
 El `outline` se reserva para el foco y la selección, para que nunca se confunda con un borde.
+
+## Recursos gráficos
+
+Dos recursos se repiten en la aplicación. Cada uno tiene su sitio, para que no cansen:
+
+- **Puntos.** La trama del globo de la landing. Sirve para lo que tiene tamaño o duración: el calor que se extiende por el mapa y cae en columnas hacia la página, la latencia, la duración de una ejecución y el número de un error de página. Los gráficos de latencia usan siempre el mismo componente, `heat-columns.tsx`: una columna de puntos por lectura, fría abajo y caliente arriba. Los colores salen de la escala térmica o del estado. El acceso y el registro usan ese mismo gráfico a pantalla completa, como un valle con el formulario en su parte fría: cada tecla lanza una onda y un intento fallido lo calienta.
+- **Máquinas dibujadas.** Un dibujo por tipo de componente (`machine.tsx` y las portadas que genera el backend). Solo donde el componente o la arquitectura es el protagonista: la landing y las portadas de proyecto. En el canvas, la lista de componentes, los paneles, la administración y las ejecuciones se usa el icono, que se lee mejor en pequeño.
+
+La **grieta** del titular (`fractured-text.tsx`) se abre solo mientras algo está roto: una ciudad en la portada o un intento de acceso fallido.
+
+La escala térmica no se repite en cada sección. La comparación final de la landing (`spare-comparison.tsx`) usa solo colores de estado y las mismas máquinas, cables y paquetes que los componentes. Cada barra es una petición: alta y clara si se respondió, corta y roja si falló.
+
+Los puntos se quedan en el globo, el valle del acceso y las gráficas de calor. Botones, enlaces, campos y líneas son macizos.
+
+La landing cuenta una idea por sección, siempre con el mismo fondo, el mismo tipo de título y una sola cosa que mirar. Antes de añadir una sección, hay que decidir cuál quita.
+
+En una portada, el fondo se calienta con el número de componentes. Es la única escala térmica sin leyenda, porque acompaña al dibujo y no se lee como un dato.
 
 ## Estados
 
@@ -189,6 +206,7 @@ Son comportamiento, no composición, y se aplican igual en todas las páginas:
 - **Límites**: cada campo lleva `maxLength` con el mismo límite que la entidad del backend. Las reglas complejas, como la política de contraseñas, solo las valida el servidor.
 - **Contraseña**: siempre con botón para mostrarla u ocultarla (`InputGroup` de shadcn, con `aria-label` y `aria-pressed`).
 - **Envío**: `<Form method="post">` de React Router, nunca un `<form>` sin método, que mandaría los campos en la URL. Mientras se envía, el botón principal se desactiva y muestra `Spinner` y un texto en gerundio ("Signing in…").
+- **Acceso y registro**: los campos no llevan caja, solo una línea debajo. La del campo enfocado se hace más gruesa y blanca, y es su indicador de foco.
 - **Mensaje de estado**: componente `Alert` con icono, título y detalle.
 
 ## Diseñar una página

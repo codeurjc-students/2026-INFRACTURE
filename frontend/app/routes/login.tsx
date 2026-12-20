@@ -42,9 +42,9 @@ export default function LoginRoute({ actionData }: Pick<Route.ComponentProps, "a
 
   return (
     <AuthLayout
-      headline={["Break it", "on purpose."]}
       title="Sign in"
-      description="Use the email and password of your Infracture account."
+      failure={actionData}
+      pending={navigation.state === "submitting"}
     >
       <LoginForm error={actionData?.error} pending={navigation.state === "submitting"} />
     </AuthLayout>

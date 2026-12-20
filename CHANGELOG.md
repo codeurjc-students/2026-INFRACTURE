@@ -8,7 +8,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Added
 
-- Landing page at `/` that explains Infracture with an interactive example scenario, the six components, the health states and sample runs. It links to sign-up, discovery and the catalogue, or to your projects and history when signed in. The whole app uses a dark theme.
+- Landing page at `/` that explains Infracture with an interactive example scenario, the six components and a comparison of the same fault with and without a spare service. It links to sign-up and discovery, or to your projects and history when signed in. The whole app uses a dark theme.
 - User accounts: sign up, sign in and sign out. Signing up signs you in automatically.
 - A session lasts 7 days and the web app renews it on its own in the meantime. Restarting the backend ends all sessions.
 - Account page at `/account` to view and edit your name, username, email and password. Changing the email or password signs you out on your other devices.
@@ -26,7 +26,6 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Scenarios inside each project, with an editable name and description.
 - Delete your scenarios and projects for good, with their run history and cover; a running experiment stops first. They disappear at once, and the page shows the progress or what blocks it; see [`docs/api`](docs/api).
 - Optional example accounts, projects and scenarios, loaded once at startup with `INFRACTURE_EXAMPLES=load` and `INFRACTURE_EXAMPLES_PASSWORD`, and deleted with `INFRACTURE_EXAMPLES=remove`. Restarts never duplicate them or overwrite your changes, and no experiment starts on its own; see the [development guide](docs/development-guide.md#datos-de-ejemplo).
-- Public catalogue at `/catalogue` with the HTTP Service, Load Balancer, Worker, PostgreSQL, Redis and RabbitMQ templates, with search by name and a filter by type.
 - Scenario canvas: add up to 50 draft components with a click or by dragging them, configure each one with labelled forms, units, descriptions and contract defaults, and validate runnable experiments against the measured 12-component quota (`INFRACTURE_EXECUTION_MAX_COMPONENTS`).
 - Connections on the canvas: drag from a component's port to a component that offers what the port needs, such as Redis for a cache. Each arrow means "depends on", shows the port's label and survives a profile change, marked until you remove it.
 - An issues panel lists what the last save found: errors, such as a missing connection, a dependency cycle or an empty scenario, which will block running, and warnings, which do not. Picking one selects its component.
@@ -54,6 +53,6 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - A single administrator created on first start. Before starting, copy `.env.example` to `.env` in the repository root and fill it in, or define the `INFRACTURE_ADMIN_*` variables.
 - Docker Compose also starts RustFS, the S3 storage that keeps profile photos and project covers, on `127.0.0.1:9000` with a web console on `127.0.0.1:9002`. Set `STORAGE_ACCESS_KEY` and `STORAGE_SECRET_KEY` in `.env` to change its default development keys.
 - Combined HTTPS distribution in `docker/` (`Dockerfile`, `docker-compose.yml` for `0.1` and `docker-compose-dev.yml` for `dev`): Spring serves the static React SPA and `/api/v1` on `https://localhost/` (port `443`) with persistent PostgreSQL, RustFS, `Secure` session cookies, automatic local TLS (or custom PEM files) and isolated Docker experiments; see [`docker/README.md`](docker/README.md).
-- Consistent `404`, `403` and `500` recovery pages, responsive navigation across `/`, `/catalogue`, `/discover`, `/projects`, `/history` and `/admin/*`, keyboard/focus support in the scenario inspector, and `application/problem+json` `/error` responses without SPA or Whitelabel HTML.
+- Consistent `404`, `403` and `500` recovery pages, responsive navigation across `/`, `/discover`, `/projects`, `/history` and `/admin/*`, keyboard/focus support in the scenario inspector, and `application/problem+json` `/error` responses without SPA or Whitelabel HTML.
 - `docker compose --profile app up -d --wait --build` runs the backend in a container that reaches Docker only through a restricted proxy. Build the demo, load and load-balancer images first with `docker build -t infracture/demo-app:0.1.0 demo-app`, `docker build -t infracture/load-generator:0.1.0 load-generator` and `docker build -t infracture/load-balancer:0.1.0 load-balancer`; see the [development guide](docs/development-guide.md).
 - Local run with `scripts/start-dev.sh`, which starts PostgreSQL and RustFS in Docker Compose, the backend and the frontend. It requires Java 25 and Node.js 24 at the exact versions in `.java-version` and `.nvmrc`; the steps are in the [development guide](docs/development-guide.md).

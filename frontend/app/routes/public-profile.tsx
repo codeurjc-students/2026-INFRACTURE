@@ -25,7 +25,10 @@ export function meta({ loaderData }: Route.MetaArgs) {
   ];
 }
 
-export async function clientLoader({ params, request }: Route.ClientLoaderArgs) {
+export async function clientLoader({
+  params,
+  request,
+}: Route.ClientLoaderArgs) {
   const url = new URL(request.url);
   const q = url.searchParams.get("q")?.trim() ?? "";
   const sort = parsePublicProjectSort(url.searchParams.get("sort"));
@@ -120,12 +123,12 @@ export default function PublicProfileRoute({
         </span>
       </nav>
 
-      <header className="mb-10 flex flex-col gap-5 rounded-xl border bg-card p-5 sm:flex-row sm:items-center sm:p-7">
+      <header className="mb-14 flex flex-col gap-6 sm:flex-row sm:items-center sm:gap-8">
         <UserAvatar
           user={profile}
-          className="size-16 text-xl sm:size-20 sm:text-2xl"
+          className="size-24 text-3xl sm:size-32 sm:text-4xl"
         />
-        <div className="flex min-w-0 flex-col gap-1.5">
+        <div className="flex min-w-0 flex-col gap-3">
           <h1 className="type-headline [overflow-wrap:anywhere]">
             {profile.displayName}
           </h1>

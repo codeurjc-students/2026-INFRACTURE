@@ -52,9 +52,8 @@ function ComponentNodeView({
 
   return (
     <div
-      data-tone={data.runtime?.tone}
       className={cn(
-        "enter-soft relative flex w-56 flex-col gap-2.5 rounded-xl border border-input bg-card p-3 text-card-foreground motion-safe:transition-colors motion-safe:duration-400 motion-safe:ease-out",
+        "enter-soft relative flex w-56 flex-col gap-3 rounded-xl border border-input bg-card p-3 text-card-foreground motion-safe:transition-colors motion-safe:duration-400 motion-safe:ease-out",
         selected && "outline-2 outline-offset-3 outline-foreground",
         // DESIGN.md: a failed node is filled infrared, a starting one has a dashed border.
         failed && "border-transparent bg-failed-fill text-on-failed",
@@ -77,10 +76,10 @@ function ComponentNodeView({
         )}
       />
       {data.traffic && <TrafficLane traffic={data.traffic} />}
-      {/* Header: the machine, the node's own name and its template. */}
-      <div className="-mt-1 flex min-w-0 items-center gap-2.5">
-        <ComponentIcon type={data.type} className="-ml-1 h-15 w-17.5" />
-        <div className="flex min-w-0 flex-col-reverse">
+      {/* Header: type icon, template name and the node's own name. */}
+      <div className="flex min-w-0 items-center gap-2.5">
+        <ComponentIcon type={data.type} className="size-7.5" />
+        <div className="min-w-0">
           <p
             className={cn(
               "truncate type-caption",
@@ -91,21 +90,21 @@ function ComponentNodeView({
           </p>
           <p
             title={data.name}
-            className="line-clamp-2 font-display text-base leading-[1.15] font-[620] tracking-[-0.015em] [overflow-wrap:anywhere]"
+            className="truncate font-display text-[15px] leading-5 font-[620] tracking-[-0.01em]"
           >
             {data.name.trim() || "Unnamed"}
           </p>
         </div>
       </div>
       {/* Configuration: profile and each parameter. A value with an error turns red. */}
-      <dl className="flex flex-col gap-1 rounded-lg bg-background px-2.5 py-2 text-xs leading-4 text-foreground">
+      <dl className="flex flex-col gap-1 rounded-lg bg-background px-2.5 py-2 font-mono text-xs leading-4 text-foreground">
         {[["profile", data.profile ?? "—"] as const, ...parameters].map(
           ([name, value]) => (
             <div key={name} className="flex min-w-0 justify-between gap-3">
               <dt className="truncate text-muted-foreground">{name}</dt>
               <dd
                 className={cn(
-                  "shrink-0 font-mono tabular-nums",
+                  "shrink-0 tabular-nums",
                   data.issueFields.includes(name) && "text-destructive",
                 )}
               >

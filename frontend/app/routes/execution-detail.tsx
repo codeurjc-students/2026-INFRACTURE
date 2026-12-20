@@ -1,5 +1,6 @@
 import type { Route } from "./+types/execution-detail";
-import { ArrowLeftIcon, ArrowRightIcon, ClockIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
+import type { CSSProperties } from "react";
 import { Link } from "react-router";
 import AppHeader from "~/components/app-header";
 import { buttonVariants } from "~/components/ui/button";
@@ -62,12 +63,26 @@ export default function ExecutionDetailRoute({
     execution.components.map((component) => [component.key, component.name]),
   );
   const connections = execution.connections ?? [];
+  // Null until the run has a deadline, for example when it failed before starting.
+  const allowedSeconds = execution.deadlineAt
+    ? Math.max(
+        1,
+        Math.round(
+          (Date.parse(execution.deadlineAt) - Date.parse(execution.createdAt)) /
+            1000,
+        ),
+      )
+    : null;
+  const usedShare =
+    allowedSeconds === null || execution.durationSeconds == null
+      ? 1
+      : Math.min(1, execution.durationSeconds / allowedSeconds);
 
   return (
     <div className="min-h-svh">
       <AppHeader />
       <div className="mx-auto max-w-7xl px-4 pb-20 sm:px-6">
-        <main className="flex flex-col gap-8 pt-6 sm:pt-10">
+        <main className="flex flex-col gap-14 pt-6 sm:pt-10">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Link
               to="/history"
@@ -86,50 +101,58 @@ export default function ExecutionDetailRoute({
 
           <section
             aria-label="Execution summary"
-            className="flex flex-col gap-4 rounded-xl border bg-card p-5 sm:p-6"
+            className="flex flex-col gap-6"
           >
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="flex flex-col gap-1">
-                <p className="type-caption text-muted-foreground">
-                  {`Execution #${execution.id} · Frozen revision ${execution.scenarioRevision}`}
-                </p>
-                <h1 className="type-headline">
-                  {execution.scenarioName ?? `Scenario #${execution.scenarioId}`}
-                </h1>
-              </div>
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 type-small font-medium ${toneText[outcome.tone]}`}
-              >
-                <StatusIcon tone={outcome.tone} />
-                {outcome.label}
-              </span>
+            <div className="flex flex-col gap-3">
+              <h1 className="type-headline">
+                {execution.scenarioName ?? `Scenario #${execution.scenarioId}`}
+              </h1>
+              <p className="type-title text-muted-foreground">
+                {`Execution #${execution.id} · Frozen revision ${execution.scenarioRevision}`}
+              </p>
             </div>
 
-            <dl className="grid grid-cols-2 gap-4 pt-2 sm:grid-cols-4">
+            <div className={`flex flex-col gap-3 ${toneText[outcome.tone]}`}>
+              <div className="run-track" aria-hidden="true">
+                <span
+                  className="run-dots"
+                  style={{ "--share": `${usedShare * 100}%` } as CSSProperties}
+                />
+              </div>
+              <p className="flex flex-wrap items-center gap-x-4 gap-y-1 type-title">
+                <span className="inline-flex items-center gap-2 font-[620]">
+                  <StatusIcon tone={outcome.tone} />
+                  {outcome.label}
+                </span>
+                <span className="text-foreground tabular-nums">
+                  {formatDuration(execution.durationSeconds)}
+                </span>
+                {allowedSeconds !== null && (
+                  <span className="text-muted-foreground tabular-nums">
+                    {`of ${formatDuration(allowedSeconds)} allowed`}
+                  </span>
+                )}
+              </p>
+            </div>
+
+            <dl className="flex flex-wrap gap-x-12 gap-y-3 type-body">
               <div>
-                <dt className="type-caption text-muted-foreground">Started</dt>
-                <dd className="type-small tabular-nums">
+                <dt className="type-small text-muted-foreground">Started</dt>
+                <dd className="tabular-nums">
                   {formatTimestamp(execution.createdAt)}
                 </dd>
               </div>
               <div>
-                <dt className="type-caption text-muted-foreground">Ended</dt>
-                <dd className="type-small tabular-nums">
+                <dt className="type-small text-muted-foreground">Ended</dt>
+                <dd className="tabular-nums">
                   {execution.releasedAt
                     ? formatTimestamp(execution.releasedAt)
                     : "Still active"}
                 </dd>
               </div>
               <div>
-                <dt className="type-caption text-muted-foreground">Duration</dt>
-                <dd className="inline-flex items-center gap-1 type-small tabular-nums">
-                  <ClockIcon aria-hidden="true" className="size-3.5" />
-                  {formatDuration(execution.durationSeconds)}
-                </dd>
-              </div>
-              <div>
-                <dt className="type-caption text-muted-foreground">Phase</dt>
-                <dd className="font-mono type-small">{execution.phase}</dd>
+                <dt className="type-small text-muted-foreground">Phase</dt>
+                <dd className="font-mono">{execution.phase}</dd>
               </div>
             </dl>
 
@@ -149,6 +172,95 @@ export default function ExecutionDetailRoute({
               </p>
             )}
           </section>
+
+          {execution.workload && (
+            <div className="flex flex-col gap-3 rounded-xl bg-card p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-display text-base font-semibold">
+                    Frozen workload
+                  </h3>
+                  <p className="type-caption text-muted-foreground">
+                    {`${execution.workload.profile} · contract v${execution.workload.contractVersion} · target ${componentNames.get(execution.workload.targetKey) ?? execution.workload.targetKey} · seed ${execution.workload.seed}`}
+                  </p>
+                </div>
+                {loadStatus && (
+                  <span
+                    className={`inline-flex items-center gap-1 type-small font-medium ${toneText[loadStatus.tone]}`}
+                  >
+                    <StatusIcon tone={loadStatus.tone} />
+                    {loadStatus.label}
+                  </span>
+                )}
+              </div>
+
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 border-t pt-2.5 type-caption sm:grid-cols-4">
+                {Object.entries(execution.workload.parameters).map(
+                  ([key, value]) => (
+                    <div key={key}>
+                      <dt className="text-muted-foreground">{key}</dt>
+                      <dd className="font-mono tabular-nums">{value}</dd>
+                    </div>
+                  ),
+                )}
+              </dl>
+
+              {execution.workload.summary ? (
+                <div className="border-t pt-2.5">
+                  {execution.workload.completed === false && (
+                    <p className="mb-2 type-small text-degraded-text">
+                      Incomplete load: stopped before its full configured
+                      duration.
+                    </p>
+                  )}
+                  <dl className="grid grid-cols-2 gap-x-6 gap-y-5 pt-2 type-small sm:grid-cols-5 [&_dd]:font-display [&_dd]:text-2xl [&_dd]:font-[640] [&_dd]:tracking-[-0.02em]">
+                    <div>
+                      <dt className="text-muted-foreground">Requests</dt>
+                      <dd className="tabular-nums">
+                        {execution.workload.summary.requests ?? "No reading"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">Failed requests</dt>
+                      <dd className="tabular-nums">
+                        {execution.workload.summary.failedRequests ??
+                          "No reading"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">
+                        Dropped iterations
+                      </dt>
+                      <dd className="tabular-nums">
+                        {execution.workload.summary.droppedIterations ??
+                          "No reading"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">Avg latency</dt>
+                      <dd className="tabular-nums">
+                        {execution.workload.summary.averageLatencyMs != null
+                          ? `${execution.workload.summary.averageLatencyMs.toFixed(1)} ms`
+                          : "No reading"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">p95 latency</dt>
+                      <dd className="tabular-nums">
+                        {execution.workload.summary.p95LatencyMs != null
+                          ? `${execution.workload.summary.p95LatencyMs.toFixed(1)} ms`
+                          : "No reading"}
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+              ) : (
+                <p className="border-t pt-2.5 type-small text-muted-foreground">
+                  No load summary was collected for this execution.
+                </p>
+              )}
+            </div>
+          )}
 
           <section
             aria-label="Executed design snapshot"
@@ -172,14 +284,16 @@ export default function ExecutionDetailRoute({
                 return (
                   <article
                     key={component.key}
-                    className="flex flex-col gap-3 rounded-xl border bg-card p-4"
+                    className="flex flex-col gap-3 rounded-xl bg-card p-5"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-2.5">
-                        <ComponentIcon
-                          type={component.type}
-                          className="h-12 w-14"
-                        />
+                        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent">
+                          <ComponentIcon
+                            type={component.type}
+                            className="size-4"
+                          />
+                        </span>
                         <div>
                           <h3 className="font-display text-base font-semibold">
                             {component.name}
@@ -249,7 +363,7 @@ export default function ExecutionDetailRoute({
               })}
             </div>
 
-            <div className="rounded-xl border bg-card p-4">
+            <div className="rounded-xl bg-card p-5">
               <h3 className="font-display text-base font-semibold">
                 Frozen connections
               </h3>
@@ -284,97 +398,6 @@ export default function ExecutionDetailRoute({
                 </ul>
               )}
             </div>
-
-            {execution.workload && (
-              <div className="flex flex-col gap-3 rounded-xl border bg-card p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="font-display text-base font-semibold">
-                      Frozen workload
-                    </h3>
-                    <p className="type-caption text-muted-foreground">
-                      {`${execution.workload.profile} · contract v${execution.workload.contractVersion} · target ${componentNames.get(execution.workload.targetKey) ?? execution.workload.targetKey} · seed ${execution.workload.seed}`}
-                    </p>
-                  </div>
-                  {loadStatus && (
-                    <span
-                      className={`inline-flex items-center gap-1 type-small font-medium ${toneText[loadStatus.tone]}`}
-                    >
-                      <StatusIcon tone={loadStatus.tone} />
-                      {loadStatus.label}
-                    </span>
-                  )}
-                </div>
-
-                <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 border-t pt-2.5 type-caption sm:grid-cols-4">
-                  {Object.entries(execution.workload.parameters).map(
-                    ([key, value]) => (
-                      <div key={key}>
-                        <dt className="text-muted-foreground">{key}</dt>
-                        <dd className="font-mono tabular-nums">{value}</dd>
-                      </div>
-                    ),
-                  )}
-                </dl>
-
-                {execution.workload.summary ? (
-                  <div className="border-t pt-2.5">
-                    {execution.workload.completed === false && (
-                      <p className="mb-2 type-small text-degraded-text">
-                        Incomplete load: stopped before its full configured
-                        duration.
-                      </p>
-                    )}
-                    <dl className="grid grid-cols-2 gap-3 type-caption sm:grid-cols-5">
-                      <div>
-                        <dt className="text-muted-foreground">Requests</dt>
-                        <dd className="font-mono tabular-nums">
-                          {execution.workload.summary.requests ?? "No reading"}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted-foreground">
-                          Failed requests
-                        </dt>
-                        <dd className="font-mono tabular-nums">
-                          {execution.workload.summary.failedRequests ??
-                            "No reading"}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted-foreground">
-                          Dropped iterations
-                        </dt>
-                        <dd className="font-mono tabular-nums">
-                          {execution.workload.summary.droppedIterations ??
-                            "No reading"}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted-foreground">Avg latency</dt>
-                        <dd className="font-mono tabular-nums">
-                          {execution.workload.summary.averageLatencyMs != null
-                            ? `${execution.workload.summary.averageLatencyMs.toFixed(1)} ms`
-                            : "No reading"}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted-foreground">p95 latency</dt>
-                        <dd className="font-mono tabular-nums">
-                          {execution.workload.summary.p95LatencyMs != null
-                            ? `${execution.workload.summary.p95LatencyMs.toFixed(1)} ms`
-                            : "No reading"}
-                        </dd>
-                      </div>
-                    </dl>
-                  </div>
-                ) : (
-                  <p className="border-t pt-2.5 type-small text-muted-foreground">
-                    No load summary was collected for this execution.
-                  </p>
-                )}
-              </div>
-            )}
           </section>
 
           <section aria-label="Evidence" className="flex flex-col gap-4">

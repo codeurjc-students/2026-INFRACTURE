@@ -57,7 +57,7 @@ export default function DeleteAccountForm({ role }: { role: UserDTO["role"] }) {
   return (
     <section
       aria-labelledby={titleId}
-      className="flex flex-col gap-5 rounded-xl border bg-card p-5 sm:p-6"
+      className="grid gap-x-14 gap-y-6 border-t py-9 md:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]"
     >
       <div className="flex flex-col gap-1">
         <h2 id={titleId} className="type-title">
@@ -69,83 +69,86 @@ export default function DeleteAccountForm({ role }: { role: UserDTO["role"] }) {
             : "Permanently remove your account, profile photo, projects, scenarios and execution history. Any active experiment will stop immediately."}
         </p>
       </div>
-
-      {role !== "ADMIN" &&
-        (confirming ? (
-          <>
-            {result && (
-              <Alert
-                ref={errorRef}
-                tabIndex={-1}
-                variant="destructive"
-                className="enter-soft scroll-mt-20"
+      <div className="flex min-w-0 max-w-xl flex-col gap-5">
+        {role !== "ADMIN" &&
+          (confirming ? (
+            <>
+              {result && (
+                <Alert
+                  ref={errorRef}
+                  tabIndex={-1}
+                  variant="destructive"
+                  className="enter-soft scroll-mt-20"
+                >
+                  <CircleAlertIcon />
+                  <AlertTitle>Could not delete account</AlertTitle>
+                  <AlertDescription>{result.error}</AlertDescription>
+                </Alert>
+              )}
+              <fetcher.Form
+                ref={formRef}
+                method="post"
+                noValidate
+                onKeyDown={(event) => {
+                  if (event.key === "Escape" && !pending) {
+                    event.preventDefault();
+                    cancel();
+                  }
+                }}
               >
-                <CircleAlertIcon />
-                <AlertTitle>Could not delete account</AlertTitle>
-                <AlertDescription>{result.error}</AlertDescription>
-              </Alert>
-            )}
-            <fetcher.Form
-              ref={formRef}
-              method="post"
-              noValidate
-              onKeyDown={(event) => {
-                if (event.key === "Escape" && !pending) {
-                  event.preventDefault();
-                  cancel();
-                }
-              }}
+                <input type="hidden" name="intent" value="delete-account" />
+                <FieldGroup className="gap-5">
+                  <Field>
+                    <FieldLabel htmlFor={passwordId}>
+                      Current password
+                    </FieldLabel>
+                    <PasswordInput
+                      id={passwordId}
+                      name="currentPassword"
+                      autoComplete="current-password"
+                      autoFocus
+                      required
+                    />
+                  </Field>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="submit"
+                      variant="destructive"
+                      size="lg"
+                      disabled={pending}
+                      className="h-11 px-4 sm:h-10"
+                    >
+                      {pending && <Spinner data-icon="inline-start" />}
+                      {pending ? "Deleting…" : "Confirm deletion"}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="lg"
+                      disabled={pending}
+                      onClick={cancel}
+                      className="h-11 px-4 sm:h-10"
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                </FieldGroup>
+              </fetcher.Form>
+            </>
+          ) : (
+            <Button
+              ref={triggerRef}
+              type="button"
+              variant="outline"
+              size="lg"
+              onClick={() => setConfirming(true)}
+              className="h-11 w-full px-4 sm:h-10 sm:w-auto sm:self-start"
             >
-              <input type="hidden" name="intent" value="delete-account" />
-              <FieldGroup className="gap-5">
-                <Field>
-                  <FieldLabel htmlFor={passwordId}>Current password</FieldLabel>
-                  <PasswordInput
-                    id={passwordId}
-                    name="currentPassword"
-                    autoComplete="current-password"
-                    autoFocus
-                    required
-                  />
-                </Field>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="submit"
-                    variant="destructive"
-                    size="lg"
-                    disabled={pending}
-                    className="h-11 px-4 sm:h-10"
-                  >
-                    {pending && <Spinner data-icon="inline-start" />}
-                    {pending ? "Deleting…" : "Confirm deletion"}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="lg"
-                    disabled={pending}
-                    onClick={cancel}
-                    className="h-11 px-4 sm:h-10"
-                  >
-                    Cancel
-                  </Button>
-                </div>
-              </FieldGroup>
-            </fetcher.Form>
-          </>
-        ) : (
-          <Button
-            ref={triggerRef}
-            type="button"
-            variant="outline"
-            size="lg"
-            onClick={() => setConfirming(true)}
-            className="h-11 w-full px-4 sm:h-10 sm:w-auto sm:self-start"
-          >
-            <Trash2Icon data-icon="inline-start" />
-            Delete account
-          </Button>
-        ))}
+              <Trash2Icon data-icon="inline-start" />
+              Delete account
+            </Button>
+          ))}
+      </div>
     </section>
   );
 }

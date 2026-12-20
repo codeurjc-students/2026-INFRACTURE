@@ -118,18 +118,6 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
             >
               Discover projects
             </a>
-            {responseStatus === 404 && (
-              <a
-                href="/catalogue"
-                className={buttonVariants({
-                  variant: "outline",
-                  size: "lg",
-                  className: "px-4",
-                })}
-              >
-                Component catalogue
-              </a>
-            )}
           </>
         }
       />
