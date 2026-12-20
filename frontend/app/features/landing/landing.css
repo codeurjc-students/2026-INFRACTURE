@@ -262,17 +262,18 @@ html:has(.landing) {
     letter-spacing: -0.015em;
     white-space: nowrap;
   }
+  /* A request on its way, drawn with the dots of the globe. */
   .hero-go .line {
-    inline-size: 64px;
-    block-size: 2px;
-    background: currentColor;
-    transform-origin: left;
-    transition: scale var(--t-hover) var(--ease-out);
+    inline-size: 72px;
+    block-size: 4px;
+    background: radial-gradient(circle, currentColor 1.6px, transparent 2px) 0
+      50% / 9px 4px;
+    mask: linear-gradient(to right, rgb(0 0 0 / 0.25), #000);
   }
   .hero-go svg {
     inline-size: 1.15em;
     block-size: 1.15em;
-    margin-inline-start: -21px;
+    margin-inline-start: -8px;
     stroke-width: 2.2;
     transition: translate var(--t-hover) var(--ease-out);
   }
@@ -280,11 +281,13 @@ html:has(.landing) {
     translate: 6px 0;
   }
   @media (hover: hover) and (pointer: fine) {
-    .hero-go:hover .line {
-      scale: 1.15 1;
-    }
     .hero-go:hover svg {
-      translate: 9px 0;
+      translate: 4px 0;
+    }
+  }
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .hero-go:hover .line {
+      animation: landing-request 420ms linear infinite;
     }
   }
   @media (max-width: 1000px) {
@@ -1682,6 +1685,11 @@ html:has(.landing) {
   }
 }
 
+@keyframes landing-request {
+  to {
+    background-position-x: 9px;
+  }
+}
 @keyframes landing-jolt {
   20% {
     transform: translateX(-4px);

@@ -1,215 +1,245 @@
 import type { Route } from "./+types/account";
-import { Form, redirect, useRouteLoaderData } from "react-router";
+import { CircleCheckIcon, PlusIcon, SettingsIcon } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { Link, useRevalidator, useRouteLoaderData } from "react-router";
 import AppHeader from "~/components/app-header";
-import { Button } from "~/components/ui/button";
-import { Field, FieldDescription, FieldLabel } from "~/components/ui/field";
-import { Input } from "~/components/ui/input";
-import {
-  changeEmail,
-  changePassword,
-  deleteOwnAccount,
-  removeAvatar,
-  updateProfile,
-  uploadAvatar,
-} from "~/features/auth/api/auth-service";
-import AccountForm, {
-  type AccountFormResult,
-} from "~/features/auth/components/account-form";
-import AvatarForm from "~/features/auth/components/avatar-form";
-import DeleteAccountForm from "~/features/auth/components/delete-account-form";
-import PasswordInput from "~/features/auth/components/password-input";
-import { HttpError } from "~/shared/api/api-fetch";
+import { Button, buttonVariants } from "~/components/ui/button";
+import { Spinner } from "~/components/ui/spinner";
+import { accountAction } from "~/features/auth/account-action";
+import EditProfileDialog from "~/features/auth/components/edit-profile-dialog";
+import ProfileHeader from "~/features/auth/components/profile-header";
+import { getExecutionHistory } from "~/features/execution-history/api/execution-history-service";
+import ExecutionHistoryRow from "~/features/execution-history/components/execution-history-row";
+import { getProjects } from "~/features/projects/api/project-service";
+import ProjectCard from "~/features/projects/components/project-card";
+import { formatDate } from "~/features/projects/details-form-data";
 import type { clientLoader as privateLoader } from "./private-layout";
 
+const SHOWN_PROJECTS = 6;
+const SHOWN_RUNS = 3;
+
 export function meta() {
-  return [{ title: "Your account | Infracture" }];
+  return [{ title: "Your profile | Infracture" }];
 }
 
-function saveAccount(form: FormData) {
-  const field = (name: string) => String(form.get(name) ?? "");
-  switch (form.get("intent")) {
-    case "profile":
-      return updateProfile({
-        displayName: form.has("displayName") ? field("displayName") : undefined,
-        username: form.has("username") ? field("username") : undefined,
-      });
-    case "avatar":
-      return uploadAvatar(form.get("avatar") as Blob);
-    case "remove-avatar":
-      return removeAvatar();
-    case "email":
-      return changeEmail({
-        email: field("email"),
-        currentPassword: field("currentPassword"),
-      });
-    default:
-      return changePassword({
-        currentPassword: field("currentPassword"),
-        newPassword: field("newPassword"),
-      });
-  }
+// The profile still opens, and can be edited, when one of its lists is unavailable. The layout loader is
+// the one that sends an expired session to the login.
+export async function clientLoader() {
+  const [projects, runs] = await Promise.all([
+    getProjects().catch(() => null),
+    getExecutionHistory({}, 0, SHOWN_RUNS).catch(() => null),
+  ]);
+  return { projects, runs };
 }
 
-// Messages the server writes for the user: invalid data, a taken name or email, an image too large and
-// the image storage being down.
-const USER_ERRORS = [400, 409, 413, 503];
+export const clientAction = accountAction;
 
-// The route revalidates after this action, so the page and the header show the stored account.
-export async function clientAction({
-  request,
-}: Route.ClientActionArgs): Promise<AccountFormResult | Response> {
-  const form = await request.formData();
-  try {
-    if (form.get("intent") === "delete-account") {
-      await deleteOwnAccount(String(form.get("currentPassword") ?? ""));
-      return redirect("/login");
-    }
-    await saveAccount(form);
-    return { saved: true };
-  } catch (error) {
-    if (error instanceof HttpError && error.status === 401) {
-      throw redirect(
-        `/login?${new URLSearchParams({ redirectTo: "/account" })}`,
-      );
-    }
-    return {
-      error:
-        error instanceof HttpError && USER_ERRORS.includes(error.status)
-          ? error.message
-          : "Something went wrong. Try again in a moment.",
-    };
-  }
+function Fact({
+  to,
+  total,
+  noun,
+}: Readonly<{ to: string; total: number; noun: string }>) {
+  return (
+    <Link
+      to={to}
+      className="rounded-sm py-1 text-muted-foreground no-underline outline-offset-4 hover:text-foreground motion-safe:transition-colors"
+    >
+      <strong className="font-semibold text-foreground tabular-nums">
+        {total}
+      </strong>{" "}
+      {total === 1 ? noun : `${noun}s`}
+    </Link>
+  );
 }
 
-export default function AccountRoute() {
+function ProfileSection({
+  id,
+  title,
+  more,
+  children,
+}: Readonly<{
+  id: string;
+  title: string;
+  more?: ReactNode;
+  children: ReactNode;
+}>) {
+  return (
+    <section aria-labelledby={id} className="pt-14 sm:pt-20">
+      <div className="flex items-baseline justify-between gap-4 pb-5">
+        <h2 id={id} className="type-page-title">
+          {title}
+        </h2>
+        {more}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Unavailable({ what }: Readonly<{ what: string }>) {
+  const revalidator = useRevalidator();
+  const retrying = revalidator.state === "loading";
+
+  return (
+    <div role="alert" className="flex flex-col items-start gap-4">
+      <p className="type-body text-muted-foreground">
+        Your {what} could not be loaded. Try again in a moment.
+      </p>
+      <Button
+        variant="outline"
+        disabled={retrying}
+        onClick={() => revalidator.revalidate()}
+      >
+        {retrying && <Spinner data-icon="inline-start" />}
+        Try again
+      </Button>
+    </div>
+  );
+}
+
+const moreLink =
+  "rounded-sm type-body text-muted-foreground underline-offset-4 hover:text-foreground hover:underline";
+
+export default function AccountRoute({
+  loaderData,
+}: Pick<Route.ComponentProps, "loaderData">) {
+  const { projects, runs } = loaderData;
   const { user } = useRouteLoaderData<typeof privateLoader>(
     "routes/private-layout",
   )!;
+  const [saved, setSaved] = useState(false);
 
   return (
     <div className="min-h-svh">
       <AppHeader />
       <div className="mx-auto max-w-7xl px-4 pb-20 sm:px-6">
-        <main className="flex flex-col pt-8 sm:pt-14">
-          <div className="flex items-center justify-between gap-4">
-            <h1 className="type-headline">Your account</h1>
-            <Form method="post" action="/logout">
-              <Button type="submit" variant="outline">
-                Sign out
-              </Button>
-            </Form>
-          </div>
-          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2 pt-6 pb-12 type-title">
-            <dt className="text-muted-foreground">Name</dt>
-            <dd className="[overflow-wrap:anywhere]">{user.displayName}</dd>
-            <dt className="text-muted-foreground">Username</dt>
-            <dd className="[overflow-wrap:anywhere]">{user.username}</dd>
-            <dt className="text-muted-foreground">Email</dt>
-            <dd className="[overflow-wrap:anywhere]">{user.email}</dd>
-          </dl>
-          <AvatarForm user={user} />
-          <AccountForm
-            intent="profile"
-            title="Profile"
-            submitLabel="Save profile"
-            pendingLabel="Saving…"
-            savedMessage="Profile saved"
+        <main className="pt-8 sm:pt-14">
+          <ProfileHeader
+            user={user}
+            facts={
+              <>
+                {projects && (
+                  <Fact
+                    to="/projects"
+                    total={projects.page.totalElements}
+                    noun="project"
+                  />
+                )}
+                {runs && (
+                  <Fact
+                    to="/history"
+                    total={runs.page.totalElements}
+                    noun="run"
+                  />
+                )}
+                <span className="py-1">
+                  Joined {formatDate(user.createdAt)}
+                </span>
+              </>
+            }
+            actions={
+              <>
+                <EditProfileDialog user={user} onSaved={setSaved} />
+                <Link
+                  to="/account/settings"
+                  className={buttonVariants({
+                    variant: "outline",
+                    size: "lg",
+                    className: "h-11 px-4 sm:h-10",
+                  })}
+                >
+                  <SettingsIcon data-icon="inline-start" />
+                  Settings
+                </Link>
+              </>
+            }
+          />
+          <p role="status" className="type-body">
+            {saved && (
+              <span className="enter-soft flex items-center gap-1.5 pt-5">
+                <CircleCheckIcon
+                  aria-hidden="true"
+                  className="size-4 text-healthy-text"
+                />
+                Profile saved
+              </span>
+            )}
+          </p>
+
+          <ProfileSection
+            id="profile-projects"
+            title="Projects"
+            more={
+              projects &&
+              projects.page.totalElements > SHOWN_PROJECTS && (
+                <Link to="/projects" className={moreLink}>
+                  See all {projects.page.totalElements}
+                </Link>
+              )
+            }
           >
-            <Field>
-              <FieldLabel htmlFor="account-displayName">Name</FieldLabel>
-              <Input
-                id="account-displayName"
-                name="displayName"
-                autoComplete="name"
-                maxLength={30}
-                defaultValue={user.displayName}
-                required
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="account-username">Username</FieldLabel>
-              <Input
-                id="account-username"
-                name="username"
-                autoComplete="username"
-                maxLength={20}
-                defaultValue={user.username}
-                aria-describedby="account-username-help"
-                required
-              />
-              <FieldDescription id="account-username-help">
-                3 to 20 letters, numbers or underscores.
-              </FieldDescription>
-            </Field>
-          </AccountForm>
-          <AccountForm
-            intent="email"
-            title="Email"
-            description="You sign in with this email. Changing it signs you out on your other devices."
-            submitLabel="Change email"
-            pendingLabel="Changing…"
-            savedMessage="Email changed"
-          >
-            <Field>
-              <FieldLabel htmlFor="account-email">New email</FieldLabel>
-              <Input
-                id="account-email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                maxLength={254}
-                defaultValue={user.email}
-                required
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="account-email-password">
-                Current password
-              </FieldLabel>
-              <PasswordInput
-                id="account-email-password"
-                name="currentPassword"
-                autoComplete="current-password"
-                required
-              />
-            </Field>
-          </AccountForm>
-          <AccountForm
-            intent="password"
-            title="Password"
-            description="Changing it signs you out on your other devices."
-            submitLabel="Change password"
-            pendingLabel="Changing…"
-            savedMessage="Password changed"
-          >
-            <Field>
-              <FieldLabel htmlFor="account-current-password">
-                Current password
-              </FieldLabel>
-              <PasswordInput
-                id="account-current-password"
-                name="currentPassword"
-                autoComplete="current-password"
-                required
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="account-new-password">
-                New password
-              </FieldLabel>
-              <PasswordInput
-                id="account-new-password"
-                name="newPassword"
-                autoComplete="new-password"
-                aria-describedby="account-new-password-help"
-                required
-              />
-              <FieldDescription id="account-new-password-help">
-                At least 15 characters, mixing cases, a number and a symbol.
-              </FieldDescription>
-            </Field>
-          </AccountForm>
-          <DeleteAccountForm role={user.role} />
+            {!projects ? (
+              <Unavailable what="projects" />
+            ) : projects.content.length === 0 ? (
+              <div className="flex flex-col items-start gap-5">
+                <p className="max-w-[52ch] type-title text-muted-foreground">
+                  What you build shows up here. Start with one service and break
+                  it.
+                </p>
+                <Link
+                  to="/projects/new"
+                  className={buttonVariants({
+                    size: "lg",
+                    className: "h-11 px-4 sm:h-10",
+                  })}
+                >
+                  <PlusIcon data-icon="inline-start" />
+                  Create your first project
+                </Link>
+              </div>
+            ) : (
+              <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,340px),1fr))] gap-x-6 gap-y-11">
+                {projects.content.slice(0, SHOWN_PROJECTS).map((project) => (
+                  <li key={project.id}>
+                    <ProjectCard project={project} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </ProfileSection>
+
+          {(!runs || runs.content.length > 0) && (
+            <ProfileSection
+              id="profile-runs"
+              title="Latest runs"
+              more={
+                runs &&
+                runs.page.totalElements > SHOWN_RUNS && (
+                  <Link to="/history" className={moreLink}>
+                    See all {runs.page.totalElements}
+                  </Link>
+                )
+              }
+            >
+              {runs ? (
+                <ul>
+                  {runs.content.map((execution, _, shown) => (
+                    <li key={execution.id}>
+                      <ExecutionHistoryRow
+                        execution={execution}
+                        longestSeconds={Math.max(
+                          1,
+                          ...shown.map((run) => run.durationSeconds ?? 0),
+                        )}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <Unavailable what="runs" />
+              )}
+            </ProfileSection>
+          )}
         </main>
       </div>
     </div>

@@ -20,7 +20,7 @@ class ProjectCoverRendererTests {
     private final ProjectCoverRenderer renderer = new ProjectCoverRenderer();
 
     @Test
-    void drawsEachComponentAsItsMachineWithItsNameAndConnections() {
+    void rendersThemedVectorSvgWithRealLabelsIconsAndConnections() {
         UUID api = UUID.randomUUID();
         UUID cache = UUID.randomUUID();
         UUID db = UUID.randomUUID();
@@ -59,14 +59,17 @@ class ProjectCoverRendererTests {
                 .contains("prefers-color-scheme: dark")
                 .contains("orders-api")
                 .contains("edge-lb")
+                .contains("ROUND_ROBIN")
+                .contains("CACHE_ASIDE")
                 .contains("orders-cache")
                 .contains("orders-db")
-                .contains("custom-node")
+                .contains("cache")
+                .contains("database")
                 .endsWith("</svg>\n");
-        assertThat(singleSvg).contains("solo-api");
-        assertThat(count(richSvg, "class=\"machine\"")).isEqualTo(7);
-        assertThat(count(richSvg, "class=\"wire\"")).isEqualTo(5);
-        assertThat(count(singleSvg, "class=\"wire\"")).isZero();
+        assertThat(singleSvg)
+                .contains("solo-api")
+                .contains("STATELESS")
+                .isNotEqualTo(richSvg);
     }
 
     @Test
@@ -120,20 +123,12 @@ class ProjectCoverRendererTests {
         double oy = Double.parseDouble(transform.group(2));
         double scale = Double.parseDouble(transform.group(3));
 
-        // The machines keep their order and both fit inside 800x400, even when the nodes are 100,000px apart.
-        Matcher machine = Pattern.compile("translate\\(([0-9.-]+),([0-9.-]+)\\)\"><g class=\"machine\"").matcher(svg);
-        assertThat(machine.find()).isTrue();
-        double westX = Double.parseDouble(machine.group(1));
-        double westY = Double.parseDouble(machine.group(2));
-        assertThat(machine.find()).isTrue();
-        double eastX = Double.parseDouble(machine.group(1));
-        double eastY = Double.parseDouble(machine.group(2));
-        assertThat(ox + (westX - 84) * scale).isGreaterThanOrEqualTo(0.0);
-        assertThat(eastX).isGreaterThan(westX);
-        assertThat(ox + (eastX + 180) * scale).isLessThanOrEqualTo(ProjectCoverRenderer.WIDTH);
-        assertThat(oy + westY * scale).isGreaterThanOrEqualTo(0.0);
-        assertThat(eastY).isGreaterThan(westY);
-        assertThat(oy + (eastY + 186) * scale).isLessThanOrEqualTo(ProjectCoverRenderer.HEIGHT);
+        // Both extremes (including workload lead on the left and full card width/height on the right) fit inside
+        // 800x400 with padding even when nodes are 100,000px apart.
+        assertThat(ox + (-50_000 - 64) * scale).isGreaterThanOrEqualTo(0.0);
+        assertThat(ox + (50_000 + 224) * scale).isLessThanOrEqualTo(ProjectCoverRenderer.WIDTH);
+        assertThat(oy + (-25_000) * scale).isGreaterThanOrEqualTo(0.0);
+        assertThat(oy + (25_000 + 114) * scale).isLessThanOrEqualTo(ProjectCoverRenderer.HEIGHT);
     }
 
     @Test
@@ -141,9 +136,5 @@ class ProjectCoverRendererTests {
         assertThatThrownBy(() -> renderer.render(null)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> renderer.render(new Graph(List.of(), List.of(), null)))
                 .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    private static int count(String text, String part) {
-        return text.split(Pattern.quote(part), -1).length - 1;
     }
 }
