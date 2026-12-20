@@ -43,6 +43,7 @@ Los siguientes bocetos de alta fidelidad representan los tres flujos principales
 - [Glosario del dominio](GLOSSARY.md)
 - [Seguimiento](docs/tracking.md)
 - [Autores](docs/authors.md)
+- [Guía de instalación y uso local (Docker Compose OCI)](docs/installation-and-usage.md)
 - [Guía de desarrollo](docs/development-guide.md)
 - [Mapa del código](docs/CODE_MAP.md)
 - [Uso de herramientas de IA](#uso-de-herramientas-de-ia)

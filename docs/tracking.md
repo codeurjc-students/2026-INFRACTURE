@@ -31,6 +31,6 @@ La preparación documental existente no se repite como una nueva issue: T02 se h
 ### Pendientes académicos C11
 
 - **Calendario:** confirmar la fecha concreta con el tutor; la guía indica «15 de diciembre» sin año. Sigue pendiente y no se deduce el año de la fecha actual.
-- **Despliegue externo:** confirmar con el tutor su tratamiento en la documentación académica. Sigue pendiente; no añade un despliegue cloud al alcance local aprobado.
+- **Despliegue externo:** adaptado al alcance estrictamente local de Infracture `0.1.0` (distribución autocontenida vía Docker Compose OCI sobre `127.0.0.1:443`, sin despliegue externo ni en la nube; la evolución cloud pertenece al segundo TFG *Infracture Cloud*). Queda documentado en [`docs/installation-and-usage.md#alcance-local-y-despliegue-externo`](installation-and-usage.md#alcance-local-y-despliegue-externo).
 
-Registrar aquí las conclusiones y su confirmación cuando ocurran. La [issue #129](https://github.com/codeurjc-students/2026-INFRACTURE/issues/129) conserva C11 y debe referenciar la conclusión antes de cerrar la documentación correspondiente; el trabajo independiente puede avanzar. La issue #132 comprueba al final que los pendientes se han resuelto y documentado. No se trasladan al cierre final decisiones que necesite antes una tarea dependiente.
+La [issue #129](https://github.com/codeurjc-students/2026-INFRACTURE/issues/129) referencia estas condiciones sin inventar el año del calendario académico. La [issue #132](https://github.com/codeurjc-students/2026-INFRACTURE/issues/132) audita al final su estado y cualquier pendiente restante.

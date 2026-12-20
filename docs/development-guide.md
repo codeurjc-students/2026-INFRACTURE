@@ -463,11 +463,11 @@ Para aislar el motor de ejecución ([`docs/EXECUTION_ARCHITECTURE.md`](EXECUTION
 
 ### Artefactos OCI en DockerHub
 
-La distribución pública usa cinco repositorios públicos en DockerHub bajo `pruizz`, descargables de forma anónima con Docker Compose y soporte `oci://`. El detalle de variables y diagnóstico está en [`docker/README.md`](../docker/README.md).
+La distribución pública usa cinco repositorios públicos en DockerHub bajo `pruizz`, descargables de forma anónima con Docker Compose y soporte `oci://`. La guía completa paso a paso para usuarios finales (requisitos por sistema operativo, `.env`, HTTPS/`mkcert`, ejemplos, persistencia, diagnóstico y límites de soporte) está en [`docs/installation-and-usage.md`](installation-and-usage.md), y la referencia de empaquetado y CI/CD en [`docker/README.md`](../docker/README.md).
 
 | Artefacto | Repositorio | URL pública | Estado de etiquetas |
 | --- | --- | --- | --- |
-| Aplicación combinada (Spring + SPA) | `pruizz/infracture` | <https://hub.docker.com/r/pruizz/infracture> | `:dev` (`2fc93d6`) y tags manuales publicados. `:0.1.0`, `:0.1` y `:latest` aún no publicados (`#131`). |
+| Aplicación combinada (Spring + SPA) | `pruizz/infracture` | <https://hub.docker.com/r/pruizz/infracture> | `:dev` (`ef2c920`) y tags manuales publicados. `:0.1.0`, `:0.1` y `:latest` aún no publicados (`#131`). |
 | Artefacto OCI de Docker Compose | `pruizz/infracture-compose` | <https://hub.docker.com/r/pruizz/infracture-compose> | `:dev` publicado (fijado por digest `@sha256:...`) y tags manuales. `:0.1` y `:latest` aún no publicados (`#131`). |
 | Demo HTTP Service / Worker | `pruizz/infracture-demo-app` | <https://hub.docker.com/r/pruizz/infracture-demo-app> | `:dev` y tags manuales publicados. `:0.1.0`, `:0.1` y `:latest` pendientes (`#131`). |
 | Load Balancer (HAProxy) | `pruizz/infracture-load-balancer` | <https://hub.docker.com/r/pruizz/infracture-load-balancer> | `:dev` y tags manuales publicados. `:0.1.0`, `:0.1` y `:latest` pendientes (`#131`). |
@@ -481,7 +481,7 @@ docker compose -p infracture-dev \
   up -d --wait
 ```
 
-Los comandos finales con `:0.1` y `:latest` por sistema operativo se cierran en `#126`–`#127`, `#129` y `#131`.
+Los comandos completos por sistema operativo (macOS y Linux verificados en `#125` y `#127`; Windows preparado y pendiente de equipo real en `#126`) y los comandos preparados para `:0.1` y `:latest` figuran en [`docs/installation-and-usage.md`](installation-and-usage.md) y se reconcilian con los artefactos publicados en `#131`.
 
 ## Proceso de desarrollo
 
@@ -507,7 +507,7 @@ El repositorio mantiene seis workflows en `.github/workflows/` y una acción com
 | Versión / canal | Tipo | Estado | Fecha | Notas |
 | --- | --- | --- | --- | --- |
 | `0.1` / `0.1.0` (`latest`) | Release estable | Pendiente (`#131`), aún no publicada | — | Candidato completo de Fase 3 (`F01`–`F09`, HTTPS/443 y distribución OCI). Aún no existen el tag `0.1`, la GitHub Release ni las etiquetas `0.1.0`/`0.1`/`latest` en DockerHub. |
-| `dev` (`pruizz/*:dev`) | Canal de desarrollo | Publicado en DockerHub | Continuo (último run verde `#50533898600` sobre `2fc93d6`) | Sigue la punta integrada de `main`; no sustituye a una release ni modifica `latest`. |
+| `dev` (`pruizz/*:dev`) | Canal de desarrollo | Publicado en DockerHub | Continuo (último run verde `#50664621205` sobre `ef2c920`) | Sigue la punta integrada de `main`; no sustituye a una release ni modifica `latest`. |
 | Manual (`<branch>-<fechaUTC>-<sha>`) | Canal bajo demanda | Operativo (`#121`) | Según ejecución de `workflow_dispatch` | Sirve para probar una rama o commit concretos sin alterar `dev` ni `latest`. |
 
 ## Ejecución y edición del código
