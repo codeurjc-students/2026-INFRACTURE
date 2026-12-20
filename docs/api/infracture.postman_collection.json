@@ -2,34 +2,2391 @@
   "info": {
     "_postman_id": "2305a0a5-60df-4d05-9fc4-3735af0e1a3d",
     "name": "Infracture",
-    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "_exporter_id": "52907052"
+    "description": "Complete REST API collection for Infracture 0.1.0 (/api/v1, 71 endpoints). Run 'Auth & CSRF -> Get CSRF Token' first so Postman stores the XSRF-TOKEN cookie in {{xsrfToken}}, then log in or register. All mutating requests include X-XSRF-TOKEN. All variable values are secret-free placeholders for local development (http://localhost:8080) or packaged HTTPS (https://localhost).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
     {
-      "name": "Get Component Templates",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{baseUrl}}/api/v1/component-templates",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "component-templates"
+      "name": "01 - Auth & CSRF",
+      "description": "Public session and CSRF endpoints. Cookies AuthToken and RefreshToken are HttpOnly (and Secure under HTTPS).",
+      "item": [
+        {
+          "name": "Get CSRF Token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/csrf",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "csrf"
+              ]
+            },
+            "description": "Public. Returns 204 No Content and issues the XSRF-TOKEN cookie copied into {{xsrfToken}}."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const token = pm.cookies.get('XSRF-TOKEN');",
+                  "if (token) {",
+                  "    pm.collectionVariables.set('xsrfToken', decodeURIComponent(token));",
+                  "}"
+                ]
+              }
+            }
           ]
+        },
+        {
+          "name": "Log In",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Public. Returns 200 OK and sets AuthToken/RefreshToken HttpOnly cookies.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userEmail}}\",\n  \"password\": \"{{userPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Refresh Session",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "refresh"
+              ]
+            },
+            "description": "Public (requires RefreshToken cookie). Returns 200 OK with renewed AuthToken cookie."
+          },
+          "response": []
+        },
+        {
+          "name": "Log Out",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "logout"
+              ]
+            },
+            "description": "Public. Returns 204 No Content and clears session cookies."
+          },
+          "response": []
         }
-      },
-      "response": []
+      ]
+    },
+    {
+      "name": "02 - Account (Self)",
+      "description": "Registration (public, 201 Created + Location) and authenticated self-service account management.",
+      "item": [
+        {
+          "name": "Register User",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users"
+              ]
+            },
+            "description": "Public. Returns 201 Created with Location: /api/v1/public/users/{username}. Password must be 15-128 chars.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"displayName\": \"Example Student\",\n  \"email\": \"{{userEmail}}\",\n  \"password\": \"{{userPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Current User",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me"
+              ]
+            },
+            "description": "Authenticated. Returns 200 OK with current account profile."
+          },
+          "response": []
+        },
+        {
+          "name": "Update Own Profile",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me"
+              ]
+            },
+            "description": "Authenticated. Returns 200 OK. Updates displayName and/or username.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"displayName\": \"Updated Student\",\n  \"username\": \"{{username}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Change Own Email",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/email",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me",
+                "email"
+              ]
+            },
+            "description": "Authenticated. Returns 200 OK, increments tokenVersion and reissues cookies.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{newEmail}}\",\n  \"currentPassword\": \"{{userPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Change Own Password",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me",
+                "password"
+              ]
+            },
+            "description": "Authenticated. Returns 200 OK, increments tokenVersion and reissues cookies.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"{{userPassword}}\",\n  \"newPassword\": \"{{newPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Own Account",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me"
+              ]
+            },
+            "description": "Authenticated (ordinary users only; sole ADMIN returns 409). Returns 202 Accepted and clears cookies.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"{{userPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Own Avatar",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/avatar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me",
+                "avatar"
+              ],
+              "query": [
+                {
+                  "key": "v",
+                  "value": "1",
+                  "description": "Optional cache-busting version query parameter",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Authenticated. Returns 200 OK (image/png) or 404 if not set."
+          },
+          "response": []
+        },
+        {
+          "name": "Upload or Replace Own Avatar",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/avatar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me",
+                "avatar"
+              ]
+            },
+            "description": "Authenticated. Multipart form-data field 'file' (square PNG/JPEG 128-1024 px, max 2 MB). Returns 200 OK.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "",
+                  "description": "Square PNG or JPEG image (128-1024 px, max 2 MB)."
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Remove Own Avatar",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/avatar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me",
+                "avatar"
+              ]
+            },
+            "description": "Authenticated. Returns 200 OK with updated UserDTO (avatarUrl = null)."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "03 - Catalogue & Contracts",
+      "description": "Controlled component catalogue, type contracts (public) and workload profiles (authenticated).",
+      "item": [
+        {
+          "name": "Get Component Templates",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/component-templates?page=0&size=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "component-templates"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "",
+                  "description": "Case-insensitive substring search by template name",
+                  "disabled": true
+                },
+                {
+                  "key": "type",
+                  "value": "HTTP_SERVICE",
+                  "description": "Optional ComponentType filter (HTTP_SERVICE, WORKER, POSTGRESQL, REDIS, RABBITMQ, LOAD_BALANCER)",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "0",
+                  "description": "Zero-based page index (>= 0)"
+                },
+                {
+                  "key": "size",
+                  "value": "10",
+                  "description": "Page size (1..100)"
+                }
+              ]
+            },
+            "description": "Public. Paginated list of enabled component templates ordered by name and key."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Component Contracts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/component-contracts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "component-contracts"
+              ]
+            },
+            "description": "Public. Returns recognized contracts (profiles, parameters, ports, capabilities) for all six ComponentTypes."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Workload Profiles",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/workload-profiles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "workload-profiles"
+              ]
+            },
+            "description": "Authenticated. Returns recognized workload profiles (CONSTANT_HTTP, REPEATED_READ, WEIGHTED_CRUD, TASK_PRODUCER) with limits and defaults."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "04 - Public Discovery & Profiles",
+      "description": "Public read-only discovery of published projects, scenarios, graphs, covers and active user profiles.",
+      "item": [
+        {
+          "name": "List Public Projects",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/public/projects?page=0&size=10&sort=recent",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "public",
+                "projects"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0",
+                  "description": "Zero-based page index"
+                },
+                {
+                  "key": "size",
+                  "value": "10",
+                  "description": "Page size (1..100)"
+                },
+                {
+                  "key": "q",
+                  "value": "",
+                  "description": "Search by project name or description",
+                  "disabled": true
+                },
+                {
+                  "key": "author",
+                  "value": "{{username}}",
+                  "description": "Filter by author username",
+                  "disabled": true
+                },
+                {
+                  "key": "sort",
+                  "value": "recent",
+                  "description": "Sort order: recent | name"
+                }
+              ]
+            },
+            "description": "Public. Paginated published projects of active accounts."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Public Project",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/public/projects/{{projectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "public",
+                "projects",
+                "{{projectId}}"
+              ]
+            },
+            "description": "Public. Returns 200 OK for a PUBLIC project of an active account, 404 otherwise."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Public Project Cover",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/public/projects/{{projectId}}/cover",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "public",
+                "projects",
+                "{{projectId}}",
+                "cover"
+              ]
+            },
+            "description": "Public. Returns 200 OK (image/svg+xml with CSP sandbox) or 404 if no cover exists."
+          },
+          "response": []
+        },
+        {
+          "name": "List Public Project Scenarios",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/public/projects/{{projectId}}/scenarios?page=0&size=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "public",
+                "projects",
+                "{{projectId}}",
+                "scenarios"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0",
+                  "description": "Zero-based page index"
+                },
+                {
+                  "key": "size",
+                  "value": "10",
+                  "description": "Page size (1..100)"
+                }
+              ]
+            },
+            "description": "Public. Paginated scenarios of a published project."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Public Scenario",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/public/projects/{{projectId}}/scenarios/{{scenarioId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "public",
+                "projects",
+                "{{projectId}}",
+                "scenarios",
+                "{{scenarioId}}"
+              ]
+            },
+            "description": "Public. Read-only scenario summary for a published project."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Public Scenario Graph",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/public/projects/{{projectId}}/scenarios/{{scenarioId}}/graph",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "public",
+                "projects",
+                "{{projectId}}",
+                "scenarios",
+                "{{scenarioId}}",
+                "graph"
+              ]
+            },
+            "description": "Public. Read-only projected graph (recognized profiles/parameters only, no private data)."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Public User Profile",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/public/users/{{username}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "public",
+                "users",
+                "{{username}}"
+              ]
+            },
+            "description": "Public. Returns username, displayName and avatarUrl for active accounts (404 for inactive/unknown)."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Public User Avatar",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/public/users/{{username}}/avatar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "public",
+                "users",
+                "{{username}}",
+                "avatar"
+              ]
+            },
+            "description": "Public. Returns 200 OK (image/png) for an active account with avatar."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "05 - Projects (Owner)",
+      "description": "Authenticated owner-only management of projects, visibility, covers and two-step deletions.",
+      "item": [
+        {
+          "name": "Create Project",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects"
+              ]
+            },
+            "description": "Authenticated. Returns 201 Created with Location: /api/v1/projects/{id}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Cache Resilience Lab\",\n  \"description\": \"Compare database-only vs cache-aside latency under load.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List Own Projects",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects?page=0&size=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0",
+                  "description": "Zero-based page index"
+                },
+                {
+                  "key": "size",
+                  "value": "10",
+                  "description": "Page size (1..100)"
+                }
+              ]
+            },
+            "description": "Authenticated. Paginated projects owned by current user."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Own Project",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/{{projectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects",
+                "{{projectId}}"
+              ]
+            },
+            "description": "Authenticated owner. Returns 200 OK or 404 if missing/not owned."
+          },
+          "response": []
+        },
+        {
+          "name": "Update Own Project",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/{{projectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects",
+                "{{projectId}}"
+              ]
+            },
+            "description": "Authenticated owner. Updates name and description. Rejects unknown fields.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Cache Resilience Lab\",\n  \"description\": \"Updated description.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Change Project Visibility",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/{{projectId}}/visibility",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects",
+                "{{projectId}}",
+                "visibility"
+              ]
+            },
+            "description": "Authenticated owner. Switches visibility between PRIVATE and PUBLIC.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"visibility\": \"PUBLIC\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Select Project Cover Scenario",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/{{projectId}}/cover-scenario",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects",
+                "{{projectId}}",
+                "cover-scenario"
+              ]
+            },
+            "description": "Authenticated owner. Picks which scenario generates the automatic SVG cover.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scenarioId\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Own Project Cover",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/{{projectId}}/cover",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects",
+                "{{projectId}}",
+                "cover"
+              ],
+              "query": [
+                {
+                  "key": "v",
+                  "value": "1",
+                  "description": "Optional cache-busting version query parameter",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Authenticated owner. Returns 200 OK (image/svg+xml)."
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Own Project",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/{{projectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects",
+                "{{projectId}}"
+              ]
+            },
+            "description": "Authenticated owner. Two-step asynchronous deletion; returns 202 Accepted."
+          },
+          "response": []
+        },
+        {
+          "name": "List Pending Project Deletions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/deletions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects",
+                "deletions"
+              ]
+            },
+            "description": "Authenticated owner. Returns List<PendingDeletionDTO> of own projects pending cleanup (accepted non-paginated work queue)."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "06 - Scenarios & Graph (Owner)",
+      "description": "Authenticated owner-only scenario metadata, atomic graph saves with optimistic revision check, and two-step deletions.",
+      "item": [
+        {
+          "name": "Create Scenario",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/{{projectId}}/scenarios",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects",
+                "{{projectId}}",
+                "scenarios"
+              ]
+            },
+            "description": "Authenticated owner. Returns 201 Created with Location: /api/v1/projects/{projectId}/scenarios/{id}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Baseline HTTP\",\n  \"description\": \"Single stateless HTTP service with constant load.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List Own Scenarios",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/{{projectId}}/scenarios?page=0&size=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects",
+                "{{projectId}}",
+                "scenarios"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0",
+                  "description": "Zero-based page index"
+                },
+                {
+                  "key": "size",
+                  "value": "10",
+                  "description": "Page size (1..100)"
+                }
+              ]
+            },
+            "description": "Authenticated owner. Paginated scenarios of an owned project."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Own Scenario",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/{{projectId}}/scenarios/{{scenarioId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects",
+                "{{projectId}}",
+                "scenarios",
+                "{{scenarioId}}"
+              ]
+            },
+            "description": "Authenticated owner. Returns 200 OK with ScenarioDTO."
+          },
+          "response": []
+        },
+        {
+          "name": "Update Own Scenario",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/{{projectId}}/scenarios/{{scenarioId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects",
+                "{{projectId}}",
+                "scenarios",
+                "{{scenarioId}}"
+              ]
+            },
+            "description": "Authenticated owner. Updates name and description.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Baseline HTTP\",\n  \"description\": \"Updated scenario description.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Scenario Graph",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/{{projectId}}/scenarios/{{scenarioId}}/graph",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects",
+                "{{projectId}}",
+                "scenarios",
+                "{{scenarioId}}",
+                "graph"
+              ]
+            },
+            "description": "Authenticated owner. Returns 200 OK with full graph (revision, components, connections, workload, issues)."
+          },
+          "response": []
+        },
+        {
+          "name": "Save Scenario Graph",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/{{projectId}}/scenarios/{{scenarioId}}/graph",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects",
+                "{{projectId}}",
+                "scenarios",
+                "{{scenarioId}}",
+                "graph"
+              ]
+            },
+            "description": "Authenticated owner. Atomically replaces the graph when revision matches (409 on revision conflict or active execution).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"revision\": 1,\n  \"components\": [\n    {\n      \"key\": \"{{componentKey}}\",\n      \"templateKey\": \"http-service\",\n      \"name\": \"API Gateway\",\n      \"position\": {\n        \"x\": 240.0,\n        \"y\": 160.0\n      },\n      \"profile\": \"STATELESS\",\n      \"parameters\": {\n        \"responseDelayMs\": 20,\n        \"responseJitterMs\": 5,\n        \"maxConcurrentRequests\": 10,\n        \"errorRatePercent\": 0\n      }\n    }\n  ],\n  \"connections\": [],\n  \"workload\": {\n    \"targetKey\": \"{{componentKey}}\",\n    \"profile\": \"CONSTANT_HTTP\",\n    \"parameters\": {\n      \"requestsPerSecond\": 5,\n      \"virtualUsers\": 2,\n      \"durationSeconds\": 30\n    },\n    \"seed\": 42\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Own Scenario",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/{{projectId}}/scenarios/{{scenarioId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects",
+                "{{projectId}}",
+                "scenarios",
+                "{{scenarioId}}"
+              ]
+            },
+            "description": "Authenticated owner. Two-step asynchronous deletion; returns 202 Accepted."
+          },
+          "response": []
+        },
+        {
+          "name": "List Pending Scenario Deletions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/{{projectId}}/scenarios/deletions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects",
+                "{{projectId}}",
+                "scenarios",
+                "deletions"
+              ]
+            },
+            "description": "Authenticated owner. Returns List<PendingDeletionDTO> of scenarios pending cleanup in this project."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "07 - Executions, Telemetry & History (Owner)",
+      "description": "Asynchronous Run/Stop (202 Accepted), live SSE stream, bounded event/log/metric queries and paginated execution history.",
+      "item": [
+        {
+          "name": "Run Scenario",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/{{projectId}}/scenarios/{{scenarioId}}/executions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects",
+                "{{projectId}}",
+                "scenarios",
+                "{{scenarioId}}",
+                "executions"
+              ]
+            },
+            "description": "Authenticated owner. Reserves exact revision; returns 202 Accepted with Location: .../executions/{executionId} (422 with issues if not runnable, 409 if revision mismatch or another execution is active).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"revision\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Stop Execution (or Retry Cleanup)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/{{projectId}}/scenarios/{{scenarioId}}/executions/{{executionId}}/stop",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects",
+                "{{projectId}}",
+                "scenarios",
+                "{{scenarioId}}",
+                "executions",
+                "{{executionId}}",
+                "stop"
+              ]
+            },
+            "description": "Authenticated owner. Records STOP_REQUESTED or resets cleanup retries; returns 202 Accepted."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Current Execution",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/{{projectId}}/scenarios/{{scenarioId}}/executions/current",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects",
+                "{{projectId}}",
+                "scenarios",
+                "{{scenarioId}}",
+                "executions",
+                "current"
+              ]
+            },
+            "description": "Authenticated owner. Returns 200 OK with latest/active execution or 204 No Content if none exists."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Execution Detail",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/{{projectId}}/scenarios/{{scenarioId}}/executions/{{executionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects",
+                "{{projectId}}",
+                "scenarios",
+                "{{scenarioId}}",
+                "executions",
+                "{{executionId}}"
+              ]
+            },
+            "description": "Authenticated owner. Returns 200 OK with immutable snapshot, plan (no secrets) and evidence retention status."
+          },
+          "response": []
+        },
+        {
+          "name": "Stream Execution Events (SSE)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/{{projectId}}/scenarios/{{scenarioId}}/executions/{{executionId}}/events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects",
+                "{{projectId}}",
+                "scenarios",
+                "{{scenarioId}}",
+                "executions",
+                "{{executionId}}",
+                "events"
+              ],
+              "query": [
+                {
+                  "key": "after",
+                  "value": "0",
+                  "description": "Optional event ID cursor to resume from",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Authenticated owner. Server-Sent Events (text/event-stream). Max 5 streams per account (429). Supports Last-Event-ID header or 'after' cursor."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Execution Event or Log Page",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/{{projectId}}/scenarios/{{scenarioId}}/executions/{{executionId}}/event-page?category=EVENTS&after=0&limit=100",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects",
+                "{{projectId}}",
+                "scenarios",
+                "{{scenarioId}}",
+                "executions",
+                "{{executionId}}",
+                "event-page"
+              ],
+              "query": [
+                {
+                  "key": "category",
+                  "value": "EVENTS",
+                  "description": "EVENTS | LOGS"
+                },
+                {
+                  "key": "after",
+                  "value": "0",
+                  "description": "Cursor event ID (>= 0)"
+                },
+                {
+                  "key": "limit",
+                  "value": "100",
+                  "description": "Max items per page (1..200)"
+                }
+              ]
+            },
+            "description": "Authenticated owner. Cursor-paginated persisted events (EVENTS = STATE+EVENT) or summarized logs (LOGS)."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Execution Metrics",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/{{projectId}}/scenarios/{{scenarioId}}/executions/{{executionId}}/metrics?after=0&limit=200",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects",
+                "{{projectId}}",
+                "scenarios",
+                "{{scenarioId}}",
+                "executions",
+                "{{executionId}}",
+                "metrics"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2026-12-01T00:00:00Z",
+                  "description": "Optional ISO-8601 start timestamp",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-31T23:59:59Z",
+                  "description": "Optional ISO-8601 end timestamp",
+                  "disabled": true
+                },
+                {
+                  "key": "after",
+                  "value": "0",
+                  "description": "Cursor sample ID (>= 0)"
+                },
+                {
+                  "key": "limit",
+                  "value": "200",
+                  "description": "Max samples per page"
+                }
+              ]
+            },
+            "description": "Authenticated owner. CPU, memory and typed Prometheus counter/gauge time series per component."
+          },
+          "response": []
+        },
+        {
+          "name": "List Own Execution History",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/executions?page=0&size=10&sort=recent",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "executions"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0",
+                  "description": "Zero-based page index"
+                },
+                {
+                  "key": "size",
+                  "value": "10",
+                  "description": "Page size (1..100)"
+                },
+                {
+                  "key": "scenarioId",
+                  "value": "{{scenarioId}}",
+                  "description": "Optional scenario ID filter",
+                  "disabled": true
+                },
+                {
+                  "key": "result",
+                  "value": "COMPLETED",
+                  "description": "Optional filter: COMPLETED | FAILED | INTERRUPTED | ACTIVE",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "2026-12-01T00:00:00Z",
+                  "description": "Optional ISO-8601 start date (inclusive)",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-31T23:59:59Z",
+                  "description": "Optional ISO-8601 end date (exclusive)",
+                  "disabled": true
+                },
+                {
+                  "key": "sort",
+                  "value": "recent",
+                  "description": "Sort order: recent | oldest | longest | shortest"
+                }
+              ]
+            },
+            "description": "Authenticated owner. Paginated execution history across own scenarios."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "08 - Admin: Users",
+      "description": "Administrator-only (ROLE_ADMIN) account management. Sole administrator is protected against deactivation/deletion (409).",
+      "item": [
+        {
+          "name": "Admin List Users",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users?page=0&size=10&sort=recent",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0",
+                  "description": "Zero-based page index"
+                },
+                {
+                  "key": "size",
+                  "value": "10",
+                  "description": "Page size (1..100)"
+                },
+                {
+                  "key": "q",
+                  "value": "",
+                  "description": "Search by username, displayName or email",
+                  "disabled": true
+                },
+                {
+                  "key": "role",
+                  "value": "USER",
+                  "description": "Optional role filter: USER | ADMIN",
+                  "disabled": true
+                },
+                {
+                  "key": "active",
+                  "value": "true",
+                  "description": "Optional active status filter: true | false",
+                  "disabled": true
+                },
+                {
+                  "key": "sort",
+                  "value": "recent",
+                  "description": "Sort order: recent | name | username"
+                }
+              ]
+            },
+            "description": "ADMIN only. Paginated user list with search, role/active filters and sort."
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Get User",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users",
+                "{{userId}}"
+              ]
+            },
+            "description": "ADMIN only. Returns 200 OK with AdminUserDTO."
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Update User Display Name",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users",
+                "{{userId}}"
+              ]
+            },
+            "description": "ADMIN only. Edits displayName exclusively; unknown fields (email/role/password/username) are rejected with 400.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"displayName\": \"Moderated Display Name\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Get User Avatar",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users/{{userId}}/avatar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users",
+                "{{userId}}",
+                "avatar"
+              ],
+              "query": [
+                {
+                  "key": "v",
+                  "value": "1",
+                  "description": "Optional cache-busting version query parameter",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "ADMIN only. Returns 200 OK (image/png) for active or inactive accounts."
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Remove User Avatar",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users/{{userId}}/avatar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users",
+                "{{userId}}",
+                "avatar"
+              ]
+            },
+            "description": "ADMIN only. Removes account avatar; returns 200 OK."
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Deactivate User",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users/{{userId}}/deactivate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users",
+                "{{userId}}",
+                "deactivate"
+              ]
+            },
+            "description": "ADMIN only. Reversibly deactivates an ordinary account, revokes tokens/SSE and stops active runs (409 on sole admin)."
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Reactivate User",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users/{{userId}}/reactivate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users",
+                "{{userId}}",
+                "reactivate"
+              ]
+            },
+            "description": "ADMIN only. Reactivates a deactivated account without reviving old tokens."
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Delete User",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users",
+                "{{userId}}"
+              ]
+            },
+            "description": "ADMIN only. Two-step permanent account deletion; returns 202 Accepted (409 on sole admin)."
+          },
+          "response": []
+        },
+        {
+          "name": "Admin List Pending User Deletions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users/deletions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users",
+                "deletions"
+              ]
+            },
+            "description": "ADMIN only. Returns List<PendingAccountDeletionDTO> of accounts pending cleanup."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "09 - Admin: Projects & Scenarios",
+      "description": "Administrator-only (ROLE_ADMIN) read-only inspection, unpublishing and two-step deletion of projects and scenarios (no editing or execution access).",
+      "item": [
+        {
+          "name": "Admin List Projects",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/projects?page=0&size=10&sort=recent",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "projects"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0",
+                  "description": "Zero-based page index"
+                },
+                {
+                  "key": "size",
+                  "value": "10",
+                  "description": "Page size (1..100)"
+                },
+                {
+                  "key": "q",
+                  "value": "",
+                  "description": "Search by project name, description or owner",
+                  "disabled": true
+                },
+                {
+                  "key": "visibility",
+                  "value": "PUBLIC",
+                  "description": "Optional filter: PRIVATE | PUBLIC",
+                  "disabled": true
+                },
+                {
+                  "key": "sort",
+                  "value": "recent",
+                  "description": "Sort order: recent | name"
+                }
+              ]
+            },
+            "description": "ADMIN only. Paginated list of public and private projects (active and inactive owners)."
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Get Project",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/projects/{{projectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "projects",
+                "{{projectId}}"
+              ]
+            },
+            "description": "ADMIN only. Read-only project detail."
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Get Project Cover",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/projects/{{projectId}}/cover",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "projects",
+                "{{projectId}}",
+                "cover"
+              ]
+            },
+            "description": "ADMIN only. Returns 200 OK (image/svg+xml, Cache-Control: no-cache, private)."
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Unpublish Project",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/projects/{{projectId}}/unpublish",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "projects",
+                "{{projectId}}",
+                "unpublish"
+              ]
+            },
+            "description": "ADMIN only. Reversibly switches PUBLIC -> PRIVATE."
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Delete Project",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/projects/{{projectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "projects",
+                "{{projectId}}"
+              ]
+            },
+            "description": "ADMIN only. Two-step asynchronous project deletion; returns 202 Accepted."
+          },
+          "response": []
+        },
+        {
+          "name": "Admin List Pending Project Deletions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/projects/deletions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "projects",
+                "deletions"
+              ]
+            },
+            "description": "ADMIN only. Returns List<AdminPendingProjectDeletionDTO> of projects pending cleanup."
+          },
+          "response": []
+        },
+        {
+          "name": "Admin List Project Scenarios",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/projects/{{projectId}}/scenarios?page=0&size=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "projects",
+                "{{projectId}}",
+                "scenarios"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0",
+                  "description": "Zero-based page index"
+                },
+                {
+                  "key": "size",
+                  "value": "10",
+                  "description": "Page size (1..100)"
+                }
+              ]
+            },
+            "description": "ADMIN only. Paginated scenarios of a project."
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Get Scenario",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/projects/{{projectId}}/scenarios/{{scenarioId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "projects",
+                "{{projectId}}",
+                "scenarios",
+                "{{scenarioId}}"
+              ]
+            },
+            "description": "ADMIN only. Read-only scenario detail."
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Get Scenario Graph",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/projects/{{projectId}}/scenarios/{{scenarioId}}/graph",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "projects",
+                "{{projectId}}",
+                "scenarios",
+                "{{scenarioId}}",
+                "graph"
+              ]
+            },
+            "description": "ADMIN only. Read-only projected graph (PublicScenarioGraphDTO)."
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Delete Scenario",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/projects/{{projectId}}/scenarios/{{scenarioId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "projects",
+                "{{projectId}}",
+                "scenarios",
+                "{{scenarioId}}"
+              ]
+            },
+            "description": "ADMIN only. Two-step asynchronous scenario deletion; returns 202 Accepted."
+          },
+          "response": []
+        },
+        {
+          "name": "Admin List Pending Scenario Deletions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/projects/{{projectId}}/scenarios/deletions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "projects",
+                "{{projectId}}",
+                "scenarios",
+                "deletions"
+              ]
+            },
+            "description": "ADMIN only. Returns List<PendingDeletionDTO> of scenarios pending cleanup in this project."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "10 - Admin: Catalogue",
+      "description": "Administrator-only (ROLE_ADMIN) management of the six fixed system component templates (rename and enable/disable).",
+      "item": [
+        {
+          "name": "Admin List Component Templates",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/component-templates",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "component-templates"
+              ]
+            },
+            "description": "ADMIN only. Deterministic ordered list of all system templates (enabled and disabled)."
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Update Component Template",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/component-templates/{{templateKey}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "component-templates",
+                "{{templateKey}}"
+              ]
+            },
+            "description": "ADMIN only. Updates visible name (<= 30 code points) and/or enabled flag; rejects unknown fields.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"HTTP Service\",\n  \"enabled\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
     }
   ],
   "variable": [
     {
       "key": "baseUrl",
       "value": "http://localhost:8080",
+      "type": "string"
+    },
+    {
+      "key": "xsrfToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "username",
+      "value": "example_student",
+      "type": "string"
+    },
+    {
+      "key": "userEmail",
+      "value": "student@example.com",
+      "type": "string"
+    },
+    {
+      "key": "userPassword",
+      "value": "ExamplePassphrase!2026",
+      "type": "string"
+    },
+    {
+      "key": "newEmail",
+      "value": "student.new@example.com",
+      "type": "string"
+    },
+    {
+      "key": "newPassword",
+      "value": "UpdatedPassphrase!2026",
+      "type": "string"
+    },
+    {
+      "key": "userId",
+      "value": "2",
+      "type": "string"
+    },
+    {
+      "key": "projectId",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "scenarioId",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "executionId",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "templateKey",
+      "value": "http-service",
+      "type": "string"
+    },
+    {
+      "key": "componentKey",
+      "value": "11111111-1111-4111-8111-111111111111",
       "type": "string"
     }
   ]

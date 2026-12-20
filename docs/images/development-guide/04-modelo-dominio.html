@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Modelo de dominio persistente</title>
+<link rel="stylesheet" href="_base.css">
+<style>
+#sheet { width: 1440px; height: 842px; }
+.t { display: flex; align-items: center; gap: 11px; padding-inline: 12px 8px; white-space: nowrap; }
+.t code { display: block; font-weight: 700; line-height: 20px; }
+.t span { display: block; font-size: 13.5px; line-height: 19px; color: var(--soft); }
+.run { border: 1.5px solid #a65000; border-radius: 10px; background: linear-gradient(155deg, #f39a45, var(--compute) 58%); box-shadow: 2px 3px 0 rgb(35 47 62 / 0.2), 0 0 0 7px #fff; color: #fff; font-size: 16px; line-height: 37px; font-weight: 700; text-align: center; }
+.legend > p { margin-inline-start: auto; }
+.legend { justify-content: flex-start; gap: 36px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<!-- Line icons: Lucide (ISC). -->
+<symbol id="shield-check" viewBox="0 0 24 24"><path class="duo" d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+<symbol id="library" viewBox="0 0 24 24"><path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/></symbol>
+<symbol id="sprout" viewBox="0 0 24 24"><path d="M14 9.536V7a4 4 0 0 1 4-4h1.5a.5.5 0 0 1 .5.5V5a4 4 0 0 1-4 4 4 4 0 0 0-4 4c0 2 1 3 1 5a5 5 0 0 1-1 3"/><path d="M4 9a5 5 0 0 1 8 4 5 5 0 0 1-8-4"/><path d="M5 21h14"/></symbol>
+<symbol id="folder-kanban" viewBox="0 0 24 24"><path class="duo" d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/><path d="M8 10v4"/><path d="M12 10v2"/><path d="M16 10v6"/></symbol>
+<symbol id="circle-play" viewBox="0 0 24 24"><path class="duo" d="M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z"/><circle class="duo" cx="12" cy="12" r="10"/></symbol>
+<symbol id="user-round" viewBox="0 0 24 24"><circle class="duo" cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></symbol>
+<symbol id="workflow" viewBox="0 0 24 24"><rect class="duo" width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect class="duo" width="8" height="8" x="13" y="13" rx="2"/></symbol>
+<symbol id="boxes" viewBox="0 0 24 24"><path class="duo" d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3-4.03 2.42Z"/><path d="m7 16.5-4.74-2.85"/><path d="m7 16.5 5-3"/><path d="M7 16.5v5.17"/><path class="duo" d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5l-5 3Z"/><path d="m17 16.5-5-3"/><path d="m17 16.5 4.74-2.85"/><path d="M17 16.5v5.17"/><path class="duo" d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0l-3 1.8Z"/><path d="M12 8 7.26 5.15"/><path d="m12 8 4.74-2.85"/><path d="M12 13.5V8"/></symbol>
+<symbol id="gauge" viewBox="0 0 24 24"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></symbol>
+<symbol id="cable" viewBox="0 0 24 24"><path class="duo" d="M17 19a1 1 0 0 1-1-1v-2a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2a1 1 0 0 1-1 1z"/><path d="M17 21v-2"/><path d="M19 14V6.5a1 1 0 0 0-7 0v11a1 1 0 0 1-7 0V10"/><path d="M21 21v-2"/><path d="M3 5V3"/><path class="duo" d="M4 10a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2a2 2 0 0 1-2 2z"/><path d="M7 5V3"/></symbol>
+<symbol id="activity" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></symbol>
+<symbol id="container" viewBox="0 0 24 24"><path class="duo" d="M22 7.7c0-.6-.4-1.2-.8-1.5l-6.3-3.9a1.72 1.72 0 0 0-1.7 0l-10.3 6c-.5.2-.9.8-.9 1.4v6.6c0 .5.4 1.2.8 1.5l6.3 3.9a1.72 1.72 0 0 0 1.7 0l10.3-6c.5-.3.9-1 .9-1.5Z"/><path d="M10 21.9V14L2.1 9.1"/><path d="m10 14 11.9-6.9"/><path d="M14 19.8v-8.1"/><path d="M18 17.5V9.4"/></symbol>
+<symbol id="chart-line" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/></symbol>
+<symbol id="chart-column" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></symbol>
+<marker id="ptr" viewBox="0 0 12 12" refX="10.2" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M3.5 1.2 10 6 3.5 10.8" fill="none" stroke="#c08a1e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<marker id="one" viewBox="0 0 14 14" refX="13" refY="7" markerWidth="14" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M7 2V12" stroke="#334155" stroke-width="1.7"/></marker>
+<marker id="opt" viewBox="0 0 22 14" refX="21" refY="7" markerWidth="22" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><circle cx="6" cy="7" r="3.75" fill="#fff" stroke="#334155" stroke-width="1.7"/><path d="M15 2V12" stroke="#334155" stroke-width="1.7"/></marker>
+<marker id="many" viewBox="0 0 22 14" refX="21" refY="7" markerWidth="22" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><circle cx="6" cy="7" r="3.75" fill="#fff" stroke="#334155" stroke-width="1.7"/><path d="M10 7 21 1.5M10 7H21M10 7 21 12.5" stroke="#334155" stroke-width="1.7" fill="none"/></marker>
+<marker id="onerun" viewBox="0 0 14 14" refX="13" refY="7" markerWidth="14" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M7 2V12" stroke="#ed7100" stroke-width="1.7"/></marker>
+<marker id="manyrun" viewBox="0 0 22 14" refX="21" refY="7" markerWidth="22" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><circle cx="6" cy="7" r="3.75" fill="#fff" stroke="#ed7100" stroke-width="1.7"/><path d="M10 7 21 1.5M10 7H21M10 7 21 12.5" stroke="#ed7100" stroke-width="1.7" fill="none"/></marker>
+</defs></svg>
+
+<main id="sheet">
+<h1>Modelo de dominio persistente</h1>
+<p class="lede">Quince tablas en PostgreSQL. El diseño se edita; al pulsar Run, la ejecución guarda su propia copia.</p>
+<p class="release">Infracture 0.1.0 · Fase 3</p>
+
+<!-- Frames -->
+<section class="frame security" style="left:40px;top:128px;width:232px;height:136px"><header><svg><use href="#shield-check"/></svg>Identidad</header></section>
+<section class="frame network" style="left:40px;top:308px;width:232px;height:136px"><header><svg><use href="#library"/></svg>Catálogo</header></section>
+<section class="frame neutral dash" style="left:40px;top:628px;width:232px;height:136px"><header><svg><use href="#sprout"/></svg>Ejemplos</header></section>
+<section class="frame database" style="left:312px;top:128px;width:468px;height:496px"><header><svg><use href="#folder-kanban"/></svg>Proyectos y escenarios <span>Editables</span></header></section>
+<section class="frame compute" style="--line:#334155;left:868px;top:128px;width:532px;height:636px"><header><svg><use href="#circle-play"/></svg>Ejecuciones y telemetría <span>Copia congelada</span></header></section>
+
+<!-- Relations -->
+<svg id="wires" aria-hidden="true">
+<path class="w" d="M256 210L328 210" marker-start="url(#one)" marker-end="url(#many)"/>
+<path class="w" d="M520 196L572 196" marker-start="url(#one)" marker-end="url(#many)"/>
+<path class="w" d="M520 224L572 224" marker-start="url(#opt)" marker-end="url(#opt)"/>
+<path class="w" d="M612 244L612 291Q612 304 599 304L437 304Q424 304 424 317L424 356" marker-start="url(#one)" marker-end="url(#many)"/>
+<path class="w" d="M700 244L700 356" marker-start="url(#one)" marker-end="url(#opt)"/>
+<path class="w" d="M256 390L328 390" marker-start="url(#one)" marker-end="url(#many)"/>
+<path class="w" d="M520 390L572 390" marker-start="url(#opt)" marker-end="url(#many)"/>
+<path class="w" d="M372 424L372 536" marker-start="url(#one)" marker-end="url(#many)"/>
+<path class="w" d="M468 424L468 536" marker-start="url(#one)" marker-end="url(#many)"/>
+<path class="w" d="M1120 210L1168 210" marker-start="url(#one)" marker-end="url(#many)"/>
+<path class="w" d="M952 244L952 356" marker-start="url(#one)" marker-end="url(#many)"/>
+<path class="w" d="M1060 244L1060 291Q1060 304 1073 304L1265 304Q1278 304 1278 317L1278 356" marker-start="url(#one)" marker-end="url(#opt)"/>
+<path class="w" d="M1120 390L1168 390" marker-start="url(#one)" marker-end="url(#many)"/>
+<path class="w" d="M952 424L952 536" marker-start="url(#one)" marker-end="url(#many)"/>
+<path class="w" d="M1040 424L1040 479Q1040 492 1053 492L1217 492Q1230 492 1230 505L1230 536" marker-start="url(#one)" marker-end="url(#many)"/>
+<path class="w" d="M1084 424L1084 453Q1084 466 1097 466L1295 466Q1308 466 1308 479L1308 536" marker-start="url(#one)" marker-end="url(#many)"/>
+<path class="w" d="M952 604L952 676" marker-start="url(#one)" marker-end="url(#many)"/>
+<path d="M824 128V764" class="w run" style="stroke-dasharray:2 8;stroke-width:3"/>
+<path class="w run" d="M764 210L884 210" marker-start="url(#onerun)" marker-end="url(#manyrun)"/>
+<path class="w ptr" d="M756 692C782 704 800 698 814 680" marker-end="url(#ptr)"/>
+</svg>
+
+<!-- Tables -->
+<div class="card t security" style="left:56px;top:176px;width:200px;height:68px"><svg class="tile s"><use href="#user-round"/></svg><div><code>users</code><span>Cuenta y rol</span></div></div>
+<div class="card t network" style="left:56px;top:356px;width:200px;height:68px"><svg class="tile s"><use href="#library"/></svg><div><code>component_template</code><span>Seis fichas fijas</span></div></div>
+<div class="card t neutral" style="left:56px;top:676px;width:200px;height:68px"><svg class="tile s"><use href="#sprout"/></svg><div><code>example_records</code><span>Sin claves foráneas</span></div></div>
+<div class="card t database" style="left:328px;top:176px;width:192px;height:68px"><svg class="tile s"><use href="#folder-kanban"/></svg><div><code>projects</code><span>Visibilidad</span></div></div>
+<div class="card t database hero" style="left:572px;top:176px;width:192px;height:68px"><svg class="tile s"><use href="#workflow"/></svg><div><code>scenarios</code><span>Grafo con revisión</span></div></div>
+<div class="card t database" style="left:328px;top:356px;width:192px;height:68px"><svg class="tile s"><use href="#boxes"/></svg><div><code>components</code><span>Nodos del grafo</span></div></div>
+<div class="card t database" style="left:572px;top:356px;width:192px;height:68px"><svg class="tile s"><use href="#gauge"/></svg><div><code>scenario_workload</code><span>Carga opcional</span></div></div>
+<div class="card t database" style="left:328px;top:536px;width:192px;height:68px"><svg class="tile s"><use href="#cable"/></svg><div><code>connections</code><span>Puerto a puerto</span></div></div>
+<div class="card t compute hero" style="left:884px;top:176px;width:236px;height:68px"><svg class="tile s"><use href="#circle-play"/></svg><div><code>executions</code><span>Fase, causa y resultado</span></div></div>
+<div class="card t compute" style="left:1168px;top:176px;width:216px;height:68px"><svg class="tile s"><use href="#activity"/></svg><div><code>execution_events</code><span>Diario para SSE</span></div></div>
+<div class="card t compute" style="left:884px;top:356px;width:236px;height:68px"><svg class="tile s"><use href="#container"/></svg><div><code>executed_components</code><span>Nodos que se ejecutan</span></div></div>
+<div class="card t compute" style="left:1168px;top:356px;width:216px;height:68px"><svg class="tile s"><use href="#gauge"/></svg><div><code>executed_workloads</code><span>Carga y su resumen</span></div></div>
+<div class="card t compute" style="left:884px;top:536px;width:256px;height:68px"><svg class="tile s"><use href="#chart-line"/></svg><div><code>execution_metric_samples</code><span>CPU y memoria cada 5 s</span></div></div>
+<div class="card t compute" style="left:1168px;top:536px;width:216px;height:68px"><svg class="tile s"><use href="#cable"/></svg><div><code>executed_connections</code><span>Conexiones usadas</span></div></div>
+<div class="card t compute" style="left:884px;top:676px;width:256px;height:68px"><svg class="tile s"><use href="#chart-column"/></svg><div><code>execution_counter_samples</code><span>Contadores Prometheus</span></div></div>
+<div class="run" style="left:788px;top:190px;width:62px;height:40px">Run</div>
+<p class="lbl soft" style="left:526px;top:248px">portada</p>
+<p class="lbl center soft" style="left:387px;top:470px;width:66px">origen y<br>destino</p>
+<p class="lbl soft" style="left:1321px;top:478px">origen y<br>destino</p>
+<aside class="note" style="left:548px;top:654px"><b>Solo Run cruza esta frontera</b><br>Congela la revisión en una<br>copia propia de la ejecución</aside>
+<p class="lbl soft" style="left:312px;top:648px"><b>Fuera de la Fase 3, sin tablas</b><br><code>GuidedLab</code>, <code>LabAttempt</code>,<br><code>GuidedLabRevision</code> y<br><code>FaultAction</code></p>
+
+<div class="legend" style="top:792px"><span><span><svg><path class="w" d="M0 7H35" marker-end="url(#one)"/></svg>uno</span></span><span><span><svg><path class="w" d="M0 7H35" marker-end="url(#opt)"/></svg>cero o uno</span></span><span><span><svg><path class="w" d="M0 7H35" marker-end="url(#many)"/></svg>cero o varios</span></span><p>Campos completos en el <code>erDiagram</code> Mermaid de <code>docs/development-guide.md</code></p></div>
+</main>
+</body>
+</html>
