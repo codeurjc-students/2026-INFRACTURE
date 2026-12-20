@@ -1,12 +1,12 @@
 # Spec: Fase 3 — Infracture 0.1.0, funcionalidad básica y distribución local
 
-**Fecha:** 4 de octubre de 2026. **Tipo:** especificación integral de alcance y aceptación, sintetizada mediante `to-spec` desde el grill aceptado. **Estado del producto:** pendiente de implementación y aceptación; existe la vertical inicial de lectura del catálogo. **Pruebas:** puntos principales confirmados por el alumno: navegador y API pública, con PostgreSQL, MinIO y Docker reales en un entorno aislado, manteniendo las seis categorías académicas por funcionalidad.
+**Fecha:** 4 de octubre de 2026. **Tipo:** especificación integral de alcance y aceptación, sintetizada desde el grill aceptado. **Estado del producto:** pendiente de implementación y aceptación; existe la vertical inicial de lectura del catálogo. **Pruebas:** puntos principales confirmados: navegador y API pública, con PostgreSQL, MinIO y Docker reales en un entorno aislado, manteniendo las seis categorías académicas por funcionalidad.
 
-**Revisión — 4 y 6 de octubre de 2026:** la guía fija las versiones y sustituye el aplazamiento anterior por instrucción del alumno.
+**Revisión — 4 y 6 de octubre de 2026:** la guía fija las versiones y sustituye el aplazamiento anterior.
 
-**Revisión del modelo de ejecución — 30 de octubre de 2026:** el alumno aprobó una revisión del catálogo, las conexiones, la carga y el motor. Una sola versión ejecutable por contrato ([ADR 0010](adr/0010-una-sola-version-ejecutable-del-contrato.md)), puertos que piden capacidades y grafo acíclico ([ADR 0011](adr/0011-puertos-con-nombre-que-piden-capacidades.md)), la carga como `Workload` del escenario en lugar del Load Generator ([ADR 0012](adr/0012-la-carga-es-un-workload-del-escenario.md)) y un motor basado en Docker Compose con acceso a Docker mediante proxy ([ADR 0013](adr/0013-motor-de-ejecucion-con-docker-compose.md)). Se añade el Load Balancer como sexto tipo de 0.1.0. Las historias e ID afectados se han actualizado; la [arquitectura de ejecución](EXECUTION_ARCHITECTURE.md) explica el modelo completo. La traducción de la issue #60 queda pendiente de sincronizar.
+**Revisión del modelo de ejecución — 30 de octubre de 2026:** revisión acordada del catálogo, las conexiones, la carga y el motor. Una sola versión ejecutable por contrato ([ADR 0010](adr/0010-una-sola-version-ejecutable-del-contrato.md)), puertos que piden capacidades y grafo acíclico ([ADR 0011](adr/0011-puertos-con-nombre-que-piden-capacidades.md)), la carga como `Workload` del escenario en lugar del Load Generator ([ADR 0012](adr/0012-la-carga-es-un-workload-del-escenario.md)) y un motor basado en Docker Compose con acceso a Docker mediante proxy ([ADR 0013](adr/0013-motor-de-ejecucion-con-docker-compose.md)). Se añade el Load Balancer como sexto tipo de 0.1.0. Las historias e ID afectados se han actualizado; la [arquitectura de ejecución](EXECUTION_ARCHITECTURE.md) explica el modelo completo. La traducción de la issue #60 queda pendiente de sincronizar.
 
-**Idiomas — 5 de octubre de 2026:** esta copia permanente se conserva en español por petición del alumno; la [issue #60](https://github.com/codeurjc-students/2026-INFRACTURE/issues/60) contiene su traducción al inglés. Ambas versiones mantienen el mismo alcance y los identificadores US/ID/TD/C. La sincronización es de contenido, no de igualdad textual o de huella; los cambios acordados deben reflejarse en ambos idiomas.
+**Idiomas — 5 de octubre de 2026:** esta copia permanente se conserva en español; la [issue #60](https://github.com/codeurjc-students/2026-INFRACTURE/issues/60) contiene su traducción al inglés. Ambas versiones mantienen el mismo alcance y los identificadores US/ID/TD/C. La sincronización es de contenido, no de igualdad textual o de huella; los cambios acordados deben reflejarse en ambos idiomas.
 
 Esta spec cubre toda la Fase 3. Los detalles expresamente aplazados siguen identificados por bloque en Further Notes. Su etiqueta `ready-for-agent` permite preparar trabajo concreto; no autoriza delegación, implementación, commits, releases ni cierre automático de la fase.
 
@@ -14,7 +14,7 @@ Esta spec cubre toda la Fase 3. Los detalles expresamente aplazados siguen ident
 
 Una persona que aprende sistemas distribuidos necesita pasar de un diseño visual a un experimento local real y conservar evidencias de su comportamiento. Actualmente Infracture permite consultar un catálogo inicial, pero no completar ese recorrido: faltan cuentas, proyectos persistentes, escenarios editables, ejecución Docker, observación e historial.
 
-El alumno necesita entregar una primera versión útil y reproducible. Una web que solo dibuja arquitecturas, un motor que solo funciona desde el entorno de desarrollo o una publicación sin pruebas y documentación no satisface la Fase 3. La entrega debe unir funcionalidad básica, permisos, calidad, distribución local y evidencias académicas.
+El objetivo de la Fase 3 es entregar una primera versión útil y reproducible. Una web que solo dibuja arquitecturas, un motor que solo funciona desde el entorno de desarrollo o una publicación sin pruebas y documentación no satisface la Fase 3. La entrega debe unir funcionalidad básica, permisos, calidad, distribución local y evidencias académicas.
 
 ## Solution
 
@@ -22,7 +22,7 @@ Entregar Infracture 0.1.0 como una aplicación web local instalable desde un Com
 
 El visitante consultará proyectos y perfiles públicos. El usuario registrado diseñará proyectos privados, podrá publicarlos voluntariamente y gestionará escenarios con componentes controlados. Run guardará, validará y ejecutará exactamente la misma revisión del Scenario. Docker ejecutará el experimento en recursos temporales identificados, con una sola Execution activa en la instancia, límites, comprobaciones de salud y Stop global con limpieza.
 
-La observación mostrará datos reales y conservará estados, eventos, logs resumidos, métricas, snapshot e identidades históricas. El administrador gestionará cuentas y la disponibilidad/nombre visible de las fichas fijas del catálogo dentro de los permisos acordados. Se incluirán los seis ComponentType (HTTP Service, Worker, PostgreSQL, Redis, RabbitMQ y Load Balancer), todos sus perfiles y los cuatro perfiles de `Workload`, avatares, iconos vectoriales por tipo, portadas automáticas y gráfica temporal de CPU y memoria por componente. *(Ajuste de alcance aprobado por el alumno: se descartan el alta de variantes desde el panel de `#108` y la subida de iconos fotográficos en S3 de `#109`; el almacenamiento S3 sigue demostrado con avatares y portadas automáticas.)*
+La observación mostrará datos reales y conservará estados, eventos, logs resumidos, métricas, snapshot e identidades históricas. El administrador gestionará cuentas y la disponibilidad/nombre visible de las fichas fijas del catálogo dentro de los permisos acordados. Se incluirán los seis ComponentType (HTTP Service, Worker, PostgreSQL, Redis, RabbitMQ y Load Balancer), todos sus perfiles y los cuatro perfiles de `Workload`, avatares, iconos vectoriales por tipo, portadas automáticas y gráfica temporal de CPU y memoria por componente. *(Ajuste de alcance: se descartan el alta de variantes desde el panel de `#108` y la subida de iconos fotográficos en S3 de `#109`; el almacenamiento S3 sigue demostrado con avatares y portadas automáticas.)*
 
 La entrega estará respaldada por seis categorías de pruebas por funcionalidad, cobertura mínima del 70 % en backend y frontend, CI y análisis correctos, publicación de imagen y Compose, instalación verificada en los sistemas acordados y documentación del comportamiento real.
 
@@ -189,9 +189,9 @@ Añadida el 30 de octubre de 2026 al incorporar el Load Balancer:
 112. Como administrador, quiero eliminar definitivamente una cuenta y todos sus datos propios mediante una operación confirmada y recuperable, para completar el borrado entre base de datos, imágenes y Docker. (US112)
 113. Como administrador, quiero que el borrado conserve catálogo compartido y datos de otras cuentas, para limitarlo a su propietario. (US113)
 114. Como único administrador, quiero que mi desactivación y eliminación se rechacen en interfaz y API, para mantener la administración disponible. (US114)
-115. Como administrador, quiero consultar proyectos privados y públicos ajenos, inspeccionar sus escenarios y grafos en solo lectura, despublicar proyectos públicos y borrar proyectos o escenarios mediante el borrado recuperable según la matriz acordada, sin edición administrativa de proyectos ni escenarios (ni en reposo ni durante una ejecución) ni acceso implícito a `Run`, `Stop`, observación o historial ajenos *(matriz acotada aprobada por el alumno en `#114`; el diagnóstico de limpieza Docker bloqueada en borrados pendientes sigue el criterio de `#117` sin exponer `executionId`, fase, eventos ni logs)*. (US115)
+115. Como administrador, quiero consultar proyectos privados y públicos ajenos, inspeccionar sus escenarios y grafos en solo lectura, despublicar proyectos públicos y borrar proyectos o escenarios mediante el borrado recuperable según la matriz acordada, sin edición administrativa de proyectos ni escenarios (ni en reposo ni durante una ejecución) ni acceso implícito a `Run`, `Stop`, observación o historial ajenos *(matriz acotada acordada en `#114`; el diagnóstico de limpieza Docker bloqueada en borrados pendientes sigue el criterio de `#117` sin exponer `executionId`, fase, eventos ni logs)*. (US115)
 116. *(Ajuste de alcance aprobado: sustituida por catálogo fijo de sistema.)* En lugar de crear variantes de `ComponentTemplate` desde el panel (`#108` descartado), el catálogo ofrece las fichas fijas de sistema de los tipos reconocidos con su configuración inicial controlada en código/migraciones. (US116)
-117. Como administrador, quiero editar el nombre visible de las fichas fijas del catálogo manteniendo fijos clave, tipo, icono vectorial y configuración inicial, para conservar la identidad de la ficha sin complejidad redundante (`#109` de iconos subidos a S3 descartado por decisión del alumno). (US117)
+117. Como administrador, quiero editar el nombre visible de las fichas fijas del catálogo manteniendo fijos clave, tipo, icono vectorial y configuración inicial, para conservar la identidad de la ficha sin complejidad redundante (`#109` de iconos subidos a S3 descartado en el ajuste de alcance). (US117)
 118. Como administrador, quiero deshabilitar y rehabilitar una ficha para bloquear nuevas incorporaciones y nuevas ejecuciones (`Run`) sin borrar nodos existentes ni romper la consulta, edición, vista pública o historial previo, para suspender un componente de forma segura y reversible. (US118)
 119. Como administrador, quiero que mis formularios y la API rechacen imágenes Docker, comandos o versiones ejecutables arbitrarias, para mantener el catálogo controlado. (US119)
 120. Como usuario ordinario o visitante, quiero que el acceso administrativo se rechace también por API directa, para que los roles sean efectivos. (US120)
@@ -221,7 +221,7 @@ Añadida el 30 de octubre de 2026 al incorporar el Load Balancer:
 
 ## Implementation Decisions
 
-Estas decisiones sintetizan requisitos académicos, arquitectura del proyecto y acuerdos del alumno. No fijan las propuestas técnicas que siguen abiertas. Los nombres indican responsabilidades y entidades; no obligan a crear una interfaz, clase o módulo separado por cada operación.
+Estas decisiones sintetizan requisitos académicos, arquitectura del proyecto y acuerdos de diseño. No fijan las propuestas técnicas que siguen abiertas. Los nombres indican responsabilidades y entidades; no obligan a crear una interfaz, clase o módulo separado por cada operación.
 
 ### Arquitectura y vocabulario
 
@@ -312,8 +312,8 @@ Se aplican durante cada vertical según las operaciones y pantallas que introduc
 - **ID37.** P06 prueba backend contenedorizado controlando/observando/limpiando Docker. Distribuir imágenes demostrativas compatibles y dependencias/k6. OCI resuelve todos los recursos fuera del checkout, TLS/configuración incluidos, sin Vite/Java/Node en usuario. Localhost del contenedor no presupone el host.
 - **ID38.** Verificar Windows/macOS con Docker Desktop y Linux con Engine/Compose: sistema/arquitectura/versiones, OCI, HTTPS, reinicio y recorrido completo. No declarar combinaciones sin pruebas.
 - **ID39.** Ejemplos/imágenes representativos activables, repetibles y no destructivos. Separar Flyway/catálogo/admin/ejemplos. Proyectos públicos/privados, escenarios con todos los tipos y perfiles de 0.1.0, con `Workload`, y listas >10. Sin Run automático al cargar. Configuración local documentada; secretos reales fuera de código/imagen/OCI/logs/respuestas.
-- **ID40.** Actions publica imagen y Compose OCI en DockerHub del alumno: main integrado→dev; release→tags exigidos/latest; manual→rama/commit válido, tag rama-fecha-hora-commit. Lógica compartida y procedencia por SHA/digest. Repositorios/concurrencia se cierran P11; las versiones de entrega se fijan en ID41.
-- **ID41.** Guía de Fase 3 como autoridad de versiones por indicación posterior del alumno. PR anterior: backend/frontend 0.1.0 y docker/docker-compose.yml con imagen 0.1. Release/tag Git 0.1; imagen 0.1.0 y alias 0.1 del mismo digest; OCI 0.1 y latest de ambos. PR posterior: main con backend 0.2.0-SNAPSHOT, frontend 0.2.0 y Compose 0.2, sin mover tag ni artefactos estables. Se adopta el estado final de §5.5 frente a su mención previa 0.2.0; conservar diferencia con rúbrica 0.1.0. Este procedimiento no se aplaza ni añade funcionalidades futuras.
+- **ID40.** Actions publica imagen y Compose OCI en la cuenta de DockerHub del proyecto: main integrado→dev; release→tags exigidos/latest; manual→rama/commit válido, tag rama-fecha-hora-commit. Lógica compartida y procedencia por SHA/digest. Repositorios/concurrencia se cierran P11; las versiones de entrega se fijan en ID41.
+- **ID41.** Guía de Fase 3 como autoridad de versiones. PR anterior: backend/frontend 0.1.0 y docker/docker-compose.yml con imagen 0.1. Release/tag Git 0.1; imagen 0.1.0 y alias 0.1 del mismo digest; OCI 0.1 y latest de ambos. PR posterior: main con backend 0.2.0-SNAPSHOT, frontend 0.2.0 y Compose 0.2, sin mover tag ni artefactos estables. Se adopta el estado final de §5.5 frente a su mención previa 0.2.0; conservar diferencia con rúbrica 0.1.0. Este procedimiento no se aplaza ni añade funcionalidades futuras.
 - **ID42.** GitHub Flow: mantener main estable, integrar mediante PR revisada y evitar commits directos. Cada issue se completa por su resultado verificado; un padre requiere el resultado integrado de sus subissues. Los controles de trabajo y entrega del repositorio se mantienen.
 - **ID43.** Documentar implementación real y conservar fuentes iniciales, changelog de cambios incorporados y usos IA agrupados. Alcance/spec no sustituyen capturas/vídeo/pruebas/instalación/rúbrica.
 
@@ -372,7 +372,7 @@ La guía fija seis categorías por funcionalidad; la pregunta confirmó cómo ac
 - Proveedores externos de autenticación, recuperación por correo y otros flujos de identidad no definidos.
 - Controles dinámicos avanzados de recursos, despliegue cloud del segundo TFG, despliegue/automatización de despliegue de fases posteriores. La documentación sobre situación del despliegue externo se mantiene como condición académica de P12.
 - Optativas O1–O3: «No aplica» en esta Fase 3. No exigir mutation score del 50 %, división del backend en microservicios ni acreditación optativa de SSE. SSE sigue incluido y probado como función básica.
-- Desarrollar funciones, publicar otra release o fijar normas adicionales de fases posteriores. Sí incluye las dos PR y las versiones de preparación exigidas por §5.5, conforme a la instrucción posterior del alumno.
+- Desarrollar funciones, publicar otra release o fijar normas adicionales de fases posteriores. Sí incluye las dos PR y las versiones de preparación exigidas por §5.5.
 - Ejecución automática de implementación, creación de tickets hijos, staging, commits, push, PR, release, publicación de imágenes/OCI o cierre de issues por haber creado esta spec o aplicado `ready-for-agent`.
 
 ## Further Notes
@@ -382,7 +382,7 @@ La guía fija seis categorías por funcionalidad; la pregunta confirmó cómo ac
 - Conservar esta copia española en `docs/PHASE_3_SPEC.md` y su traducción inglesa en la issue #60, con alcance e identificadores equivalentes. Tareas y evidencias deben referenciar sus historias/criterios. Registrar los cambios acordados en ambas versiones y conservar el historial Git local; sus textos y huellas difieren por el idioma.
 - Fuentes: GUIDE (capítulo 5, TFG v4), rúbrica aportada trazada en Scope §23, Scope/grill aceptado, documentación del README, GLOSSARY, arquitectura y ADR MinIO. GUIDE/SCOPE y registro del grill son locales ignorados; esta publicación no publica esos archivos ni memoria personal. GUIDE permanece intacto.
 - Estado estático revalidado: GET component-templates devuelve array de seis habilitadas ordenadas por nombre, key/name/type y unicidad por tipo; UI inicial y seis categorías de tests. Compose solo PostgreSQL, backend 0.0.1-SNAPSHOT, frontend sin version y CI básico selecciona solo test de servicio. Cuentas, proyectos, canvas, motor, SSE, MinIO integrado y paquete HTTPS pendientes. No se ejecutaron suites/servicios en esta redacción.
-- Fuente mezcla 0.1/0.1.0, cierre «Fase 4» y backend posterior 0.2.0/0.2.0-SNAPSHOT. La instrucción posterior del alumno aplica la guía ahora: correspondencia ID41 y estado final backend 0.2.0-SNAPSHOT; conservar diferencias literales con rúbrica, sin afirmar que coinciden. MinIO local se justifica por ADR/tutor y PostgreSQL es alternativa adoptada. No reintroducir fotos de portada, fallos o laboratorios.
+- Fuente mezcla 0.1/0.1.0, cierre «Fase 4» y backend posterior 0.2.0/0.2.0-SNAPSHOT. Se aplica la guía directamente: correspondencia ID41 y estado final backend 0.2.0-SNAPSHOT; conservar diferencias literales con rúbrica, sin afirmar que coinciden. MinIO local se justifica por ADR/tutor y PostgreSQL es alternativa adoptada. No reintroducir fotos de portada, fallos o laboratorios.
 - Cobertura documental no acredita implementación: todas las evidencias y casillas de aceptación siguen pendientes.
 
 ### Condiciones técnicas pendientes por bloque
@@ -394,7 +394,7 @@ Pendientes aplazados, no funciones omitidas. Resolver el contrato antes de progr
 | C01 / P01 | DTO/error/paginación, orden/desempate/límites y códigos/asíncronía. Superficie REST de Scope §17.2 sigue propuesta; cerrar OpenAPI/cliente conjuntamente. |
 | C02 / P02, P08 | JWT en cookies, CSRF, duración, caducidad y renovación en el [ADR de sesión y CSRF](adr/0002-proteccion-csrf-con-jwt-en-cookies.md), integrados en React; revocación como [mejora opcional](adr/0007-revocacion-jwt-como-mejora-opcional.md) y administrador inicial en su [ADR](adr/0008-administrador-inicial-desde-configuracion.md). Concretar la protección de SSE e imágenes cuando se introduzcan. |
 | C03 / P03, P04 | Formatos/dimensiones/tamaño, lectura autorizada, reemplazo/huérfanos y generación/almacenamiento de miniaturas. |
-| C04 / P05, P07, P09 | Matriz de parámetros/límites, puertos/capacidades por perfil (base en la tabla de ID16), API demostrativa, procesamiento/cola/reintentos/datos y evidencias. Aplazar un perfil requiere acuerdo del alumno y actualización de alcance/tareas. |
+| C04 / P05, P07, P09 | Matriz de parámetros/límites, puertos/capacidades por perfil (base en la tabla de ID16), API demostrativa, procesamiento/cola/reintentos/datos y evidencias. Aplazar un perfil requiere actualizar alcance y tareas de forma explícita. |
 | C05 / P06, P09 | Reserva/idempotencia, orden concurrente, estados/transiciones y progreso de reconciliación. STOPPING/COMPLETED/FAILED son términos existentes; interrupción nunca implica éxito. |
 | C06 / P04–P09 | Seguimiento asíncrono de borrado, cascadas, progreso/compensaciones SQL/S3/Docker y continuación tras caída. |
 | C07 / P06–P08 | Relojes/purga/captura, límites CPU/memoria/carga/evidencias/SSE, timeouts/reintentos. Máximo de componentes según consumo medido de los tipos de 0.1.0; no fijar número ahora. |
@@ -476,7 +476,7 @@ Referencias de rúbrica conservadas desde Scope §23.1; «1.i.i» es la pregunta
 | 6 Versiones de proyecto | ID41; C10. | Backend/frontend/Compose/release coherentes. |
 | 7 Documentación completa | ID43 y tabla de entregables. | Todas las secciones requeridas con contenido real. |
 
-O1, O2 y O3 se registran como **No aplica** por decisión del alumno. SSE permanece en F08. No se omiten requisitos de documentación porque la rúbrica los agrupe en una sola fila.
+O1, O2 y O3 se registran como **No aplica**. SSE permanece en F08. No se omiten requisitos de documentación porque la rúbrica los agrupe en una sola fila.
 
 ### Definición de terminado
 
@@ -488,9 +488,9 @@ O1, O2 y O3 se registran como **No aplica** por decisión del alumno. SSE perman
 - [ ] OCI HTTPS instalable, datos persistentes y Windows/macOS/Linux verificados con límites de soporte.
 - [ ] Tres disparadores, versiones y dos PR de ID41 conforme a la guía: entrega y main posterior verificados por separado, con diferencias respecto a rúbrica documentadas y publicación autorizada.
 - [ ] Documentación/capturas/vídeo/seguimiento/IA/changelog actuales; 31 criterios con evidencia, O1–O3 N/A.
-- [ ] Revisión del alumno y entregas autorizadas; completar un fragmento no cierra la fase.
+- [ ] Revisión final y entregas verificadas; completar un fragmento no cierra la fase.
 
-Crear/publicar esta spec deja las casillas abiertas. El alumno aprobó y autorizó el 5 de octubre de 2026 la publicación de 12 padres y 60 subissues, con 107 bloqueos nativos. Las tareas y sus relaciones se consultan en GitHub desde la [issue #60](https://github.com/codeurjc-students/2026-INFRACTURE/issues/60); el orden global también se conserva al final de esta spec. Publicar los tickets no autoriza implementación, entrega Git, release ni cierre de la fase.
+Crear/publicar esta spec deja las casillas abiertas. El 5 de octubre de 2026 se publicaron 12 padres y 60 subissues, con 107 bloqueos nativos. Las tareas y sus relaciones se consultan en GitHub desde la [issue #60](https://github.com/codeurjc-students/2026-INFRACTURE/issues/60); el orden global también se conserva al final de esta spec. Publicar los tickets no autoriza implementación, entrega Git, release ni cierre de la fase.
 
 ### Orden recomendado de implementación
 

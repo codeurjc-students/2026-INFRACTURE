@@ -25,13 +25,13 @@ Infracture es una aplicación privada detrás de un login: un lienzo, formulario
 | Modo framework con SSR | Exige un servidor Node en la distribución, junto a Spring, y que ese servidor reenvíe las cookies de sesión en cada carga. Aporta SEO y primera pintura más rápida, que una aplicación privada no necesita. |
 | Modo declarativo (`<BrowserRouter>`) | No tiene loaders ni actions, ni tipos generados por ruta. Cada página tendría que gestionar a mano la carga, los errores y la revalidación. |
 | Modo datos sin el plugin de Vite | Tiene loaders, pero pierde la definición de rutas en fichero, la división automática del código y `react-router typegen`. |
-| Next.js | Está pensado alrededor del renderizado en servidor y de su propio servidor Node. Además, el alumno ya conocía React Router por un proyecto anterior. |
+| Next.js | Está pensado alrededor del renderizado en servidor y de su propio servidor Node. Además, ya se contaba con experiencia previa con React Router. |
 
 Se acepta que la primera carga muestre un estado de carga mientras llegan los datos, y que ninguna página tenga contenido sin JavaScript. A cambio, el frontend son ficheros estáticos que Spring puede servir. Solo hay una aplicación que valida la sesión, y las pruebas de rutas montan cada página en un router en memoria con Vitest.
 
 ## Aplicación
 
-Concreta ID02 de la [spec](../PHASE_3_SPEC.md#arquitectura-y-vocabulario). El alumno creó el proyecto y activó el modo SPA en el commit `16cb6ad` (#39), según la entrada AI-2026-09-05-020 del [registro de uso de IA](../AI_USAGE.md). Las rutas están en [`app/routes.ts`](../../frontend/app/routes.ts) y [`app/routes/`](../../frontend/app/routes), y el flujo está descrito en la [guía de desarrollo](../development-guide.md#arquitectura) y en el [mapa del código](../CODE_MAP.md#cómo-está-organizado). Las pruebas de [`frontend/test/routes`](../../frontend/test/routes) cubren cada ruta con su `clientLoader`.
+Concreta ID02 de la [spec](../PHASE_3_SPEC.md#arquitectura-y-vocabulario). El proyecto se creó con el modo SPA activado en el commit `16cb6ad` (#39), según la entrada AI-2026-09-05-020 del [registro de uso de IA](../AI_USAGE.md). Las rutas están en [`app/routes.ts`](../../frontend/app/routes.ts) y [`app/routes/`](../../frontend/app/routes), y el flujo está descrito en la [guía de desarrollo](../development-guide.md#arquitectura) y en el [mapa del código](../CODE_MAP.md#cómo-está-organizado). Las pruebas de [`frontend/test/routes`](../../frontend/test/routes) cubren cada ruta con su `clientLoader`.
 
 ## Referencias
 

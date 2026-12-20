@@ -33,7 +33,7 @@ Las funcionalidades se agrupan en tres niveles de prioridad. En cada tabla se in
 
 ## Funcionalidad avanzada
 
-La consulta, creación, edición, publicación, retirada y realización de laboratorios pertenecen íntegramente a este nivel. Quedan fuera del alcance básico de Fase 3, según la decisión del alumno del 2 de octubre de 2026.
+La consulta, creación, edición, publicación, retirada y realización de laboratorios pertenecen íntegramente a este nivel. Quedan fuera del alcance básico de Fase 3 según el ajuste de alcance del 2 de octubre de 2026.
 
 | Funcionalidad | Tipo de usuario | Descripción |
 | --- | --- | --- |

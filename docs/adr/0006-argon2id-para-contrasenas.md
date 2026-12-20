@@ -25,7 +25,7 @@ Para consultar la lista de contraseñas bloqueadas y comparar con los datos de l
 
 La implementación requiere Bouncy Castle. La lista local permite validar sin Internet y conserva su procedencia y licencia; su contenido necesita actualización y no cubre todas las filtraciones posibles.
 
-Las reglas de composición son restricciones de producto solicitadas por el alumno. OWASP y NIST recomiendan no exigir mezclas de tipos de caracteres; la política de composición del proyecto se aparta de esa recomendación.
+Las reglas de composición son restricciones de producto definidas para el proyecto. OWASP y NIST recomiendan no exigir mezclas de tipos de caracteres; la política de composición del proyecto se aparta de esa recomendación.
 
 La configuración está en [EncoderConfig](../../backend/src/main/java/es/codeurjc/infracture/security/EncoderConfig.java) y la política en [PasswordPolicy](../../backend/src/main/java/es/codeurjc/infracture/identity/application/PasswordPolicy.java). El controlador y el formulario de registro siguen pendientes.
 
