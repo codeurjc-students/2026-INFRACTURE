@@ -31,12 +31,13 @@ test("registers, signs out and returns to a private page after signing in again"
     await page.getByRole("button", { name: "Create account" }).click();
 
     await expect(page).toHaveURL("/");
-    await expect(page.getByRole("link", { name: account.displayName })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Your account" })).toBeVisible();
     expect((await sessionCookies(page)).map(({ name, httpOnly }) => [name, httpOnly]).sort())
       .toEqual([["AuthToken", true], ["RefreshToken", true]]);
   });
 
   await test.step("Sign out, clear the session cookies and reject private requests", async () => {
+    await page.getByRole("link", { name: "Your account" }).click();
     await page.getByRole("button", { name: "Sign out" }).click();
 
     await expect(page).toHaveURL("/login");
@@ -165,7 +166,7 @@ test("edits the profile and credentials, then signs in with the new data", async
   });
 
   await test.step("Sign out and sign in with the new data", async () => {
-    await page.goto("/");
+    await page.goto("/account");
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page).toHaveURL("/login");
     await page.getByLabel("Email", { exact: true }).fill(newEmail);

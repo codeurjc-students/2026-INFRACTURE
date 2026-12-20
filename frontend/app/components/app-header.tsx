@@ -14,7 +14,12 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
 
 // Full-width app bar: DOM order follows desktop visual order (logo → nav → account/sign in).
 // Below md the nav wraps onto row 2 and the bar stays non-sticky so it never covers focused content.
-export default function AppHeader() {
+// The landing passes its own className to lay the same bar over the hero.
+export default function AppHeader({
+  className = "border-b bg-background md:sticky md:top-0",
+}: {
+  className?: string;
+}) {
   const inAdminSection = Boolean(useMatch("/admin/*"));
   const privateUser = useRouteLoaderData<typeof privateLoader>(
     "routes/private-layout",
@@ -25,7 +30,7 @@ export default function AppHeader() {
   const user = privateUser ?? publicUser ?? null;
 
   return (
-    <header className="z-10 border-b bg-background md:sticky md:top-0">
+    <header className={`z-10 ${className}`}>
       <div className="mx-auto grid max-w-7xl grid-cols-[1fr_auto] items-center gap-x-4 px-4 sm:px-6 md:h-14 md:grid-cols-[1fr_auto_1fr]">
         <Link
           to="/"
@@ -62,7 +67,7 @@ export default function AppHeader() {
             </NavLink>
           )}
           <NavLink to="/catalogue" className={navLinkClass}>
-            Component catalogue
+            Catalogue
           </NavLink>
         </nav>
         {user ? (
@@ -82,7 +87,8 @@ export default function AppHeader() {
             className={buttonVariants({
               variant: "outline",
               size: "sm",
-              className: "col-start-2 row-start-1 justify-self-end md:col-start-3",
+              className:
+                "col-start-2 row-start-1 justify-self-end md:col-start-3",
             })}
           >
             Sign in

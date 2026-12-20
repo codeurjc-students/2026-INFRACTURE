@@ -32,7 +32,7 @@ export default function ProjectCover({
           onError={() => setFailedUrl(url)}
         />
       ) : (
-        <Logo markOnly className="h-12 w-auto text-connection" />
+        <Logo part="mark" className="h-12 w-auto text-connection" />
       )}
     </div>
   );

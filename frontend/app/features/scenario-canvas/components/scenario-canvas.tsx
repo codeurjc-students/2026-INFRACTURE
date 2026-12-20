@@ -887,7 +887,7 @@ function Editor({
           aria-label="Infracture home"
           className="grid size-9 shrink-0 place-items-center rounded-md text-foreground active:scale-[0.96] pointer-fine:hover:bg-accent motion-safe:transition-[background-color,scale] motion-safe:duration-150"
         >
-          <Logo markOnly className="h-[18px] w-auto" />
+          <Logo part="mark" className="h-[18px] w-auto" />
         </Link>
         <nav
           aria-label="Breadcrumb"

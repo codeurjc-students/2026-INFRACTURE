@@ -1,6 +1,7 @@
 import type { Route } from "./+types/account";
-import { redirect, useRouteLoaderData } from "react-router";
+import { Form, redirect, useRouteLoaderData } from "react-router";
 import AppHeader from "~/components/app-header";
+import { Button } from "~/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
 import {
@@ -90,7 +91,14 @@ export default function AccountRoute() {
       <AppHeader />
       <div className="mx-auto max-w-7xl px-4 pb-20 sm:px-6">
         <main className="flex max-w-3xl flex-col gap-6 pt-8">
-          <h1 className="type-headline">Your account</h1>
+          <div className="flex items-center justify-between gap-4">
+            <h1 className="type-headline">Your account</h1>
+            <Form method="post" action="/logout">
+              <Button type="submit" variant="outline">
+                Sign out
+              </Button>
+            </Form>
+          </div>
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-3 rounded-xl border bg-card p-5 type-body sm:p-6">
             <dt className="text-muted-foreground">Name</dt>
             <dd className="[overflow-wrap:anywhere]">{user.displayName}</dd>

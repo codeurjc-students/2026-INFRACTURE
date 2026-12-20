@@ -8,6 +8,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Added
 
+- Landing page at `/` that explains Infracture with an interactive example scenario, the six components, the health states and sample runs. It links to sign-up, discovery and the catalogue, or to your projects and history when signed in. The whole app uses a dark theme.
 - User accounts: sign up, sign in and sign out. Signing up signs you in automatically.
 - A session lasts 7 days and the web app renews it on its own in the meantime. Restarting the backend ends all sessions.
 - Account page at `/account` to view and edit your name, username, email and password. Changing the email or password signs you out on your other devices.

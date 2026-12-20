@@ -72,7 +72,7 @@ test("connects actor navigation, recovers from 404, 403 and 500 errors, and pres
       page.getByRole("link", { name: "Open component catalogue" }),
     ).toHaveAttribute("href", "/catalogue");
     await expect(
-      page.getByRole("link", { name: "Administration" }),
+      page.getByRole("link", { name: "Admin", exact: true }),
     ).toHaveCount(0);
   });
 
@@ -161,10 +161,10 @@ test("connects actor navigation, recovers from 404, 403 and 500 errors, and pres
 test("supports narrow mobile widths and keyboard navigation across header, catalogue and scenario canvas", async ({
   page,
 }, testInfo) => {
-  await test.step("Admin header fits at 360px, 390px and 640px without hiding Component catalogue or overflowing", async () => {
+  await test.step("Admin header fits at 360px, 390px and 640px without hiding Catalogue or overflowing", async () => {
     await signInAsAdmin(page);
     await expect(
-      page.getByRole("link", { name: "Administration" }),
+      page.getByRole("link", { name: "Admin", exact: true }),
     ).toHaveAttribute("href", "/admin/accounts");
 
     await page.goto("/catalogue");
@@ -178,7 +178,7 @@ test("supports narrow mobile widths and keyboard navigation across header, catal
         "Projects",
         "History",
         "Admin",
-        "Component catalogue",
+        "Catalogue",
       ]) {
         const link = mainNav.getByRole("link", { name, exact: true });
         await expect(link).toBeVisible();
