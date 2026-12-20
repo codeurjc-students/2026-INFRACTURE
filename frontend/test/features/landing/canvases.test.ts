@@ -19,7 +19,7 @@ function section() {
   return element;
 }
 
-function globe(reduceMotion: boolean) {
+function globe(reduceMotion: boolean, onFault = vi.fn()) {
   const canvas = document.createElement("canvas");
   canvas.getBoundingClientRect = () => new DOMRect(0, 0, 400, 300);
   return mountGlobe({
@@ -28,6 +28,7 @@ function globe(reduceMotion: boolean) {
     copy: section(),
     header: section(),
     reduceMotion,
+    onFault,
   });
 }
 
@@ -74,7 +75,7 @@ afterEach(() => {
 
 describe("landing canvases", () => {
   it("draws the globe while it is visible and stops when it unmounts", () => {
-    const unmount = globe(false);
+    const { unmount } = globe(false);
     vi.advanceTimersByTime(2000);
     const drawn = drawing.calls.clearRect;
     expect(drawn).toBeGreaterThan(1);
@@ -86,13 +87,32 @@ describe("landing canvases", () => {
   });
 
   it("draws a still globe with reduced motion", () => {
-    const unmount = globe(true);
+    const { unmount } = globe(true);
     vi.advanceTimersByTime(500);
     const drawn = drawing.calls.clearRect;
     expect(drawn).toBeGreaterThan(0);
 
     vi.advanceTimersByTime(2000);
     expect(drawing.calls.clearRect).toBe(drawn);
+    unmount();
+  });
+
+  it("reports the city that fails and recovers it on demand", () => {
+    const onFault = vi.fn();
+    const { toggle, unmount } = globe(false, onFault);
+    vi.advanceTimersByTime(2000);
+    expect(onFault).toHaveBeenLastCalledWith(
+      expect.objectContaining({ city: "Frankfurt" }),
+    );
+    expect(onFault.mock.lastCall![0].affected).toBeGreaterThan(0);
+
+    toggle();
+    expect(onFault).toHaveBeenLastCalledWith(
+      expect.objectContaining({ city: null }),
+    );
+
+    toggle();
+    expect(onFault.mock.lastCall![0].city).not.toBeNull();
     unmount();
   });
 

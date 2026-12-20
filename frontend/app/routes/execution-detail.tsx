@@ -176,12 +176,10 @@ export default function ExecutionDetailRoute({
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-2.5">
-                        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent">
-                          <ComponentIcon
-                            type={component.type}
-                            className="size-4"
-                          />
-                        </span>
+                        <ComponentIcon
+                          type={component.type}
+                          className="h-12 w-14"
+                        />
                         <div>
                           <h3 className="font-display text-base font-semibold">
                             {component.name}

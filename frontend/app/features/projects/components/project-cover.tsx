@@ -20,7 +20,7 @@ export default function ProjectCover({
     <div
       aria-hidden="true"
       className={cn(
-        "grid grid-rows-1 place-items-center overflow-hidden rounded-[8px] border border-border/60 bg-background",
+        "grid grid-rows-1 place-items-center overflow-hidden rounded-lg bg-card",
         className,
       )}
     >
@@ -28,7 +28,7 @@ export default function ProjectCover({
         <img
           src={url}
           alt=""
-          className="size-full object-contain"
+          className="size-full object-cover motion-safe:transition-[scale] motion-safe:duration-500 motion-safe:ease-out pointer-fine:group-hover:scale-[1.03]"
           onError={() => setFailedUrl(url)}
         />
       ) : (

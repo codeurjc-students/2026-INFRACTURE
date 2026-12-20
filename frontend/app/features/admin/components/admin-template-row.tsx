@@ -202,7 +202,7 @@ export default function AdminTemplateRow({
     >
       <div className="grid grid-cols-1 items-center gap-x-4 gap-y-2 md:grid-cols-[minmax(0,1.2fr)_10rem_minmax(0,1.1fr)_9.5rem]">
         <div className="flex min-w-0 items-center gap-3">
-          <ComponentIcon type={template.type} className="size-9 rounded-lg" />
+          <ComponentIcon type={template.type} className="h-11 w-13" />
           <div className="min-w-0 flex-1">
             {editingName ? (
               <form

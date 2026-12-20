@@ -132,10 +132,10 @@
 
 @utility type-headline {
   font-family: var(--font-display);
-  font-size: 2rem;
-  line-height: 1.15;
-  font-weight: 660;
-  letter-spacing: -0.025em;
+  font-size: clamp(2.25rem, 1.5rem + 2.6vw, 4rem);
+  line-height: 1;
+  font-weight: 680;
+  letter-spacing: -0.04em;
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
@@ -194,6 +194,74 @@
       translate: 0 4px;
     }
   }
+}
+
+/* Component drawings (machine.tsx): cold metal at rest, and the colour of the state when there is one. */
+.machine {
+  --m-face: #45455c;
+  --m-lit: #5a5a76;
+  --m-side: #262348;
+  --m-top: #66667f;
+  --m-edge: #a3a3bb;
+  --m-hollow: #12121d;
+  --m-line: #80809a;
+  --m-light: #f3f3f7;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+
+  .f { fill: var(--m-face); }
+  .h { fill: var(--m-lit); }
+  .s { fill: var(--m-side); }
+  .p { fill: var(--m-top); }
+  .g { fill: var(--m-hollow); }
+  .c { fill: var(--m-lit); }
+  .m { fill: var(--m-line); }
+  .l { fill: var(--m-light); }
+  .e { stroke: var(--m-edge); stroke-width: 1.5; }
+  .v { stroke: var(--m-line); stroke-width: 2; }
+  .k { stroke: var(--m-side); stroke-width: 2; }
+  .t { stroke: var(--m-line); stroke-width: 5; }
+  .a { stroke: var(--m-light); stroke-width: 5; }
+  .w { stroke: var(--m-line); stroke-width: 2.5; }
+}
+[data-tone="failed"] .machine,
+[data-health="failed"] .machine {
+  --m-face: #b40f43;
+  --m-lit: #ef3a70;
+  --m-side: #5c0a26;
+  --m-top: #ff7a98;
+  --m-edge: #ffc2cf;
+  --m-hollow: #3d0619;
+  --m-line: #ff8ea8;
+}
+
+/* The dotted ground under a machine, cold like the far side of the globe. */
+.machine-stage {
+  position: relative;
+  background: #12121e;
+}
+.machine-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    120% 100% at 50% 120%,
+    #5b35a3 0 34%,
+    #33419a 34% 56%,
+    #27508f 56% 76%,
+    #1d2b4d 76%
+  );
+  mask: radial-gradient(circle, #000 1.7px, transparent 2.2px) 0 0 / 8px 8px;
+}
+
+/* The length of a run in history: rows of dots like the globe's, in the colour of its result. */
+.run-dots {
+  block-size: 24px;
+  inline-size: round(up, var(--share), 8px);
+  max-inline-size: 100%;
+  background: radial-gradient(circle, currentColor 2.6px, transparent 3.1px) 0 0 /
+    8px 8px;
 }
 
 /* Requests travelling into the load's target. At rest they sit along the lane; they only move while k6

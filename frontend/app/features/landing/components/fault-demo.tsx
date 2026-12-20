@@ -395,7 +395,7 @@ export default function FaultDemo() {
                   <li key={type}>
                     <ComponentIcon
                       type={type}
-                      className="size-5 bg-transparent text-muted-foreground"
+                      className="h-7 w-8"
                     />
                     {formatComponentType(type)}
                   </li>

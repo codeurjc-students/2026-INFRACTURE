@@ -1,24 +1,5 @@
-import {
-  BoxIcon,
-  CpuIcon,
-  DatabaseIcon,
-  LayersIcon,
-  Rows3Icon,
-  ServerIcon,
-  SplitIcon,
-  type LucideIcon,
-} from "lucide-react";
 import { cn } from "cn";
-
-// Each component type is recognised by its icon and name, never by a colour (DESIGN.md).
-const ICONS: Record<string, LucideIcon> = {
-  HTTP_SERVICE: ServerIcon,
-  WORKER: CpuIcon,
-  POSTGRESQL: DatabaseIcon,
-  REDIS: LayersIcon,
-  RABBITMQ: Rows3Icon,
-  LOAD_BALANCER: SplitIcon,
-};
+import Machine from "~/components/machine";
 
 const TYPE_LABELS: Record<string, string> = {
   HTTP_SERVICE: "HTTP Service",
@@ -33,7 +14,7 @@ export function formatComponentType(type: string): string {
   return TYPE_LABELS[type] ?? type;
 }
 
-// The type icon in a neutral square. Unknown types get a generic box.
+// The drawing of the type at icon size. Each type is recognised by its shape and name, never by a colour.
 export default function ComponentIcon({
   type,
   className,
@@ -41,16 +22,5 @@ export default function ComponentIcon({
   type: string;
   className?: string;
 }>) {
-  const Icon = ICONS[type] ?? BoxIcon;
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-foreground",
-        className,
-      )}
-    >
-      <Icon className="size-4" strokeWidth={1.6} />
-    </span>
-  );
+  return <Machine type={type} className={cn("h-8 w-9.5", className)} />;
 }

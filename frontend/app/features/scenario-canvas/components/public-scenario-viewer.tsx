@@ -40,6 +40,7 @@ import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
 import type { ScenarioDTO } from "~/features/projects/model/ScenarioDTO";
 import {
   BOARD_EXTENT,
+  VIEW_EXTENT,
   CRUMB_LINK,
   FLOW_THEME,
   nodePorts,
@@ -578,7 +579,7 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
             edgesFocusable
             deleteKeyCode={null}
             nodeExtent={BOARD_EXTENT}
-            translateExtent={BOARD_EXTENT}
+            translateExtent={VIEW_EXTENT}
             minZoom={minZoom}
             maxZoom={1.5}
             attributionPosition="top-right"
@@ -650,7 +651,7 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
                 className="flex flex-col gap-5"
               >
                 <PanelHeader
-                  icon={<ComponentIcon type={selectedComponent.type} />}
+                  icon={<ComponentIcon type={selectedComponent.type} className="h-14 w-16.5" />}
                   caption={
                     templatesByKey.get(selectedComponent.templateKey)?.name ??
                     formatComponentType(selectedComponent.type)
@@ -803,7 +804,7 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
                         >
                           <ComponentIcon
                             type={component.type}
-                            className="size-7"
+                            className="h-10! w-12!"
                           />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-sm font-medium text-foreground">

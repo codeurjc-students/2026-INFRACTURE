@@ -219,90 +219,175 @@ html:has(.landing) {
     height: 100%;
   }
   .hero-copy {
-    position: absolute;
+    position: relative;
     z-index: 1;
-    top: clamp(130px, 21vh, 220px);
-    left: 0;
-    right: 0;
+    padding-block-start: clamp(96px, 13svh, 140px);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: clamp(2rem, 5vw, 6rem);
+    align-items: start;
     pointer-events: none;
   }
-  .hero-copy > .inner {
-    max-width: min(54rem, 62vw);
-    display: grid;
-    gap: 0;
-  }
-  @media (max-width: 1000px) {
-    .hero-copy > .inner {
-      max-width: none;
-    }
-  }
-  .hero-copy .inner > * {
+  .hero-copy > * {
     pointer-events: auto;
   }
   .hero h1 {
-    font-size: var(--step-display);
-    line-height: 0.95;
-    letter-spacing: -0.045em;
-    font-weight: 640;
+    font-size: clamp(3rem, 8.9vw, 10.5rem);
+    line-height: 0.9;
+    letter-spacing: -0.05em;
+    font-weight: 700;
     font-variation-settings: var(--voice-sharp);
     margin-left: -0.05em;
+    white-space: nowrap;
   }
-  .lines .line {
+  /* Both pieces follow the same crack. The upper one overlaps it slightly so no seam shows while closed. */
+  .fracture {
+    display: grid;
+  }
+  .fracture .piece {
+    grid-area: 1 / 1;
+    display: block;
+    padding: 0.06em 0.08em 0.14em 0;
+  }
+  .fracture .upper {
+    clip-path: polygon(
+      -2% -5%, 104% -5%, 104% 20.6%, 88% 34.6%, 83% 29.6%, 66% 50.6%,
+      59.5% 45.6%, 44% 66.6%, 37% 60.6%, 19% 84.6%, 12% 79.6%, -2% 99%
+    );
+  }
+  .fracture .lower {
+    clip-path: polygon(
+      104% 20%, 88% 34%, 83% 29%, 66% 50%, 59.5% 45%, 44% 66%, 37% 60%,
+      19% 84%, 12% 79%, -2% 98.4%, -2% 112%, 104% 112%
+    );
+    transform-origin: 0 100%;
+    transition: transform 520ms var(--ease-out);
+  }
+  [data-broken="true"] .lower {
+    transform: translate(-0.035em, 0.06em);
+  }
+  .lines .line,
+  .fracture .line {
     display: block;
     overflow: clip;
-    padding-bottom: 0.1em;
-    margin-bottom: -0.1em;
+    overflow-clip-margin: 0.04em;
+    padding-bottom: 0.12em;
+    margin-bottom: -0.12em;
   }
-  .lines [data-line] {
-    display: block;
+  .fracture [data-line] {
+    display: inline-block;
+  }
+  .hero-side {
+    padding-block-start: 0.6rem;
+    max-width: 24rem;
   }
   .hero .lead {
-    margin-top: 36px;
-    max-width: 34ch;
-    color: var(--ink);
+    font-size: clamp(1.125rem, 0.9rem + 0.65vw, 1.5rem);
+    line-height: 1.38;
+    letter-spacing: -0.01em;
   }
   .hero .ctas {
-    margin-top: 36px;
-    display: flex;
-    gap: 28px;
-    align-items: center;
-    flex-wrap: wrap;
+    margin-top: 28px;
   }
   .hero-foot {
     position: absolute;
     z-index: 1;
-    left: 0;
-    right: 0;
+    inset-inline: 0;
     bottom: 28px;
+    display: grid;
+    gap: 4px;
     pointer-events: none;
-    display: flex;
-    justify-content: space-between;
-    align-items: end;
     font-size: var(--step-small);
-    color: var(--ink-muted);
+    line-height: 1.45;
   }
   .hero-foot p {
-    max-width: 30ch;
+    /* Lines up with the text of the switch, past its knob. */
+    margin-inline-start: 84px;
+    margin-block-start: -20px;
+    max-width: 34ch;
+  }
+  .fault-switch {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 16px;
+    padding: 0 0 18px;
+    justify-self: start;
+    border-radius: 34px;
+    font-size: clamp(1.125rem, 0.9rem + 0.65vw, 1.5rem);
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    cursor: pointer;
+  }
+  .fault-switch .knob {
+    display: grid;
+    place-items: center;
+    inline-size: 68px;
+    block-size: 68px;
+    border-radius: 50%;
+    background: var(--failed-fill);
+    color: var(--on-failed);
+    transition:
+      background-color var(--t-hover) ease,
+      scale var(--t-press) ease;
+  }
+  [data-broken="true"] .fault-switch .knob {
+    background: var(--ink);
+    color: var(--ground);
+  }
+  .fault-switch:active .knob {
+    scale: 0.94;
+  }
+  .fault-switch .knob {
+    margin-block-end: -18px;
+  }
+  .fault-switch svg {
+    inline-size: 26px;
+    block-size: 26px;
+    stroke-width: 2.2;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .fault-switch:hover .knob {
+      background: color-mix(in oklch, var(--failed-fill) 86%, white);
+    }
+    [data-broken="true"] .fault-switch:hover .knob {
+      background: color-mix(in oklch, var(--ink) 86%, var(--ground));
+    }
+  }
+  @media (max-width: 1000px) {
+    .hero-copy {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: 20px;
+    }
+    .hero h1 {
+      font-size: min(11.5vw, 7rem);
+    }
+    .hero-side {
+      max-width: 34rem;
+      padding: 0;
+    }
   }
   @media (max-width: 760px) {
     .hero {
-      min-height: 720px;
+      min-height: 820px;
     }
     /* Below the app bar, which takes two rows here. */
     .hero-copy {
-      top: 136px;
-    }
-    .hero-copy > .inner {
-      max-width: none;
-    }
-    .hero .lead {
-      margin-top: 24px;
+      padding-block-start: 124px;
     }
     .hero .ctas {
-      margin-top: 28px;
+      margin-top: 20px;
     }
     .hero-foot {
-      display: none;
+      bottom: 20px;
+    }
+    .hero-foot p {
+      margin-inline-start: 72px;
+      margin-block-start: -14px;
+    }
+    .fault-switch .knob {
+      inline-size: 56px;
+      block-size: 56px;
     }
   }
 
@@ -711,20 +796,9 @@ html:has(.landing) {
     min-width: 0;
   }
   .node-icon {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
-    background: var(--surface-selected);
-    transition:
-      background-color var(--temp),
-      color var(--temp);
-  }
-  .node-icon .ico {
-    font-size: 16px;
-    stroke-width: 1.7;
+    width: 42px;
+    height: 36px;
+    margin-inline-start: -4px;
   }
   .node-names {
     display: grid;
@@ -801,9 +875,6 @@ html:has(.landing) {
   .node[data-health="failed"] .node-type {
     color: rgb(255 255 255 / 0.84);
   }
-  .node[data-health="failed"] .node-icon {
-    background: rgb(26 26 35 / 0.22);
-  }
   .node[data-health="degraded"] {
     background: var(--degraded-fill);
     border-color: var(--degraded-fill);
@@ -811,9 +882,6 @@ html:has(.landing) {
   }
   .node[data-health="degraded"] .node-type {
     color: rgb(26 26 35 / 0.72);
-  }
-  .node[data-health="degraded"] .node-icon {
-    background: rgb(26 26 35 / 0.12);
   }
   .node::after {
     content: "";
@@ -834,10 +902,6 @@ html:has(.landing) {
   .node[data-health="paused"] .node-state,
   .node[data-health="paused"] .node-name {
     color: var(--ink-muted);
-  }
-  .ifx[data-mode="draft"] .node .node-icon {
-    background: transparent;
-    box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--ink) 18%, transparent);
   }
   @media (hover: hover) and (pointer: fine) {
     .node[data-health="healthy"]:hover {

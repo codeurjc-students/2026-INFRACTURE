@@ -1,10 +1,12 @@
 import { CircleAlertIcon } from "lucide-react";
 import { useState } from "react";
+import Machine from "~/components/machine";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
 import type { PageDTO } from "~/shared/model/PageDTO";
 import { getComponentTemplates } from "../api/component-template-service";
+import { summariseComponent } from "../component-summary";
 import type { ComponentTemplateDTO } from "../model/ComponentTemplateDTO";
 
 interface ComponentCatalogueProps {
@@ -49,16 +51,13 @@ export default function ComponentCatalogue({
 
   return (
     <section aria-labelledby="component-catalogue-heading">
-      <div className="mb-8 flex flex-col gap-3 border-b pb-6 sm:mb-10 sm:pb-8">
-        <p className="font-mono type-caption uppercase tracking-wider text-muted-foreground">
-          Infrastructure building blocks
-        </p>
+      <div className="flex flex-col gap-4 pb-10 sm:pb-14">
         <h1 id="component-catalogue-heading" className="type-headline">
           Component catalogue
         </h1>
-        <p className="max-w-[54ch] type-title text-muted-foreground">
-          Choose from the component templates currently available in the
-          platform catalogue.
+        <p className="max-w-[46ch] type-title text-muted-foreground">
+          The machines you can wire together. Each one becomes a real container
+          when you run the scenario.
         </p>
       </div>
 
@@ -69,26 +68,31 @@ export default function ComponentCatalogue({
           </p>
         </section>
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {componentTemplates.map((template) => (
             <li
               key={template.key}
-              className="rounded-xl border bg-card p-5"
+              className="flex flex-col overflow-clip rounded-xl bg-card p-5 sm:p-6"
             >
-              <h2 className="type-title text-foreground">{template.name}</h2>
-              <dl className="mt-4 space-y-3 type-small">
-                <div>
-                  <dt className="text-muted-foreground">Type</dt>
-                  <dd className="mt-0.5 font-medium text-foreground">
-                    {template.type}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Key</dt>
-                  <dd className="mt-0.5 font-mono text-foreground">
-                    {template.key}
-                  </dd>
-                </div>
+              <div className="machine-stage -mx-5 -mt-5 grid h-60 place-items-center sm:-mx-6 sm:-mt-6">
+                <Machine
+                  type={template.type}
+                  className="relative h-44 w-auto"
+                />
+              </div>
+              <h2 className="pt-6 font-display text-2xl leading-[1.15] font-[640] tracking-[-0.025em]">
+                {template.name}
+              </h2>
+              <p className="pt-2 pb-5 text-[15px] leading-[1.45] text-muted-foreground">
+                {summariseComponent(template.type)}
+              </p>
+              <dl className="mt-auto grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 type-small">
+                <dt className="text-muted-foreground">Type</dt>
+                <dd className="font-mono">{template.type}</dd>
+                <dt className="text-muted-foreground">Key</dt>
+                <dd className="font-mono [overflow-wrap:anywhere]">
+                  {template.key}
+                </dd>
               </dl>
             </li>
           ))}

@@ -1,13 +1,19 @@
-import { useEffect, useRef, type CSSProperties } from "react";
+import { RotateCcwIcon, ZapIcon } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link, useRouteLoaderData } from "react-router";
 import Logo from "~/components/logo";
 import { buttonVariants } from "~/components/ui/button";
 import ComponentParts from "~/features/landing/components/component-parts";
 import FaultDemo from "~/features/landing/components/fault-demo";
+import FracturedHeading from "~/features/landing/components/fractured-heading";
 import LandingHeader from "~/features/landing/components/landing-header";
 import RunsBoard from "~/features/landing/components/runs-board";
 import StateList from "~/features/landing/components/state-list";
-import { mountGlobe } from "~/features/landing/globe";
+import {
+  mountGlobe,
+  type Globe,
+  type GlobeFault,
+} from "~/features/landing/globe";
 import { mountHorizon } from "~/features/landing/horizon";
 import { prefersReducedMotion, useReveal } from "~/features/landing/use-reveal";
 import type { clientLoader as publicLoader } from "~/routes/public-layout";
@@ -43,21 +49,25 @@ export default function Home() {
   const heroRef = useRef<HTMLElement>(null);
   const copyRef = useRef<HTMLDivElement>(null);
   const globeRef = useRef<HTMLCanvasElement>(null);
+  const globe = useRef<Globe>(null);
+  const [fault, setFault] = useState<GlobeFault>({ city: null, affected: 0 });
   const horizonRef = useRef<HTMLCanvasElement>(null);
   useReveal(pageRef);
 
   useEffect(() => {
     const reduceMotion = prefersReducedMotion();
-    const unmountGlobe = mountGlobe({
+    const mounted = mountGlobe({
       hero: heroRef.current!,
       canvas: globeRef.current!,
       copy: copyRef.current!,
       header: pageRef.current!.querySelector("header")!,
       reduceMotion,
+      onFault: setFault,
     });
+    globe.current = mounted;
     const unmountHorizon = mountHorizon(horizonRef.current!, reduceMotion);
     return () => {
-      unmountGlobe();
+      mounted.unmount();
       unmountHorizon();
     };
   }, []);
@@ -67,25 +77,19 @@ export default function Home() {
       <meta name="theme-color" content="#0f0f19" />
       <LandingHeader />
       <main>
-        <section className="hero" ref={heroRef} aria-labelledby="hero-heading">
+        <section
+          className="hero"
+          ref={heroRef}
+          data-broken={fault.city !== null}
+          aria-labelledby="hero-heading"
+        >
           <canvas ref={globeRef} aria-hidden="true" />
           <div className="hero-copy wrap" ref={copyRef}>
-            <div className="inner">
-              <h1 className="lines" id="hero-heading">
-                <span className="line">
-                  <span data-line style={step(0)}>
-                    Break it before
-                  </span>
-                </span>{" "}
-                <span className="line">
-                  <span data-line style={step(1)}>
-                    production does.
-                  </span>
-                </span>
-              </h1>
+            <FracturedHeading />
+            <div className="hero-side">
               <p className="lead" data-load style={delay(460)}>
-                Design a distributed system, run it on Docker on your own
-                machine, then inject a fault and watch every dependency react.
+                Draw a distributed system, run it on your own machine and stop
+                one part of it. Then watch who notices.
               </p>
               <div className="ctas" data-load style={delay(540)}>
                 {user ? (
@@ -97,15 +101,24 @@ export default function Home() {
                     Start a project
                   </Link>
                 )}
-                <a className="link" href="#demo">
-                  Watch it fail
-                </a>
               </div>
             </div>
           </div>
-          <div className="hero-foot wrap" aria-hidden="true">
+          <div className="hero-foot wrap" data-load style={delay(900)}>
+            <button
+              type="button"
+              className="fault-switch"
+              onClick={() => globe.current?.toggle()}
+            >
+              <span className="knob" aria-hidden="true">
+                {fault.city ? <RotateCcwIcon /> : <ZapIcon />}
+              </span>
+              {fault.city ? `Bring ${fault.city} back` : "Break a city"}
+            </button>
             <p>
-              Simulated requests between 25 cities. Click one to send a burst.
+              {fault.city
+                ? `${fault.affected} more cities feel it. Click any of them to break it instead.`
+                : "Every city answers. Click any of them to break it."}
             </p>
           </div>
         </section>

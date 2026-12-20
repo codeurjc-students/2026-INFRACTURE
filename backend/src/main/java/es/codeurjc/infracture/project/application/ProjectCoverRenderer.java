@@ -1,15 +1,23 @@
 package es.codeurjc.infracture.project.application;
 
 import es.codeurjc.infracture.catalog.domain.ComponentType;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.ToDoubleFunction;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
-// Renders a themed SVG thumbnail directly from the persisted scenario graph.
+// Draws the cover of a project from the persisted scenario graph: each component is a machine (the same
+// drawings as machine.tsx in the frontend) over a dotted ground that is warmer the more components there are.
 // The SVG adapts to light and dark system themes via prefers-color-scheme using DESIGN.md tokens,
 // stays sharp at any density, and XML-escapes every persisted label.
 @Component
@@ -19,43 +27,47 @@ public class ProjectCoverRenderer {
     static final int HEIGHT = 400;
     static final int MAX_BYTES = 256 * 1024;
 
-    private static final double NODE_WIDTH = 224.0;
-    private static final double NODE_HEIGHT = 114.0;
-    private static final double HANDLE_RADIUS = 4.0;
+    // A machine is drawn in a 180 by 154 box with its name below.
+    private static final double NODE_WIDTH = 180.0;
+    private static final double NODE_HEIGHT = 186.0;
+    private static final double MACHINE_MIDDLE = 78.0;
+    // The canvas leaves wide gaps between nodes; a cover closes them so the machines stay large.
+    private static final double MAX_GAP_X = 228.0;
+    private static final double MAX_GAP_Y = 188.0;
+    // Wires start and end behind the machines, which are drawn later.
+    private static final double WIRE_OUT = 130.0;
+    private static final double WIRE_IN = 50.0;
     private static final double SELF_LOOP_LIFT = 36.0;
-    private static final double WORKLOAD_LEAD = 64.0;
-    private static final double PADDING = 44.0;
-    private static final double MAX_SCALE = 1.5;
-    private static final int MAX_NAME_CHARS = 18;
-    private static final int MAX_PROFILE_CHARS = 16;
-    private static final int MAX_PORT_CHARS = 14;
+    private static final double WORKLOAD_LEAD = 84.0;
+    private static final double PADDING = 24.0;
+    private static final double MAX_SCALE = 1.35;
+    private static final int MAX_NAME_CHARS = 16;
+
+    private static final String[] HEAT = { "#1f3e7a", "#33346f", "#4a2a86", "#6a2399", "#8a1c96", "#b20d8f" };
+    private static final Map<String, String> MACHINES = loadMachines();
 
     private static final String STYLE_BLOCK = """
             <style>
               :root {
-                --ground: #ededf2;
-                --dot: #d0d0dc;
-                --surface: #fbfbfd;
-                --surface-selected: #e2e2e9;
-                --ink: #1a1a23;
-                --ink-muted: #595a64;
-                --connection: #858590;
-                --border: rgba(26, 26, 35, 0.16);
+                --ground: #e9e9f1; --ink: #1a1a23; --wire: #85859c;
+                --face: #cfcfde; --lit: #e6e6f0; --side: #9a98bd; --top: #f4f4fa; --edge: #6f6f88;
+                --hollow: #fbfbfd; --line: #9696ae; --light: #1a1a23;
               }
               @media (prefers-color-scheme: dark) {
                 :root {
-                  --ground: #0f0f19;
-                  --dot: #262636;
-                  --surface: #181823;
-                  --surface-selected: #252532;
-                  --ink: #f3f3f7;
-                  --ink-muted: #a6a7b0;
-                  --connection: #62626f;
-                  --border: rgba(243, 243, 247, 0.14);
+                  --ground: #12121e; --ink: #f3f3f7; --wire: #8d8da6;
+                  --face: #45455c; --lit: #5a5a76; --side: #262348; --top: #66667f; --edge: #a3a3bb;
+                  --hollow: #12121d; --line: #80809a; --light: #f3f3f7;
                 }
               }
-              .ui { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-              .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+              text { font: 600 23px ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: var(--ink); text-anchor: middle; }
+              .machine { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+              .f { fill: var(--face); } .h, .c { fill: var(--lit); } .s { fill: var(--side); } .p { fill: var(--top); }
+              .g { fill: var(--hollow); } .m { fill: var(--line); } .l { fill: var(--light); }
+              .e { stroke: var(--edge); stroke-width: 1.5; } .v { stroke: var(--line); stroke-width: 2; }
+              .k { stroke: var(--side); stroke-width: 2; } .t { stroke: var(--line); stroke-width: 5; }
+              .a { stroke: var(--light); stroke-width: 5; } .w { stroke: var(--line); stroke-width: 2.5; }
+              .wire { fill: none; stroke: var(--wire); stroke-width: 2.5; }
             </style>
             """;
 
@@ -73,41 +85,26 @@ public class ProjectCoverRenderer {
             throw new IllegalArgumentException("Cover rendering requires at least one component");
         }
 
-        Map<UUID, CoverNode> nodesByKey = new HashMap<>(graph.nodes().size());
-        for (CoverNode node : graph.nodes()) {
+        List<CoverNode> nodes = closeGaps(graph.nodes());
+        Map<UUID, CoverNode> nodesByKey = new HashMap<>(nodes.size());
+        for (CoverNode node : nodes) {
             nodesByKey.put(node.key(), node);
         }
-        Viewport viewport = fitViewport(graph.nodes(), graph.edges(), nodesByKey, graph.workloadTargetKey());
+        Viewport viewport = fitViewport(nodes, graph.edges(), nodesByKey, graph.workloadTargetKey());
 
         StringBuilder svg = new StringBuilder(2048);
         svg.append("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ")
                 .append(WIDTH).append(' ').append(HEIGHT)
                 .append("\" width=\"").append(WIDTH).append("\" height=\"").append(HEIGHT).append("\">\n");
         svg.append(STYLE_BLOCK);
-        svg.append("""
-                <defs>
-                  <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
-                    <circle cx="12" cy="12" r="1.15" fill="var(--dot)"/>
-                  </pattern>
-                  <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                    <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="var(--connection)"/>
-                  </marker>
-                  <marker id="arrow-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-                    <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="var(--ink)"/>
-                  </marker>
-                </defs>
-                """);
-        svg.append("<rect width=\"").append(WIDTH).append("\" height=\"").append(HEIGHT)
-                .append("\" fill=\"var(--ground)\"/>\n");
-        svg.append("<rect width=\"").append(WIDTH).append("\" height=\"").append(HEIGHT)
-                .append("\" fill=\"url(#grid)\"/>\n");
+        appendGround(svg, nodes.size());
 
         svg.append("<g transform=\"translate(").append(fmt(viewport.offsetX)).append(',')
                 .append(fmt(viewport.offsetY)).append(") scale(").append(fmtScale(viewport.scale)).append(")\">\n");
 
         appendEdges(svg, graph.edges(), nodesByKey);
         appendWorkloadEntry(svg, graph.workloadTargetKey(), nodesByKey);
-        for (CoverNode node : graph.nodes()) {
+        for (CoverNode node : nodes) {
             appendNode(svg, node);
         }
 
@@ -118,6 +115,60 @@ public class ProjectCoverRenderer {
             throw new IllegalStateException("Rendered project cover exceeded safe size bounds: " + bytes.length);
         }
         return bytes;
+    }
+
+    private static List<CoverNode> closeGaps(List<CoverNode> nodes) {
+        Map<Double, Double> columns = closeGaps(nodes, CoverNode::x, MAX_GAP_X);
+        Map<Double, Double> rows = closeGaps(nodes, CoverNode::y, MAX_GAP_Y);
+        List<CoverNode> closed = new ArrayList<>(nodes.size());
+        for (CoverNode node : nodes) {
+            closed.add(new CoverNode(node.key(), node.type(), node.name(), node.profile(), columns.get(node.x()),
+                    rows.get(node.y())));
+        }
+        return closed;
+    }
+
+    // Keeps the order along one axis and limits the distance between neighbours.
+    private static Map<Double, Double> closeGaps(List<CoverNode> nodes, ToDoubleFunction<CoverNode> axis,
+            double maxGap) {
+        TreeSet<Double> values = new TreeSet<>();
+        nodes.forEach(node -> values.add(axis.applyAsDouble(node)));
+        Map<Double, Double> closed = new HashMap<>();
+        double previous = values.first();
+        double position = 0;
+        for (double value : values) {
+            position += Math.min(value - previous, maxGap);
+            closed.put(value, position);
+            previous = value;
+        }
+        return closed;
+    }
+
+    // Two sizes of dots over bands of colour that rise from the bottom like the horizon of the landing.
+    private static void appendGround(StringBuilder svg, int components) {
+        int bands = Math.min(HEAT.length, components + 1);
+        svg.append("<defs>\n<radialGradient id=\"heat\" gradientUnits=\"userSpaceOnUse\" cx=\"400\" cy=\"520\" r=\"640\" gradientTransform=\"translate(400 520) scale(1 0.8) translate(-400 -520)\">\n");
+        for (int index = 0; index < bands; index++) {
+            String color = HEAT[bands - 1 - index];
+            for (double edge : new double[] { index, index + 1.0 }) {
+                svg.append("<stop offset=\"").append(fmt(0.2 + 0.76 * edge / bands)).append("\" stop-color=\"")
+                        .append(color).append("\"/>");
+            }
+        }
+        svg.append("""
+                <stop offset="0.97" stop-color="#1f3e7a" stop-opacity="0.35"/></radialGradient>
+                <radialGradient id="near" gradientUnits="userSpaceOnUse" cx="400" cy="520" r="640" gradientTransform="translate(400 520) scale(1 0.8) translate(-400 -520)">
+                <stop offset="0.3" stop-color="#fff"/><stop offset="0.86" stop-color="#fff" stop-opacity="0"/></radialGradient>
+                <pattern id="small" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r="1.5" fill="#fff"/></pattern>
+                <pattern id="large" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r="3.4" fill="#fff"/></pattern>
+                <mask id="dots"><rect width="800" height="400" fill="url(#small)"/></mask>
+                <mask id="fade"><rect width="800" height="400" fill="url(#near)"/></mask>
+                <mask id="dense"><g mask="url(#fade)"><rect width="800" height="400" fill="url(#large)"/></g></mask>
+                </defs>
+                <rect width="800" height="400" fill="var(--ground)"/>
+                <rect width="800" height="400" fill="url(#heat)" mask="url(#dots)"/>
+                <rect width="800" height="400" fill="url(#heat)" mask="url(#dense)"/>
+                """);
     }
 
     // Fits and centers the entire graph inside the 800x400 frame (like the canvas Fit View control),
@@ -132,10 +183,10 @@ public class ProjectCoverRenderer {
         for (CoverNode node : nodes) {
             double left = node.key().equals(workloadTargetKey)
                     ? node.x() - WORKLOAD_LEAD
-                    : node.x() - HANDLE_RADIUS;
+                    : node.x();
             minX = Math.min(minX, left);
             minY = Math.min(minY, node.y());
-            maxX = Math.max(maxX, node.x() + NODE_WIDTH + HANDLE_RADIUS);
+            maxX = Math.max(maxX, node.x() + NODE_WIDTH);
             maxY = Math.max(maxY, node.y() + NODE_HEIGHT);
         }
 
@@ -149,8 +200,8 @@ public class ProjectCoverRenderer {
                 minY = Math.min(minY, source.y() - SELF_LOOP_LIFT);
                 continue;
             }
-            double x1 = source.x() + NODE_WIDTH;
-            double x2 = target.x() - 3.0;
+            double x1 = source.x() + WIRE_OUT;
+            double x2 = target.x() + WIRE_IN;
             double controlOffset = bezierControlOffset(x1, x2);
             maxX = Math.max(maxX, x1 + controlOffset * 0.5);
             minX = Math.min(minX, x2 - controlOffset * 0.5);
@@ -186,14 +237,14 @@ public class ProjectCoverRenderer {
                         .append(" C ").append(fmt(sx)).append(' ').append(fmt(y - SELF_LOOP_LIFT))
                         .append(", ").append(fmt(ex)).append(' ').append(fmt(y - SELF_LOOP_LIFT))
                         .append(", ").append(fmt(ex)).append(' ').append(fmt(y - 2))
-                        .append("\" fill=\"none\" stroke=\"var(--connection)\" stroke-width=\"1.6\" vector-effect=\"non-scaling-stroke\" marker-end=\"url(#arrow)\"/>\n");
+                        .append("\" class=\"wire\"/>\n");
                 continue;
             }
 
-            double x1 = source.x() + NODE_WIDTH;
-            double y1 = source.y() + NODE_HEIGHT / 2.0;
-            double x2 = target.x() - 3.0;
-            double y2 = target.y() + NODE_HEIGHT / 2.0;
+            double x1 = source.x() + WIRE_OUT;
+            double y1 = source.y() + MACHINE_MIDDLE;
+            double x2 = target.x() + WIRE_IN;
+            double y2 = target.y() + MACHINE_MIDDLE;
             double controlOffset = bezierControlOffset(x1, x2);
             double c1x = x1 + controlOffset;
             double c2x = x2 - controlOffset;
@@ -202,22 +253,8 @@ public class ProjectCoverRenderer {
                     .append(" C ").append(fmt(c1x)).append(' ').append(fmt(y1))
                     .append(", ").append(fmt(c2x)).append(' ').append(fmt(y2))
                     .append(", ").append(fmt(x2)).append(' ').append(fmt(y2))
-                    .append("\" fill=\"none\" stroke=\"var(--connection)\" stroke-width=\"1.6\" vector-effect=\"non-scaling-stroke\" marker-end=\"url(#arrow)\"/>\n");
+                    .append("\" class=\"wire\"/>\n");
 
-            String portLabel = truncate(edge.port(), MAX_PORT_CHARS);
-            if (!portLabel.isEmpty()) {
-                double midX = (x1 + 3 * c1x + 3 * c2x + x2) / 8.0;
-                double midY = (y1 + y2) / 2.0;
-                double pillW = portLabel.length() * 6.4 + 12.0;
-                svg.append("<rect x=\"").append(fmt(midX - pillW / 2.0))
-                        .append("\" y=\"").append(fmt(midY - 9.0))
-                        .append("\" width=\"").append(fmt(pillW))
-                        .append("\" height=\"18\" rx=\"4\" fill=\"var(--ground)\"/>\n");
-                svg.append("<text class=\"mono\" x=\"").append(fmt(midX))
-                        .append("\" y=\"").append(fmt(midY + 3.5))
-                        .append("\" text-anchor=\"middle\" font-size=\"10.5\" fill=\"var(--ink-muted)\">")
-                        .append(escapeXml(portLabel)).append("</text>\n");
-            }
         }
     }
 
@@ -230,95 +267,37 @@ public class ProjectCoverRenderer {
         if (target == null) {
             return;
         }
-        double startX = target.x() - WORKLOAD_LEAD;
-        double endX = target.x() - 5.0;
-        double y = target.y() + NODE_HEIGHT / 2.0;
-        svg.append("<line x1=\"").append(fmt(startX)).append("\" y1=\"").append(fmt(y))
-                .append("\" x2=\"").append(fmt(endX)).append("\" y2=\"").append(fmt(y))
-                .append("\" stroke=\"var(--ink)\" stroke-width=\"1.6\" stroke-linecap=\"round\" vector-effect=\"non-scaling-stroke\" marker-end=\"url(#arrow-ink)\"/>\n");
-        for (int index = 0; index < 3; index++) {
-            double dotX = startX + (endX - startX) * (0.2 + index * 0.24);
-            svg.append("<circle cx=\"").append(fmt(dotX)).append("\" cy=\"").append(fmt(y))
-                    .append("\" r=\"2.8\" fill=\"var(--ink)\"/>\n");
+        double startX = target.x() - WORKLOAD_LEAD + (target.type() == ComponentType.LOAD_BALANCER ? 0 : 20);
+        double y = target.y() + MACHINE_MIDDLE;
+        for (int index = 0; index < 4; index++) {
+            svg.append("<circle cx=\"").append(fmt(startX + 4 + index * 24.0)).append("\" cy=\"").append(fmt(y))
+                    .append("\" r=\"").append(fmt(2.5 + index * 1.2)).append("\" fill=\"var(--ink)\"/>\n");
         }
     }
 
     private static void appendNode(StringBuilder svg, CoverNode node) {
-        double x = node.x();
-        double y = node.y();
-        String typeLabel = typeLabel(node.type());
-        String nameLabel = truncate(node.name() == null || node.name().isBlank() ? "Unnamed" : node.name(),
-                MAX_NAME_CHARS);
-        String profileLabel = truncate(node.profile() == null || node.profile().isBlank() ? "—" : node.profile(),
-                MAX_PROFILE_CHARS);
-
-        svg.append("<g transform=\"translate(").append(fmt(x)).append(',').append(fmt(y)).append(")\">\n");
-        svg.append("  <rect width=\"").append(fmt(NODE_WIDTH)).append("\" height=\"").append(fmt(NODE_HEIGHT))
-                .append("\" rx=\"12\" fill=\"var(--surface)\" stroke=\"var(--border)\" stroke-width=\"1.2\"/>\n");
-
-        // Icon badge (30x30 neutral surface-selected square with Lucide 24x24 icon scaled to 16x16).
-        svg.append(
-                "  <rect x=\"12\" y=\"12\" width=\"30\" height=\"30\" rx=\"8\" fill=\"var(--surface-selected)\"/>\n");
-        svg.append(
-                "  <g transform=\"translate(19,19) scale(0.6667)\" fill=\"none\" stroke=\"var(--ink)\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\">")
-                .append(lucideIcon(node.type())).append("</g>\n");
-
-        // Header text: component type + saved node name.
-        svg.append("  <text class=\"ui\" x=\"52\" y=\"23\" font-size=\"11\" fill=\"var(--ink-muted)\">")
-                .append(escapeXml(typeLabel)).append("</text>\n");
-        svg.append("  <text class=\"ui\" x=\"52\" y=\"40\" font-size=\"13.5\" font-weight=\"600\" fill=\"var(--ink)\">")
-                .append(escapeXml(nameLabel)).append("</text>\n");
-
-        // Configuration inset matching ComponentNodeView's ground-tinted <dl>.
-        svg.append("  <rect x=\"12\" y=\"54\" width=\"").append(fmt(NODE_WIDTH - 24))
-                .append("\" height=\"48\" rx=\"8\" fill=\"var(--ground)\"/>\n");
-        svg.append(
-                "  <text class=\"mono\" x=\"22\" y=\"82\" font-size=\"11\" fill=\"var(--ink-muted)\">profile</text>\n");
-        svg.append("  <text class=\"mono\" x=\"").append(fmt(NODE_WIDTH - 22))
-                .append("\" y=\"82\" text-anchor=\"end\" font-size=\"11\" fill=\"var(--ink)\">")
-                .append(escapeXml(profileLabel)).append("</text>\n");
-
-        // Subtle connection handle dots on left and right edges.
-        svg.append("  <circle cx=\"0\" cy=\"").append(fmt(NODE_HEIGHT / 2.0))
-                .append("\" r=\"4\" fill=\"var(--surface)\" stroke=\"var(--border)\" stroke-width=\"1.2\"/>\n");
-        svg.append("  <circle cx=\"").append(fmt(NODE_WIDTH)).append("\" cy=\"").append(fmt(NODE_HEIGHT / 2.0))
-                .append("\" r=\"4\" fill=\"var(--surface)\" stroke=\"var(--connection)\" stroke-width=\"1.2\"/>\n");
-        svg.append("</g>\n");
+        String name = node.name() == null || node.name().isBlank() ? "Unnamed" : node.name();
+        svg.append("<g transform=\"translate(").append(fmt(node.x())).append(',').append(fmt(node.y()))
+                .append(")\"><g class=\"machine\">")
+                .append(MACHINES.get(node.type() == null ? "OTHER" : node.type().name()))
+                .append("</g><text x=\"86\" y=\"178\">").append(escapeXml(truncate(name, MAX_NAME_CHARS)))
+                .append("</text></g>\n");
     }
 
-    private static String typeLabel(ComponentType type) {
-        if (type == null) {
-            return "Component";
-        }
-        return switch (type) {
-            case HTTP_SERVICE -> "HTTP Service";
-            case WORKER -> "Worker";
-            case POSTGRESQL -> "PostgreSQL";
-            case REDIS -> "Redis";
-            case RABBITMQ -> "RabbitMQ";
-            case LOAD_BALANCER -> "Load Balancer";
-        };
-    }
-
-    // Standard Lucide 24x24 icon paths matching ComponentIcon.tsx, with a Box fallback for future types (#144).
-    private static String lucideIcon(ComponentType type) {
-        if (type == null) {
-            return "<path d=\"M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z\"/><path d=\"m3.3 7 8.7 5 8.7-5\"/><path d=\"M12 22V12\"/>";
-        }
-        return switch (type) {
-            case HTTP_SERVICE ->
-                "<rect width=\"20\" height=\"8\" x=\"2\" y=\"2\" rx=\"2\" ry=\"2\"/><rect width=\"20\" height=\"8\" x=\"2\" y=\"14\" rx=\"2\" ry=\"2\"/><line x1=\"6\" x2=\"6.01\" y1=\"6\" y2=\"6\"/><line x1=\"6\" x2=\"6.01\" y1=\"18\" y2=\"18\"/>";
-            case WORKER ->
-                "<rect width=\"16\" height=\"16\" x=\"4\" y=\"4\" rx=\"2\"/><rect width=\"6\" height=\"6\" x=\"9\" y=\"9\" rx=\"1\"/><path d=\"M15 2v2\"/><path d=\"M15 20v2\"/><path d=\"M2 15h2\"/><path d=\"M2 9h2\"/><path d=\"M20 15h2\"/><path d=\"M20 9h2\"/><path d=\"M9 2v2\"/><path d=\"M9 20v2\"/>";
-            case POSTGRESQL ->
-                "<ellipse cx=\"12\" cy=\"5\" rx=\"9\" ry=\"3\"/><path d=\"M3 5V19A9 3 0 0 0 21 19V5\"/><path d=\"M3 12A9 3 0 0 0 21 12\"/>";
-            case REDIS ->
-                "<path d=\"m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z\"/><path d=\"m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65\"/><path d=\"m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65\"/>";
-            case RABBITMQ ->
-                "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M21 9H3\"/><path d=\"M21 15H3\"/>";
-            case LOAD_BALANCER ->
-                "<path d=\"M16 3h5v5\"/><path d=\"M8 3H3v5\"/><path d=\"M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3\"/><path d=\"m15 9 6-6\"/>";
-        };
+    private static Map<String, String> loadMachines() {
+        Map<String, String> machines = new HashMap<>();
+        Stream.concat(Stream.of(ComponentType.values()).map(Enum::name), Stream.of("OTHER")).forEach(type -> {
+            String resource = "/covers/" + type.toLowerCase(Locale.ROOT) + ".svgpart";
+            try (InputStream input = ProjectCoverRenderer.class.getResourceAsStream(resource)) {
+                if (input == null) {
+                    throw new IllegalStateException("Missing cover drawing " + resource);
+                }
+                machines.put(type, new String(input.readAllBytes(), StandardCharsets.UTF_8).trim());
+            } catch (IOException exception) {
+                throw new UncheckedIOException(exception);
+            }
+        });
+        return Map.copyOf(machines);
     }
 
     private static String truncate(String value, int maxCodePoints) {

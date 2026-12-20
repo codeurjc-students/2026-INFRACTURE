@@ -110,14 +110,14 @@ export default function NodeInspector({
       className="flex flex-col gap-5"
     >
       <div className="flex min-w-0 items-center gap-3">
-        <ComponentIcon type={data.type} />
+        <ComponentIcon type={data.type} className="h-14 w-16.5" />
         <div className="min-w-0 flex-1">
           <p className="truncate type-caption text-muted-foreground">
             {template?.name ?? formatComponentType(data.type)}
           </p>
           <h2
             id="inspector-heading"
-            className="line-clamp-2 font-display text-[15px] leading-5 font-semibold [overflow-wrap:anywhere]"
+            className="line-clamp-2 font-display text-xl leading-[1.15] font-[640] tracking-[-0.02em] [overflow-wrap:anywhere]"
           >
             {data.name.trim() || "Unnamed component"}
           </h2>

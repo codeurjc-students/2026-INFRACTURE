@@ -1,7 +1,7 @@
 import { CITIES, LAND, NODES, WATER, type Point } from "./globe-geography";
 
-// The dotted globe behind the hero. Requests travel between cities, and a click sends a burst from the
-// nearest one. Decorative: the page reads the same without it.
+// The dotted globe of the hero. Requests travel between cities until one of them goes down: then heat spreads
+// over the land around it, and cools once it is brought back.
 
 type Vec3 = [number, number, number];
 // Screen x and y, whether the point is in front of the globe, and its depth.
@@ -15,8 +15,21 @@ interface CityDot {
   f: number;
   lab: boolean;
   name: string;
-  mad: boolean;
+  down: boolean;
   hot: boolean;
+}
+
+export interface GlobeFault {
+  // City that is down, or null when every city answers.
+  city: string | null;
+  // Cities close enough to feel it.
+  affected: number;
+}
+
+export interface Globe {
+  // Breaks the city, or brings back the one that is down.
+  toggle: () => void;
+  unmount: () => void;
 }
 
 export interface GlobeParts {
@@ -26,7 +39,16 @@ export interface GlobeParts {
   copy: HTMLElement;
   header: HTMLElement;
   reduceMotion: boolean;
+  onFault: (fault: GlobeFault) => void;
 }
+
+const FIRST_CITY = "Frankfurt";
+// How far the heat reaches, as an angle on the globe, and how long it takes to spread and to cool.
+const HEAT_REACH = 0.56;
+const SPREAD_MS = 3400;
+const COOL_MS = 1500;
+// Rows of PALETTE, from cold to white hot.
+const HEAT = [24, 25, 26, 27, 15, 16, 28, 17, 11, 19];
 
 export function mountGlobe({
   hero,
@@ -34,9 +56,10 @@ export function mountGlobe({
   copy,
   header,
   reduceMotion: reduce,
-}: GlobeParts): () => void {
+  onFault,
+}: GlobeParts): Globe {
   const context = cv.getContext("2d");
-  if (!context) return () => {};
+  if (!context) return { toggle: () => {}, unmount: () => {} };
   const ctx = context;
   const listeners = new AbortController();
 
@@ -67,7 +90,8 @@ export function mountGlobe({
     cols = 0,
     rows = 0,
     ox = 0,
-    oy = 0;
+    oy = 0,
+    horizon = 0;
   // Dot size and palette row of every cell.
   let lBuf = new Uint8Array(0),
     cBuf = new Uint8Array(0),
@@ -119,6 +143,11 @@ export function mountGlobe({
     "#E4E7F5",
     "#F9B73F",
     "#7DB4FF",
+    "#2B2552",
+    "#402470",
+    "#5A2C97",
+    "#8A1C96",
+    "#F4623A",
   ];
   function buildAtlas() {
     ga = Math.ceil(cs * dpr);
@@ -163,22 +192,23 @@ export function mountGlobe({
     );
     const nav = [
       ...header.querySelectorAll("a"),
-      ...hero.querySelectorAll(".hero-foot p"),
+      ...hero.querySelectorAll(".fault-switch, .hero-foot p"),
     ]
       .map((e) => e.getBoundingClientRect())
       .filter((r) => r.width);
-    const reach = clamp(W * 0.2, 120, 250);
+    horizon = Math.max(box.b - hr.top + 30, H * 0.36);
+    const reach = clamp(W * 0.06, 40, 90);
     for (let j = 0; j < rows; j++)
       for (let i = 0; i < cols; i++) {
         const px = ox + (i + 0.5) * cs + hr.left,
           py = oy + (j + 0.5) * cs + hr.top;
         const dx = Math.max(box.l - px, 0, px - box.r),
           dy = Math.max(box.t - py, 0, py - box.b);
-        let f = 0.1 + 0.9 * sstep(0, reach, Math.hypot(dx, dy * 2.2));
+        let f = 0.1 + 0.9 * sstep(0, reach, Math.hypot(dx, dy));
         for (const r of nav) {
           const ex = Math.max(r.left - px, 0, px - r.right),
             ey = Math.max(r.top - py, 0, py - r.bottom);
-          f = Math.min(f, 0.05 + 0.95 * sstep(0, 60, Math.hypot(ex, ey)));
+          f = Math.min(f, 0.05 + 0.95 * sstep(0, 120, Math.hypot(ex, ey)));
         }
         fade[j * cols + i] = f;
       }
@@ -262,21 +292,39 @@ export function mountGlobe({
       l = (lon * Math.PI) / 180;
     return [Math.cos(p) * Math.sin(l), Math.sin(p), Math.cos(p) * Math.cos(l)];
   };
-  let bursts: { from: number; to: number[]; born: number }[] = [],
-    hover = -1,
+  let hover = -1,
     dots: CityDot[] = [],
     onFace: number[] = [];
+  let target = NODES.findIndex((n) => n.name === FIRST_CITY),
+    down = false,
+    heat = 0,
+    heatAt = 0;
+  const origin = (): Vec3 =>
+    vec(CITIES[NODES[target].k][1], CITIES[NODES[target].k][2]);
+  const angle = (a: Vec3, b: Vec3) =>
+    Math.acos(clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1));
+  function setFault(next: boolean) {
+    down = next;
+    const from = origin();
+    const affected = NODES.filter(
+      (n, i) =>
+        i !== target &&
+        angle(vec(CITIES[n.k][1], CITIES[n.k][2]), from) < HEAT_REACH * 0.8,
+    ).length;
+    onFault({ city: down ? NODES[target].name : null, affected });
+    if (reduce) heat = down ? 1 : 0;
+    wake();
+  }
   function draw(now: number) {
     const t = reduce ? 0 : now / 1000,
       mobile = W < 700;
-    const R = mobile ? W * 1.15 : Math.min(H * 0.86, W * 0.55);
-    const cx = (mobile ? W * 0.52 : W * (W > 1200 ? 0.74 : 0.71)) + ps.x * 14,
-      cy = (mobile ? H + R * 0.2 : H + R * 0.1) - ps.y * 10;
-    const lon0 =
-        (mobile ? 12 : 6) +
-        (mobile ? 8 : 13) * Math.sin((t * Math.PI * 2) / 240) +
-        ps.x * 8,
-      lat0 = (mobile ? 6 : 14) + ps.y * 5;
+    // The top of the globe is a horizon right under the headline.
+    const top = horizon;
+    const R = Math.max(mobile ? W * 1.1 : W * 0.62, (H - top) * 1.45);
+    const cx = W * (mobile ? 0.5 : 0.53) + ps.x * 14,
+      cy = top + R - ps.y * 8;
+    const lon0 = 11 + 7 * Math.sin((t * Math.PI * 2) / 240) + ps.x * 8,
+      lat0 = (mobile ? 8 : 1) + ps.y * 4;
     const l0 = (lon0 * Math.PI) / 180,
       p0 = (lat0 * Math.PI) / 180;
     const cl = Math.cos(l0),
@@ -295,10 +343,16 @@ export function mountGlobe({
     Lx /= ln;
     Ly /= ln;
     Lz /= ln;
-    const hx = 0.62,
-      hy = 0.78,
-      GR = 15,
+    const from = origin(),
+      reach = HEAT_REACH * heat,
+      // Uneven edges, as heat never spreads in a perfect circle.
+      warp = (x: number, y: number, z: number) =>
+        0.09 * Math.sin(x * 9 + t * 0.22) * Math.cos(z * 8 - t * 0.17) +
+        0.05 * Math.sin(y * 19 + x * 13 + t * 0.3) +
+        0.03 * Math.cos(z * 31 - y * 17);
+    const GR = 15,
       GW = 0.3;
+    const air = toView(from)[0] * 0.9;
     for (let j = 0; j < rows; j++)
       for (let i = 0; i < cols; i++) {
         const k = j * cols + i,
@@ -358,35 +412,40 @@ export function mountGlobe({
               c = 2 + (shade + bj * 0.4 > 0.72 ? 1 : 0);
             }
           }
-          if (vz < 0.2) {
-            const sf = clamp(dx * hx + dy * hy, 0, 1);
-            const ai = clamp(
-              Math.floor(Math.pow(sf, 1.5) * 5.6 + bj * 1.4 + 0.3),
-              0,
-              5,
-            );
-            b = Math.max(b, 0.28 + 0.5 * (1 - vz / 0.2));
-            c = 12 + ai;
+          if (vz < 0.16) {
+            b = Math.max(b, 0.24 + 0.4 * (1 - vz / 0.16));
+            c = 12 + (vz < 0.09 + bj * 0.05 ? 1 : 0);
+          }
+          const near = wx * from[0] + y1 * from[1] + wz * from[2];
+          if (reach > 0.01 && near > 0.6) {
+            const h = 1 - Math.acos(Math.min(1, near)) / reach;
+            const warm = h + warp(wx, y1, wz) * (1.15 - h);
+            if (warm > 0) {
+              const step = clamp(
+                Math.floor(Math.pow(warm, 0.82) * 9.4 + bj * 1.1),
+                0,
+                9,
+              );
+              const solid = landR[ri] ? (coastR[ri] ? 1 : 0.74) : 0.4;
+              b = Math.max(b * 0.6, solid * (0.62 + 0.5 * Math.min(1, warm)));
+              c = HEAT[step];
+            }
           }
         } else {
           const rr = Math.sqrt(r2),
-            ra = rr - 1,
-            nx = dx / rr,
-            ny = dy / rr;
-          const sf = clamp(nx * hx + ny * hy, 0, 1);
-          const glow =
-            Math.exp(-ra / (0.006 + 0.02 * sf * sf)) * (0.3 + 0.7 * sf);
-          if (glow > 0.13) {
-            b = 0.06 + glow * 0.8;
+            ra = rr - 1;
+          // The air warms above the fault.
+          const side = Math.abs(Math.atan2(dx - air, Math.max(0.01, dy)));
+          const warm = heat * Math.exp(-((side / 0.42) ** 2));
+          const glow = Math.exp(-ra / (0.008 + 0.034 * warm)) * (0.5 + 0.5 * warm);
+          if (glow > 0.1) {
+            b = 0.04 + glow * 0.72;
             c =
-              12 +
-              clamp(
-                Math.floor(
-                  Math.pow(sf, 1.5) * 5.6 * (0.55 + 0.45 * glow) + bj * 1.4,
-                ),
-                0,
-                5,
-              );
+              warm * glow > 0.16
+                ? HEAT[
+                    clamp(Math.floor(warm * glow * 6.2 + bj * 1.6), 0, 5)
+                  ]
+                : 12 + (glow > 0.4 + bj * 0.3 ? 1 : 0);
           } else if (hash(i * 1.7, j * 2.3) > 0.995) {
             b = 0.18 + hash(j, i) * 0.3;
             c = 1;
@@ -424,20 +483,16 @@ export function mountGlobe({
             ? onFace
             : NODES.map((n, i) => i);
         const a =
-          hash(cyc, s) < 0.45
-            ? 0
+          hash(cyc, s) < 0.4
+            ? target
             : pool[Math.floor(hash(cyc * 3.1, s) * pool.length)];
         let b2 = pool[Math.floor(hash(s * 7.3, cyc * 1.9) * pool.length)];
         if (b2 === a) b2 = pool[(pool.indexOf(b2) + 2) % pool.length];
-        if (b2 !== a) arc(NODES[a].k, NODES[b2].k, ph, proj, cell, R, 18, 19);
+        if (b2 === a) continue;
+        // Nothing reaches a city that is down, and it sends nothing.
+        if (down && (a === target || b2 === target)) continue;
+        arc(NODES[a].k, NODES[b2].k, ph, proj, cell, R, 18, 19);
       }
-    for (const bu of bursts) {
-      const ph = (now - bu.born) / 3600;
-      bu.to.forEach((to, n) =>
-        arc(bu.from, to, ph - n * 0.03, proj, cell, R, 20, 19),
-      );
-    }
-    bursts = bursts.filter((b) => now - b.born < 3800);
     const pts: CityDot[] = [];
     NODES.forEach((n, idx) => {
       const [x, y, vis, vz] = proj(vec(CITIES[n.k][1], CITIES[n.k][2]));
@@ -445,45 +500,54 @@ export function mountGlobe({
       const [i, j] = cell(x, y),
         f = fk(i, j),
         face = clamp((vz - 0.02) / 0.1, 0, 1);
-      const mad = idx === 0,
+      const broken = down && idx === target,
         hot = idx === hover,
-        c = mad ? 22 : 21;
-      const big = Math.round((mad || hot ? 6 : 5) * f * face),
-        arm = Math.round((mad || hot ? 4 : 3) * f * face);
+        c = 19;
+      const big = Math.round((broken || hot ? 6 : 5) * f * face),
+        arm = Math.round((broken || hot ? 4 : 3) * f * face);
       put(i, j, big, c);
       put(i - 1, j, arm, c);
       put(i + 1, j, arm, c);
       put(i, j - 1, arm, c);
       put(i, j + 1, arm, c);
-      if (mad || hot) {
+      if (broken || hot) {
         put(i - 2, j, arm - 1, c);
         put(i + 2, j, arm - 1, c);
         put(i, j - 2, arm - 1, c);
         put(i, j + 2, arm - 1, c);
       }
-      if (mad && !reduce)
-        ring(
-          vec(CITIES[n.k][1], CITIES[n.k][2]),
-          (t * 0.45) % 1,
-          proj,
-          cell,
-          22,
-          0.005,
-          0.022,
-        );
+      if (broken && !reduce)
+        for (const lag of [0, 0.5])
+          ring(
+            from,
+            (t * 0.28 + lag) % 1,
+            proj,
+            cell,
+            19,
+            0.012,
+            0.15,
+          );
       pts.push({
         idx,
         x,
         y,
         f: f * face,
-        lab: n.lab === 1 || hot,
-        name: n.name,
-        mad,
+        lab: n.lab === 1 || hot || broken,
+        name: broken ? `${n.name} is down` : n.name,
+        down: broken,
         hot,
       });
     });
     dots = pts;
-    onFace = pts.filter((p) => p.f > 0.4).map((p) => p.idx);
+    // The cities that feel the fault stop answering the others.
+    onFace = pts
+      .filter(
+        (p) =>
+          p.f > 0.4 &&
+          angle(vec(CITIES[NODES[p.idx].k][1], CITIES[NODES[p.idx].k][2]), from) >
+            reach * 0.7,
+      )
+      .map((p) => p.idx);
     return pts;
   }
   function ring(
@@ -561,7 +625,7 @@ export function mountGlobe({
         (ph - 0.48) / 0.47,
         proj,
         cell,
-        cPath === 20 ? 20 : 23,
+        23,
         0.004,
         0.028,
       );
@@ -572,7 +636,7 @@ export function mountGlobe({
     ctx.letterSpacing = "0.02em";
     const labs: { p: CityDot; x0: number; wTxt: number }[] = [];
     const order = [...pts].sort(
-      (a, b) => Number(b.mad || b.hot) - Number(a.mad || a.hot),
+      (a, b) => Number(b.down || b.hot) - Number(a.down || a.hot),
     );
     for (const p of order) {
       if (!p.lab || p.f < 0.35 || p.x < 8 || p.x > W - 8) continue;
@@ -621,8 +685,8 @@ export function mountGlobe({
     ctx.textBaseline = "middle";
     for (const { p, x0 } of labs) {
       ctx.globalAlpha =
-        clamp((p.f - 0.35) / 0.4, 0, 1) * (p.mad || p.hot ? 1 : 0.85);
-      ctx.fillStyle = p.mad || p.hot ? ink : inkMuted;
+        clamp((p.f - 0.35) / 0.4, 0, 1) * (p.down || p.hot ? 1 : 0.85);
+      ctx.fillStyle = p.down || p.hot ? ink : inkMuted;
       ctx.textAlign = "left";
       ctx.fillText(p.name, x0, p.y - 1);
     }
@@ -637,7 +701,12 @@ export function mountGlobe({
       raf = requestAnimationFrame(frame);
       return;
     }
+    const elapsed = last ? Math.min(80, now - last) : 0;
     last = now;
+    if (!reduce && now > heatAt)
+      heat = down
+        ? Math.min(1, heat + (elapsed / SPREAD_MS) * (0.25 + 2 * (1 - heat)))
+        : Math.max(0, heat - elapsed / COOL_MS);
     const tx = pointer ? pointer.x / W - 0.5 : 0,
       ty = pointer ? pointer.y / H - 0.5 : 0;
     ps.x += (tx - ps.x) * 0.05;
@@ -685,8 +754,8 @@ export function mountGlobe({
   hero.addEventListener(
     "click",
     (e) => {
-      const target = e.target as Element;
-      if (target.closest("a, button, .hero-copy .inner > *")) return;
+      const clicked = e.target as Element;
+      if (clicked.closest("a, button, .hero-copy .inner > *")) return;
       const r = cv.getBoundingClientRect(),
         x = e.clientX - r.left,
         y = e.clientY - r.top;
@@ -701,13 +770,10 @@ export function mountGlobe({
       }
       if (!best) return;
       const { idx } = best as CityDot;
-      const from = NODES[idx].k;
-      const to = NODES.filter((n, i) => i !== idx)
-        .sort(() => Math.random() - 0.5)
-        .slice(0, 7)
-        .map((n) => n.k);
-      bursts.push({ from, to, born: performance.now() });
-      wake();
+      if (down && idx === target) return setFault(false);
+      if (idx !== target) heat = 0;
+      target = idx;
+      setFault(true);
     },
     listeners,
   );
@@ -733,13 +799,18 @@ export function mountGlobe({
   });
   buildRasters();
   layout();
-  wake();
+  // The first fault starts once the headline has arrived.
+  heatAt = performance.now() + 900;
+  setFault(true);
 
-  return () => {
-    listeners.abort();
-    resized.disconnect();
-    seen.disconnect();
-    clearTimeout(settled);
-    cancelAnimationFrame(raf);
+  return {
+    toggle: () => setFault(!down),
+    unmount: () => {
+      listeners.abort();
+      resized.disconnect();
+      seen.disconnect();
+      clearTimeout(settled);
+      cancelAnimationFrame(raf);
+    },
   };
 }
