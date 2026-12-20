@@ -30,7 +30,7 @@ Infracture se instala con un Compose publicado y sin compilar nada en la máquin
 | --- | --- |
 | `bitnamilegacy/minio:2025.7.23` | Es MinIO, pero congelado y sin parches de seguridad. |
 | Compilar MinIO desde el repositorio archivado | Habría que compilar Go al instalar o publicar y mantener una imagen propia, sin parches. |
-| `pgsty/silo`, fork de MinIO mantenido por Pigsty | Era la opción más continuista: código de MinIO con parches. El alumno prefirió RustFS por su comunidad y su recorrido a futuro. |
+| `pgsty/silo`, fork de MinIO mantenido por Pigsty | Era la opción más continuista: código de MinIO con parches, pero se prefirió RustFS por su comunidad y su recorrido a futuro. |
 | SeaweedFS | Maduro, pero con más piezas de las que necesita un único bucket. |
 | Garage | No tiene consola web y necesita pasos de arranque extra. |
 | Guardar las imágenes en PostgreSQL | Ya se descartó en el ADR 0001. |

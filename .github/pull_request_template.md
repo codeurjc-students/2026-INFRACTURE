@@ -1,6 +1,6 @@
 ## Summary
 
-<!-- Explain the outcome of this pull request and why it is needed. -->
+<!-- Explain the outcome of this pull request and why it is needed. Write in a neutral technical voice; never refer to the author in the third person (e.g., "the student"). -->
 
 ## Linked issue
 

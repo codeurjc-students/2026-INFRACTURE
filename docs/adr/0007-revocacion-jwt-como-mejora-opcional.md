@@ -7,7 +7,7 @@ date: 2026-10-17
 
 ## Contexto
 
-La API autentica mediante JWT de acceso y renovación en cookies `HttpOnly`. El logout actual borra `AuthToken` y `RefreshToken`, limpia el contexto de seguridad de la petición y mantiene la protección CSRF. El alumno ha decidido conservar esta implementación sin estado adicional de revocación por sesión.
+La API autentica mediante JWT de acceso y renovación en cookies `HttpOnly`. El logout actual borra `AuthToken` y `RefreshToken`, limpia el contexto de seguridad de la petición y mantiene la protección CSRF. Se mantiene esta implementación sin estado adicional de revocación por sesión.
 
 ## Sugerencia de la IA
 

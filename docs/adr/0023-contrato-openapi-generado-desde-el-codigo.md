@@ -14,7 +14,7 @@ La API REST bajo `/api/v1` es el contrato entre el frontend, Postman y quien eva
 - **El código es la fuente.** springdoc-openapi lee los controladores, los DTO y los `@ExceptionHandler`, y publica la especificación en `/v3/api-docs`, con Swagger UI en `/swagger-ui.html`.
 - **Exportación con un perfil Maven.** `./mvnw verify -Popenapi` arranca la aplicación, descarga `/v3/api-docs.yaml` con `springdoc-openapi-maven-plugin`, genera el HTML con OpenAPI Generator y lo deja todo en [`docs/api/`](../api).
 - **El contrato se guarda en el repositorio.** [`api-docs.yaml`](../api/api-docs.yaml) y [`api-docs.html`](../api/api-docs.html) se regeneran en cada PR que cambia la API, y el diff se revisa con el resto del cambio.
-- **Pocas anotaciones.** El alumno pidió retirar las anotaciones descriptivas y la prueba contractual del primer intento. La especificación sale de los tipos y de los manejadores de error, por eso cada operación muestra sus respuestas `ProblemDetail` ([ADR 0024](0024-errores-de-la-api-como-problemdetail.md)).
+- **Pocas anotaciones.** Se retiraron las anotaciones descriptivas y la prueba contractual del primer intento para evitar duplicación. La especificación sale de los tipos y de los manejadores de error, por eso cada operación muestra sus respuestas `ProblemDetail` ([ADR 0024](0024-errores-de-la-api-como-problemdetail.md)).
 - **Tipos del frontend escritos a mano.** Cada DTO tiene su fichero `*DTO.ts` en `features/<área>/model/`. No se genera un cliente.
 
 ## Motivo y consecuencias
@@ -26,7 +26,7 @@ La API REST bajo `/api/v1` es el contrato entre el frontend, Postman y quien eva
 | Spring REST Docs | Genera la documentación a partir de las pruebas y garantiza que los ejemplos funcionan, pero hay que escribir cada fragmento en ellas. Las pruebas de sistema con REST Assured ya comprueban el comportamiento ([ADR 0022](0022-capas-de-prueba.md)). |
 | Generar el cliente TypeScript desde el YAML | Evitaría que los tipos del frontend se desincronicen, pero añade un paso de build. Los DTO son pocos y los cubren las pruebas de integración cliente-servidor. Se puede añadir si la API crece. |
 
-Se acepta que exportar el contrato necesita PostgreSQL en marcha, y que nada falla si alguien olvida regenerarlo: lo detecta la revisión de la PR. También que, sin anotaciones, las descripciones son mínimas. A cambio, el contrato no puede contradecir al código. La exportación es reproducible: el alumno la ejecutó dos veces y obtuvo los mismos hashes.
+Se acepta que exportar el contrato necesita PostgreSQL en marcha, y que nada falla si alguien olvida regenerarlo: lo detecta la revisión de la PR. También que, sin anotaciones, las descripciones son mínimas. A cambio, el contrato no puede contradecir al código. La exportación es reproducible: al ejecutarla dos veces se obtuvieron los mismos hashes.
 
 ## Aplicación
 
