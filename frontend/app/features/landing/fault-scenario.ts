@@ -16,6 +16,7 @@ export const NODES: Record<
     compact: [number, number];
     // p95 of the catalog while this component is down. Null when nothing answers.
     p95: number | null;
+    // What the rest of the system notices.
     effect: string;
   }
 > = {
@@ -44,7 +45,7 @@ export const NODES: Record<
     wide: [2, 0],
     compact: [1, 1],
     p95: 184,
-    effect: "orders wait in the queue",
+    effect: "its work waits in the queue and nobody else notices",
   },
   catalog: {
     type: "HTTP_SERVICE",
@@ -88,15 +89,6 @@ export const DEPENDENCIES: [NodeId, NodeId][] = [
 
 const BASELINE_P95 = 184;
 const RECOVERING_P95 = 412;
-const LOG_LINES = 3;
-
-export interface LogLine {
-  id: number;
-  at: string;
-  tone: Health | "";
-  what: string;
-  detail: string;
-}
 
 export interface ScenarioState {
   running: boolean;
@@ -104,7 +96,6 @@ export interface ScenarioState {
   selected: NodeId | null;
   failed: NodeId | null;
   p95: number | null;
-  log: LogLine[];
   note: string;
 }
 
@@ -112,8 +103,8 @@ export type ScenarioAction =
   | { type: "draft" }
   | { type: "select"; id: NodeId | null }
   | { type: "toggle"; id: NodeId }
-  | { type: "run" | "stop" | "spread" | "recovered"; at: string }
-  | { type: "inject"; id: NodeId; at: string };
+  | { type: "run" | "stop" | "spread" | "recovered" }
+  | { type: "inject"; id: NodeId };
 
 const ALL_HEALTHY = Object.fromEntries(
   NODE_IDS.map((id) => [id, "healthy"]),
@@ -125,43 +116,16 @@ export const DRAFT: ScenarioState = {
   selected: null,
   failed: null,
   p95: null,
-  log: [
-    {
-      id: 0,
-      at: "00:00",
-      tone: "",
-      what: "revision 14 saved",
-      detail: "6 components, 5 connections, valid",
-    },
-  ],
   note: "Select a component, then press Inject fault.",
 };
 
-function say(
-  state: ScenarioState,
-  at: string,
-  tone: Health,
-  what: string,
-  detail: string,
-): LogLine[] {
-  const id = (state.log.at(-1)?.id ?? 0) + 1;
-  return [...state.log, { id, at, tone, what, detail }].slice(-LOG_LINES);
-}
-
-function run(state: ScenarioState, at: string): ScenarioState {
+function run(state: ScenarioState): ScenarioState {
   return {
     ...state,
     running: true,
     health: ALL_HEALTHY,
     failed: null,
     p95: BASELINE_P95,
-    log: say(
-      state,
-      at,
-      "healthy",
-      "run started",
-      "6 containers on one network",
-    ),
     note: "Running. Select a component, then press Inject fault.",
   };
 }
@@ -189,9 +153,9 @@ export function scenarioReducer(
       };
     }
     case "run":
-      return run(state, action.at);
+      return run(state);
     case "inject": {
-      const base = state.running ? state : run(state, action.at);
+      const base = state.running ? state : run(state);
       const { name } = NODES[action.id];
       return {
         ...base,
@@ -199,22 +163,12 @@ export function scenarioReducer(
         selected: action.id,
         failed: action.id,
         p95: BASELINE_P95,
-        log: say(
-          base,
-          action.at,
-          "failed",
-          `stop ${name}`,
-          "fault action accepted",
-        ),
-        note:
-          action.id === "orders"
-            ? "orders is down and the catalog has not noticed: its work waits in the queue."
-            : `${name} is down. Press Stop fault to bring it back.`,
+        note: `${name} is down.`,
       };
     }
     case "spread": {
       if (!state.failed) return state;
-      const { p95, effect } = NODES[state.failed];
+      const { name, p95, effect } = NODES[state.failed];
       const hit = DEPENDENCIES.filter(([, on]) => on === state.failed).map(
         ([id]) => id,
       );
@@ -224,16 +178,7 @@ export function scenarioReducer(
         ...state,
         health,
         p95,
-        log:
-          hit.length > 0
-            ? say(
-                state,
-                action.at,
-                "degraded",
-                `${hit.map((id) => NODES[id].name).join(", ")} degraded`,
-                effect,
-              )
-            : say(state, action.at, "healthy", "nothing else is down", effect),
+        note: `${name} is down: ${effect}. Press Stop fault to bring it back.`,
       };
     }
     case "stop": {
@@ -243,13 +188,6 @@ export function scenarioReducer(
         health: { ...ALL_HEALTHY, [state.failed]: "recovering" },
         failed: null,
         p95: RECOVERING_P95,
-        log: say(
-          state,
-          action.at,
-          "recovering",
-          `start ${NODES[state.failed].name}`,
-          "recovering",
-        ),
         note: "Recovering. Pick another component and break it.",
       };
     }
@@ -260,13 +198,6 @@ export function scenarioReducer(
         ...state,
         health: ALL_HEALTHY,
         p95: BASELINE_P95,
-        log: say(
-          state,
-          action.at,
-          "healthy",
-          `${NODES[id].name} healthy`,
-          "catalog p95 0.18 s",
-        ),
       };
     }
   }

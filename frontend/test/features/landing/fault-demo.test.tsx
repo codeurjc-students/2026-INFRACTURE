@@ -76,38 +76,30 @@ describe("landing fault demo", () => {
     expect(component("Run")).toBeInTheDocument();
   });
 
-  it("finishes the recovery when the visitor scrolls past it quickly", () => {
-    render(<FaultDemo />);
-
-    enter("recover");
-    wait(300);
-    enter("live");
-
-    expect(component("PostgreSQL orders-db, Healthy")).toBeInTheDocument();
-    expect(component("Redis cache, Healthy")).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-  });
-
   it("draws the latency and the clock only while it is on screen", () => {
     const { container } = render(<FaultDemo />);
     const demo = screen.getByRole("group", {
       name: "Example scenario: Black Friday peak",
     });
-    const line = container.querySelector("polyline")!;
+    const dots = () =>
+      [...container.querySelectorAll(".metric-chart path")]
+        .map((path) => path.getAttribute("d")!.split("M").length - 1)
+        .reduce((total, count) => total + count);
+    const coldLine = dots();
     fireEvent.click(component("Run"));
     wait(1000);
-    expect(line).toHaveAttribute("points", "");
+    fireEvent.click(component("Inject fault"));
+    wait(1000);
+    expect(dots()).toBe(coldLine);
 
     act(() => IntersectionObserverMock.show(demo));
     wait(1200);
-    expect(line.getAttribute("points")!.split(" ")).toHaveLength(48);
-    expect(screen.getByText("00:02:12")).toBeInTheDocument();
+    expect(dots()).toBeGreaterThan(coldLine);
+    expect(screen.getByText("00:02:11")).toBeInTheDocument();
 
     act(() => IntersectionObserverMock.show(demo, false));
-    const drawn = line.getAttribute("points");
+    const drawn = dots();
     wait(1000);
-    expect(line).toHaveAttribute("points", drawn);
+    expect(dots()).toBe(drawn);
   });
 });

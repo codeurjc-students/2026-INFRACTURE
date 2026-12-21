@@ -1,24 +1,32 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import Cropper from "react-easy-crop";
 import { useFetcher } from "react-router";
 import { Button } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
 import UserAvatar from "~/components/user-avatar";
 import { cropToSquare, type CropArea } from "../crop-image";
-import { FormResult, type AccountFormResult } from "./account-form";
+import type { AccountFormResult } from "../account-action";
+import { FormResult } from "./account-form";
 
 // The server takes PNG and JPEG. WebP is fine too: the browser turns the crop into a PNG before sending it.
 const ACCEPTED_TYPES = ["image/png", "image/jpeg", "image/webp"];
 
 type AvatarFormProps = {
   user: { displayName: string; avatarUrl: string | null };
+  onCropping: (cropping: boolean) => void;
 };
 
-// Card of the account page to upload, crop or remove the profile photo. The photo is chosen and cropped
+// Uploads, crops or removes the profile photo. The photo is chosen and cropped
 // in the browser; only the cropped square is sent. A failed upload keeps the current photo.
-export default function AvatarForm({ user }: AvatarFormProps) {
+export default function AvatarForm({ user, onCropping }: AvatarFormProps) {
   const fetcher = useFetcher<AccountFormResult>();
-  const titleId = useId();
   const helpId = useId();
   const zoomId = useId();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -32,16 +40,20 @@ export default function AvatarForm({ user }: AvatarFormProps) {
   const [localError, setLocalError] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState<AccountFormResult>();
   const pending = fetcher.state !== "idle";
-  const serverResult = pending || fetcher.data === dismissed ? undefined : fetcher.data;
-  const result: AccountFormResult | undefined = localError ? { error: localError } : serverResult;
+  const serverResult =
+    pending || fetcher.data === dismissed ? undefined : fetcher.data;
+  const result: AccountFormResult | undefined = localError
+    ? { error: localError }
+    : serverResult;
 
   // The object URL holds the whole file in memory until it is released.
   useEffect(() => {
+    onCropping(source !== null);
     if (!source) {
       return;
     }
     return () => URL.revokeObjectURL(source);
-  }, [source]);
+  }, [source, onCropping]);
 
   // A saved photo closes the cropper. A failed one keeps it open to try again.
   useLayoutEffect(() => {
@@ -89,9 +101,14 @@ export default function AvatarForm({ user }: AvatarFormProps) {
       form.append("avatar", avatar, "avatar.png");
       setLocalError(null);
       setIntent("avatar");
-      await fetcher.submit(form, { method: "post", encType: "multipart/form-data" });
+      await fetcher.submit(form, {
+        method: "post",
+        encType: "multipart/form-data",
+      });
     } catch {
-      setLocalError("This browser could not prepare the photo. Try another browser.");
+      setLocalError(
+        "This browser could not prepare the photo. Try another browser.",
+      );
     }
   }
 
@@ -102,18 +119,7 @@ export default function AvatarForm({ user }: AvatarFormProps) {
   }
 
   return (
-    <section
-      aria-labelledby={titleId}
-      className="flex flex-col gap-5 rounded-xl border bg-card p-5 sm:p-6"
-    >
-      <div className="flex flex-col gap-1">
-        <h2 id={titleId} className="type-title">
-          Profile photo
-        </h2>
-        <p className="type-body text-muted-foreground">
-          A PNG, JPEG or WebP image. You choose the part that is shown.
-        </p>
-      </div>
+    <section aria-label="Profile photo" className="flex flex-col gap-5">
       {result && (
         <FormResult
           ref={resultRef}
@@ -133,7 +139,7 @@ export default function AvatarForm({ user }: AvatarFormProps) {
       />
       {source ? (
         <div className="flex flex-col gap-4">
-          <div className="relative aspect-square w-full max-w-80 overflow-hidden rounded-lg bg-muted">
+          <div className="relative mx-auto aspect-square w-full max-w-80 overflow-hidden rounded-lg bg-muted">
             <Cropper
               image={source}
               crop={crop}
@@ -150,7 +156,9 @@ export default function AvatarForm({ user }: AvatarFormProps) {
               mediaProps={{
                 onError: () => {
                   setSource(null);
-                  setLocalError("This image could not be read. Choose another one.");
+                  setLocalError(
+                    "This image could not be read. Choose another one.",
+                  );
                 },
               }}
               cropperProps={{
@@ -161,9 +169,10 @@ export default function AvatarForm({ user }: AvatarFormProps) {
             />
           </div>
           <p id={helpId} className="type-body text-muted-foreground">
-            Drag the photo, or focus it and use the arrow keys, to choose what the circle shows.
+            Drag the photo, or focus it and use the arrow keys, to choose what
+            the circle shows.
           </p>
-          <div className="flex max-w-80 items-center gap-3">
+          <div className="flex items-center gap-3">
             <label htmlFor={zoomId} className="type-body">
               Zoom
             </label>
@@ -200,9 +209,9 @@ export default function AvatarForm({ user }: AvatarFormProps) {
           </div>
         </div>
       ) : (
-        <div className="flex flex-wrap items-center gap-4">
-          <UserAvatar user={user} className="size-20 type-title" />
-          <div className="flex flex-col gap-3 sm:flex-row">
+        <div className="flex items-center gap-5">
+          <UserAvatar user={user} className="size-24 text-3xl" />
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
               size="lg"

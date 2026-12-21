@@ -48,14 +48,12 @@ describe("home route", () => {
     const links = (await bar()).getAllByRole("link");
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
       "/discover",
-      "/catalogue",
     ]);
     for (const [name, href] of [
       ["Infracture home", "/"],
       ["Sign in", "/login"],
       ["Start a project", "/register"],
       ["Discover projects", "/discover"],
-      ["open component catalogue", "/catalogue"],
     ]) {
       expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
     }
@@ -77,7 +75,6 @@ describe("home route", () => {
       "/discover",
       "/projects",
       "/history",
-      "/catalogue",
     ]);
     for (const [name, href] of [
       ["Your account", "/account"],

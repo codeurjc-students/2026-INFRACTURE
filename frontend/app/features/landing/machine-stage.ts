@@ -27,7 +27,6 @@ export interface Machine {
   frame?: (seconds: number) => void;
   // Returns true when the click broke one part instead of the whole component.
   click?: (stage: MachineStage, target: Element) => boolean;
-  autoBreak?: (stage: MachineStage) => void;
 }
 
 interface TravelOptions {
@@ -35,6 +34,8 @@ interface TravelOptions {
   to?: number;
   kind?: "" | "res" | "err" | "warn";
   ease?: (t: number) => number;
+  // Only the packet, for cables that carry many at once.
+  plain?: boolean;
 }
 
 interface Wait {
@@ -64,9 +65,6 @@ export function svgElement<K extends keyof SVGElementTagNameMap>(
 export class MachineStage {
   mode: "healthy" | "failed" | "recovering" = "healthy";
   visible = false;
-  // When the whole drawing came into view, for the faults that start on their own.
-  seenAt = 0;
-  lastBreak = 0;
   private readonly effects = svgElement("g");
   private clock = 0;
   private waits: Wait[] = [];
@@ -133,16 +131,17 @@ export class MachineStage {
   async travel(
     wire: string,
     ms: number,
-    { from = 0, to = 1, kind = "", ease }: TravelOptions = {},
+    { from = 0, to = 1, kind = "", ease, plain = false }: TravelOptions = {},
   ) {
     const path = this.part(wire) as SVGPathElement;
     const length = path.getTotalLength();
     const tail = Math.min(46, length * 0.45);
-    const trail = this.effect("path", {
+    const trail = svgElement("path", {
       d: path.getAttribute("d") ?? "",
       class: `trail ${kind}`,
     });
     trail.style.strokeDasharray = `${tail} ${length + tail * 2}`;
+    if (!plain) this.show(trail);
     const packet = this.effect("rect", {
       class: `pkt ${kind}`,
       x: -8,
@@ -169,8 +168,9 @@ export class MachineStage {
       );
     } finally {
       this.drop(packet);
-      this.fadeAway(trail, [{ opacity: 1 }, { opacity: 0 }], 260);
+      if (!plain) this.fadeAway(trail, [{ opacity: 1 }, { opacity: 0 }], 260);
     }
+    if (plain) return;
     const end = path.getPointAtLength(to * length);
     this.fadeAway(
       this.effect("circle", {
@@ -223,11 +223,6 @@ export class MachineStage {
 
   click(target: Element) {
     if (!this.machine.click?.(this, target)) this.fail();
-  }
-
-  autoBreak() {
-    if (this.machine.autoBreak) this.machine.autoBreak(this);
-    else this.fail();
   }
 
   fail() {
@@ -300,7 +295,10 @@ export class MachineStage {
     name: K,
     attributes: Record<string, string | number>,
   ) {
-    const element = svgElement(name, attributes);
+    return this.show(svgElement(name, attributes));
+  }
+
+  private show<E extends SVGElement>(element: E) {
     this.effects.append(element);
     this.temporary.add(element);
     return element;
@@ -388,15 +386,14 @@ export class MachineStage {
 }
 
 const OUTLINE = ":scope > .face, :scope > .ctop";
-const AUTO_BREAK_CHECK_MS = 400;
 
-// Moves the stages on screen and, when nobody has clicked for a while, breaks one of them.
-export function runStages(stages: MachineStage[]): () => void {
+// Moves the stages that are on screen, or inside the margin given around it.
+export function runStages(
+  stages: MachineStage[],
+  rootMargin = "80px 0px",
+): () => void {
   let frame = 0;
   let last = 0;
-  let lastClick = -Infinity;
-  let lastAutomatic = -Infinity;
-  let calmSince = performance.now();
 
   function tick(now: number) {
     const seconds = Math.min(0.05, (now - last) / 1000);
@@ -417,59 +414,12 @@ export function runStages(stages: MachineStage[]): () => void {
         frame = requestAnimationFrame(tick);
       }
     },
-    { rootMargin: "80px 0px" },
+    { rootMargin },
   );
-  const inView = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        const stage = stages.find(({ card }) => card === entry.target);
-        if (!stage) continue;
-        stage.seenAt =
-          entry.intersectionRatio >= 0.6
-            ? stage.seenAt || performance.now()
-            : 0;
-      }
-    },
-    { threshold: [0, 0.6, 1] },
-  );
-  const listeners = new AbortController();
-  for (const stage of stages) {
-    near.observe(stage.card);
-    inView.observe(stage.card);
-    stage.card.addEventListener(
-      "click",
-      () => {
-        lastClick = performance.now();
-      },
-      listeners,
-    );
-  }
-
-  const timer = setInterval(() => {
-    const now = performance.now();
-    if (stages.some((stage) => stage.card.dataset.state !== "healthy")) {
-      calmSince = now;
-      return;
-    }
-    const busy =
-      now - lastClick < 12_000 ||
-      now - lastAutomatic < 8_000 ||
-      now - calmSince < 3_000;
-    if (document.hidden || busy) return;
-    const [stage] = stages
-      .filter(({ seenAt }) => seenAt && now - seenAt > 2_200)
-      .sort((a, b) => a.lastBreak - b.lastBreak);
-    if (!stage) return;
-    stage.lastBreak = now;
-    lastAutomatic = now;
-    stage.autoBreak();
-  }, AUTO_BREAK_CHECK_MS);
+  stages.forEach((stage) => near.observe(stage.card));
 
   return () => {
-    clearInterval(timer);
     cancelAnimationFrame(frame);
     near.disconnect();
-    inView.disconnect();
-    listeners.abort();
   };
 }

@@ -38,6 +38,7 @@ test("registers, signs out and returns to a private page after signing in again"
 
   await test.step("Sign out, clear the session cookies and reject private requests", async () => {
     await page.getByRole("link", { name: "Your account" }).click();
+    await page.getByRole("link", { name: "Settings" }).click();
     await page.getByRole("button", { name: "Sign out" }).click();
 
     await expect(page).toHaveURL("/login");
@@ -51,7 +52,7 @@ test("registers, signs out and returns to a private page after signing in again"
 
     await signIn(page);
     await expect(page).toHaveURL("/account");
-    await expect(page.getByText(account.email)).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: account.displayName })).toBeVisible();
     await testInfo.attach("account.png", {
       body: await page.screenshot({ fullPage: true }),
       contentType: "image/png",
@@ -64,7 +65,7 @@ test("registers, signs out and returns to a private page after signing in again"
 
     await page.reload();
     await expect(page).toHaveURL("/account");
-    await expect(page.getByText(account.email)).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: account.displayName })).toBeVisible();
     const [renewed] = (await sessionCookies(page)).filter((cookie) => cookie.name === "AuthToken");
     expect(renewed.value).not.toBe("stale-or-expired-token");
   });
@@ -117,19 +118,27 @@ test("edits the profile and credentials, then signs in with the new data", async
 
   await test.step("Edit the profile with the keyboard at mobile width", async () => {
     await page.goto("/account");
-    const profile = section("Profile");
-    await profile.getByLabel("Name", { exact: true }).fill("Edited User");
-    await profile.getByLabel("Name", { exact: true }).press("Enter");
-    await expect(profile.getByRole("status")).toContainText("Profile saved");
-    await expect(page.getByRole("main").getByText("Edited User", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Edit profile" }).click();
+    const editor = page.getByRole("dialog", { name: "Edit profile" });
+    await editor.getByLabel("Name", { exact: true }).fill("Edited User");
+    await editor.getByLabel("Name", { exact: true }).press("Enter");
+    await expect(editor).toBeHidden();
+    await expect(page.getByText("Profile saved")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Edited User" })).toBeVisible();
+    await testInfo.attach("profile-mobile.png", {
+      body: await page.screenshot({ fullPage: true }),
+      contentType: "image/png",
+    });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 
   await test.step("A wrong password keeps the new email and shows the error", async () => {
+    await page.getByRole("link", { name: "Settings" }).click();
     const email = section("Email");
+    await email.getByRole("button", { name: "Change email" }).click();
     await email.getByLabel("New email").fill(newEmail);
     await email.getByLabel("Current password").fill("Not my browser password 2026!");
-    await email.getByRole("button", { name: "Change email" }).click();
+    await email.getByRole("button", { name: "Save email" }).click();
     await expect(email.getByRole("alert")).toContainText("Current password is incorrect");
     await expect(email.getByLabel("New email")).toHaveValue(newEmail);
     await expect(email.getByLabel("Current password")).toHaveValue("");
@@ -142,17 +151,18 @@ test("edits the profile and credentials, then signs in with the new data", async
   await test.step("Change email and password while staying signed in", async () => {
     const email = section("Email");
     await email.getByLabel("Current password").fill(person.password);
-    await email.getByRole("button", { name: "Change email" }).click();
+    await email.getByRole("button", { name: "Save email" }).click();
     await expect(email.getByRole("status")).toContainText("Email changed");
     await expect(page.getByRole("main").getByText(newEmail, { exact: true })).toBeVisible();
 
     const password = section("Password");
+    await password.getByRole("button", { name: "Change password" }).click();
     await password.getByLabel("Current password").fill(person.password);
     await password.getByLabel("New password").fill(newPassword);
-    await password.getByRole("button", { name: "Change password" }).click();
+    await password.getByRole("button", { name: "Save password" }).click();
     await expect(password.getByRole("status")).toContainText("Password changed");
     await page.reload();
-    await expect(page).toHaveURL("/account");
+    await expect(page).toHaveURL("/account/settings");
     await testInfo.attach("account-saved-mobile.png", {
       body: await page.screenshot({ fullPage: true }),
       contentType: "image/png",
@@ -166,20 +176,21 @@ test("edits the profile and credentials, then signs in with the new data", async
   });
 
   await test.step("Sign out and sign in with the new data", async () => {
-    await page.goto("/account");
+    await page.goto("/account/settings");
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page).toHaveURL("/login");
     await page.getByLabel("Email", { exact: true }).fill(newEmail);
     await page.getByLabel("Password", { exact: true }).fill(newPassword);
     await page.getByRole("button", { name: "Sign in" }).click();
     await expect(page).toHaveURL("/");
-    await page.goto("/account");
+    await page.goto("/account/settings");
     await expect(page.getByRole("main").getByText(newEmail, { exact: true })).toBeVisible();
-    await expect(page.getByRole("main").getByText("Edited User", { exact: true })).toBeVisible();
+    await page.getByRole("link", { name: "Your profile" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Edited User" })).toBeVisible();
   });
 });
 
-test("deletes the own account from the account page after confirming with the current password", async ({
+test("deletes the own account from the settings after confirming with the current password", async ({
   page,
 }) => {
   const id = `${Date.now().toString(36)}`;
@@ -199,7 +210,7 @@ test("deletes the own account from the account page after confirming with the cu
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page).toHaveURL("/");
 
-  await page.goto("/account");
+  await page.goto("/account/settings");
   const deletion = section("Delete account");
   await deletion.getByRole("button", { name: "Delete account" }).click();
 

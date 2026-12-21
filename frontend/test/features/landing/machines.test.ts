@@ -82,20 +82,7 @@ describe("landing component drawings", () => {
     stage.destroy();
   });
 
-  it("degrades the load balancer when only one replica breaks", async () => {
-    const { stage, states } = mount("LOAD_BALANCER");
-    await play(stage, 1);
-
-    stage.autoBreak();
-    await play(stage, 20);
-
-    expect(states[0]).toBe("degraded");
-    expect(states).not.toContain("failed");
-    expect(states.at(-1)).toBe("healthy");
-    stage.destroy();
-  });
-
-  it("breaks only the replica that was clicked", async () => {
+  it("degrades the load balancer when one replica is clicked", async () => {
     const { stage, states, svg } = mount("LOAD_BALANCER");
     await play(stage, 1);
 
@@ -104,24 +91,27 @@ describe("landing component drawings", () => {
 
     expect(states[0]).toBe("degraded");
     expect(states).not.toContain("failed");
+    expect(states.at(-1)).toBe("healthy");
     stage.destroy();
   });
 
-  it("breaks a visible component by itself and waits after a click", async () => {
-    const { card, stage, states } = mount("REDIS");
+  it("moves only while it is on screen", async () => {
+    const { card, stage } = mount("REDIS");
+    const tick = vi.spyOn(stage, "tick");
     const stop = runStages([stage]);
-    vi.advanceTimersByTime(100);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(tick).not.toHaveBeenCalled();
+
     IntersectionObserverMock.show(card);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(tick).toHaveBeenCalled();
 
-    card.click();
-    await vi.advanceTimersByTimeAsync(11_000);
-    expect(states).toEqual([]);
-    await vi.advanceTimersByTimeAsync(2_000);
-    expect(states).toEqual(["failed"]);
-
+    IntersectionObserverMock.show(card, false);
+    await vi.advanceTimersByTimeAsync(100);
+    tick.mockClear();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(tick).not.toHaveBeenCalled();
     stop();
     stage.destroy();
-    await vi.advanceTimersByTimeAsync(20_000);
-    expect(states).toEqual(["failed"]);
   });
 });

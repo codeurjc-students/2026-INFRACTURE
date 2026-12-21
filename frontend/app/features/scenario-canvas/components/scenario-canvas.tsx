@@ -65,6 +65,7 @@ import { ExecutionBadge } from "./execution-badge";
 import { RunButton } from "./run-button";
 import {
   BOARD_EXTENT,
+  VIEW_EXTENT,
   CRUMB_LINK,
   FLOW_THEME,
   nodePorts,
@@ -1092,7 +1093,7 @@ function Editor({
             isValidConnection={canConnect}
             deleteKeyCode={readOnly ? null : ["Backspace", "Delete"]}
             nodeExtent={BOARD_EXTENT}
-            translateExtent={BOARD_EXTENT}
+            translateExtent={VIEW_EXTENT}
             minZoom={minZoom}
             maxZoom={1.5}
             attributionPosition="top-right"

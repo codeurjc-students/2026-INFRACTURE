@@ -9,8 +9,8 @@ import {
 import AppHeader from "~/components/app-header";
 import RouteErrorView from "~/components/route-error-view";
 import { buttonVariants } from "~/components/ui/button";
-import UserAvatar from "~/components/user-avatar";
 import { getPublicProfile } from "~/features/auth/api/public-profile-service";
+import ProfileHeader from "~/features/auth/components/profile-header";
 import { getPublicProjects } from "~/features/projects/api/project-service";
 import { loadOrNotFound } from "~/features/projects/components/details-page";
 import PublicProjectBrowser, {
@@ -25,7 +25,10 @@ export function meta({ loaderData }: Route.MetaArgs) {
   ];
 }
 
-export async function clientLoader({ params, request }: Route.ClientLoaderArgs) {
+export async function clientLoader({
+  params,
+  request,
+}: Route.ClientLoaderArgs) {
   const url = new URL(request.url);
   const q = url.searchParams.get("q")?.trim() ?? "";
   const sort = parsePublicProjectSort(url.searchParams.get("sort"));
@@ -120,26 +123,20 @@ export default function PublicProfileRoute({
         </span>
       </nav>
 
-      <header className="mb-10 flex flex-col gap-5 rounded-xl border bg-card p-5 sm:flex-row sm:items-center sm:p-7">
-        <UserAvatar
-          user={profile}
-          className="size-16 text-xl sm:size-20 sm:text-2xl"
-        />
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <h1 className="type-headline [overflow-wrap:anywhere]">
-            {profile.displayName}
-          </h1>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 type-small text-muted-foreground">
-            <span>@{profile.username}</span>
-            <span className="inline-flex items-center gap-1.5">
-              <GlobeIcon aria-hidden="true" className="size-3.5" />
-              Public profile
-            </span>
-          </div>
-        </div>
-      </header>
+      <ProfileHeader
+        user={profile}
+        facts={
+          <span className="inline-flex items-center gap-1.5">
+            <GlobeIcon aria-hidden="true" className="size-4" />
+            Public profile
+          </span>
+        }
+      />
 
-      <section aria-labelledby="published-projects-heading">
+      <section
+        aria-labelledby="published-projects-heading"
+        className="pt-14 sm:pt-20"
+      >
         <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
           <h2 id="published-projects-heading" className="type-page-title">
             Published projects

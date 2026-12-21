@@ -55,9 +55,9 @@ export default function RegisterRoute({
 
   return (
     <AuthLayout
-      headline={["Build it.", "Then break it."]}
       title="Sign up"
-      description="Create your Infracture account to save and run your labs."
+      failure={actionData}
+      pending={navigation.state === "submitting"}
     >
       <RegisterForm
         error={actionData?.error}

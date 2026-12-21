@@ -40,6 +40,7 @@ import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
 import type { ScenarioDTO } from "~/features/projects/model/ScenarioDTO";
 import {
   BOARD_EXTENT,
+  VIEW_EXTENT,
   CRUMB_LINK,
   FLOW_THEME,
   nodePorts,
@@ -578,7 +579,7 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
             edgesFocusable
             deleteKeyCode={null}
             nodeExtent={BOARD_EXTENT}
-            translateExtent={BOARD_EXTENT}
+            translateExtent={VIEW_EXTENT}
             minZoom={minZoom}
             maxZoom={1.5}
             attributionPosition="top-right"

@@ -57,7 +57,7 @@ export default function DetailsForm({
       className={
         compact
           ? "flex flex-col gap-4"
-          : "flex flex-col gap-5 rounded-xl border bg-card p-5 sm:p-6"
+          : "flex flex-col gap-6 border-t pt-7"
       }
     >
       {error && (

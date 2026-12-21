@@ -1,4 +1,3 @@
-import { CircleXIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import { Button, buttonVariants } from "~/components/ui/button";
@@ -45,7 +44,7 @@ export interface RouteErrorViewProps {
   className?: string;
 }
 
-// Consistent error and recovery card shared across 404, 403 and 500 views.
+// Consistent error and recovery view shared across 404, 403 and 500 views.
 export default function RouteErrorView({
   status,
   title,
@@ -63,13 +62,10 @@ export default function RouteErrorView({
 
   return (
     <section
-      className={`flex flex-col items-start gap-4 rounded-xl border bg-card p-5 sm:p-8 ${className}`}
+      className={`@container flex flex-col items-start gap-4 ${className}`}
     >
       {status && (
-        <p className="inline-flex items-center gap-2 font-mono type-body text-destructive">
-          <CircleXIcon aria-hidden="true" className="size-4" />
-          {status}
-        </p>
+        <p className="dotted-status">{status}</p>
       )}
       <Heading className={headingClass}>{title}</Heading>
       <p

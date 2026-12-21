@@ -48,7 +48,10 @@ export function meta({ loaderData }: Route.MetaArgs) {
   return [{ title }];
 }
 
-export async function clientLoader({ request, params }: Route.ClientLoaderArgs) {
+export async function clientLoader({
+  request,
+  params,
+}: Route.ClientLoaderArgs) {
   return loadAsAdmin(request, async () => {
     const [project, scenarios, deletions] = await loadOrNotFound(
       Promise.all([
@@ -61,9 +64,7 @@ export async function clientLoader({ request, params }: Route.ClientLoaderArgs) 
   });
 }
 
-type UnpublishActionResult =
-  | { unpublished: true }
-  | { unpublishError: string };
+type UnpublishActionResult = { unpublished: true } | { unpublishError: string };
 
 function adminActionError(error: unknown) {
   return error instanceof HttpError && error.status < 500
@@ -163,145 +164,154 @@ export default function AdminProjectRoute({
         </nav>
       }
     >
-      <div className="flex max-w-3xl flex-col gap-4">
+      <div className="grid items-start gap-x-14 gap-y-8 lg:grid-cols-2">
         <ProjectCover
           coverUrl={project.coverUrl}
-          className="h-44 w-full max-w-sm"
+          className="aspect-2/1 w-full rounded-xl lg:order-last"
         />
-        <h1 className="type-headline [overflow-wrap:anywhere]">
-          {project.name}
-        </h1>
-        {project.description && (
-          <p className="max-w-[58ch] type-title text-muted-foreground">
-            {project.description}
-          </p>
-        )}
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 type-small text-muted-foreground">
-          <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-            {isPublic ? (
-              <GlobeIcon aria-hidden="true" className="size-3.5" />
-            ) : (
-              <LockIcon aria-hidden="true" className="size-3.5" />
+        <div className="flex min-w-0 flex-col gap-8">
+          <div className="flex min-w-0 flex-col gap-4">
+            <h1 className="type-headline [overflow-wrap:anywhere]">
+              {project.name}
+            </h1>
+            {project.description && (
+              <p className="max-w-[58ch] type-title text-muted-foreground">
+                {project.description}
+              </p>
             )}
-            {isPublic ? "Public" : "Private"}
-          </span>
-
-          {project.owner.active ? (
-            <Link
-              to={`/users/${encodeURIComponent(project.owner.username)}`}
-              className="inline-flex items-center gap-1.5 text-muted-foreground no-underline hover:text-foreground"
-            >
-              <UserIcon aria-hidden="true" className="size-3.5" />
-              {project.owner.displayName} (@{project.owner.username})
-            </Link>
-          ) : (
-            <span className="inline-flex items-center gap-1.5">
-              <UserIcon aria-hidden="true" className="size-3.5" />
-              {project.owner.displayName} (@{project.owner.username})
-              <span className="rounded-full border bg-muted px-2 py-0.5 type-caption text-muted-foreground">
-                Inactive
-              </span>
-            </span>
-          )}
-
-          {project.publishedAt && (
-            <span>Published {formatDateTime(project.publishedAt)}</span>
-          )}
-          <span>Created {formatDate(project.createdAt)}</span>
-        </div>
-      </div>
-
-      <section
-        aria-labelledby="admin-project-actions-heading"
-        className="flex max-w-3xl flex-col gap-4 rounded-xl border bg-card p-5 sm:p-6"
-      >
-        <div className="flex flex-col gap-1">
-          <h2
-            id="admin-project-actions-heading"
-            className="type-body font-medium text-foreground"
-          >
-            Administrative permissions
-          </h2>
-          <p className="type-small text-muted-foreground">
-            {isPublic
-              ? "You can inspect this project and its scenarios read-only, make it private without deactivating the owner account, or remove it permanently. Editing designs, running experiments and viewing execution history remain restricted to the owner."
-              : isOwnProject
-                ? "This project is private. Publish or edit it from My projects."
-                : "This project is private. Only the owner can publish it. Editing designs, running experiments and viewing execution history remain restricted to the owner."}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          {isPublic && (
-            <>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={unpublishing}
-                onClick={() =>
-                  void unpublishFetcher.submit(
-                    { intent: "unpublish" },
-                    { method: "post" },
-                  )
-                }
-              >
-                {unpublishing ? (
-                  <Spinner data-icon="inline-start" />
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 type-small text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                {isPublic ? (
+                  <GlobeIcon aria-hidden="true" className="size-3.5" />
                 ) : (
-                  <LockIcon data-icon="inline-start" />
+                  <LockIcon aria-hidden="true" className="size-3.5" />
                 )}
-                {unpublishing ? "Making private…" : "Make private"}
-              </Button>
-              {project.owner.active && (
+                {isPublic ? "Public" : "Private"}
+              </span>
+
+              {project.owner.active ? (
                 <Link
-                  to={`/discover/${project.id}`}
-                  className={buttonVariants({ variant: "ghost", size: "sm" })}
+                  to={`/users/${encodeURIComponent(project.owner.username)}`}
+                  className="inline-flex items-center gap-1.5 text-muted-foreground no-underline hover:text-foreground"
+                >
+                  <UserIcon aria-hidden="true" className="size-3.5" />
+                  {project.owner.displayName} (@{project.owner.username})
+                </Link>
+              ) : (
+                <span className="inline-flex items-center gap-1.5">
+                  <UserIcon aria-hidden="true" className="size-3.5" />
+                  {project.owner.displayName} (@{project.owner.username})
+                  <span className="rounded-full border bg-muted px-2 py-0.5 type-caption text-muted-foreground">
+                    Inactive
+                  </span>
+                </span>
+              )}
+
+              {project.publishedAt && (
+                <span>Published {formatDateTime(project.publishedAt)}</span>
+              )}
+              <span>Created {formatDate(project.createdAt)}</span>
+            </div>
+          </div>
+
+          <section
+            aria-labelledby="admin-project-actions-heading"
+            className="flex flex-col gap-4 border-t pt-6"
+          >
+            <div className="flex flex-col gap-1">
+              <h2
+                id="admin-project-actions-heading"
+                className="type-body font-medium text-foreground"
+              >
+                Administrative permissions
+              </h2>
+              <p className="type-small text-muted-foreground">
+                {isPublic
+                  ? "You can inspect this project and its scenarios read-only, make it private without deactivating the owner account, or remove it permanently. Editing designs, running experiments and viewing execution history remain restricted to the owner."
+                  : isOwnProject
+                    ? "This project is private. Publish or edit it from My projects."
+                    : "This project is private. Only the owner can publish it. Editing designs, running experiments and viewing execution history remain restricted to the owner."}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              {isPublic && (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={unpublishing}
+                    onClick={() =>
+                      void unpublishFetcher.submit(
+                        { intent: "unpublish" },
+                        { method: "post" },
+                      )
+                    }
+                  >
+                    {unpublishing ? (
+                      <Spinner data-icon="inline-start" />
+                    ) : (
+                      <LockIcon data-icon="inline-start" />
+                    )}
+                    {unpublishing ? "Making private…" : "Make private"}
+                  </Button>
+                  {project.owner.active && (
+                    <Link
+                      to={`/discover/${project.id}`}
+                      className={buttonVariants({
+                        variant: "ghost",
+                        size: "sm",
+                      })}
+                    >
+                      <ExternalLinkIcon data-icon="inline-start" />
+                      Public view
+                    </Link>
+                  )}
+                </>
+              )}
+
+              {isOwnProject && (
+                <Link
+                  to={`/projects/${project.id}`}
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
                 >
                   <ExternalLinkIcon data-icon="inline-start" />
-                  Public view
+                  Open in My projects
                 </Link>
               )}
-            </>
-          )}
 
-          {isOwnProject && (
-            <Link
-              to={`/projects/${project.id}`}
-              className={buttonVariants({ variant: "outline", size: "sm" })}
-            >
-              <ExternalLinkIcon data-icon="inline-start" />
-              Open in My projects
-            </Link>
-          )}
+              <ConfirmDeletion
+                name={project.name}
+                warning="Delete this project? Every scenario, its cover and its run history are lost for good, and any active experiment stops. The owner account and other projects stay untouched."
+                fields={{ intent: "delete-project" }}
+              />
+            </div>
 
-          <ConfirmDeletion
-            name={project.name}
-            warning="Delete this project? Every scenario, its cover and its run history are lost for good, and any active experiment stops. The owner account and other projects stay untouched."
-            fields={{ intent: "delete-project" }}
-          />
+            {unpublishData && "unpublishError" in unpublishData && (
+              <Alert variant="destructive">
+                <CircleAlertIcon />
+                <AlertTitle>Visibility could not be updated</AlertTitle>
+                <AlertDescription>
+                  {unpublishData.unpublishError}
+                </AlertDescription>
+              </Alert>
+            )}
+
+            {unpublishData && "unpublished" in unpublishData && !isPublic && (
+              <Alert>
+                <CircleCheckIcon />
+                <AlertTitle>Project is now private</AlertTitle>
+                <AlertDescription>
+                  {project.owner.active
+                    ? `Removed from Discover without deactivating @${project.owner.username}.`
+                    : `This project will remain private if @${project.owner.username} is reactivated.`}
+                </AlertDescription>
+              </Alert>
+            )}
+          </section>
         </div>
-
-        {unpublishData && "unpublishError" in unpublishData && (
-          <Alert variant="destructive">
-            <CircleAlertIcon />
-            <AlertTitle>Visibility could not be updated</AlertTitle>
-            <AlertDescription>{unpublishData.unpublishError}</AlertDescription>
-          </Alert>
-        )}
-
-        {unpublishData && "unpublished" in unpublishData && !isPublic && (
-          <Alert>
-            <CircleCheckIcon />
-            <AlertTitle>Project is now private</AlertTitle>
-            <AlertDescription>
-              {project.owner.active
-                ? `Removed from Discover without deactivating @${project.owner.username}.`
-                : `This project will remain private if @${project.owner.username} is reactivated.`}
-            </AlertDescription>
-          </Alert>
-        )}
-      </section>
+      </div>
 
       <section aria-labelledby="admin-scenarios-heading" className="pt-4">
         <div className="flex flex-wrap items-end justify-between gap-4 pb-4">

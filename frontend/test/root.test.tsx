@@ -39,9 +39,6 @@ describe("application root", () => {
       screen.getByRole("link", { name: "Discover projects" }),
     ).toHaveAttribute("href", "/discover");
     expect(
-      screen.getByRole("link", { name: "Component catalogue" }),
-    ).toHaveAttribute("href", "/catalogue");
-    expect(
       screen.getByText("The requested page could not be found."),
     ).toBeInTheDocument();
   });

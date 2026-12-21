@@ -145,7 +145,7 @@ Entra en:
 
 Con el certificado autofirmado por defecto verás una advertencia del navegador la primera vez (acepta la excepción local para `localhost`). A partir de ahí puedes:
 
-- Navegar como visitante por `/`, `/discover` y `/catalogue`.
+- Navegar como visitante por `/` y `/discover`.
 - Iniciar sesión como administrador con el correo y contraseña de `INFRACTURE_ADMIN_*`.
 - Si activaste `INFRACTURE_EXAMPLES=load`, iniciar sesión como **`marta@example.com`** o **`iker@example.com`** usando la contraseña que pusiste en `INFRACTURE_EXAMPLES_PASSWORD`, o registrar tu propia cuenta en `/register`.
 

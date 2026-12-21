@@ -86,6 +86,20 @@ describe("login route", () => {
       .toBeInTheDocument();
   });
 
+  it("breaks the title after a rejected attempt until the form is corrected", async () => {
+    vi.mocked(login).mockRejectedValue(new HttpError(401, "Unauthorized"));
+    renderLogin();
+    const page = () => screen.getByRole("main").parentElement!;
+    expect(page()).toHaveAttribute("data-broken", "false");
+
+    signIn();
+    await screen.findByRole("alert");
+    expect(page()).toHaveAttribute("data-broken", "true");
+
+    fireEvent.input(screen.getByLabelText("Password"), { target: { value: "Another passphrase 2026!" } });
+    expect(page()).toHaveAttribute("data-broken", "false");
+  });
+
   it("shows a general message when the backend cannot answer", async () => {
     vi.mocked(login).mockRejectedValue(new TypeError("Failed to fetch"));
     renderLogin();

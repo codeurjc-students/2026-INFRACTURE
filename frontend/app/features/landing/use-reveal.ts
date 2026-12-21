@@ -18,7 +18,7 @@ export function useReveal(root: RefObject<HTMLElement | null>) {
       { rootMargin: "0px 0px -12% 0px", threshold: 0.05 },
     );
     root.current
-      ?.querySelectorAll("[data-reveal], .state-list, .parts, .board")
+      ?.querySelectorAll("[data-reveal]")
       .forEach((element) => observer.observe(element));
     return () => observer.disconnect();
   }, [root]);

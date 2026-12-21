@@ -21,10 +21,19 @@ export const FIT_VIEW: FitViewOptions = {
       : "24px",
 };
 
-// One area for both panning and dragging: whatever is visible is somewhere a node can go.
-export const BOARD_EXTENT: [[number, number], [number, number]] = [
+type Extent = [[number, number], [number, number]];
+
+// Where a node can be.
+export const BOARD_EXTENT: Extent = [
   [0, 0],
   [BOARD.width, BOARD.height],
+];
+
+// Where the view can go: some room around the board, so a graph in its corner can still be centred.
+const VIEW_MARGIN = { x: 800, y: 600 };
+export const VIEW_EXTENT: Extent = [
+  [-VIEW_MARGIN.x, -VIEW_MARGIN.y],
+  [BOARD.width + VIEW_MARGIN.x, BOARD.height + VIEW_MARGIN.y],
 ];
 
 // Style of the links in the canvas breadcrumb.
@@ -105,14 +114,17 @@ export function nodePorts(
   return ports;
 }
 
-// Keeps the React Flow viewport inside the board bounds across resizes, fitView and keyboard pans.
+// Keeps the React Flow viewport inside VIEW_EXTENT across resizes, fitView and keyboard pans.
 export function useBoardViewport() {
   const { fitView, getViewport, setViewport } = useReactFlow();
   const width = useStore((store) => store.width);
   const height = useStore((store) => store.height);
   const minZoom =
     width && height
-      ? Math.max(width / BOARD.width, height / BOARD.height)
+      ? Math.max(
+          width / (BOARD.width + 2 * VIEW_MARGIN.x),
+          height / (BOARD.height + 2 * VIEW_MARGIN.y),
+        )
       : 0.25;
 
   const clampViewport = useCallback(
@@ -121,8 +133,14 @@ export function useBoardViewport() {
       const zoom = Math.max(viewport.zoom, minZoom);
       return {
         zoom,
-        x: Math.min(0, Math.max(width - BOARD.width * zoom, viewport.x)),
-        y: Math.min(0, Math.max(height - BOARD.height * zoom, viewport.y)),
+        x: Math.min(
+          VIEW_MARGIN.x * zoom,
+          Math.max(width - VIEW_EXTENT[1][0] * zoom, viewport.x),
+        ),
+        y: Math.min(
+          VIEW_MARGIN.y * zoom,
+          Math.max(height - VIEW_EXTENT[1][1] * zoom, viewport.y),
+        ),
       };
     },
     [width, height, minZoom],

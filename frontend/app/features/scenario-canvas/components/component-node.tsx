@@ -90,7 +90,7 @@ function ComponentNodeView({
           </p>
           <p
             title={data.name}
-            className="truncate text-sm leading-5 font-[580]"
+            className="truncate font-display text-[15px] leading-5 font-[620] tracking-[-0.01em]"
           >
             {data.name.trim() || "Unnamed"}
           </p>
