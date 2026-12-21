@@ -1,5 +1,7 @@
 # Empaquetado y distribución local de Infracture
 
+> **¿Solo quieres instalar y usar Infracture?** Sigue la [guía paso a paso de instalación, configuración y uso por plataforma](../docs/installation-and-usage.md). Este documento cubre la referencia técnica de empaquetado, variables y flujos de publicación CI/CD.
+
 Esta carpeta contiene los archivos de distribución de Infracture, separados del [`compose.yaml`](../compose.yaml) de la raíz (reservado para desarrollo local y pruebas de ejecución):
 
 | Archivo | Propósito |
@@ -248,4 +250,4 @@ docker build -t pruizz/infracture-load-balancer:0.1 load-balancer
 docker build -t pruizz/infracture-load-generator:0.1 load-generator
 ```
 
-> La preparación de release (`#123`) ya está lista; la publicación oficial `0.1.0`/`0.1`/`latest` y las dos PRs de `#60` ID41 se ejecutan en `#131`, y la validación formal por sistema operativo (macOS, Windows y Linux) en `#125`–`#127`.
+> La preparación de release (`#123`) y la guía de instalación por plataforma ([`docs/installation-and-usage.md`](../docs/installation-and-usage.md), `#129`) están listas, con verificación OCI completada en macOS (`#125`) y Linux (`#127`) y pendiente en equipo Windows real (`#126`). La publicación oficial `0.1.0`/`0.1`/`latest` y las dos PRs de `#60` ID41 se ejecutan en `#131`.
