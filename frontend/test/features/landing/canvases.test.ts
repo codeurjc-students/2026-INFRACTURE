@@ -1,3 +1,4 @@
+import { fireEvent } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mountGlobe } from "~/features/landing/globe";
 import { mountHorizon } from "~/features/landing/horizon";
@@ -19,15 +20,16 @@ function section() {
   return element;
 }
 
-function globe(reduceMotion: boolean) {
+function globe(reduceMotion: boolean, onFault = vi.fn(), hero = section()) {
   const canvas = document.createElement("canvas");
   canvas.getBoundingClientRect = () => new DOMRect(0, 0, 400, 300);
   return mountGlobe({
-    hero: section(),
+    hero,
     canvas,
     copy: section(),
     header: section(),
     reduceMotion,
+    onFault,
   });
 }
 
@@ -93,6 +95,24 @@ describe("landing canvases", () => {
 
     vi.advanceTimersByTime(2000);
     expect(drawing.calls.clearRect).toBe(drawn);
+    unmount();
+  });
+
+  it("breaks the city that is clicked and recovers it with a second click", () => {
+    const onFault = vi.fn();
+    const hero = section();
+    const unmount = globe(false, onFault, hero);
+    vi.advanceTimersByTime(2000);
+    expect(onFault).toHaveBeenLastCalledWith("Frankfurt");
+
+    const click = () => fireEvent.click(hero, { clientX: 10, clientY: 290 });
+    click();
+    const city = onFault.mock.lastCall![0];
+    expect(city).toEqual(expect.any(String));
+    expect(city).not.toBe("Frankfurt");
+
+    click();
+    expect(onFault).toHaveBeenLastCalledWith(null);
     unmount();
   });
 

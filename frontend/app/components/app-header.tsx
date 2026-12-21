@@ -6,14 +6,15 @@ import type { clientLoader as privateLoader } from "~/routes/private-layout";
 import type { clientLoader as publicLoader } from "~/routes/public-layout";
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-  `rounded-md px-2.5 py-1.5 type-body no-underline outline-none focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-accent motion-safe:transition-colors ${
+  `rounded-md px-2 py-1.5 md:px-2.5 type-body no-underline outline-none focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-accent motion-safe:transition-colors ${
     isActive
       ? "bg-accent text-foreground"
       : "text-muted-foreground pointer-fine:hover:text-foreground"
   }`;
 
 // Full-width app bar: DOM order follows desktop visual order (logo → nav → account/sign in).
-// Below md the nav wraps onto row 2 and the bar stays non-sticky so it never covers focused content.
+// Below md the nav of a signed-in user wraps onto row 2 and the bar stays non-sticky so it never covers
+// focused content. A visitor has a single link, which fits on the first row.
 // The landing passes its own className to lay the same bar over the hero.
 export default function AppHeader({
   className = "border-b bg-background md:sticky md:top-0",
@@ -31,7 +32,11 @@ export default function AppHeader({
 
   return (
     <header className={`z-10 ${className}`}>
-      <div className="mx-auto grid max-w-7xl grid-cols-[1fr_auto] items-center gap-x-4 px-4 sm:px-6 md:h-14 md:grid-cols-[1fr_auto_1fr]">
+      <div
+        className={`mx-auto grid max-w-7xl items-center gap-x-4 px-4 sm:px-6 md:h-14 md:grid-cols-[1fr_auto_1fr] ${
+          user ? "grid-cols-[1fr_auto]" : "grid-cols-[1fr_auto_auto]"
+        }`}
+      >
         <Link
           to="/"
           className="col-start-1 row-start-1 flex h-14 items-center justify-self-start rounded-md text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:h-auto"
@@ -41,7 +46,11 @@ export default function AppHeader({
         </Link>
         <nav
           aria-label="Main"
-          className="col-span-2 row-start-2 flex min-w-0 flex-wrap items-center gap-1 border-t py-1.5 md:col-span-1 md:col-start-2 md:row-start-1 md:flex-nowrap md:justify-self-center md:border-t-0 md:py-0"
+          className={`flex min-w-0 items-center ${
+            user
+              ? "col-span-2 row-start-2 -mx-2 flex-wrap gap-x-0.5 gap-y-1 border-t py-1.5 md:mx-0 md:gap-1 md:col-span-1 md:col-start-2 md:row-start-1 md:flex-nowrap md:justify-self-center md:border-t-0 md:py-0"
+              : "col-start-2 row-start-1 md:justify-self-center"
+          }`}
         >
           <NavLink to="/discover" className={navLinkClass}>
             Discover
@@ -66,9 +75,6 @@ export default function AppHeader({
               Admin
             </NavLink>
           )}
-          <NavLink to="/catalogue" className={navLinkClass}>
-            Catalogue
-          </NavLink>
         </nav>
         {user ? (
           <Link
@@ -88,7 +94,7 @@ export default function AppHeader({
               variant: "outline",
               size: "sm",
               className:
-                "col-start-2 row-start-1 justify-self-end md:col-start-3",
+                "col-start-3 row-start-1 justify-self-end",
             })}
           >
             Sign in

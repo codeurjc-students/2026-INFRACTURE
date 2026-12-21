@@ -39,6 +39,7 @@ test("admin modifies an account's display name and removes its avatar while ordi
 
     // Upload avatar via own account page.
     await page.goto("/account");
+    await page.getByRole("button", { name: "Edit profile" }).click();
     await page.locator('input[type="file"]').setInputFiles({
       name: "avatar.png",
       mimeType: "image/png",
@@ -130,7 +131,10 @@ test("admin modifies an account's display name and removes its avatar while ordi
 
   await test.step("Owner sees updated display name and removed avatar on their account page", async () => {
     await page.goto("/account");
-    await expect(page.getByText("Moderated Member")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Moderated Member" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Edit profile" }).click();
     await expect(
       page.getByRole("button", { name: "Upload photo" }),
     ).toBeVisible();
@@ -440,6 +444,7 @@ test("admin permanently deletes a published account with avatar and projects whi
       await expect(page).toHaveURL("/");
 
       await page.goto("/account");
+      await page.getByRole("button", { name: "Edit profile" }).click();
       await page.locator('input[type="file"]').setInputFiles({
         name: "avatar.png",
         mimeType: "image/png",

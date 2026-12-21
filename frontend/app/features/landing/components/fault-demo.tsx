@@ -7,9 +7,9 @@ import {
   useRef,
   useState,
 } from "react";
-import ComponentIcon, {
-  formatComponentType,
-} from "~/features/scenario-canvas/components/component-icon";
+import HeatColumns, { heatPaths } from "~/components/heat-columns";
+import Machine from "~/components/machine";
+import { formatComponentType } from "~/features/scenario-canvas/components/component-icon";
 import { StatusIcon } from "~/features/scenario-canvas/components/status-icon";
 import {
   connectionState,
@@ -24,13 +24,13 @@ import {
 } from "../fault-scenario";
 import { prefersReducedMotion } from "../use-reveal";
 
-type StepId = "draft" | "running" | "failed" | "recover" | "live";
+type StepId = "draft" | "running" | "failed" | "recover";
 
 const STEPS: { id: StepId; title: string; text: string }[] = [
   {
     id: "draft",
     title: "Draw the system.",
-    text: "Pick components from the catalogue and connect them. Infracture checks every connection before anything is allowed to run.",
+    text: "Pick your components and connect them. Infracture checks every connection before it runs.",
   },
   {
     id: "running",
@@ -40,17 +40,12 @@ const STEPS: { id: StepId; title: string; text: string }[] = [
   {
     id: "failed",
     title: "Break it on purpose.",
-    text: "Stop orders-db. The services that need it turn amber, the worker retries its writes, and the catalog climbs past two seconds.",
+    text: "Stop orders-db. The services that need it turn amber, and the catalog climbs past two seconds.",
   },
   {
     id: "recover",
     title: "Watch it come back.",
-    text: "Stop the fault. orders-db returns through Recovering, and the system cools down on its own.",
-  },
-  {
-    id: "live",
-    title: "Now break something else.",
-    text: "Select any component and press Inject fault. Try the cache, then the orders worker: one slows every read down, the other only leaves work waiting in the queue.",
+    text: "Stop the fault and the system cools down on its own. Now it is yours: select any component and press Inject fault.",
   },
 ];
 
@@ -61,19 +56,16 @@ const STATE_WORDS: Record<Health, string> = {
   recovering: "Recovering",
 };
 
-const TYPES = [
-  "HTTP_SERVICE",
-  "WORKER",
-  "POSTGRESQL",
-  "REDIS",
-  "RABBITMQ",
-  "LOAD_BALANCER",
-];
-
 const HOT_P95 = 1000;
 // The example starts as if the run had been going for a while.
 const CLOCK_OFFSET_SECONDS = 130;
 const SAMPLES = 48;
+const CHART_HEIGHT = 6;
+const FLAT = Array.from({ length: SAMPLES }, () => 1);
+const TIMEOUT_MS = 5200;
+// A healthy p95 is one cold dot, and three seconds reach the top.
+const toDots = (ms: number) =>
+  1 + Math.round(Math.min(1, ms / 3000) * (CHART_HEIGHT - 1));
 
 function pad(value: number) {
   return String(value).padStart(2, "0");
@@ -97,7 +89,9 @@ function place(id: NodeId, { canvasWidth }: Layout, compact: boolean) {
     };
   }
   const [column, row] = NODES[id].wide;
-  return { left: 24 + column * 198, top: 28 + row * 152, width: 164 };
+  const width = 176;
+  const gap = (canvasWidth - 2 * 32 - width) / 2;
+  return { left: 32 + column * gap, top: 40 + row * 164, width };
 }
 
 export default function FaultDemo() {
@@ -113,7 +107,7 @@ export default function FaultDemo() {
   const canvasRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
   const clockRef = useRef<HTMLTimeElement>(null);
-  const sparkRef = useRef<SVGPolylineElement>(null);
+  const chartRef = useRef<HTMLDivElement>(null);
   const dotsRef = useRef<SVGSVGElement>(null);
   const startedAt = useRef<number | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -141,20 +135,20 @@ export default function FaultDemo() {
 
   function inject(id: NodeId) {
     cancelPending();
-    dispatch({ type: "inject", id, at: now() });
-    later(550, () => dispatch({ type: "spread", at: now() }));
+    dispatch({ type: "inject", id });
+    later(550, () => dispatch({ type: "spread" }));
   }
 
   function stop() {
     cancelPending();
-    dispatch({ type: "stop", at: now() });
-    later(1600, () => dispatch({ type: "recovered", at: now() }));
+    dispatch({ type: "stop" });
+    later(1600, () => dispatch({ type: "recovered" }));
   }
 
   function press() {
     setPressed(true);
     setTimeout(() => setPressed(false), 140);
-    if (!state.running) dispatch({ type: "run", at: now() });
+    if (!state.running) dispatch({ type: "run" });
     else if (state.failed) stop();
     else inject(state.selected ?? "db");
   }
@@ -169,23 +163,17 @@ export default function FaultDemo() {
         dispatch({ type: "draft" });
         break;
       case "running":
-        dispatch({ type: "run", at: now() });
+        dispatch({ type: "run" });
         dispatch({ type: "select", id: null });
         break;
       case "failed":
-        if (!state.running) dispatch({ type: "run", at: now() });
+        if (!state.running) dispatch({ type: "run" });
         dispatch({ type: "select", id: "db" });
         later(250, () => inject("db"));
         break;
       case "recover":
         if (!state.failed) inject("db");
         later(300, stop);
-        break;
-      case "live":
-        if (!state.running) dispatch({ type: "run", at: now() });
-        if (state.failed) stop();
-        else dispatch({ type: "recovered", at: now() });
-        dispatch({ type: "select", id: "cache" });
         break;
     }
   });
@@ -227,7 +215,7 @@ export default function FaultDemo() {
     return () => observer.disconnect();
   }, []);
 
-  // Requests run along the working connections, and the sparkline and the clock follow the run.
+  // Requests run along the working connections, and the chart and the clock follow the run.
   const samples = useRef<number[]>(Array.from({ length: SAMPLES }, () => 0));
   const animate = useEffectEvent((time: number, takeSample: boolean) => {
     dotsRef.current
@@ -257,7 +245,7 @@ export default function FaultDemo() {
         });
       });
     if (!takeSample) return;
-    const target = state.running ? (state.p95 ?? 5200) : 0;
+    const target = state.running ? (state.p95 ?? TIMEOUT_MS) : 0;
     const previous = samples.current.at(-1)!;
     const noise = state.running
       ? (Math.random() - 0.5) * Math.max(14, target * 0.06)
@@ -266,16 +254,13 @@ export default function FaultDemo() {
       ...samples.current.slice(1),
       previous + (target - previous) * 0.35 + noise,
     ];
-    const top = Math.max(600, ...samples.current) * 1.1;
-    sparkRef.current?.setAttribute(
-      "points",
-      samples.current
-        .map(
-          (value, index) =>
-            `${(index / (SAMPLES - 1)) * 180},${34 - (Math.max(0, value) / top) * 32}`,
-        )
-        .join(" "),
+    const paths = heatPaths(
+      samples.current.map((ms) => toDots(Math.max(0, ms))),
+      CHART_HEIGHT,
     );
+    chartRef.current
+      ?.querySelectorAll("path")
+      .forEach((path, level) => path.setAttribute("d", paths[level]));
     if (state.running && clockRef.current) {
       clockRef.current.textContent = `00:${now()}`;
     }
@@ -388,20 +373,6 @@ export default function FaultDemo() {
                 </span>
               </button>
             </div>
-            <div className="ifx-side" aria-hidden="true">
-              <p>Components</p>
-              <ul>
-                {TYPES.map((type) => (
-                  <li key={type}>
-                    <ComponentIcon
-                      type={type}
-                      className="size-5 bg-transparent text-muted-foreground"
-                    />
-                    {formatComponentType(type)}
-                  </li>
-                ))}
-              </ul>
-            </div>
             <div className="ifx-canvas" ref={canvasRef}>
               <svg className="ifx-edges" ref={dotsRef} aria-hidden="true">
                 {DEPENDENCIES.map((dependency) => {
@@ -436,7 +407,7 @@ export default function FaultDemo() {
                     onClick={() => dispatch({ type: "toggle", id })}
                   >
                     <span className="node-head">
-                      <ComponentIcon type={node.type} className="node-icon" />
+                      <Machine type={node.type} className="node-icon" />
                       <span className="node-names">
                         <span className="node-type">
                           {formatComponentType(node.type)}
@@ -460,35 +431,19 @@ export default function FaultDemo() {
               <div className="metric" data-hot={hot ? "" : undefined}>
                 <div className="metric-top">
                   <span>catalog p95</span>
-                  <span>
-                    {status === "Running"
-                      ? "last 30 s"
-                      : status.split(" · ")[0].toLowerCase()}
-                  </span>
+                  <div className="metric-value">
+                    <RollingSeconds key={String(state.running)} label={label} />
+                  </div>
                 </div>
-                <div className="metric-value">
-                  <RollingSeconds key={String(state.running)} label={label} />
+                <div className="metric-chart" ref={chartRef}>
+                  <HeatColumns values={FLAT} height={CHART_HEIGHT} />
                 </div>
-                <svg
-                  viewBox="0 0 180 34"
-                  preserveAspectRatio="none"
-                  aria-hidden="true"
-                >
-                  <polyline ref={sparkRef} points="" />
-                </svg>
               </div>
             </div>
-            <div className="ifx-log" role="log" aria-label="Example events">
-              {state.log.map((line) => (
-                <div key={line.id} data-k={line.tone}>
-                  <time>{line.at}</time>
-                  <b>{line.what}</b>
-                  <span>{line.detail}</span>
-                </div>
-              ))}
-            </div>
           </div>
-          <p className="stage-note">{state.note}</p>
+          <p className="stage-note" role="status">
+            {state.note}
+          </p>
         </div>
       </div>
     </section>

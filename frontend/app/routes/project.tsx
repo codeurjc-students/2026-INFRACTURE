@@ -63,8 +63,7 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs) {
 }
 
 type VisibilityActionResult =
-  | { visibilityChanged: ProjectVisibility }
-  | { visibilityError: string };
+  { visibilityChanged: ProjectVisibility } | { visibilityError: string };
 
 // Returns why the server did not accept the deletion. A 404 means an earlier request already finished it.
 async function deletionError(deletion: Promise<void>) {
@@ -78,9 +77,7 @@ async function deletionError(deletion: Promise<void>) {
   return null;
 }
 
-type CoverActionResult =
-  | { coverUpdated: ProjectDTO }
-  | { coverError: string };
+type CoverActionResult = { coverUpdated: ProjectDTO } | { coverError: string };
 
 export async function clientAction({
   request,
@@ -189,51 +186,96 @@ export default function ProjectRoute({
 
   return (
     <DetailsPage breadcrumb={<ProjectsBreadcrumb current={project.name} />}>
-      <EditableDetails
-        name={project.name}
-        description={project.description}
-        namePlaceholder="Cache lab"
-        meta={
-          <>
-            <span className="inline-flex items-center gap-1.5">
-              {isPublic ? (
-                <>
-                  <GlobeIcon aria-hidden="true" className="size-3.5" />
-                  Public
-                </>
-              ) : (
-                <>
-                  <LockIcon aria-hidden="true" className="size-3.5" />
-                  Private
-                </>
+      <div className="grid items-start gap-x-14 gap-y-8 lg:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-8">
+          <EditableDetails
+            name={project.name}
+            description={project.description}
+            namePlaceholder="Cache lab"
+            meta={
+              <>
+                <span className="inline-flex items-center gap-1.5">
+                  {isPublic ? (
+                    <>
+                      <GlobeIcon aria-hidden="true" className="size-3.5" />
+                      Public
+                    </>
+                  ) : (
+                    <>
+                      <LockIcon aria-hidden="true" className="size-3.5" />
+                      Private
+                    </>
+                  )}
+                </span>
+                {isPublic && project.publishedAt && (
+                  <span>Published {formatDate(project.publishedAt)}</span>
+                )}
+                <span>Created {formatDate(project.createdAt)}</span>
+                <span>Last edited {formatDateTime(project.updatedAt)}</span>
+              </>
+            }
+          />
+          <section
+            aria-label="Project visibility"
+            className="flex flex-col items-start gap-4 border-t pt-6"
+          >
+            <div className="flex flex-col gap-1">
+              <h2 className="type-body font-medium text-foreground">
+                {isPublic
+                  ? "This project is public"
+                  : "This project is private"}
+              </h2>
+              <p className="max-w-[58ch] type-small text-muted-foreground">
+                {isPublic
+                  ? "Visitors can discover its public details read-only. Only you can edit or run its scenarios."
+                  : "Only you and the administrator can see this project. Publish it to share its name, description and author in Discover."}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {isPublic && (
+                <Link
+                  to={`/discover/${project.id}`}
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  View public page
+                  <ExternalLinkIcon data-icon="inline-end" />
+                </Link>
               )}
-            </span>
-            {isPublic && project.publishedAt && (
-              <span>Published {formatDate(project.publishedAt)}</span>
-            )}
-            <span>Created {formatDate(project.createdAt)}</span>
-            <span>Last edited {formatDateTime(project.updatedAt)}</span>
-          </>
-        }
-      />
-
-      <section
-        aria-label="Project cover"
-        className="flex flex-col gap-4 rounded-xl border bg-card p-4 sm:flex-row sm:items-center sm:p-5"
-      >
-        <ProjectCover
-          coverUrl={project.coverUrl}
-          className="h-36 w-full shrink-0 sm:w-72"
-        />
-        <div className="flex flex-col gap-1.5">
-          <h2 className="type-body font-medium text-foreground">
-            Automatic project cover
-          </h2>
-          <p className="max-w-[54ch] type-small text-muted-foreground">
+              <visibilityFetcher.Form method="post">
+                <input type="hidden" name="intent" value="visibility" />
+                <input type="hidden" name="visibility" value={nextVisibility} />
+                <Button
+                  type="submit"
+                  variant={isPublic ? "outline" : "default"}
+                  size="sm"
+                  disabled={changingVisibility}
+                >
+                  {changingVisibility && <Spinner data-icon="inline-start" />}
+                  {changingVisibility
+                    ? isPublic
+                      ? "Making private…"
+                      : "Publishing…"
+                    : isPublic
+                      ? "Make private"
+                      : "Publish project"}
+                </Button>
+              </visibilityFetcher.Form>
+            </div>
+          </section>
+        </div>
+        <section
+          aria-label="Project cover"
+          className="flex min-w-0 flex-col gap-3"
+        >
+          <ProjectCover
+            coverUrl={project.coverUrl}
+            className="aspect-2/1 w-full rounded-xl"
+          />
+          <p className="type-small text-muted-foreground">
             {coverDescription()}
           </p>
-        </div>
-      </section>
+        </section>
+      </div>
 
       {coverData && "coverUpdated" in coverData && (
         <Alert role="status" className="enter-soft max-w-3xl">
@@ -249,52 +291,6 @@ export default function ProjectRoute({
           <AlertDescription>{coverData.coverError}</AlertDescription>
         </Alert>
       )}
-
-      <section
-        aria-label="Project visibility"
-        className="flex flex-col gap-3 rounded-xl border bg-card p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
-      >
-        <div className="flex flex-col gap-1">
-          <h2 className="type-body font-medium text-foreground">
-            {isPublic ? "This project is public" : "This project is private"}
-          </h2>
-          <p className="max-w-[58ch] type-small text-muted-foreground">
-            {isPublic
-              ? "Visitors can discover its public details read-only. Only you can edit or run its scenarios."
-              : "Only you and the administrator can see this project. Publish it to share its name, description and author in Discover."}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {isPublic && (
-            <Link
-              to={`/discover/${project.id}`}
-              className={buttonVariants({ variant: "outline", size: "sm" })}
-            >
-              View public page
-              <ExternalLinkIcon data-icon="inline-end" />
-            </Link>
-          )}
-          <visibilityFetcher.Form method="post">
-            <input type="hidden" name="intent" value="visibility" />
-            <input type="hidden" name="visibility" value={nextVisibility} />
-            <Button
-              type="submit"
-              variant={isPublic ? "outline" : "default"}
-              size="sm"
-              disabled={changingVisibility}
-            >
-              {changingVisibility && <Spinner data-icon="inline-start" />}
-              {changingVisibility
-                ? isPublic
-                  ? "Making private…"
-                  : "Publishing…"
-                : isPublic
-                  ? "Make private"
-                  : "Publish project"}
-            </Button>
-          </visibilityFetcher.Form>
-        </div>
-      </section>
 
       {visibilityData && "visibilityChanged" in visibilityData && (
         <Alert role="status" className="enter-soft max-w-3xl">
@@ -384,7 +380,7 @@ export default function ProjectRoute({
 
       <section
         aria-labelledby="delete-project-heading"
-        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 sm:p-5"
+        className="flex flex-wrap items-center justify-between gap-3 border-t pt-6"
       >
         <h2
           id="delete-project-heading"

@@ -421,10 +421,14 @@ export default function ExecutionHistoryRoute({
           initialPage={executions}
           loadPage={(page) => getExecutionHistory(filters, page, 10)}
           noun="executions"
-          listClassName="flex flex-col gap-3"
-          renderItem={(execution) => (
+          listClassName="flex flex-col border-b"
+          renderItem={(execution, shown) => (
             <ExecutionHistoryRow
               execution={execution}
+              longestSeconds={Math.max(
+                1,
+                ...shown.map((run) => run.durationSeconds ?? 0),
+              )}
               onFilterScenario={
                 filters.scenarioId === undefined
                   ? (scenarioId) => updateQuery({ scenarioId })

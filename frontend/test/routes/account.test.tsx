@@ -1,7 +1,7 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Blob as NodeBlob, File as NodeFile } from "node:buffer";
 import { useEffect } from "react";
-import { createMemoryRouter, RouterProvider, useLocation } from "react-router";
+import { createMemoryRouter, RouterProvider, useLoaderData, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -16,13 +16,23 @@ import {
 } from "~/features/auth/api/auth-service";
 import { cropToSquare } from "~/features/auth/crop-image";
 import type { UserDTO } from "~/features/auth/model/UserDTO";
-import AccountRoute, { clientAction as accountAction } from "~/routes/account";
+import { getExecutionHistory } from "~/features/execution-history/api/execution-history-service";
+import type { ExecutionSummaryDTO } from "~/features/execution-history/model/ExecutionSummaryDTO";
+import { getProjects } from "~/features/projects/api/project-service";
+import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
+import AccountRoute, {
+  clientAction as accountAction,
+  clientLoader as accountLoader,
+} from "~/routes/account";
+import AccountSettingsRoute, { clientAction as settingsAction } from "~/routes/account-settings";
 import { clientAction as logoutAction } from "~/routes/logout";
 import PrivateLayout, { clientLoader } from "~/routes/private-layout";
 import { HttpError } from "~/shared/api/api-fetch";
 
 vi.mock("~/features/auth/api/auth-service");
 vi.mock("~/features/auth/crop-image");
+vi.mock("~/features/projects/api/project-service");
+vi.mock("~/features/execution-history/api/execution-history-service");
 
 // jsdom loads no images, so the cropper never measures one. This stand-in reports a crop at once.
 const CROPPED_AREA = { x: 20, y: 0, width: 400, height: 400 };
@@ -53,7 +63,15 @@ function LoginPage() {
   return <p>Login page {new URLSearchParams(search).get("redirectTo")}</p>;
 }
 
-function renderAccount() {
+function AccountTestRoute() {
+  return <AccountRoute loaderData={useLoaderData<typeof accountLoader>()} />;
+}
+
+function pageOf<T>(content: T[], totalElements = content.length) {
+  return { content, page: { size: 10, number: 0, totalElements, totalPages: Math.ceil(totalElements / 10) } };
+}
+
+function renderAccount(path = "/account") {
   const router = createMemoryRouter(
     [
       {
@@ -63,22 +81,29 @@ function renderAccount() {
         children: [
           {
             path: "/account",
-            Component: AccountRoute,
-            action: ({ request }) =>
-              accountAction({ request } as Parameters<typeof accountAction>[0]),
+            Component: AccountTestRoute,
+            loader: accountLoader,
+            action: ({ request }) => accountAction({ request }),
+          },
+          {
+            path: "/account/settings",
+            Component: AccountSettingsRoute,
+            action: ({ request }) => settingsAction({ request }),
           },
         ],
       },
       { path: "/logout", action: logoutAction },
       { path: "/login", Component: LoginPage },
     ],
-    { initialEntries: ["/account"] },
+    { initialEntries: [path] },
   );
   activeRouters.push(router);
   render(<RouterProvider router={router} />);
 }
 
 beforeEach(() => {
+  vi.mocked(getProjects).mockResolvedValue(pageOf<ProjectDTO>([]));
+  vi.mocked(getExecutionHistory).mockResolvedValue(pageOf<ExecutionSummaryDTO>([]));
   vi.stubGlobal("URL", Object.assign(URL, {
     createObjectURL: vi.fn(() => "blob:photo"),
     revokeObjectURL: vi.fn(),
@@ -97,6 +122,8 @@ const account = {
   displayName: "Alice",
   email: "alice@example.com",
   role: "USER",
+  avatarUrl: null,
+  createdAt: "2026-11-24T10:00:00Z",
 } as UserDTO;
 
 function fill(input: HTMLElement, value: string) {
@@ -107,45 +134,199 @@ async function section(name: string) {
   return within(await screen.findByRole("region", { name }));
 }
 
-describe("account forms", () => {
-  it("signs the user out and opens the sign-in page", async () => {
+async function openEditor() {
+  fireEvent.click(await screen.findByRole("button", { name: "Edit profile" }));
+  return within(await screen.findByRole("dialog", { name: "Edit profile" }));
+}
+
+// A row of the settings page with its form open.
+async function openSetting(name: string, action: string) {
+  renderAccount("/account/settings");
+  const row = await section(name);
+  fireEvent.click(row.getByRole("button", { name: action }));
+  return row;
+}
+
+describe("your profile", () => {
+  const project = (id: number) =>
+    ({
+      id,
+      name: `Lab ${id}`,
+      visibility: "PRIVATE",
+      coverUrl: null,
+      updatedAt: "2026-12-01T10:00:00Z",
+    }) as ProjectDTO;
+  const run = {
+    id: 41,
+    projectId: 3,
+    projectName: "Lab 3",
+    scenarioId: 5,
+    scenarioName: "Redis goes away",
+    scenarioRevision: 2,
+    phase: "RELEASED",
+    outcome: "COMPLETED",
+    stopCause: "STOP_REQUESTED",
+    createdAt: "2026-12-01T10:00:00Z",
+    durationSeconds: 60,
+  } as ExecutionSummaryDTO;
+
+  it("shows who you are, your projects and your latest runs without any open form", async () => {
     vi.mocked(getCurrentUser).mockResolvedValue(account);
-    vi.mocked(logout).mockResolvedValue();
+    vi.mocked(getProjects).mockResolvedValue(pageOf(Array.from({ length: 10 }, (_, i) => project(i + 1)), 11));
+    vi.mocked(getExecutionHistory).mockResolvedValue(pageOf([run], 27));
     renderAccount();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Alice" })).toBeInTheDocument();
+    expect(screen.getByText("@alice")).toBeInTheDocument();
+    expect(screen.getByText("Joined 24 Nov 2026")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "11 projects" })).toHaveAttribute("href", "/projects");
+    expect(screen.getByRole("link", { name: "27 runs" })).toHaveAttribute("href", "/history");
+
+    const projects = await section("Projects");
+    expect(projects.getAllByRole("listitem")).toHaveLength(6);
+    expect(projects.getByRole("link", { name: "See all 11" })).toHaveAttribute("href", "/projects");
+    const runs = await section("Latest runs");
+    expect(runs.getByRole("link", { name: "Redis goes away" })).toHaveAttribute(
+      "href",
+      "/projects/3/scenarios/5/executions/41",
+    );
+    expect(runs.getByRole("link", { name: "See all 27" })).toHaveAttribute("href", "/history");
+
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.queryByText("alice@example.com")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/account/settings");
+    expect(screen.getByRole("link", { name: "Your account" })).toHaveTextContent("A");
+  });
+
+  it("invites a new account to create its first project", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue(account);
+    renderAccount();
+
+    expect(await screen.findByRole("link", { name: "Create your first project" })).toHaveAttribute(
+      "href",
+      "/projects/new",
+    );
+    expect(screen.queryByRole("region", { name: "Latest runs" })).not.toBeInTheDocument();
+  });
+
+  it("still opens when a list fails and loads it on retry", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue(account);
+    vi.mocked(getProjects)
+      .mockRejectedValueOnce(new HttpError(500, "Internal detail"))
+      .mockResolvedValue(pageOf([project(1)]));
+    renderAccount();
+    const projects = await section("Projects");
+
+    expect(projects.getByRole("alert")).toHaveTextContent("Your projects could not be loaded");
+    expect(screen.queryByRole("link", { name: /0 projects/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit profile" })).toBeEnabled();
+
+    fireEvent.click(projects.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("link", { name: "1 project" })).toBeInTheDocument();
+    expect(projects.getByRole("link", { name: /Lab 1/ })).toBeInTheDocument();
+  });
+
+  it("sends a visitor without a session to the login and remembers the page", async () => {
+    vi.mocked(getCurrentUser).mockRejectedValue(new HttpError(401, "Unauthorized"));
+    renderAccount("/account/settings");
+
+    expect(await screen.findByText("Login page /account/settings")).toBeInTheDocument();
+  });
+
+  it("saves the profile, closes the editor and shows the refreshed account", async () => {
+    const saved = { ...account, displayName: "Alice Cooper", username: "alice_2" };
+    vi.mocked(getCurrentUser).mockResolvedValueOnce(account).mockResolvedValue(saved);
+    vi.mocked(updateProfile).mockResolvedValue(saved);
+    renderAccount();
+    const editor = await openEditor();
+
+    fill(editor.getByLabelText("Name"), "Alice Cooper");
+    fill(editor.getByLabelText("Username"), "ALICE_2");
+    fireEvent.click(editor.getByRole("button", { name: "Save profile" }));
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Alice Cooper" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByText("@alice_2")).toBeInTheDocument();
+    expect(screen.getByText("Profile saved")).toBeInTheDocument();
+    expect(updateProfile).toHaveBeenCalledWith({ displayName: "Alice Cooper", username: "ALICE_2" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Edit profile" })).toHaveFocus());
+  });
+
+  it("forgets what was typed when the editor is cancelled", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue(account);
+    renderAccount();
+    const editor = await openEditor();
+
+    fill(editor.getByLabelText("Name"), "Someone else");
+    fireEvent.click(editor.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    expect((await openEditor()).getByLabelText("Name")).toHaveValue("Alice");
+    expect(updateProfile).not.toHaveBeenCalled();
+  });
+
+  it("keeps the editor open with the focus on the error", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue(account);
+    vi.mocked(updateProfile).mockRejectedValue(new HttpError(409, "Username is already in use"));
+    renderAccount();
+    const editor = await openEditor();
+
+    fireEvent.click(editor.getByRole("button", { name: "Save profile" }));
+
+    expect(await editor.findByRole("alert")).toHaveTextContent("Username is already in use");
+    expect(editor.getByRole("alert")).toHaveFocus();
+  });
+
+  it("does not show a server failure as a saved change", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue(account);
+    vi.mocked(updateProfile).mockRejectedValue(new HttpError(500, "Internal detail"));
+    renderAccount();
+    const editor = await openEditor();
+
+    fireEvent.click(editor.getByRole("button", { name: "Save profile" }));
+
+    expect(await editor.findByRole("alert")).toHaveTextContent("Something went wrong");
+    expect(screen.queryByText("Internal detail")).not.toBeInTheDocument();
+    expect(screen.queryByText("Profile saved")).not.toBeInTheDocument();
+  });
+
+  it("sends an expired session to the login and back to the account", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue(account);
+    vi.mocked(updateProfile).mockRejectedValue(new HttpError(401, "Authentication is required."));
+    renderAccount();
+    const editor = await openEditor();
+
+    fireEvent.click(editor.getByRole("button", { name: "Save profile" }));
+
+    expect(await screen.findByText("Login page /account")).toBeInTheDocument();
+  });
+});
+
+describe("account settings", () => {
+  it("lists the settings closed and signs the user out", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue(account);
+    vi.mocked(logout).mockResolvedValue();
+    renderAccount("/account/settings");
+
+    expect(await screen.findByText("alice@example.com")).toBeInTheDocument();
+    expect(screen.queryByLabelText("New email")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Current password")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
 
     expect(await screen.findByText("Login page")).toBeInTheDocument();
     expect(logout).toHaveBeenCalledOnce();
   });
 
-  it("saves the profile and shows the refreshed account", async () => {
-    const saved = { ...account, displayName: "Alice Cooper", username: "alice_2" };
-    vi.mocked(getCurrentUser).mockResolvedValueOnce(account).mockResolvedValue(saved);
-    vi.mocked(updateProfile).mockResolvedValue(saved);
-    renderAccount();
-    const profile = await section("Profile");
-
-    fill(profile.getByLabelText("Name"), "Alice Cooper");
-    fill(profile.getByLabelText("Username"), "ALICE_2");
-    fireEvent.click(profile.getByRole("button", { name: "Save profile" }));
-
-    expect(await profile.findByText("Profile saved")).toBeInTheDocument();
-    expect(profile.getByRole("status")).toHaveFocus();
-    expect(updateProfile).toHaveBeenCalledWith({ displayName: "Alice Cooper", username: "ALICE_2" });
-    expect(await screen.findByText("alice_2")).toBeInTheDocument();
-    expect(profile.getByLabelText("Username")).toHaveValue("alice_2");
-  });
-
   it("keeps the new email, clears the password and shows the conflict without success", async () => {
     vi.mocked(getCurrentUser).mockResolvedValue(account);
     vi.mocked(changeEmail).mockRejectedValue(new HttpError(409, "Email is already in use"));
-    renderAccount();
-    const email = await section("Email");
+    const email = await openSetting("Email", "Change email");
+    expect(email.getByLabelText("New email")).toHaveFocus();
 
     fill(email.getByLabelText("New email"), "taken@example.com");
     fill(email.getByLabelText("Current password"), "my current secret");
-    fireEvent.click(email.getByRole("button", { name: "Change email" }));
+    fireEvent.click(email.getByRole("button", { name: "Save email" }));
 
     expect(await email.findByRole("alert")).toHaveTextContent("Email is already in use");
     expect(email.queryByRole("status")).not.toBeInTheDocument();
@@ -154,17 +335,16 @@ describe("account forms", () => {
     expect(screen.getByText("alice@example.com")).toBeInTheDocument();
   });
 
-  it("clears both passwords after a rejected and after a saved change", async () => {
+  it("clears both passwords after a rejected change and closes the form after a saved one", async () => {
     vi.mocked(getCurrentUser).mockResolvedValue(account);
     vi.mocked(changePassword)
       .mockRejectedValueOnce(new HttpError(400, "Current password is incorrect"))
       .mockResolvedValueOnce(account);
-    renderAccount();
-    const password = await section("Password");
+    const password = await openSetting("Password", "Change password");
 
     fill(password.getByLabelText("Current password"), "wrong secret");
     fill(password.getByLabelText("New password"), "A new secret 2027!");
-    fireEvent.click(password.getByRole("button", { name: "Change password" }));
+    fireEvent.click(password.getByRole("button", { name: "Save password" }));
 
     expect(await password.findByRole("alert")).toHaveTextContent("Current password is incorrect");
     expect(password.getByLabelText("Current password")).toHaveValue("");
@@ -172,76 +352,22 @@ describe("account forms", () => {
 
     fill(password.getByLabelText("Current password"), "right secret");
     fill(password.getByLabelText("New password"), "A new secret 2027!");
-    fireEvent.click(password.getByRole("button", { name: "Change password" }));
+    fireEvent.click(password.getByRole("button", { name: "Save password" }));
 
     expect(await password.findByText("Password changed")).toBeInTheDocument();
     expect(password.getByRole("status")).toHaveFocus();
     expect(password.queryByRole("alert")).not.toBeInTheDocument();
-    expect(password.getByLabelText("Current password")).toHaveValue("");
-    expect(password.getByLabelText("New password")).toHaveValue("");
+    expect(password.queryByLabelText("Current password")).not.toBeInTheDocument();
   });
 
-  it("moves keyboard focus to the result of the save", async () => {
+  it("returns an expired session to the settings", async () => {
     vi.mocked(getCurrentUser).mockResolvedValue(account);
-    vi.mocked(updateProfile).mockRejectedValue(new HttpError(409, "Username is already in use"));
-    renderAccount();
-    const profile = await section("Profile");
+    vi.mocked(changeEmail).mockRejectedValue(new HttpError(401, "Authentication is required."));
+    const email = await openSetting("Email", "Change email");
 
-    fireEvent.click(profile.getByRole("button", { name: "Save profile" }));
+    fireEvent.click(email.getByRole("button", { name: "Save email" }));
 
-    expect(await profile.findByRole("alert")).toHaveFocus();
-  });
-
-  it("does not show a server failure as a saved change", async () => {
-    vi.mocked(getCurrentUser).mockResolvedValue(account);
-    vi.mocked(updateProfile).mockRejectedValue(new HttpError(500, "Internal detail"));
-    renderAccount();
-    const profile = await section("Profile");
-
-    fireEvent.click(profile.getByRole("button", { name: "Save profile" }));
-
-    expect(await profile.findByRole("alert")).toHaveTextContent("Something went wrong");
-    expect(profile.queryByText("Internal detail")).not.toBeInTheDocument();
-    expect(profile.queryByRole("status")).not.toBeInTheDocument();
-  });
-
-  it("sends an expired session to the login and back to the account", async () => {
-    vi.mocked(getCurrentUser).mockResolvedValue(account);
-    vi.mocked(updateProfile).mockRejectedValue(new HttpError(401, "Authentication is required."));
-    renderAccount();
-    const profile = await section("Profile");
-
-    fireEvent.click(profile.getByRole("button", { name: "Save profile" }));
-
-    expect(await screen.findByText("Login page /account")).toBeInTheDocument();
-  });
-});
-
-describe("private account page", () => {
-  it("shows the signed-in account", async () => {
-    vi.mocked(getCurrentUser).mockResolvedValue({
-      username: "alice",
-      displayName: "Alice",
-      email: "alice@example.com",
-    } as UserDTO);
-    renderAccount();
-
-    expect(
-      await screen.findByRole("heading", { name: "Your account" }),
-    ).toBeInTheDocument();
-    expect(screen.getByText("alice@example.com")).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Your account" }),
-    ).toHaveTextContent("A");
-  });
-
-  it("sends a visitor without a session to the login and remembers the page", async () => {
-    vi.mocked(getCurrentUser).mockRejectedValue(
-      new HttpError(401, "Unauthorized"),
-    );
-    renderAccount();
-
-    expect(await screen.findByText("Login page /account")).toBeInTheDocument();
+    expect(await screen.findByText("Login page /account/settings")).toBeInTheDocument();
   });
 });
 
@@ -273,6 +399,7 @@ describe("profile photo", () => {
     vi.mocked(cropToSquare).mockResolvedValue(cropped);
     vi.mocked(uploadAvatar).mockResolvedValue(withPhoto);
     renderAccount();
+    await openEditor();
     const card = await section("Profile photo");
     expect(card.getByRole("button", { name: "Upload photo" })).toBeInTheDocument();
     expect(card.queryByRole("button", { name: "Remove photo" })).not.toBeInTheDocument();
@@ -288,7 +415,8 @@ describe("profile photo", () => {
     expect(card.queryByLabelText("Zoom")).not.toBeInTheDocument();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:photo");
     await screen.findByRole("button", { name: "Change photo" });
-    expect(screen.getByRole("link", { name: "Your account" }).querySelector("img"))
+    // The open editor hides the rest of the page from assistive technology.
+    expect(screen.getByRole("link", { name: "Your account", hidden: true }).querySelector("img"))
       .toHaveAttribute("src", "/api/v1/users/me/avatar?v=new");
   });
 
@@ -299,6 +427,7 @@ describe("profile photo", () => {
       new HttpError(503, "Image storage is unavailable. Try again later."),
     );
     renderAccount();
+    await openEditor();
     const card = await section("Profile photo");
 
     choose(photo);
@@ -317,6 +446,7 @@ describe("profile photo", () => {
     vi.mocked(getCurrentUser).mockResolvedValueOnce(withPhoto).mockResolvedValue({ ...account, avatarUrl: null });
     vi.mocked(removeAvatar).mockResolvedValue({ ...account, avatarUrl: null });
     renderAccount();
+    await openEditor();
     const card = await section("Profile photo");
 
     fireEvent.click(card.getByRole("button", { name: "Remove photo" }));
@@ -324,12 +454,13 @@ describe("profile photo", () => {
     expect(await card.findByText("Photo removed")).toBeInTheDocument();
     expect(removeAvatar).toHaveBeenCalled();
     expect(await card.findByRole("button", { name: "Upload photo" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Your account" })).toHaveTextContent("A");
+    expect(screen.getByRole("link", { name: "Your account", hidden: true })).toHaveTextContent("A");
   });
 
   it("refuses files that are not photos without sending anything", async () => {
     vi.mocked(getCurrentUser).mockResolvedValue(account);
     renderAccount();
+    await openEditor();
     const card = await section("Profile photo");
 
     choose(new File(["<svg/>"], "logo.svg", { type: "image/svg+xml" }));
@@ -343,6 +474,7 @@ describe("profile photo", () => {
   it("says when the chosen file cannot be read as an image", async () => {
     vi.mocked(getCurrentUser).mockResolvedValue(account);
     renderAccount();
+    await openEditor();
     const card = await section("Profile photo");
 
     choose(new File(["not really"], "broken.png", { type: "image/png" }));
@@ -359,7 +491,7 @@ describe("account deletion", () => {
     vi.mocked(deleteOwnAccount)
       .mockRejectedValueOnce(new HttpError(400, "Current password is incorrect"))
       .mockResolvedValueOnce(undefined);
-    renderAccount();
+    renderAccount("/account/settings");
     const card = await section("Delete account");
 
     fireEvent.click(card.getByRole("button", { name: "Delete account" }));
@@ -389,7 +521,7 @@ describe("account deletion", () => {
 
   it("explains that the sole administrator cannot be deleted and hides the delete trigger", async () => {
     vi.mocked(getCurrentUser).mockResolvedValue({ ...account, role: "ADMIN" });
-    renderAccount();
+    renderAccount("/account/settings");
     const card = await section("Delete account");
 
     expect(card.getByText("The sole administrator account cannot be deleted.")).toBeInTheDocument();

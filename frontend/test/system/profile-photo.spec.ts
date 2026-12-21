@@ -29,7 +29,8 @@ function pngSize(bytes: Buffer) {
 test("uploads a cropped profile photo, shows it in a circle and removes it", async ({ page }, testInfo) => {
   const id = Date.now().toString(36);
   const card = page.getByRole("region", { name: "Profile photo" });
-  const headerAvatar = page.getByRole("link", { name: "Your account" });
+  // The open editor hides the rest of the page from assistive technology.
+  const headerAvatar = page.getByRole("link", { name: "Your account", includeHidden: true });
 
   await page.goto("/register");
   await page.getByLabel("Name", { exact: true }).fill("Photo User");
@@ -40,6 +41,7 @@ test("uploads a cropped profile photo, shows it in a circle and removes it", asy
   await expect(page).toHaveURL("/");
   await page.goto("/account");
   await expect(headerAvatar).toHaveText("PU");
+  await page.getByRole("button", { name: "Edit profile" }).click();
 
   await test.step("Choose a wide photo and crop it with the mouse, the zoom and the keyboard", async () => {
     const chooser = page.waitForEvent("filechooser");

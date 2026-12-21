@@ -11,7 +11,6 @@ export default [
   route("logout", "routes/logout.tsx"),
   layout("routes/public-layout.tsx", [
     index("routes/home.tsx"),
-    route("catalogue", "routes/component-catalogue.tsx"),
     route("discover", "routes/discover.tsx"),
     route("discover/:projectId", "routes/public-project.tsx"),
     route(
@@ -23,6 +22,7 @@ export default [
   ]),
   layout("routes/private-layout.tsx", [
     route("account", "routes/account.tsx"),
+    route("account/settings", "routes/account-settings.tsx"),
     route("admin/accounts", "routes/admin-accounts.tsx"),
     route("admin/projects", "routes/admin-projects.tsx"),
     route("admin/projects/:projectId", "routes/admin-project.tsx"),

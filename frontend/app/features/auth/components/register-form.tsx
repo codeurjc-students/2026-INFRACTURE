@@ -1,7 +1,6 @@
 import { CircleAlertIcon } from "lucide-react";
 import { Form, Link } from "react-router";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
-import { Button } from "~/components/ui/button";
 import {
   Field,
   FieldDescription,
@@ -9,17 +8,20 @@ import {
   FieldLabel,
 } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
-import { Spinner } from "~/components/ui/spinner";
 import PasswordInput from "./password-input";
+import SubmitButton from "./submit-button";
 
 type RegisterFormProps = {
   error?: string;
   pending?: boolean;
 };
 
-export default function RegisterForm({ error, pending = false }: RegisterFormProps) {
+export default function RegisterForm({
+  error,
+  pending = false,
+}: RegisterFormProps) {
   return (
-    <Form method="post" noValidate className="flex flex-col gap-6">
+    <Form method="post" noValidate>
       {error && (
         <Alert variant="destructive" className="enter-soft">
           <CircleAlertIcon />
@@ -27,7 +29,7 @@ export default function RegisterForm({ error, pending = false }: RegisterFormPro
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      <FieldGroup className="gap-5 [@media(max-height:720px)]:gap-3">
+      <FieldGroup className="panel">
         <Field>
           <FieldLabel htmlFor="register-displayName">Name</FieldLabel>
           <Input
@@ -73,23 +75,20 @@ export default function RegisterForm({ error, pending = false }: RegisterFormPro
             required
           />
           <FieldDescription id="register-password-help">
-            At least 15 characters, mixing cases, a number and a symbol.
+            15+ characters, both cases, a number and a symbol.
           </FieldDescription>
         </Field>
-        <Button type="submit" size="lg" disabled={pending}>
-          {pending && <Spinner data-icon="inline-start" />}
-          {pending ? "Creating account…" : "Create account"}
-        </Button>
       </FieldGroup>
-      <p className="type-body text-muted-foreground">
-        Already have an account?{" "}
-        <Link
-          to="/login"
-          className="text-foreground underline underline-offset-4"
-        >
-          Sign in
-        </Link>
-      </p>
+      <div className="actions">
+        <SubmitButton
+          label="Create account"
+          pendingLabel="Creating account…"
+          pending={pending}
+        />
+        <p className="switch">
+          Already have an account? <Link to="/login">Sign in</Link>
+        </p>
+      </div>
     </Form>
   );
 }

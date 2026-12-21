@@ -1,11 +1,10 @@
 import { CircleAlertIcon } from "lucide-react";
 import { Form, Link } from "react-router";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
-import { Button } from "~/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
-import { Spinner } from "~/components/ui/spinner";
 import PasswordInput from "./password-input";
+import SubmitButton from "./submit-button";
 
 type LoginFormProps = {
   error?: string;
@@ -14,7 +13,7 @@ type LoginFormProps = {
 
 export default function LoginForm({ error, pending = false }: LoginFormProps) {
   return (
-    <Form method="post" noValidate className="flex flex-col gap-6">
+    <Form method="post" noValidate>
       {error && (
         <Alert variant="destructive" className="enter-soft">
           <CircleAlertIcon />
@@ -22,7 +21,7 @@ export default function LoginForm({ error, pending = false }: LoginFormProps) {
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      <FieldGroup className="gap-5 [@media(max-height:720px)]:gap-3">
+      <FieldGroup className="panel">
         <Field>
           <FieldLabel htmlFor="login-email">Email</FieldLabel>
           <Input
@@ -43,20 +42,17 @@ export default function LoginForm({ error, pending = false }: LoginFormProps) {
             required
           />
         </Field>
-        <Button type="submit" size="lg" disabled={pending}>
-          {pending && <Spinner data-icon="inline-start" />}
-          {pending ? "Signing in…" : "Sign in"}
-        </Button>
       </FieldGroup>
-      <p className="type-body text-muted-foreground">
-        New to Infracture?{" "}
-        <Link
-          to="/register"
-          className="text-foreground underline underline-offset-4"
-        >
-          Create an account
-        </Link>
-      </p>
+      <div className="actions">
+        <SubmitButton
+          label="Sign in"
+          pendingLabel="Signing in…"
+          pending={pending}
+        />
+        <p className="switch">
+          New to Infracture? <Link to="/register">Create an account</Link>
+        </p>
+      </div>
     </Form>
   );
 }

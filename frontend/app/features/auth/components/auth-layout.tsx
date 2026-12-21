@@ -1,53 +1,69 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link } from "react-router";
+import FracturedText from "~/components/fractured-text";
 import Logo from "~/components/logo";
-import HeatBand from "./heat-band";
+import { mountHeatValley, type HeatValley } from "../heat-valley";
+import "../auth.css";
+
+const PENDING_PULSE_MS = 420;
 
 type AuthLayoutProps = {
-  headline: [string, string];
   title: string;
-  description: string;
+  // The answer to the last attempt, when it failed.
+  failure?: { error: string };
+  pending: boolean;
   children: ReactNode;
 };
 
+// The form stands in the cold part of a valley of heat. Typing sends waves through it, and a failed attempt
+// breaks the title and heats everything up until the visitor corrects the form.
 export default function AuthLayout({
-  headline,
   title,
-  description,
+  failure,
+  pending,
   children,
 }: AuthLayoutProps) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const contentRef = useRef<HTMLElement>(null);
+  const valley = useRef<HeatValley>(null);
+  const [corrected, setCorrected] = useState<{ error: string }>();
+  const broken = failure !== undefined && failure !== corrected && !pending;
+
+  useEffect(() => {
+    const mounted = mountHeatValley(canvasRef.current!, contentRef.current!);
+    valley.current = mounted;
+    return mounted.unmount;
+  }, []);
+
+  useEffect(() => valley.current!.setBroken(broken), [broken]);
+
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setInterval(() => valley.current!.pulse(), PENDING_PULSE_MS);
+    return () => clearInterval(timer);
+  }, [pending]);
+
   return (
-    <div className="theme-dark min-h-svh bg-background text-foreground">
+    <div className="auth theme-dark" data-broken={broken}>
       <meta name="theme-color" content="#0f0f19" />
-      <div className="mx-auto flex min-h-svh w-full max-w-6xl flex-col gap-6 px-6 py-6 sm:px-10 lg:px-16 [@media(max-height:720px)]:py-4">
-        <header className="flex h-10 items-center">
+      <canvas ref={canvasRef} aria-hidden="true" />
+      <header>
+        <Link to="/" aria-label="Infracture home">
           <Logo className="h-6 w-auto" />
-        </header>
-        <div className="flex flex-1 flex-wrap items-center gap-x-12 gap-y-16">
-          <section className="@container flex grow basis-md flex-col gap-6">
-            <p className="type-hero">
-              {headline[0]}
-              <br />
-              {headline[1]}
-            </p>
-            <p className="type-title max-w-md text-muted-foreground">
-              Design a distributed system, run it on Docker and inject faults to
-              see how every component reacts.
-            </p>
-            <div className="hidden max-w-xl pt-4 sm:block">
-              <HeatBand />
-            </div>
-          </section>
-          <main className="grow basis-md">
-            <div className="flex w-full max-w-sm flex-col gap-6">
-              <div className="flex flex-col gap-2">
-                <h1 className="type-display font-display">{title}</h1>
-                <p className="type-body text-muted-foreground">{description}</p>
-              </div>
-              {children}
-            </div>
-          </main>
-        </div>
-      </div>
+        </Link>
+      </header>
+      <main
+        ref={contentRef}
+        onInput={() => {
+          setCorrected(failure);
+          valley.current!.pulse();
+        }}
+      >
+        <h1>
+          <FracturedText lines={[title]} />
+        </h1>
+        {children}
+      </main>
     </div>
   );
 }

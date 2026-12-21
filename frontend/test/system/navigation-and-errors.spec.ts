@@ -69,9 +69,6 @@ test("connects actor navigation, recovers from 404, 403 and 500 errors, and pres
       page.getByRole("link", { name: "Discover projects" }),
     ).toHaveAttribute("href", "/discover");
     await expect(
-      page.getByRole("link", { name: "Open component catalogue" }),
-    ).toHaveAttribute("href", "/catalogue");
-    await expect(
       page.getByRole("link", { name: "Admin", exact: true }),
     ).toHaveCount(0);
   });
@@ -96,11 +93,11 @@ test("connects actor navigation, recovers from 404, 403 and 500 errors, and pres
 
     await page
       .getByRole("main")
-      .getByRole("link", { name: "Component catalogue" })
+      .getByRole("link", { name: "Discover projects" })
       .click();
-    await expect(page).toHaveURL("/catalogue");
+    await expect(page).toHaveURL("/discover");
     await expect(
-      page.getByRole("heading", { level: 1, name: "Component catalogue" }),
+      page.getByRole("heading", { level: 1, name: "Discover" }),
     ).toBeVisible();
   });
 
@@ -158,16 +155,16 @@ test("connects actor navigation, recovers from 404, 403 and 500 errors, and pres
   });
 });
 
-test("supports narrow mobile widths and keyboard navigation across header, catalogue and scenario canvas", async ({
+test("supports narrow mobile widths and keyboard navigation across header and scenario canvas", async ({
   page,
 }, testInfo) => {
-  await test.step("Admin header fits at 360px, 390px and 640px without hiding Catalogue or overflowing", async () => {
+  await test.step("Admin header fits at 360px, 390px and 640px without hiding a link or overflowing", async () => {
     await signInAsAdmin(page);
     await expect(
       page.getByRole("link", { name: "Admin", exact: true }),
     ).toHaveAttribute("href", "/admin/accounts");
 
-    await page.goto("/catalogue");
+    await page.goto("/discover");
     const mainNav = page.getByRole("navigation", { name: "Main" });
 
     for (const width of [360, 390, 640]) {
@@ -178,7 +175,6 @@ test("supports narrow mobile widths and keyboard navigation across header, catal
         "Projects",
         "History",
         "Admin",
-        "Catalogue",
       ]) {
         const link = mainNav.getByRole("link", { name, exact: true });
         await expect(link).toBeVisible();
@@ -187,7 +183,7 @@ test("supports narrow mobile widths and keyboard navigation across header, catal
     }
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await testInfo.attach("mobile-catalogue-390.png", {
+    await testInfo.attach("mobile-admin-header-390.png", {
       body: await page.screenshot({ fullPage: true }),
       contentType: "image/png",
     });

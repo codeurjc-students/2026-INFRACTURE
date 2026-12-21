@@ -1,9 +1,13 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ComponentParts from "~/features/landing/components/component-parts";
-import RunsBoard from "~/features/landing/components/runs-board";
-import StateList from "~/features/landing/components/state-list";
-import { installLandingMocks } from "../../landing-mocks";
+import SpareComparison from "~/features/landing/components/spare-comparison";
+import {
+  installLandingMocks,
+  installSvgMocks,
+  IntersectionObserverMock,
+  reducedMotion,
+} from "../../landing-mocks";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -16,42 +20,61 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const answersOf = (name: string) =>
+  [...screen.getByRole("region", { name }).querySelectorAll(".answers i")].map(
+    (bar) => bar.getAttribute("data-answered"),
+  );
+const failed = (answers: (string | null)[]) =>
+  answers.flatMap((answer, index) => (answer === "false" ? [index] : []));
+
 describe("landing sections", () => {
-  it("opens one example run at a time", () => {
-    render(<RunsBoard />);
-    const failed = screen.getByRole("button", { name: /Worker backlog/ });
-    const baseline = screen.getByRole("button", { name: /Catalog baseline/ });
-    expect(failed).toHaveAttribute("aria-expanded", "true");
+  it("shows the outcome of both systems when motion is not wanted", () => {
+    render(<SpareComparison />);
 
-    fireEvent.click(baseline);
-    expect(failed).toHaveAttribute("aria-expanded", "false");
-    expect(baseline).toHaveAttribute("aria-expanded", "true");
-
-    fireEvent.click(baseline);
-    expect(baseline).toHaveAttribute("aria-expanded", "false");
+    expect(failed(answersOf("One catalog"))).toHaveLength(20);
+    expect(failed(answersOf("Two catalogs"))).toEqual([0, 2]);
+    expect(screen.getByText("18 of 20 requests answered.")).toBeInTheDocument();
   });
 
-  it("highlights the state under the pointer, or the one nearest the middle", () => {
-    render(<StateList />);
-    const rows = screen.getAllByRole("listitem");
-    rows.forEach((row, index) => {
-      row.getBoundingClientRect = () =>
-        new DOMRect(0, window.innerHeight / 2 + (index - 1) * 80 - 40, 100, 80);
+  it("plays the fault in both systems and ends with the same outcome", async () => {
+    reducedMotion.matches = false;
+    installSvgMocks();
+    let frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (frame: FrameRequestCallback) =>
+      frames.push(frame),
+    );
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+    render(<SpareComparison />);
+    const scenes = ["One catalog", "Two catalogs"].map((name) =>
+      screen.getByRole("region", { name }),
+    );
+    scenes.forEach((scene) => IntersectionObserverMock.show(scene));
+
+    let now = performance.now();
+    await act(async () => {
+      for (let step = 0; step < 400; step += 1) {
+        now += 50;
+        const due = frames;
+        frames = [];
+        due.forEach((frame) => frame(now));
+        // Lets the scripts of the scene go on.
+        for (let turn = 0; turn < 12; turn += 1) await Promise.resolve();
+      }
     });
 
-    fireEvent.scroll(window);
-    act(() => vi.advanceTimersByTime(50));
-    expect(rows[1]).toHaveClass("is-hot");
+    const [one, two] = ["One catalog", "Two catalogs"].map(answersOf);
+    expect(one.filter(Boolean)).toHaveLength(20);
+    expect(two.filter(Boolean)).toHaveLength(20);
+    expect(failed(one)).toHaveLength(20);
+    expect(failed(two)).toEqual([0, 2]);
 
-    fireEvent.pointerEnter(rows[2]);
-    fireEvent.scroll(window);
-    act(() => vi.advanceTimersByTime(50));
-    expect(rows[2]).toHaveClass("is-hot");
-    expect(rows[1]).not.toHaveClass("is-hot");
+    fireEvent.click(screen.getByRole("button", { name: "Play again" }));
+    expect(answersOf("One catalog").filter(Boolean)).toHaveLength(0);
   });
 
   it("breaks a component from its button and announces its state", () => {
     render(<ComponentParts />);
+    expect(screen.getAllByRole("listitem")).toHaveLength(6);
 
     fireEvent.click(screen.getByRole("button", { name: "Break PostgreSQL" }));
     expect(
@@ -64,6 +87,14 @@ describe("landing sections", () => {
     act(() => vi.advanceTimersByTime(1400));
     expect(
       screen.getByRole("button", { name: "Break PostgreSQL" }),
+    ).toBeInTheDocument();
+  });
+
+  it("breaks a component from its drawing", () => {
+    const { container } = render(<ComponentParts />);
+    fireEvent.click(container.querySelectorAll(".part .ill")[3]);
+    expect(
+      screen.getByRole("button", { name: "Redis: Failed" }),
     ).toBeInTheDocument();
   });
 });

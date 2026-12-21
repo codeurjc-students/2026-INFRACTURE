@@ -25,6 +25,15 @@ async function xsrfToken(page: Page) {
   return token!;
 }
 
+async function publicTemplateNames(page: Page): Promise<string[]> {
+  const response = await page.request.get(
+    "/api/v1/component-templates?size=100",
+  );
+  expect(response.status()).toBe(200);
+  const { content } = await response.json();
+  return content.map((template: { name: string }) => template.name);
+}
+
 test("admin manages fixed catalogue names and reversible availability while keeping existing scenarios editable and publicly viewable", async ({
   browser,
   page,
@@ -156,10 +165,10 @@ test("admin manages fixed catalogue names and reversible availability while keep
     });
 
     await test.step("Disabled template disappears from catalogue and blocks new nodes while existing scenario stays editable and publicly viewable", async () => {
-      // Disabled template is absent from public /catalogue.
-      await page.goto("/catalogue");
-      await expect(page.getByText("Redis", { exact: true })).toBeVisible();
-      await expect(page.getByText(renamedHttp)).toHaveCount(0);
+      // Disabled template is absent from the public API.
+      const names = await publicTemplateNames(page);
+      expect(names).toContain("Redis");
+      expect(names).not.toContain(renamedHttp);
 
       // Existing scenario still opens, shows contract port label, disabled notice, and saves edits.
       await page.goto(scenarioUrl);
@@ -320,10 +329,7 @@ test("admin manages fixed catalogue names and reversible availability while keep
       await page.goto(scenarioUrl);
       await expect(page.getByRole("button", { name: "Run" })).toBeEnabled();
 
-      await page.goto("/catalogue");
-      await expect(
-        page.getByText("HTTP Service", { exact: true }),
-      ).toBeVisible();
+      expect(await publicTemplateNames(page)).toContain("HTTP Service");
     });
   } finally {
     // Always restore http-service and withdraw the temporary public project for subsequent specs.

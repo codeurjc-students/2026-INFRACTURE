@@ -52,16 +52,6 @@ export default function NotFoundRoute() {
                 >
                   Discover projects
                 </Link>
-                <Link
-                  to="/catalogue"
-                  className={buttonVariants({
-                    variant: "outline",
-                    size: "lg",
-                    className: "px-4",
-                  })}
-                >
-                  Component catalogue
-                </Link>
               </>
             }
           />

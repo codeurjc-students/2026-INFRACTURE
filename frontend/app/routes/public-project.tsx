@@ -110,49 +110,50 @@ export default function PublicProjectRoute({
         </nav>
       }
     >
-      <div className="flex max-w-3xl flex-col gap-4">
+      <div className="grid items-start gap-x-14 gap-y-8 lg:grid-cols-2">
         <ProjectCover
           coverUrl={project.coverUrl}
-          className="h-44 w-full max-w-sm"
+          className="aspect-2/1 w-full rounded-xl lg:order-last"
         />
-        <h1 className="type-headline">{project.name}</h1>
-        {project.description && (
-          <p className="max-w-[58ch] type-title text-muted-foreground">
-            {project.description}
-          </p>
-        )}
-        <div className="flex flex-wrap gap-x-5 gap-y-2 type-small text-muted-foreground">
-          <span className="inline-flex items-center gap-1.5">
-            <GlobeIcon aria-hidden="true" className="size-3.5" />
-            Public read-only
-          </span>
-          <Link
-            to={`/users/${encodeURIComponent(project.author.username)}`}
-            className="inline-flex items-center gap-1.5 text-muted-foreground no-underline hover:text-foreground"
-          >
-            <UserIcon aria-hidden="true" className="size-3.5" />
-            {project.author.displayName} (@{project.author.username})
-          </Link>
-          {project.publishedAt && (
-            <span>Published {formatDate(project.publishedAt)}</span>
+        <div className="flex min-w-0 flex-col gap-4">
+          <h1 className="type-headline">{project.name}</h1>
+          {project.description && (
+            <p className="max-w-[58ch] type-title text-muted-foreground">
+              {project.description}
+            </p>
           )}
-          <span>Created {formatDate(project.createdAt)}</span>
+          <div className="flex flex-wrap gap-x-5 gap-y-2 type-small text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              <GlobeIcon aria-hidden="true" className="size-3.5" />
+              Public read-only
+            </span>
+            <Link
+              to={`/users/${encodeURIComponent(project.author.username)}`}
+              className="inline-flex items-center gap-1.5 text-muted-foreground no-underline hover:text-foreground"
+            >
+              <UserIcon aria-hidden="true" className="size-3.5" />
+              {project.author.displayName} (@{project.author.username})
+            </Link>
+            {project.publishedAt && (
+              <span>Published {formatDate(project.publishedAt)}</span>
+            )}
+            <span>Created {formatDate(project.createdAt)}</span>
+          </div>
+          <section
+            aria-label="Read-only project notice"
+            className="mt-4 max-w-[58ch] border-t pt-6"
+          >
+            <h2 className="type-body font-medium text-foreground">
+              Read-only public view
+            </h2>
+            <p className="mt-1 type-small text-muted-foreground">
+              Visitors can explore every scenario and its graph configuration
+              read-only. Private account data, execution history and editing
+              controls are never exposed.
+            </p>
+          </section>
         </div>
       </div>
-
-      <section
-        aria-label="Read-only project notice"
-        className="max-w-3xl rounded-xl border bg-card p-5 sm:p-6"
-      >
-        <h2 className="type-body font-medium text-foreground">
-          Read-only public view
-        </h2>
-        <p className="mt-1 type-small text-muted-foreground">
-          Visitors can explore every scenario and its graph configuration
-          read-only. Private account data, execution history and editing
-          controls are never exposed.
-        </p>
-      </section>
 
       <section aria-labelledby="public-scenarios-heading" className="pt-6">
         <div className="flex flex-wrap items-end justify-between gap-4 pb-4">
