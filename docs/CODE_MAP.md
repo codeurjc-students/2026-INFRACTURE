@@ -313,6 +313,8 @@ Todo son ejemplos fijos: la landing no llama a la API, y sabe si hay sesión por
 | `docs/models/execution-lifecycle/` | El modelo TLA+ del ciclo de vida de una ejecución. |
 | `docs/images/development-guide/` | Diagramas de arquitectura enlazados desde `docs/development-guide.md`: cinco escenas Excalidraw editables (`.excalidraw` + PNG `@2x`) para despliegue (`01-arquitectura-despliegue`), servidor (`02a-servidor-identidad-catalogo`, `02b-servidor-proyectos-ejecucion`) y cliente (`03a-cliente-acceso-proyectos-admin`, `03b-cliente-editor-ejecucion`), más la lámina HTML+SVG (`_base.css`) y PNG `@2x` del modelo de dominio (`04-modelo-dominio`). |
 | `docs/installation-and-usage.md` | Guía de instalación, configuración y uso local mediante Docker Compose OCI por plataforma (macOS, Linux y Windows), HTTPS/TLS, ejemplos, persistencia, diagnóstico, alcance estrictamente local y matriz de verificación/procedencia. |
+| `docs/features.md` | Presentación funcional de Infracture `0.1.0` agrupada por tipo de usuario (visitante, registrado y administrador), guion de ~1 minuto para el vídeo de demostración y estado de capturas reales (`#130`). |
+| `docs/initial-features.md` | Conservación histórica de la lista inicial de funcionalidades y referencia a los bocetos previos a Fase 3, separada del estado actualizado en `docs/detailed-features.md`. |
 
 ## Explicaciones visuales
 

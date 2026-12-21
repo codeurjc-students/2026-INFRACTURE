@@ -1,0 +1,140 @@
+# Funcionalidades de Infracture 0.1.0
+
+Este documento describe las funcionalidades implementadas en la versión **0.1.0** de Infracture agrupadas por tipo de usuario, siguiendo la estructura prevista para la demostración en vídeo de ~1 minuto.
+
+- Para el estado completo de cada requisito (implementado, parcial o pendiente) y sus diferencias frente al diseño inicial, véase [Funcionalidades detalladas](detailed-features.md).
+- Para instalar y ejecutar la aplicación localmente mediante Docker Compose OCI, véase la [Guía de instalación y uso local](installation-and-usage.md).
+- Para el contrato HTTP completo de los endpoints implicados, véase [`docs/api/`](api/).
+
+> **Estado de capturas reales y vídeo (`#130`):** las funcionalidades descritas a continuación corresponden al comportamiento implementado y verificado en `main` para la candidata `0.1.0` (`#124`). Las **capturas de pantalla reales** y el **vídeo de ~1 minuto con voz en off** quedan **pendientes de captura final** tras concluir el pulido visual del frontend, y se enlazarán en cada bloque antes del cierre de `#130` y la publicación de `#131`. No se incluyen bocetos de Fase 1 como sustituto de capturas reales.
+
+## Índice
+
+- [1. Usuario anónimo (visitante)](#1-usuario-anónimo-visitante)
+- [2. Usuario registrado](#2-usuario-registrado)
+- [3. Administrador](#3-administrador)
+- [4. Guion de referencia para el vídeo (~1 minuto)](#4-guion-de-referencia-para-el-vídeo-1-minuto)
+
+---
+
+## 1. Usuario anónimo (visitante)
+
+Cualquier persona que abre Infracture sin iniciar sesión puede conocer el producto y explorar arquitecturas publicadas en modo solo lectura, sin acceso a cuentas privadas, edición ni ejecución.
+
+### 1.1 Página de entrada (`/` — Landing)
+
+- Presenta el propósito de Infracture con un escenario de ejemplo interactivo, un recorrido por los seis tipos de componente disponibles y una comparativa visual del mismo fallo con y sin servicio de respaldo.
+- Enlaza directamente al registro (`/register`), al inicio de sesión (`/login`) y a la exploración pública (`/discover`).
+- *Captura real (`0.1.0`): pendiente de captura tras el pulido final del frontend.*
+
+### 1.2 Exploración pública de proyectos (`/discover` y `/discover/:id`)
+
+- Muestra únicamente los proyectos publicados voluntariamente por cuentas activas, con portada SVG generada automáticamente desde el escenario representativo del proyecto.
+- Admite búsqueda por texto, ordenación y paginación incremental mediante el botón **Más resultados** (10 elementos por página).
+- Al abrir un proyecto (`/discover/:id`) se consultan su nombre, descripción, enlace al autor y la lista de escenarios disponibles, sin exponer correo electrónico ni datos privados.
+- *Captura real (`0.1.0`): pendiente de captura tras el pulido final del frontend.*
+
+### 1.3 Visor público de escenarios en solo lectura (`/discover/:projectId/scenarios/:scenarioId`)
+
+- Permite abrir cualquier escenario de un proyecto publicado y recorrer su grafo completo con zoom, paneo y directorio de componentes.
+- El inspector lateral muestra el perfil, los parámetros de dominio, las conexiones y la configuración de carga (`Workload`) en modo estrictamente solo lectura, sin controles de guardado, borrado ni `Run`.
+- *Captura real (`0.1.0`): pendiente de captura tras el pulido final del frontend.*
+
+### 1.4 Perfiles públicos (`/users/:username`) y páginas de error
+
+- Muestra nombre visible, nombre de usuario, avatar (si existe) y proyectos publicados paginados de cuentas activas; las cuentas desactivadas o inexistentes devuelven páginas de error coherentes (`404`, `403`, `500`) con el mismo estilo de la aplicación.
+
+---
+
+## 2. Usuario registrado
+
+Al registrarse (`/register`, con inicio de sesión automático) o iniciar sesión (`/login`), el usuario dispone de una sesión segura mediante cookies `HttpOnly; Secure` renovables hasta 7 días y protección CSRF (`X-XSRF-TOKEN`).
+
+### 2.1 Perfil, avatar y ajustes de cuenta (`/account` y `/account/settings`)
+
+- En `/account` se consultan el perfil propio, los proyectos y las ejecuciones recientes, y se editan el nombre visible, el nombre de usuario y la foto de perfil (PNG, JPEG o WebP recortada en círculo y almacenada en RustFS; también se puede retirar).
+- En `/account/settings` se cambian el correo o la contraseña (revocando las sesiones en otros dispositivos), se cierra sesión y se permite la autoeliminación definitiva de la cuenta confirmando la contraseña actual (`202 Accepted`, deteniendo antes cualquier experimento activo y protegiendo al único administrador).
+- *Captura real (`0.1.0`): pendiente de captura tras el pulido final del frontend.*
+
+### 2.2 Gestión de proyectos, portadas y publicación (`/projects`)
+
+- Cada cuenta crea, edita y organiza sus propios proyectos (privados por defecto) y sus escenarios.
+- La portada SVG se genera automáticamente a partir del escenario representativo al guardar, y el propietario puede elegir qué escenario actúa como portada (`PUT /api/v1/projects/{id}/cover-scenario`).
+- El propietario puede publicar o retirar voluntariamente un proyecto en `/discover`, así como eliminar definitivamente proyectos o escenarios (si hay una ejecución activa, el servidor devuelve `202 Accepted`, la detiene y limpia primero y elimina después el proyecto, su historial y su portada).
+- *Captura real (`0.1.0`): pendiente de captura tras el pulido final del frontend.*
+
+### 2.3 Editor visual de escenarios, catálogo y validación (`/projects/:projectId/scenarios/:scenarioId`)
+
+- Permite diseñar grafos sobre un canvas visual con los **6 tipos de componente** y **10 perfiles ejecutables** controlados:
+  - `HTTP Service` (`STATELESS`, `DATABASE_CRUD`, `CACHE_ASIDE`, `QUEUE_PRODUCER`, `DOWNSTREAM_HTTP`)
+  - `Load Balancer` (`ROUND_ROBIN`, `LEAST_CONNECTIONS`, con HAProxy y comprobaciones activas `/health`)
+  - `Worker` (`CONSUMER`, con reintentos acotados y almacenamiento opcional de resultados en PostgreSQL o Redis)
+  - `PostgreSQL`, `Redis` y `RabbitMQ` (temporales en memoria por ejecución).
+- Conecta puertos compatibles según las capacidades ofrecidas y propagadas, permite configurar hasta 50 componentes en borrador (cuota ejecutable de 12 componentes), conserva un borrador local en navegador por cuenta y escenario y gestiona conflictos de guardado entre pestañas sin sobrescribir cambios (`409`).
+- El panel **Load** configura una carga reproducible con Grafana k6 (`CONSTANT_HTTP`, `REPEATED_READ`, `WEIGHTED_CRUD` o `TASK_PRODUCER`) dibujada como carril de tráfico hacia el nodo destino.
+- El panel de incidencias señala errores bloqueantes (conexiones faltantes, ciclos, límites superados) y avisos informativos (`NO_CONSUMER`, `SINGLE_BACKEND`) que llevan directamente al componente afectado.
+- *Captura real (`0.1.0`): pendiente de captura tras el pulido final del frontend.*
+
+### 2.4 Ejecución real en Docker, observación en vivo y parada (`Run` → `Stop`)
+
+- Pulsar **Run** guarda los cambios pendientes, valida la revisión exacta, reserva el turno único de ejecución de la instancia local (`409` si ya hay otra en curso) y arranca los contenedores del experimento en una red Docker aislada a través de `docker-proxy`, sin acceso al socket Docker ni a secretos de plataforma.
+- Durante la ejecución el editor pasa a solo lectura y muestra:
+  - El estado de la ejecución, la salud de cada nodo y la cuenta atrás hasta el límite automático de duración (30 minutos por defecto, configurable con `INFRACTURE_EXECUTION_MAX_DURATION`).
+  - El panel **Activity** en vivo por Server-Sent Events (SSE) con fases, transiciones y logs resumidos sin contraseñas ni tokens, con reconexión por cursor.
+  - La gráfica temporal inferior (Recharts) con **CPU y memoria reales** de cada componente cada 5 segundos (`DOCKER_STATS`).
+  - Las **métricas Prometheus en vivo** en el inspector al seleccionar un `HTTP Service`, `Load Balancer` (incluyendo estado `UP`/`DOWN` y tráfico por backend), `Worker` o `RabbitMQ`, junto con el resumen de carga de k6.
+- Pulsar **Stop** detiene primero el generador de carga y elimina los contenedores y la red del experimento sin afectar a los datos de plataforma ni a contenedores ajenos; si el backend se reinicia durante una ejecución, reconcilia el experimento como `INTERRUPTED` sin reanudarlo y limpia los recursos huérfanos.
+- *Captura real (`0.1.0`): pendiente de captura tras el pulido final del frontend.*
+
+### 2.5 Historial de ejecuciones (`/history` y detalle de ejecución)
+
+- Muestra el historial paginado, filtrable y ordenable de las ejecuciones propias con la identidad congelada del proyecto y el escenario, su revisión, resultado real (sin falsos éxitos cuando termina por interrupción o fallo) y duración.
+- El detalle conserva el snapshot inmutable del grafo y la carga ejecutada, los resúmenes de k6 y las evidencias retenidas (logs durante 7 días; eventos y métricas durante 30 días por defecto), distinguiendo caducidad por retención, cero real y ausencia de datos.
+- *Captura real (`0.1.0`): pendiente de captura tras el pulido final del frontend.*
+
+---
+
+## 3. Administrador
+
+La cuenta de administrador inicial se configura en el primer arranque mediante `INFRACTURE_ADMIN_*` ([ADR 0008](adr/0008-administrador-inicial-desde-configuracion.md)) y dispone de tres paneles acotados bajo `/admin/*`.
+
+### 3.1 Administración de cuentas (`/admin/accounts`)
+
+- Listado paginado con búsqueda, filtros y ordenación.
+- Edición en línea únicamente del nombre visible (`displayName`) y retirada de avatar con confirmación; el backend rechaza cambios de correo, nombre de usuario, contraseña o rol.
+- Desactivación y reactivación reversible de cuentas ordinarias (cerrando sesiones, ocultando contenido público y deteniendo experimentos activos) y borrado definitivo en dos pasos (`202 Accepted`), protegiendo siempre al único administrador (`409`).
+- *Captura real (`0.1.0`): pendiente de captura tras el pulido final del frontend.*
+
+### 3.2 Moderación de proyectos (`/admin/projects`)
+
+- Consulta paginada con búsqueda y filtros de proyectos públicos y privados, e inspección de grafos de escenarios en solo lectura.
+- Permite despublicar proyectos públicos y eliminar definitivamente proyectos o escenarios, sin editar diseños ajenos ni acceder a ejecuciones o historial de otros usuarios.
+- *Captura real (`0.1.0`): pendiente de captura tras el pulido final del frontend.*
+
+### 3.3 Administración del catálogo (`/admin/catalogue`)
+
+- Muestra las plantillas del sistema en orden determinista, permite renombrarlas en línea y activarlas o desactivarlas de forma reversible.
+- Desactivar una plantilla impide añadir nuevos nodos de ese tipo (`400`) y lanzar nuevas ejecuciones que la usen (`422 TEMPLATE_DISABLED`), manteniendo visibles los escenarios guardados, las vistas públicas y el historial previo.
+- *Captura real (`0.1.0`): pendiente de captura tras el pulido final del frontend.*
+
+---
+
+## 4. Guion de referencia para el vídeo (~1 minuto)
+
+Guion previsto para grabar la demostración con voz en off una vez finalizado el pulido visual del frontend (sin secretos visibles en pantalla ni en audio):
+
+| Tramo | Actor | Qué se muestra en pantalla | Idea principal de la locución |
+| --- | --- | --- | --- |
+| `0:00–0:15` | **Visitante** | Landing (`/`) → `/discover` → proyecto publicado → visor solo lectura de un escenario y perfil `/users/marta`. | Qué es Infracture `0.1.0`: explorar arquitecturas distribuidas publicadas y sus grafos sin crear cuenta. |
+| `0:15–0:48` | **Usuario registrado** | Inicio de sesión → `/projects` (portada SVG) → abrir escenario en el canvas (componentes, puertos, panel Load) → **Run** → panel **Activity** en vivo (SSE) + gráfica CPU/memoria + métricas en el inspector → **Stop** → `/history` con snapshot y evidencias. | Diseñar una arquitectura controlada, ejecutarla localmente en contenedores Docker aislados, observar tráfico, eventos y métricas reales, detener con limpieza automática y conservar el historial. |
+| `0:48–1:00` | **Administrador** | `/admin/accounts` → `/admin/projects` → `/admin/catalogue` (renombrar/desactivar plantilla). | Gestión acotada de cuentas, moderación de proyectos y control de disponibilidad del catálogo del sistema. |
+
+---
+
+## Trazabilidad principal
+
+- Especificación de Fase 3: [`docs/PHASE_3_SPEC.md`](PHASE_3_SPEC.md) ([`#60`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/60)).
+- Verificación funcional y de calidad de la candidata `0.1.0`: [`#124`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/124) (cerrado).
+- Presentación de la versión (README, capturas reales y vídeo): [`#130`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/130) (abierto hasta incorporar capturas reales y vídeo).
+- Guía técnica (dominio, API, arquitecturas, calidad y CI/CD): [`docs/development-guide.md`](development-guide.md) ([`#128`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/128), cerrado).
+- Instalación y uso local con Docker Compose OCI: [`docs/installation-and-usage.md`](installation-and-usage.md) ([`#129`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/129), cerrado).
