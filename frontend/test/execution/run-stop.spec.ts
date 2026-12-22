@@ -50,10 +50,9 @@ test("runs an HTTP Service from the canvas, watches it and stops it", async ({
     await page.getByRole("button", { name: "Add HTTP Service" }).click();
     await inspector(page).getByLabel("Name").fill("orders-api");
     // Run would save these changes first; this step saves them by hand.
-    await expect(page.getByRole("button", { name: "Run" })).toHaveAttribute(
-      "title",
-      "Save your changes and run them",
-    );
+    await expect(
+      page.getByRole("button", { name: "Run", exact: true }),
+    ).toHaveAttribute("title", "Save your changes and run them");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(
       page.getByRole("button", { name: "Saved", exact: true }),
@@ -92,7 +91,7 @@ test("runs an HTTP Service from the canvas, watches it and stops it", async ({
     await page.getByRole("button", { name: "What happened" }).click();
     const events = page.getByRole("region", { name: "What happened" });
     await expect(events).toContainText("Every component is healthy");
-    await expect(events).toContainText("orders-api: Healthy");
+    await expect(events).toContainText("orders-api: healthy");
     // The demo app's own Spring Boot log, read from Docker and shown as it was printed.
     await events.getByRole("checkbox", { name: "Logs" }).check();
     await expect(events).toContainText("Started DemoApplication", {
@@ -102,7 +101,7 @@ test("runs an HTTP Service from the canvas, watches it and stops it", async ({
   });
 
   await test.step("Stop it and check that nothing is left in Docker", async () => {
-    await page.getByRole("button", { name: "Stop" }).click();
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
     await expect(page.getByRole("button", { name: "Stopping…" })).toBeVisible();
     await expect(page).toHaveURL(/\/executions\/\d+$/, { timeout: 120_000 });
     await expect(page.getByText("Stopped by you").first()).toBeVisible();
@@ -112,7 +111,9 @@ test("runs an HTTP Service from the canvas, watches it and stops it", async ({
     ).toContainText("Cleanup finished");
     await shot("4-completed");
     await page.getByRole("link", { name: "Design", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Run" })).toBeEnabled();
+    await expect(
+      page.getByRole("button", { name: "Run", exact: true }),
+    ).toBeEnabled();
     await expect(
       page.getByRole("button", { name: "Add HTTP Service" }),
     ).toBeEnabled();
@@ -351,7 +352,7 @@ test("measures the real CPU and memory of every component, live and after Stop",
     await stop(page);
     await page.reload();
     for (const name of ["orders-api", "users-api"])
-      await expect(row(page, name)).toContainText(/up to [1-9]\d*%/);
+      await expect(row(page, name)).toContainText(/[1-9]\d*%.*[1-9]\d*%/);
     expect(experimentResources()).toEqual([]);
     await shot("3-after-stop");
   });
@@ -383,7 +384,7 @@ test("stops an experiment that is still starting and leaves nothing behind", asy
 
   await run(page);
   await expect(status(page)).toHaveText("Starting", { timeout: 30_000 });
-  await page.getByRole("button", { name: "Stop" }).click();
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(page.getByRole("button", { name: "Stopping…" })).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath("startup-1-stopping.png"),
@@ -412,7 +413,9 @@ test("runs the revision this tab saves and locks another tab without losing its 
     await page.bringToFront();
     await inspector(page).getByLabel("Name").fill("orders-v2");
     await runAndOpenDesign(page);
-    await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Stop", exact: true }),
+    ).toBeVisible();
     const graph = await (await page.request.get(`${path}/graph`)).json();
     const execution = await (
       await page.request.get(`${path}/executions/current`)
@@ -446,8 +449,10 @@ test("runs the revision this tab saves and locks another tab without losing its 
 
   await test.step("After Stop both tabs unlock and nothing is left in Docker", async () => {
     await page.bringToFront();
-    await page.getByRole("button", { name: "Stop" }).click();
-    await expect(page.getByRole("button", { name: "Run" })).toBeEnabled({
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Run", exact: true }),
+    ).toBeEnabled({
       timeout: 120_000,
     });
     await expect(
@@ -500,7 +505,7 @@ test("keeps Run blocked while a cleanup fails and finishes it with Retry cleanup
     });
 
     await test.step("Stop: the cleanup fails, retries on its own and then waits", async () => {
-      await page.getByRole("button", { name: "Stop" }).click();
+      await page.getByRole("button", { name: "Stop", exact: true }).click();
       await expect(
         page.getByText("The cleanup failed, trying again"),
       ).toBeVisible({ timeout: 60_000 });
@@ -508,7 +513,9 @@ test("keeps Run blocked while a cleanup fails and finishes it with Retry cleanup
         timeout: 120_000,
       });
       await expect(page.getByText(/docker volume rm failed/)).toBeVisible();
-      await expect(page.getByRole("button", { name: "Run" })).not.toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Run", exact: true }),
+      ).not.toBeVisible();
       await expect(
         page.getByRole("button", { name: "Add HTTP Service" }),
       ).toBeDisabled();
@@ -521,7 +528,9 @@ test("keeps Run blocked while a cleanup fails and finishes it with Retry cleanup
     await test.step("Free the volume and retry: the experiment ends as stopped, not failed", async () => {
       docker("container", "rm", "-f", bystander);
       await page.getByRole("button", { name: "Retry cleanup" }).click();
-      await expect(page.getByRole("button", { name: "Run" })).toBeEnabled({
+      await expect(
+        page.getByRole("button", { name: "Run", exact: true }),
+      ).toBeEnabled({
         timeout: 60_000,
       });
       expect(experimentResources()).toEqual([]);
@@ -914,7 +923,9 @@ test("ends the experiment at its time limit with the tab closed and shows why on
   await test.step("Reopen it: the run ended at the time limit and nothing is left", async () => {
     const reopened = await context.newPage();
     await reopened.goto(canvas);
-    await expect(reopened.getByRole("button", { name: "Run" })).toBeEnabled();
+    await expect(
+      reopened.getByRole("button", { name: "Run", exact: true }),
+    ).toBeEnabled();
     await reopened.getByRole("link", { name: "Runs", exact: true }).click();
     await expect(
       reopened.getByText("Time limit reached").first(),
@@ -1005,7 +1016,9 @@ test("interrupts the experiment after a backend restart, removes only its contai
       await page.getByRole("button", { name: "Sign in" }).click();
       await expect(page).toHaveURL("/");
       await page.goto(canvas);
-      await expect(page.getByRole("button", { name: "Run" })).toBeEnabled({
+      await expect(
+        page.getByRole("button", { name: "Run", exact: true }),
+      ).toBeEnabled({
         timeout: 60_000,
       });
       await page.getByRole("link", { name: "Runs", exact: true }).click();
@@ -1072,7 +1085,9 @@ test("runs WEIGHTED_CRUD against DATABASE_CRUD, rejects invalid weights, and sho
     await expect(
       inspector(page).getByText(/must sum to 100 \(got 90\)/),
     ).toBeVisible();
-    await expect(page.getByRole("button", { name: "Run" })).toBeDisabled();
+    await expect(
+      page.getByRole("button", { name: "Run", exact: true }),
+    ).toBeDisabled();
 
     await inspector(page).getByLabel("Read weight").fill("50");
     await inspector(page).getByLabel("Create weight").fill("25");
@@ -1213,7 +1228,9 @@ test("runs QUEUE_PRODUCER with temporary RabbitMQ without Worker, warns, accumul
         "Tasks published to RabbitMQ accumulate because no Worker consumes them",
       ),
     ).toBeVisible();
-    await expect(page.getByRole("button", { name: "Run" })).toBeEnabled();
+    await expect(
+      page.getByRole("button", { name: "Run", exact: true }),
+    ).toBeEnabled();
   });
 
   await test.step("Run, publish real tasks, verify RabbitMQ accumulation and its figures, then Stop", async () => {
@@ -1336,7 +1353,9 @@ test("runs TASK_PRODUCER against QUEUE_PRODUCER and RabbitMQ, accumulates real t
         "Tasks published to RabbitMQ accumulate because no Worker consumes them",
       ),
     ).toBeVisible();
-    await expect(page.getByRole("button", { name: "Run" })).toBeEnabled();
+    await expect(
+      page.getByRole("button", { name: "Run", exact: true }),
+    ).toBeEnabled();
   });
 
   await test.step("Run, verify continuous HTTP task creation and broker accumulation, then Stop and inspect summary", async () => {
@@ -1598,7 +1617,9 @@ test("runs Worker -> PostgreSQL result store, rejects dual destinations, verifie
         "tasks-worker accepts at most 1 connection on port result",
       ),
     ).toBeVisible();
-    await expect(page.getByRole("button", { name: "Run" })).toBeDisabled();
+    await expect(
+      page.getByRole("button", { name: "Run", exact: true }),
+    ).toBeDisabled();
 
     // Remove the extra Redis destination and configure TASK_PRODUCER load.
     await select(page, "extra-cache");
@@ -1624,7 +1645,9 @@ test("runs Worker -> PostgreSQL result store, rejects dual destinations, verifie
     await expect(
       page.getByRole("button", { name: "Saved", exact: true }),
     ).toBeVisible();
-    await expect(page.getByRole("button", { name: "Run" })).toBeEnabled();
+    await expect(
+      page.getByRole("button", { name: "Run", exact: true }),
+    ).toBeEnabled();
   });
 
   await test.step("Run, verify real PostgreSQL rows, platform isolation, UI result counters, and full cleanup", async () => {
@@ -1740,7 +1763,9 @@ test("runs Worker -> Redis result store, verifies real result:* keys with TTL, s
     await expect(
       page.getByRole("button", { name: "Saved", exact: true }),
     ).toBeVisible();
-    await expect(page.getByRole("button", { name: "Run" })).toBeEnabled();
+    await expect(
+      page.getByRole("button", { name: "Run", exact: true }),
+    ).toBeEnabled();
   });
 
   await test.step("Run, verify real Redis result:* keys with 30-min TTL, UI result counters, and full cleanup", async () => {
@@ -1887,7 +1912,9 @@ test("runs a ROUND_ROBIN Load Balancer over two CACHE_ASIDE backends with REPEAT
     await expect(
       page.getByRole("button", { name: "Saved", exact: true }),
     ).toBeVisible();
-    await expect(page.getByRole("button", { name: "Run" })).toBeEnabled();
+    await expect(
+      page.getByRole("button", { name: "Run", exact: true }),
+    ).toBeEnabled();
   });
 
   let executionId = 0;

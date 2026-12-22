@@ -58,7 +58,7 @@ export async function register(page: Page, user = "runner") {
 
 // Run leads to the live view, where the experiment is followed until it ends.
 export async function run(page: Page) {
-  await page.getByRole("button", { name: "Run" }).click();
+  await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(page).toHaveURL(/\/live$/);
 }
 
@@ -75,7 +75,7 @@ export async function runAndOpenDesign(page: Page) {
 
 // The live view goes to the finished run by itself, once nothing is left of the experiment.
 export async function stop(page: Page) {
-  await page.getByRole("button", { name: "Stop" }).click();
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(page).toHaveURL(/\/executions\/\d+$/, { timeout: 120_000 });
   await expect(page.getByText("Stopped by you").first()).toBeVisible();
 }
