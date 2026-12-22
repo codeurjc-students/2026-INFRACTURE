@@ -52,23 +52,29 @@ if curl --silent --output /dev/null --connect-timeout 1 "${BACKEND_URL}"; then
   fail "Port 8080 is already serving another process. Stop the development backend first."
 fi
 
-# Pulled here, so a slow or failed download never counts as the start of an experiment.
-pull() {
-  docker image inspect "$1" >/dev/null 2>&1 && return
+# Everything is downloaded here, so a slow or failed download never counts as the start of an experiment.
+# The output goes to stderr, the only one that Playwright shows.
+retry() {
+  local output
   for _ in 1 2 3; do
-    docker pull --quiet "$1" >/dev/null && return
+    output="$("$@" 2>&1)" && return
+    printf '[execution-test] Failed: %s\n%s\n' "$*" "$(tail -n 40 <<<"${output}")" >&2
     sleep 5
   done
-  fail "Could not pull $1."
+  return 1
+}
+
+pull() {
+  docker image inspect "$1" >/dev/null 2>&1 || retry docker pull --quiet "$1"
 }
 
 log "Building the images and pulling the ones of the experiments"
 jobs=()
 for image in demo-app load-generator load-balancer; do
-  docker build --quiet -t "infracture/${image}:0.1.0" "${REPOSITORY_ROOT}/${image}" >/dev/null &
+  retry docker build -t "infracture/${image}:0.1.0" "${REPOSITORY_ROOT}/${image}" &
   jobs+=($!)
 done
-"${COMPOSE[@]}" build --quiet &
+retry "${COMPOSE[@]}" build &
 jobs+=($!)
 while read -r image; do
   pull "${image}" &
