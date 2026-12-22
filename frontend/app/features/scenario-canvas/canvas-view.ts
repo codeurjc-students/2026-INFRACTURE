@@ -8,11 +8,13 @@ import {
 } from "@xyflow/react";
 import { useCallback, useEffect, type CSSProperties } from "react";
 import type { ComponentTypeContractDTO } from "~/features/component-catalogue/model/ComponentTypeContractDTO";
-import { LOAD_LEAD, NODE_HEIGHT, NODE_WIDTH } from "./canvas-pieces";
-import type { Traffic } from "./components/load-piece";
+import { NODE_HEIGHT, NODE_WIDTH } from "./canvas-pieces";
 import { formatProfile } from "./components/component-icon";
 import type { DisplayedNode } from "./components/component-node";
-import { BOARD, type ComponentNodeData } from "./graph-reducer";
+import type { LoadNode } from "./components/load-node";
+import type { WireEdge } from "./components/wire-edge";
+import { BOARD, loadPosition, type ComponentNodeData } from "./graph-reducer";
+import type { ValidationIssueDTO } from "./model/ValidationIssueDTO";
 import type { WorkloadDTO } from "./model/WorkloadDTO";
 
 // How far the view zooms in to frame a small scenario, and the room it leaves around it.
@@ -22,23 +24,23 @@ const FIT_PADDING = "48px";
 // The side of a queue its workers read from.
 export const READERS_HANDLE = "readers";
 
-// With more nodes than this the board is worth a map.
-export const MAP_FROM = 12;
-
 type Extent = [[number, number], [number, number]];
 
 // Where a node can be.
 export const BOARD_EXTENT: Extent = [
-  [0, 0],
-  [BOARD.width, BOARD.height],
+  [BOARD.x, BOARD.y],
+  [BOARD.x + BOARD.width, BOARD.y + BOARD.height],
 ];
 
 // Where the view can go: some room around the board, so a graph in its corner can still be centred,
 // also on a phone, where the view is tall and far away.
 const VIEW_MARGIN = { x: 800, y: 1200 };
 export const VIEW_EXTENT: Extent = [
-  [-VIEW_MARGIN.x, -VIEW_MARGIN.y],
-  [BOARD.width + VIEW_MARGIN.x, BOARD.height + VIEW_MARGIN.y],
+  [BOARD.x - VIEW_MARGIN.x, BOARD.y - VIEW_MARGIN.y],
+  [
+    BOARD.x + BOARD.width + VIEW_MARGIN.x,
+    BOARD.y + BOARD.height + VIEW_MARGIN.y,
+  ],
 ];
 
 // Style of the links in the canvas breadcrumb.
@@ -49,26 +51,68 @@ export const CRUMB_LINK =
 export const FLOW_THEME = {
   "--xy-background-color": "var(--background)",
   "--xy-background-pattern-color":
-    "color-mix(in oklch, var(--foreground) 12%, transparent)",
-  "--xy-controls-button-background-color": "var(--card)",
-  "--xy-controls-button-background-color-hover": "var(--accent)",
-  "--xy-controls-button-color": "var(--foreground)",
-  "--xy-controls-button-border-color": "var(--border)",
+    "color-mix(in oklch, var(--foreground) 22%, transparent)",
   "--xy-node-boxshadow-selected": "none",
   "--xy-attribution-background-color": "transparent",
-  "--xy-minimap-background-color": "var(--card)",
-  "--xy-minimap-mask-background-color":
-    "color-mix(in oklch, var(--background) 70%, transparent)",
-  "--xy-minimap-mask-stroke-color": "var(--foreground)",
-  "--xy-minimap-node-stroke-color": "var(--input)",
   "--xy-connectionline-stroke": "var(--foreground)",
 } as CSSProperties;
 
-// What the target node draws of the load: the request rate, when the profile has one, and whether
-// k6 is sending it right now.
-export function toTraffic(workload: WorkloadDTO, sending: boolean): Traffic {
-  const rate = workload.parameters.requestsPerSecond ?? null;
-  return { label: rate === null ? "load" : `${rate} req/s`, rate, sending };
+// Everything drawn on a canvas: the components and the load.
+export type CanvasNode = DisplayedNode | LoadNode;
+
+// The load's id on the canvas, also the one of its cable. A component's is always a UUID.
+export const LOAD_ID = "load";
+
+// The request rate of a load, when its profile has one.
+export function loadLabel(workload: WorkloadDTO) {
+  const rate = workload.parameters.requestsPerSecond;
+  return rate === undefined ? "load" : `${rate} req/s`;
+}
+
+// The load as the canvas draws it, and the cable to the component that receives it.
+export function toLoadNode(
+  workload: WorkloadDTO,
+  components: DisplayedNode[],
+  issues: ValidationIssueDTO[] = [],
+): LoadNode {
+  const count = (severity: ValidationIssueDTO["severity"]) =>
+    issues.filter(
+      (issue) =>
+        issue.target.kind === "WORKLOAD" && issue.severity === severity,
+    ).length;
+  const label = loadLabel(workload);
+  return {
+    id: LOAD_ID,
+    type: "load",
+    position: loadPosition(workload, components),
+    // Without a size React Flow hides a node until it measures it, and this one is built again on each change.
+    measured: { width: NODE_WIDTH, height: NODE_HEIGHT },
+    ariaLabel: `Load, ${label}`,
+    data: {
+      label,
+      connected: components.some(({ id }) => id === workload.targetKey),
+      errorCount: count("ERROR"),
+      warningCount: count("WARNING"),
+    },
+  };
+}
+
+export function toLoadEdge(
+  workload: WorkloadDTO,
+  components: DisplayedNode[],
+): WireEdge[] {
+  const target = components.find(({ id }) => id === workload.targetKey);
+  if (!target) return [];
+  return [
+    {
+      id: LOAD_ID,
+      type: "wire",
+      source: LOAD_ID,
+      target: target.id,
+      ariaLabel: `Load sends requests to ${target.data.name}`,
+      data: { portLabel: "", reversed: false },
+    },
+  ];
 }
 
 export function profileContractOf(
@@ -142,8 +186,11 @@ export function nodePorts(
   return ports;
 }
 
-// Keeps the React Flow viewport inside VIEW_EXTENT across resizes, fitView and keyboard pans.
-export function useBoardViewport() {
+// Keeps the React Flow viewport inside VIEW_EXTENT across resizes, fitView and keyboard pans. The padding is the
+// room to leave when framing, for example for what floats over the canvas.
+export function useBoardViewport(
+  padding: FitViewOptions["padding"] = FIT_PADDING,
+) {
   const { fitView, getNodes, getViewport, setViewport } = useReactFlow();
   const store = useStoreApi();
   const width = useStore((store) => store.width);
@@ -163,11 +210,11 @@ export function useBoardViewport() {
       return {
         zoom,
         x: Math.min(
-          VIEW_MARGIN.x * zoom,
+          -VIEW_EXTENT[0][0] * zoom,
           Math.max(width - VIEW_EXTENT[1][0] * zoom, viewport.x),
         ),
         y: Math.min(
-          VIEW_MARGIN.y * zoom,
+          -VIEW_EXTENT[0][1] * zoom,
           Math.max(height - VIEW_EXTENT[1][1] * zoom, viewport.y),
         ),
       };
@@ -181,21 +228,32 @@ export function useBoardViewport() {
   }, [width, height, clampViewport, getViewport, setViewport]);
   useEffect(keepOnBoard, [keepOnBoard]);
 
-  // Frames the whole scenario, with the load that stands to the left of its target, or only some nodes.
+  // Moves the view to a point of the board, as near as it was.
+  const centreOn = useCallback(
+    ({ x, y }: { x: number; y: number }) => {
+      const { zoom } = getViewport();
+      void setViewport(
+        clampViewport({
+          zoom,
+          x: width / 2 - x * zoom,
+          y: height / 2 - y * zoom,
+        }),
+      );
+    },
+    [width, height, clampViewport, getViewport, setViewport],
+  );
+
+  // Frames the whole scenario, or only some nodes.
   const fitToBoard = useCallback(
     async (options?: FitViewOptions) => {
-      const nodes = getNodes() as DisplayedNode[];
+      const nodes = getNodes();
       const size = store.getState();
       if (options || nodes.length === 0 || !size.width || !size.height) {
-        await fitView({ maxZoom: FIT_ZOOM, padding: FIT_PADDING, ...options });
+        await fitView({ maxZoom: FIT_ZOOM, padding, ...options });
         keepOnBoard();
         return;
       }
-      const left = Math.min(
-        ...nodes.map(
-          ({ position, data }) => position.x - (data.traffic ? LOAD_LEAD : 0),
-        ),
-      );
+      const left = Math.min(...nodes.map(({ position }) => position.x));
       const top = Math.min(...nodes.map(({ position }) => position.y));
       const right = Math.max(...nodes.map(({ position }) => position.x));
       const bottom = Math.max(...nodes.map(({ position }) => position.y));
@@ -212,13 +270,22 @@ export function useBoardViewport() {
             size.height,
             minZoom,
             FIT_ZOOM,
-            FIT_PADDING,
+            padding,
           ),
         ),
       );
     },
-    [fitView, getNodes, setViewport, store, clampViewport, keepOnBoard, minZoom],
+    [
+      fitView,
+      getNodes,
+      setViewport,
+      store,
+      clampViewport,
+      keepOnBoard,
+      minZoom,
+      padding,
+    ],
   );
 
-  return { minZoom, clampViewport, keepOnBoard, fitToBoard };
+  return { minZoom, clampViewport, keepOnBoard, centreOn, fitToBoard };
 }

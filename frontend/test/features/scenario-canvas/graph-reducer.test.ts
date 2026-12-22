@@ -135,15 +135,21 @@ describe("graph reducer", () => {
         { ...savedGraph.components[0], position: { x: -50, y: 9000 } },
       ],
     });
-    expect(outside.nodes[0].position).toEqual({ x: 0, y: BOARD.height - 300 });
+    expect(outside.nodes[0].position).toEqual({
+      x: -50,
+      y: BOARD.y + BOARD.height - 300,
+    });
 
     const added = graphReducer(empty, {
       type: "added",
       key: "far",
       template: redis,
-      position: { x: 99999, y: -10 },
+      position: { x: 99999, y: -99999 },
     });
-    expect(added.nodes[0].position).toEqual({ x: BOARD.width - 224, y: 0 });
+    expect(added.nodes[0].position).toEqual({
+      x: BOARD.x + BOARD.width - 224,
+      y: BOARD.y,
+    });
   });
 
   it("stops adding nodes at the component limit", () => {
@@ -404,6 +410,7 @@ describe("graph reducer", () => {
       type: "workloadAdded",
       profile: constantHttp,
       seed: 42,
+      position: { x: 600, y: 80 },
     });
 
     expect(state.dirty).toBe(true);
@@ -416,10 +423,68 @@ describe("graph reducer", () => {
         durationSeconds: 60,
       },
       seed: 42,
+      position: { x: 600, y: 80 },
     });
     expect(
       toSaveGraph(state.nodes, state.edges, 1, state.workload).workload,
     ).toEqual(state.workload);
+  });
+
+  it("keeps the saved place of the load when the graph opens", () => {
+    const position = { x: -400, y: 250 };
+    const workload = {
+      targetKey: savedGraph.components[0].key,
+      profile: "CONSTANT_HTTP",
+      parameters: {},
+      seed: 1,
+      position,
+    };
+
+    expect(
+      toCanvasState({ ...savedGraph, workload }).workload?.position,
+    ).toEqual(position);
+  });
+
+  it("puts a load saved without a position beside its target, and then moves it on its own inside the board", () => {
+    const workload = {
+      targetKey: "a",
+      profile: "CONSTANT_HTTP",
+      parameters: {},
+      seed: 42,
+    };
+    const { position } = savedGraph.components[0];
+    let state = toCanvasState({ ...savedGraph, workload });
+    const beside = { x: position.x - 280, y: position.y };
+    expect(state.workload?.position).toEqual(beside);
+    expect(state.dirty).toBe(false);
+
+    // Moving or deleting its target leaves it where it is.
+    state = graphReducer(state, {
+      type: "nodesChanged",
+      changes: [{ type: "position", id: "a", position: { x: 900, y: 900 } }],
+    });
+    state = graphReducer(state, { type: "removed", key: "a" });
+    expect(state.workload).toEqual({
+      ...workload,
+      targetKey: null,
+      position: beside,
+    });
+
+    state = graphReducer(state, {
+      type: "workloadMoved",
+      position: { x: -99999, y: 40 },
+    });
+    expect(state.workload?.position).toEqual({ x: BOARD.x, y: 40 });
+    expect(state.dirty).toBe(true);
+
+    // A new component does not land on top of it.
+    const added = graphReducer(state, {
+      type: "added",
+      key: "new",
+      template: redis,
+      position: { x: BOARD.x, y: 40 },
+    });
+    expect(added.nodes.at(-1)?.position.y).toBeGreaterThanOrEqual(340);
   });
 
   it("changes the target, numbers and seed of the load, and removes it", () => {
@@ -427,6 +492,7 @@ describe("graph reducer", () => {
       type: "workloadAdded",
       profile: constantHttp,
       seed: 42,
+      position: { x: 600, y: 80 },
     });
     state = graphReducer(state, {
       type: "workloadTargetChanged",
@@ -449,6 +515,7 @@ describe("graph reducer", () => {
       profile: "CONSTANT_HTTP",
       parameters: { requestsPerSecond: 20, durationSeconds: 60 },
       seed: 7,
+      position: { x: 600, y: 80 },
     });
     expect(
       graphReducer(state, { type: "workloadRemoved" }).workload,
@@ -461,6 +528,7 @@ describe("graph reducer", () => {
       type: "workloadAdded",
       profile: constantHttp,
       seed: 42,
+      position: { x: 600, y: 80 },
     });
     state = graphReducer(state, {
       type: "workloadTargetChanged",
@@ -477,7 +545,7 @@ describe("graph reducer", () => {
       profile: repeatedRead,
     });
     expect(repeated.edges).toEqual(state.edges);
-    expect(repeated.workload).toEqual({
+    expect(repeated.workload).toMatchObject({
       targetKey: "a",
       profile: "REPEATED_READ",
       parameters: {
@@ -493,7 +561,7 @@ describe("graph reducer", () => {
       type: "workloadProfileChanged",
       profile: constantHttp,
     });
-    expect(back.workload).toEqual({
+    expect(back.workload).toMatchObject({
       targetKey: "a",
       profile: "CONSTANT_HTTP",
       parameters: {
@@ -509,7 +577,7 @@ describe("graph reducer", () => {
       profile: taskProducer,
     });
     expect(task.edges).toEqual(repeated.edges);
-    expect(task.workload).toEqual({
+    expect(task.workload).toMatchObject({
       targetKey: "a",
       profile: "TASK_PRODUCER",
       parameters: {
@@ -541,7 +609,7 @@ describe("graph reducer", () => {
 
     expect(
       graphReducer(loaded, { type: "removed", key: "a" }).workload,
-    ).toEqual({
+    ).toMatchObject({
       targetKey: null,
       profile: "CONSTANT_HTTP",
       parameters: {},

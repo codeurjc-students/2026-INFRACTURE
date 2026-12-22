@@ -9,6 +9,7 @@ import {
 import type { ComponentTemplateDTO } from "~/features/component-catalogue/model/ComponentTemplateDTO";
 import type { WorkloadProfileDTO } from "~/features/component-catalogue/model/WorkloadProfileDTO";
 import type { TemplateContractDTO } from "~/features/component-catalogue/model/TemplateContractDTO";
+import { LOAD_LEAD } from "./canvas-pieces";
 import { connectionId, toConnection, toEdge } from "./connections";
 import type { ComponentDTO } from "./model/ComponentDTO";
 import type { ConnectionDTO } from "./model/ConnectionDTO";
@@ -24,17 +25,57 @@ export const MAX_COMPONENTS = 50;
 const MAX_COMPONENT_NAME_LENGTH = 30;
 // Step used to move a new node down when its spot is taken.
 const NODE_SPACING = { x: 240, y: 300 };
-// The board a scenario is drawn on: nodes and the view never leave it.
-export const BOARD = { width: 4000, height: 3000 };
+// The board a scenario is drawn on: nothing leaves it. A design starts near 0,0 and grows to the right and down,
+// so the board goes on around it and the design stays in the middle.
+export const BOARD = { x: -3200, y: -2400, width: 7200, height: 5400 };
 // Approximate size of a drawn node, so the whole node stays on the board.
 const NODE_SIZE = { width: 224, height: 300 };
 
 // Moves a position inside the board. The API accepts any position, so saved ones are checked too.
 export function onBoard({ x, y }: PositionDTO): PositionDTO {
   return {
-    x: Math.min(Math.max(x, 0), BOARD.width - NODE_SIZE.width),
-    y: Math.min(Math.max(y, 0), BOARD.height - NODE_SIZE.height),
+    x: Math.min(Math.max(x, BOARD.x), BOARD.x + BOARD.width - NODE_SIZE.width),
+    y: Math.min(
+      Math.max(y, BOARD.y),
+      BOARD.y + BOARD.height - NODE_SIZE.height,
+    ),
   };
+}
+
+// Moves a position down while it would cover one already taken.
+function freePosition(taken: PositionDTO[], { x, y }: PositionDTO) {
+  while (
+    taken.some(
+      (other) =>
+        Math.abs(other.x - x) < NODE_SPACING.x &&
+        Math.abs(other.y - y) < NODE_SPACING.y,
+    )
+  ) {
+    y += NODE_SPACING.y;
+  }
+  return { x, y };
+}
+
+// Where the load stands: where the user left it or, the first time, to the left of its target.
+export function loadPosition(
+  workload: WorkloadDTO,
+  nodes: { id: string; position: PositionDTO }[],
+): PositionDTO {
+  if (workload.position) return onBoard(workload.position);
+  const positions = nodes.map(({ position }) => position);
+  const target = nodes.find(({ id }) => id === workload.targetKey)?.position;
+  const beside = target ?? {
+    x: Math.min(LOAD_LEAD, ...positions.map(({ x }) => x)),
+    y: positions[0]?.y ?? 0,
+  };
+  return onBoard(
+    freePosition(positions, onBoard({ x: beside.x - LOAD_LEAD, y: beside.y })),
+  );
+}
+
+// In the editor the load always has its own place, so moving its target leaves it where it is.
+function placed(workload: WorkloadDTO | null, nodes: ComponentNode[]) {
+  return workload && { ...workload, position: loadPosition(workload, nodes) };
 }
 
 // A node's data is the component DTO without key and position, because React Flow keeps those as the node id and position.
@@ -49,7 +90,7 @@ export interface CanvasState {
   nodes: ComponentNode[];
   // The connections, as React Flow edges: the source handle is the port.
   edges: Edge[];
-  // The scenario load, or null when it has none. It is not a node (ADR 0012).
+  // The scenario load, or null when it has none. It is not one of the components, although it is drawn like them.
   workload: WorkloadDTO | null;
   // Contract issues from the last read or save.
   issues: ValidationIssueDTO[];
@@ -83,7 +124,13 @@ export type CanvasAction =
       value: number | undefined;
     }
   | { type: "removed"; key: string }
-  | { type: "workloadAdded"; profile: WorkloadProfileDTO; seed: number }
+  | {
+      type: "workloadAdded";
+      profile: WorkloadProfileDTO;
+      seed: number;
+      position: PositionDTO;
+    }
+  | { type: "workloadMoved"; position: PositionDTO }
   | { type: "workloadProfileChanged"; profile: WorkloadProfileDTO }
   | { type: "workloadTargetChanged"; targetKey: string | null }
   | {
@@ -118,11 +165,12 @@ function toNode(component: ComponentDTO, selected = false): ComponentNode {
 
 // Initial state built from the graph the route loaded.
 export function toCanvasState(graph: ScenarioGraphDTO): CanvasState {
+  const nodes = graph.components.map((component) => toNode(component));
   return {
     revision: graph.revision,
-    nodes: graph.components.map((component) => toNode(component)),
+    nodes,
     edges: graph.connections.map((connection) => toEdge(connection)),
-    workload: graph.workload,
+    workload: placed(graph.workload, nodes),
     issues: graph.issues,
     dirty: false,
     status: "idle",
@@ -213,22 +261,6 @@ function nextName(nodes: ComponentNode[], base: string) {
   return name;
 }
 
-// Places a new node below any node it would cover.
-function freePosition(nodes: ComponentNode[], position: PositionDTO) {
-  const { x } = position;
-  let { y } = position;
-  while (
-    nodes.some(
-      (node) =>
-        Math.abs(node.position.x - x) < NODE_SPACING.x &&
-        Math.abs(node.position.y - y) < NODE_SPACING.y,
-    )
-  ) {
-    y += NODE_SPACING.y;
-  }
-  return { x, y };
-}
-
 // Applies a change to one node's data and marks the graph as changed.
 function edit(
   state: CanvasState,
@@ -271,10 +303,12 @@ export function graphReducer(
         return state;
       }
       const { template } = action;
+      const taken = state.nodes.map((node) => node.position);
+      if (state.workload?.position) taken.push(state.workload.position);
       const node: ComponentNode = {
         id: action.key,
         type: "component",
-        position: onBoard(freePosition(state.nodes, onBoard(action.position))),
+        position: onBoard(freePosition(taken, onBoard(action.position))),
         selected: true,
         data: {
           templateKey: template.key,
@@ -342,8 +376,19 @@ export function graphReducer(
           profile: action.profile.name,
           parameters: { ...action.profile.initialParameters },
           seed: action.seed,
+          position: onBoard(
+            freePosition(
+              state.nodes.map((node) => node.position),
+              onBoard(action.position),
+            ),
+          ),
         },
       };
+    case "workloadMoved":
+      return editWorkload(state, (workload) => ({
+        ...workload,
+        position: onBoard(action.position),
+      }));
     case "workloadProfileChanged":
       // Keeps shared values; new parameters start at their default.
       return editWorkload(state, (workload) => ({
@@ -458,11 +503,14 @@ export function graphReducer(
       return toCanvasState(action.graph);
     // Unsaved work recovered from the browser. It keeps the revision it started from, so if the
     // scenario was saved since then, the next save gets the usual conflict instead of overwriting it.
-    case "restored":
+    case "restored": {
+      const nodes = action.draft.components.map((component) =>
+        toNode(component),
+      );
       return {
         ...state,
         revision: action.draft.baseRevision,
-        nodes: action.draft.components.map((component) => toNode(component)),
+        nodes,
         // Drafts saved before connections existed have none.
         edges: (action.draft.connections ?? []).map((connection) =>
           toEdge(connection),
@@ -471,10 +519,11 @@ export function graphReducer(
         workload:
           action.draft.workload === undefined
             ? state.workload
-            : action.draft.workload,
+            : placed(action.draft.workload, nodes),
         dirty: true,
         status: "idle",
         error: null,
       };
+    }
   }
 }

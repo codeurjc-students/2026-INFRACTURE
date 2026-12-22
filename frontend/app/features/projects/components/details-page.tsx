@@ -37,10 +37,7 @@ export function DetailsError({
       notFound={{
         title: `${subject} not found`,
         description: "It does not exist, or it belongs to another account.",
-        exit:
-          subject === "Execution"
-            ? { label: "Back to history", href: "/history" }
-            : { label: "Go to your projects", href: "/projects" },
+        exit: { label: "Go to your projects", href: "/projects" },
       }}
     />
   );

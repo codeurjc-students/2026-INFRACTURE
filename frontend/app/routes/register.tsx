@@ -6,7 +6,9 @@ import {
   register,
 } from "~/features/auth/api/auth-service";
 import AuthLayout from "~/features/auth/components/auth-layout";
-import RegisterForm, { type RegisterFailure } from "~/features/auth/components/register-form";
+import RegisterForm, {
+  type RegisterFailure,
+} from "~/features/auth/components/register-form";
 import { registerFailure } from "~/features/auth/live-check";
 import { HttpError } from "~/shared/api/api-fetch";
 
@@ -34,7 +36,8 @@ export async function clientAction({ request }: Route.ClientActionArgs) {
     await register(user);
   } catch (error) {
     const failure: RegisterFailure =
-      error instanceof HttpError && (error.status === 400 || error.status === 409)
+      error instanceof HttpError &&
+      (error.status === 400 || error.status === 409)
         ? registerFailure(error.message)
         : { error: "Something went wrong. Try again in a moment." };
     return failure;

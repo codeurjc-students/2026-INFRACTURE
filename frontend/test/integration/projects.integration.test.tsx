@@ -458,6 +458,7 @@ describe("projects client against the real API", () => {
       type: "workloadAdded",
       profile: constantHttp,
       seed: 7,
+      position: { x: -400, y: 250 },
     });
     canvas = graphReducer(canvas, {
       type: "workloadTargetChanged",
@@ -474,6 +475,7 @@ describe("projects client against the real API", () => {
       profile: "CONSTANT_HTTP",
       parameters: constantHttp.initialParameters,
       seed: 7,
+      position: { x: -400, y: 250 },
     });
     expect(
       saved.issues.filter((issue) => issue.target.kind === "WORKLOAD"),

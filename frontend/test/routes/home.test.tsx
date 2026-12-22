@@ -74,12 +74,10 @@ describe("home route", () => {
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
       "/discover",
       "/projects",
-      "/history",
     ]);
     for (const [name, href] of [
       ["Your account", "/account"],
       ["Open your projects", "/projects"],
-      ["Execution history", "/history"],
     ]) {
       expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
     }
@@ -98,7 +96,7 @@ describe("home route", () => {
     const nav = await bar();
     expect(
       nav.getAllByRole("link").map((link) => link.getAttribute("href")),
-    ).toEqual(["/discover", "/projects", "/history"]);
+    ).toEqual(["/discover", "/projects"]);
     expect(nav.queryByRole("link", { name: /admin/i })).not.toBeInTheDocument();
   });
 

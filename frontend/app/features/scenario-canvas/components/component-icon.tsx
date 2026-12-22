@@ -38,7 +38,9 @@ export function formatProfile(profile: string): string {
   const words = profile
     .toLowerCase()
     .split("_")
-    .map((word) => (["http", "crud"].includes(word) ? word.toUpperCase() : word))
+    .map((word) =>
+      ["http", "crud"].includes(word) ? word.toUpperCase() : word,
+    )
     .join(" ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }

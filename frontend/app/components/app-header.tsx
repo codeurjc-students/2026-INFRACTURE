@@ -71,14 +71,9 @@ export default function AppHeader({
             Discover
           </NavLink>
           {user && (
-            <>
-              <NavLink to="/projects" className={navLinkClass}>
-                Projects
-              </NavLink>
-              <NavLink to="/history" className={navLinkClass}>
-                History
-              </NavLink>
-            </>
+            <NavLink to="/projects" className={navLinkClass}>
+              Projects
+            </NavLink>
           )}
         </nav>
         {user ? (
@@ -98,8 +93,7 @@ export default function AppHeader({
             className={buttonVariants({
               variant: "outline",
               size: "sm",
-              className:
-                "col-start-3 row-start-1 justify-self-end",
+              className: "col-start-3 row-start-1 justify-self-end",
             })}
           >
             Sign in

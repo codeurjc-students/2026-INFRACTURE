@@ -9,12 +9,12 @@ function renderFailing(loader: () => unknown) {
   const router = createMemoryRouter(
     [
       {
-        path: "/history",
+        path: "/discover",
         loader,
         Component: () => <h1>Loaded</h1>,
         ErrorBoundary: () => (
           <RouteErrorPage
-            title="History unavailable"
+            title="Page unavailable"
             description="It could not be loaded."
             notFound={{
               title: "Execution not found",
@@ -25,7 +25,7 @@ function renderFailing(loader: () => unknown) {
         ),
       },
     ],
-    { initialEntries: ["/history?result=FAILED"] },
+    { initialEntries: ["/discover?sort=name"] },
   );
   render(<RouterProvider router={router} />);
 }
@@ -41,7 +41,7 @@ it("sends an expired session to sign in and back to the same page", async () => 
   expect(screen.getByText("401")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
     "href",
-    "/login?redirectTo=%2Fhistory%3Fresult%3DFAILED",
+    "/login?redirectTo=%2Fdiscover%3Fsort%3Dname",
   );
 });
 

@@ -1,6 +1,5 @@
 import { expect, type Page } from "@playwright/test";
 import {
-  canvasNode,
   connect,
   containers,
   DEMO_APP,
@@ -9,14 +8,22 @@ import {
   fitView,
   inspector,
   INSTANCE_LABEL,
+  line,
   loadContainers,
+  measure,
+  openPiece,
   PASSWORD,
   platformSql,
   post,
   register,
   removeQuietly,
+  row,
+  run,
+  runAndOpenDesign,
+  runUntilHealthy,
   select,
   status,
+  stop,
   suffix,
   test,
   waitForRequests,
@@ -55,65 +62,61 @@ test("runs an HTTP Service from the canvas, watches it and stops it", async ({
   });
 
   await test.step("Run it and see it start, become healthy and answer", async () => {
-    await page.getByRole("button", { name: "Run" }).click();
-    await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
+    await run(page);
     await expect(status(page)).toHaveText(/Reserved|Starting/);
-    await expect(
-      page.getByText("Read-only", { exact: true }),
-    ).toBeVisible();
     await shot("2-starting");
 
     await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
-    const node = page
-      .locator(".react-flow__node")
-      .filter({ hasText: "orders-api" });
-    await expect(node.getByText("Healthy")).toBeVisible();
-    await node.getByText("orders-api").click();
-    await expect(
-      inspector(page).getByRole("figure", { name: "Response" }),
-    ).toContainText('"component":"orders-api"', { timeout: 30_000 });
+    await expect(row(page, "orders-api")).toContainText("Healthy");
+    await openPiece(page, "orders-api");
+    await expect(line(page, "Last answer")).toContainText(
+      '"component":"orders-api"',
+      { timeout: 30_000 },
+    );
     await shot("3-running");
   });
 
   await test.step("Nothing can be edited while it runs", async () => {
+    await page.getByRole("link", { name: "Design", exact: true }).click();
+    await expect(page.getByText("Read-only", { exact: true })).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Add HTTP Service" }),
     ).toBeDisabled();
+    await select(page, "orders-api");
     await expect(inspector(page).getByLabel("Name")).toBeDisabled();
     expect(experimentResources().length).toBeGreaterThan(0);
   });
 
-  await test.step("Follow what happens and what the service prints in Activity", async () => {
-    await page.getByRole("button", { name: "Activity" }).click();
-    const activity = page.getByRole("region", { name: "Activity" });
-    await expect(activity.getByRole("status")).toHaveText("Live");
-    const events = activity.getByRole("list", { name: "Events" });
+  await test.step("Follow what happens and what the service prints", async () => {
+    await page.getByRole("link", { name: "Live", exact: true }).click();
+    await page.getByRole("button", { name: "What happened" }).click();
+    const events = page.getByRole("region", { name: "What happened" });
     await expect(events).toContainText("Every component is healthy");
-    await expect(
-      events.getByRole("listitem").filter({ hasText: "orders-api" }).first(),
-    ).toBeVisible();
+    await expect(events).toContainText("orders-api: Healthy");
     // The demo app's own Spring Boot log, read from Docker and shown as it was printed.
+    await events.getByRole("checkbox", { name: "Logs" }).check();
     await expect(events).toContainText("Started DemoApplication", {
       timeout: 30_000,
     });
-    await shot("3b-activity");
+    await shot("3b-events");
   });
 
   await test.step("Stop it and check that nothing is left in Docker", async () => {
     await page.getByRole("button", { name: "Stop" }).click();
     await expect(page.getByRole("button", { name: "Stopping…" })).toBeVisible();
-    await expect(status(page)).toHaveText("Completed", { timeout: 120_000 });
+    await expect(page).toHaveURL(/\/executions\/\d+$/, { timeout: 120_000 });
+    await expect(page.getByText("Stopped by you").first()).toBeVisible();
+    await page.getByRole("button", { name: "What happened" }).click();
     await expect(
-      page
-        .getByRole("region", { name: "Activity" })
-        .getByRole("list", { name: "Events" }),
+      page.getByRole("region", { name: "What happened" }),
     ).toContainText("Cleanup finished");
+    await shot("4-completed");
+    await page.getByRole("link", { name: "Design", exact: true }).click();
     await expect(page.getByRole("button", { name: "Run" })).toBeEnabled();
     await expect(
       page.getByRole("button", { name: "Add HTTP Service" }),
     ).toBeEnabled();
     expect(experimentResources()).toEqual([]);
-    await shot("4-completed");
   });
 });
 
@@ -125,7 +128,6 @@ test("runs an HTTP DATABASE_CRUD service on its own temporary PostgreSQL and rem
       path: testInfo.outputPath(`database-${name}.png`),
       fullPage: true,
     });
-  const node = (name: string) => canvasNode(page, name);
 
   await test.step("Save a DATABASE_CRUD service connected to a PostgreSQL", async () => {
     await register(page, "database");
@@ -144,7 +146,6 @@ test("runs an HTTP DATABASE_CRUD service on its own temporary PostgreSQL and rem
     await fitView(page);
     await connect(page, "orders-api", "database", "Database", "PostgreSQL");
     await page.getByRole("button", { name: "Load", exact: true }).click();
-    await inspector(page).getByRole("button", { name: "Add load" }).click();
     await inspector(page).getByLabel("Profile").click();
     await page.getByRole("option", { name: "REPEATED_READ" }).click();
     await inspector(page).getByLabel("Target").click();
@@ -162,16 +163,14 @@ test("runs an HTTP DATABASE_CRUD service on its own temporary PostgreSQL and rem
   });
 
   await test.step("Run it: PostgreSQL gets healthy and the service answers with the items it read", async () => {
-    await page.getByRole("button", { name: "Run" }).click();
-    await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
-    await expect(node("PostgreSQL").getByText("Healthy")).toBeVisible();
-    await expect(node("orders-api").getByText("Healthy")).toBeVisible();
-    await select(page, "orders-api");
-    const response = inspector(page).getByRole("figure", { name: "Response" });
-    await expect(response).toContainText('"mode":"DATABASE_CRUD"', {
+    await runUntilHealthy(page);
+    await expect(row(page, "PostgreSQL")).toContainText("Healthy");
+    await openPiece(page, "orders-api");
+    const answer = line(page, "Last answer");
+    await expect(answer).toContainText('"mode":"DATABASE_CRUD"', {
       timeout: 30_000,
     });
-    await expect(response).toContainText('"items":100');
+    await expect(answer).toContainText('"items":100');
     await shot("2-running");
   });
 
@@ -208,52 +207,28 @@ test("runs an HTTP DATABASE_CRUD service on its own temporary PostgreSQL and rem
     expect(
       docker("container", "inspect", "-f", "{{len .Mounts}}", database),
     ).toBe("0");
-    expect(
-      platformSql("select to_regclass('items') is null"),
-    ).toBe("t");
+    expect(platformSql("select to_regclass('items') is null")).toBe("t");
   });
 
-  await test.step("See the service's Prometheus counters from the REPEATED_READ traffic in the inspector", async () => {
-    const counters = inspector(page).getByRole("figure", { name: "Counters" });
-    const value = (label: string) =>
-      counters.locator("div", { hasText: label }).locator("dd");
-    await expect(value("Requests")).toHaveText(
-      /^[1-9][\d,]*(\.\d+)?( · .+\/s)?$/,
-      { timeout: 30_000 },
-    );
-    await expect(value("Database queries")).toHaveText(
-      /^[1-9][\d,]*(\.\d+)?( · .+\/s)?$/,
-      { timeout: 30_000 },
-    );
-    await expect(value("Errors")).toHaveText(/^0( · 0\/s)?$/);
+  await test.step("See the service's Prometheus counters from the REPEATED_READ traffic", async () => {
+    await expect(measure(page, /^Requests [1-9]/)).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(measure(page, /^Database queries [1-9]/)).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(measure(page, /^Errors 0$/)).toBeVisible();
     await shot("2b-counters");
   });
 
   await test.step("Stop it: the REPEATED_READ summary is kept and everything is gone", async () => {
-    await page.getByRole("button", { name: "Stop" }).click();
-    await expect(status(page)).toHaveText("Completed", { timeout: 120_000 });
-    await page.getByRole("button", { name: "Load", exact: true }).click();
-    const executed = inspector(page).getByLabel("Executed load");
-    await expect(
-      executed.locator("div", { hasText: /^profile/ }).locator("dd"),
-    ).toHaveText("REPEATED_READ");
-    await expect(
-      executed.locator("div", { hasText: /^datasetSize/ }).locator("dd"),
-    ).toHaveText("5");
-    await expect(
-      executed.locator("div", { hasText: /^seed/ }).locator("dd"),
-    ).toHaveText("42");
-    const summary = inspector(page).getByLabel("Load summary");
-    const requests = Number(
-      (await summary
-        .locator("div", { hasText: /^requests/ })
-        .locator("dd")
-        .textContent()) ?? "0",
-    );
-    expect(requests).toBeGreaterThan(0);
-    await expect(
-      summary.locator("div", { hasText: /^failed/ }).locator("dd"),
-    ).toHaveText("0");
+    await stop(page);
+    await openPiece(page, "Load");
+    await expect(line(page, "Profile")).toHaveText("Repeated read");
+    await expect(line(page, "datasetSize")).toHaveText("5");
+    await expect(line(page, "Seed")).toHaveText("42");
+    await expect(line(page, "Requests")).toHaveText(/^[1-9]/);
+    await expect(line(page, "Failed")).toHaveText("0");
     expect(loadContainers()).toEqual([]);
     expect(experimentResources()).toEqual([]);
     await shot("3-completed");
@@ -281,7 +256,6 @@ test("sends real traffic with a constant load, stops it first and keeps its summ
     await page.getByRole("button", { name: "Add HTTP Service" }).click();
     await inspector(page).getByLabel("Name").fill("orders-api");
     await page.getByRole("button", { name: "Load", exact: true }).click();
-    await inspector(page).getByRole("button", { name: "Add load" }).click();
     await inspector(page).getByLabel("Target").click();
     await page.getByRole("option", { name: "orders-api" }).click();
     await inspector(page).getByLabel("Requests per second").fill("5");
@@ -298,9 +272,11 @@ test("sends real traffic with a constant load, stops it first and keeps its summ
   });
 
   await test.step("Run it: k6 starts once the service is healthy and sends traffic", async () => {
-    await page.getByRole("button", { name: "Run" }).click();
-    await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
-    await expect(inspector(page).getByText("Sending traffic")).toBeVisible();
+    await runUntilHealthy(page);
+    await openPiece(page, "Load");
+    await expect(
+      page.getByText("Sending traffic", { exact: true }),
+    ).toBeVisible();
     expect(loadContainers()).toHaveLength(1);
     // k6's own requests, beyond the one the platform sends to show the response.
     await waitForRequests(10);
@@ -308,27 +284,20 @@ test("sends real traffic with a constant load, stops it first and keeps its summ
   });
 
   await test.step("Stop it: the summary counts real requests and nothing is left", async () => {
-    await page.getByRole("button", { name: "Stop" }).click();
-    await expect(status(page)).toHaveText("Completed", { timeout: 120_000 });
-    await expect(inspector(page).getByText("Stopped early")).toBeVisible();
-    const summary = inspector(page).getByLabel("Load summary");
-    const requests = Number(
-      (await summary
-        .locator("div", { hasText: /^requests/ })
-        .locator("dd")
-        .textContent()) ?? "0",
-    );
-    expect(requests).toBeGreaterThan(0);
+    await stop(page);
+    await openPiece(page, "Load");
     await expect(
-      summary.locator("div", { hasText: /^failed/ }).locator("dd"),
-    ).toHaveText("0");
+      page.getByText("Stopped early", { exact: true }),
+    ).toBeVisible();
+    await expect(line(page, "Requests")).toHaveText(/^[1-9]/);
+    await expect(line(page, "Failed")).toHaveText("0");
     expect(loadContainers()).toEqual([]);
     expect(experimentResources()).toEqual([]);
     await shot("3-summary");
   });
 });
 
-test("charts the real CPU and memory of every component under the canvas, live and after Stop", async ({
+test("measures the real CPU and memory of every component, live and after Stop", async ({
   page,
 }, testInfo) => {
   const shot = (name: string) =>
@@ -336,18 +305,7 @@ test("charts the real CPU and memory of every component under the canvas, live a
       path: testInfo.outputPath(`metrics-${name}.png`),
       fullPage: true,
     });
-  const metrics = page.getByRole("region", { name: "CPU and memory" });
-  const toggle = metrics.getByRole("button", { name: "CPU and memory" });
-  const rows = metrics.getByRole("list", { name: "Components" });
-  const ordersCpu = metrics.getByRole("figure", {
-    name: "orders-api CPU, percent of one core",
-  });
-  const ordersMemory = metrics.getByRole("figure", {
-    name: "orders-api memory, MiB",
-  });
-  const usersMemory = metrics.getByRole("figure", {
-    name: "users-api memory, MiB",
-  });
+  const chart = page.getByRole("region", { name: "Along the run" });
 
   await test.step("Run a scenario with two HTTP Services", async () => {
     await register(page, "metrics");
@@ -358,7 +316,6 @@ test("charts the real CPU and memory of every component under the canvas, live a
       "Two services",
     );
     await page.goto(`/projects/${project.id}/scenarios/${scenario.id}`);
-    await expect(metrics).toHaveCount(0);
     for (const name of ["orders-api", "users-api"]) {
       await page.getByRole("button", { name: "Add HTTP Service" }).click();
       await inspector(page).getByLabel("Name").fill(name);
@@ -367,49 +324,34 @@ test("charts the real CPU and memory of every component under the canvas, live a
     await expect(
       page.getByRole("button", { name: "Saved", exact: true }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Run" }).click();
-    // Run opens the panel under the canvas.
-    await expect(toggle).toHaveAttribute("aria-expanded", "true");
-    await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
+    await runUntilHealthy(page);
   });
 
-  await test.step("See every component's real samples at once", async () => {
-    await expect(ordersCpu).toContainText(/Latest \d+(\.\d+)?%/, {
-      timeout: 30_000,
-    });
-    await expect(ordersCpu).toContainText("Limit 50%");
-    await expect(ordersMemory).toContainText(/Latest [1-9]\d*(\.\d+)? MiB/);
-    await expect(ordersMemory).toContainText("Limit 384 MiB");
-    await expect(usersMemory).toContainText(/Latest [1-9]\d*(\.\d+)? MiB/);
-    await expect(metrics).toContainText("Live · every 5 s");
-    await expect(metrics).toContainText("2 components");
-    // Two real readings at different moments draw a line over time.
-    await expect(ordersCpu.locator("path.recharts-line-curve")).toHaveAttribute(
-      "d",
-      /^M[^L]+[LC]/,
-      { timeout: 20_000 },
-    );
+  await test.step("See every component's real readings at once", async () => {
+    for (const name of ["orders-api", "users-api"]) {
+      await expect(row(page, name)).toContainText(/\d%.*[1-9]\d*%/, {
+        timeout: 30_000,
+      });
+    }
     await shot("1-live");
   });
 
-  await test.step("Fold the panel and open it again", async () => {
-    await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await expect(rows).toBeHidden();
-    await shot("2-folded");
-    await toggle.click();
-    await expect(rows).toBeVisible();
+  await test.step("Press a figure to draw it, and open a component to see its limits", async () => {
+    await row(page, "users-api")
+      .getByTitle("See memory used along the run")
+      .click();
+    await expect(chart).toContainText(/users-api: memory used [1-9]\d*%/);
+    await openPiece(page, "orders-api");
+    await expect(line(page, "CPU limit")).toHaveText("50% of one core");
+    await expect(line(page, "Memory limit")).toHaveText("384 MiB");
+    await shot("2-component");
   });
 
-  await test.step("Keep the series after Stop and after reloading", async () => {
-    await page.getByRole("button", { name: "Stop" }).click();
-    await expect(status(page)).toHaveText("Completed", { timeout: 120_000 });
-    await expect(ordersMemory).toContainText(/Latest/);
+  await test.step("Keep the readings after Stop and after reloading", async () => {
+    await stop(page);
     await page.reload();
-    await expect(toggle).toHaveAttribute("aria-expanded", "true");
-    await expect(ordersCpu).toContainText(/Latest/);
-    await expect(usersMemory).toContainText(/Latest/);
-    await expect(metrics).toContainText("Docker stats · every 5 s");
+    for (const name of ["orders-api", "users-api"])
+      await expect(row(page, name)).toContainText(/up to [1-9]\d*%/);
     expect(experimentResources()).toEqual([]);
     await shot("3-after-stop");
   });
@@ -439,7 +381,7 @@ test("stops an experiment that is still starting and leaves nothing behind", asy
 }, testInfo) => {
   await savedStatelessScenario(page, "starter");
 
-  await page.getByRole("button", { name: "Run" }).click();
+  await run(page);
   await expect(status(page)).toHaveText("Starting", { timeout: 30_000 });
   await page.getByRole("button", { name: "Stop" }).click();
   await expect(page.getByRole("button", { name: "Stopping…" })).toBeVisible();
@@ -448,8 +390,8 @@ test("stops an experiment that is still starting and leaves nothing behind", asy
     fullPage: true,
   });
 
-  await expect(status(page)).toHaveText("Completed", { timeout: 60_000 });
-  await expect(page.getByRole("button", { name: "Run" })).toBeEnabled();
+  await expect(page).toHaveURL(/\/executions\/\d+$/, { timeout: 60_000 });
+  await expect(page.getByText("Stopped by you").first()).toBeVisible();
   expect(experimentResources()).toEqual([]);
   await page.screenshot({
     path: testInfo.outputPath("startup-2-completed.png"),
@@ -469,7 +411,7 @@ test("runs the revision this tab saves and locks another tab without losing its 
   await test.step("Run saves this tab's change and runs exactly that revision", async () => {
     await page.bringToFront();
     await inspector(page).getByLabel("Name").fill("orders-v2");
-    await page.getByRole("button", { name: "Run" }).click();
+    await runAndOpenDesign(page);
     await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
     const graph = await (await page.request.get(`${path}/graph`)).json();
     const execution = await (
@@ -485,9 +427,7 @@ test("runs the revision this tab saves and locks another tab without losing its 
   await test.step("The other tab keeps its change in the browser and turns read-only", async () => {
     await other.bringToFront();
     await other.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(
-      other.getByText("Read-only", { exact: true }),
-    ).toBeVisible();
+    await expect(other.getByText("Read-only", { exact: true })).toBeVisible();
     await expect(
       other.getByText("You have unsaved changes from earlier"),
     ).toBeVisible();
@@ -507,7 +447,9 @@ test("runs the revision this tab saves and locks another tab without losing its 
   await test.step("After Stop both tabs unlock and nothing is left in Docker", async () => {
     await page.bringToFront();
     await page.getByRole("button", { name: "Stop" }).click();
-    await expect(status(page)).toHaveText("Completed", { timeout: 120_000 });
+    await expect(page.getByRole("button", { name: "Run" })).toBeEnabled({
+      timeout: 120_000,
+    });
     await expect(
       other.getByRole("button", { name: "Restore", exact: true }),
     ).toBeEnabled({ timeout: 10_000 });
@@ -531,8 +473,8 @@ test("keeps Run blocked while a cleanup fails and finishes it with Retry cleanup
   try {
     await test.step("Run a scenario and let another container use one of its volumes", async () => {
       const scenario = await savedStatelessScenario(page, "cleaner");
-      await page.getByRole("button", { name: "Run" }).click();
-      await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
+      await runUntilHealthy(page);
+      await page.getByRole("link", { name: "Design", exact: true }).click();
       const current = await page.request.get(`${scenario}/executions/current`);
       const { id } = await current.json();
       volume = docker(
@@ -565,7 +507,6 @@ test("keeps Run blocked while a cleanup fails and finishes it with Retry cleanup
       await expect(page.getByText("The cleanup could not finish")).toBeVisible({
         timeout: 120_000,
       });
-      await expect(status(page)).toHaveText("Cleanup failed");
       await expect(page.getByText(/docker volume rm failed/)).toBeVisible();
       await expect(page.getByRole("button", { name: "Run" })).not.toBeVisible();
       await expect(
@@ -580,8 +521,9 @@ test("keeps Run blocked while a cleanup fails and finishes it with Retry cleanup
     await test.step("Free the volume and retry: the experiment ends as stopped, not failed", async () => {
       docker("container", "rm", "-f", bystander);
       await page.getByRole("button", { name: "Retry cleanup" }).click();
-      await expect(status(page)).toHaveText("Completed", { timeout: 60_000 });
-      await expect(page.getByRole("button", { name: "Run" })).toBeEnabled();
+      await expect(page.getByRole("button", { name: "Run" })).toBeEnabled({
+        timeout: 60_000,
+      });
       expect(experimentResources()).toEqual([]);
       await shot("2-completed");
     });
@@ -617,12 +559,10 @@ test("deletes a running scenario and its project through a failed cleanup and a 
       projectPath = `/projects/${projectId}`;
       await post(page, "/api/v1/projects", "Kept lab");
       await post(page, `/api/v1${projectPath}/scenarios`, "Second");
-      await page.getByRole("button", { name: "Run" }).click();
-      await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
-      await page.getByRole("button", { name: "Stop" }).click();
-      await expect(status(page)).toHaveText("Completed", { timeout: 60_000 });
-      await page.getByRole("button", { name: "Run" }).click();
-      await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
+      await runUntilHealthy(page);
+      await stop(page);
+      await page.getByRole("link", { name: "Design", exact: true }).click();
+      await runUntilHealthy(page);
       const { id } = await (
         await page.request.get(`${scenario}/executions/current`)
       ).json();
@@ -657,9 +597,9 @@ test("deletes a running scenario and its project through a failed cleanup and a 
       await page.getByRole("menuitem", { name: "Delete scenario…" }).click();
       await page.getByRole("button", { name: "Confirm deletion" }).click();
       await expect(scenarios.getByText("Deleting Stateless…")).toBeVisible();
-      await expect(
-        scenarios.getByRole("list").getByRole("link"),
-      ).toHaveText([/Second/]);
+      await expect(scenarios.getByRole("list").getByRole("link")).toHaveText([
+        /Second/,
+      ]);
       await shot("1-deleting");
       await page
         .getByRole("button", { name: "More options for Second" })
@@ -790,8 +730,7 @@ test("admin deletes a published, running account through a failed cleanup and a 
       );
       expect(pubResp.status()).toBe(200);
 
-      await page.getByRole("button", { name: "Run" }).click();
-      await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
+      await runUntilHealthy(page);
       const { id } = await (
         await page.request.get(`${scenario}/executions/current`)
       ).json();
@@ -906,9 +845,7 @@ test("admin deletes a published, running account through a failed cleanup and a 
       await expect(keeperPage).toHaveURL("/");
       await keeperPage.goto("/projects");
       await expect(keeperPage.getByText("Keeper lab")).toBeVisible();
-      expect(
-        platformSql("SELECT count(*) FROM component_template"),
-      ).toBe("6");
+      expect(platformSql("SELECT count(*) FROM component_template")).toBe("6");
     });
   } finally {
     await keeperContext.close();
@@ -934,8 +871,7 @@ test("ends the experiment at its time limit with the tab closed and shows why on
   let deadline = "";
 
   await test.step("Run it and see the server's countdown", async () => {
-    await page.getByRole("button", { name: "Run" }).click();
-    await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
+    await runUntilHealthy(page);
     await expect(page.getByRole("timer", { name: "Time left" })).toHaveText(
       /^(30:00|29:\d\d) left$/,
     );
@@ -975,12 +911,14 @@ test("ends the experiment at its time limit with the tab closed and shows why on
       .toBe("RELEASED");
   });
 
-  await test.step("Reopen the canvas: it ended at the time limit and nothing is left", async () => {
+  await test.step("Reopen it: the run ended at the time limit and nothing is left", async () => {
     const reopened = await context.newPage();
     await reopened.goto(canvas);
-    await expect(status(reopened)).toHaveText("Time limit reached");
-    await expect(reopened.getByRole("timer")).not.toBeVisible();
     await expect(reopened.getByRole("button", { name: "Run" })).toBeEnabled();
+    await reopened.getByRole("link", { name: "Runs", exact: true }).click();
+    await expect(
+      reopened.getByText("Time limit reached").first(),
+    ).toBeVisible();
     const current = await reopened.request.get(
       `${scenario}/executions/current`,
     );
@@ -1011,8 +949,7 @@ test("interrupts the experiment after a backend restart, removes only its contai
     const canvas = page.url();
 
     await test.step("Run it and add a container of another installation with the same execution id", async () => {
-      await page.getByRole("button", { name: "Run" }).click();
-      await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
+      await runUntilHealthy(page);
       const { id } = await (
         await page.request.get(`${scenario}/executions/current`)
       ).json();
@@ -1059,7 +996,7 @@ test("interrupts the experiment after a backend restart, removes only its contai
         .toBe(200);
     });
 
-    await test.step("Sign in again: the canvas says the restart interrupted it and Run is back", async () => {
+    await test.step("Sign in again: Run is back and the run says the restart interrupted it", async () => {
       await page.goto("/login");
       await page
         .getByLabel("Email", { exact: true })
@@ -1068,16 +1005,16 @@ test("interrupts the experiment after a backend restart, removes only its contai
       await page.getByRole("button", { name: "Sign in" }).click();
       await expect(page).toHaveURL("/");
       await page.goto(canvas);
+      await expect(page.getByRole("button", { name: "Run" })).toBeEnabled({
+        timeout: 60_000,
+      });
+      await page.getByRole("link", { name: "Runs", exact: true }).click();
       await expect(
-        page.getByText(
-          "The backend restarted while this experiment was running",
-        ),
-      ).toBeVisible({ timeout: 60_000 });
-      await expect(status(page)).toHaveText("Interrupted", { timeout: 60_000 });
-      await expect(
-        page.getByText("It was not resumed. Run starts a new experiment."),
+        page.getByText("Interrupted by restart").first(),
       ).toBeVisible();
-      await expect(page.getByRole("button", { name: "Run" })).toBeEnabled();
+      await expect(
+        page.getByText(/^The backend restarted on .+ while it was running\.$/),
+      ).toBeVisible();
       const current = await page.request.get(`${scenario}/executions/current`);
       expect(await current.json()).toMatchObject({
         phase: "RELEASED",
@@ -1125,7 +1062,6 @@ test("runs WEIGHTED_CRUD against DATABASE_CRUD, rejects invalid weights, and sho
     await fitView(page);
     await connect(page, "orders-api", "database", "Database", "PostgreSQL");
     await page.getByRole("button", { name: "Load", exact: true }).click();
-    await inspector(page).getByRole("button", { name: "Add load" }).click();
     await inspector(page).getByLabel("Profile").click();
     await page.getByRole("option", { name: "WEIGHTED_CRUD" }).click();
     await inspector(page).getByLabel("Target").click();
@@ -1154,21 +1090,18 @@ test("runs WEIGHTED_CRUD against DATABASE_CRUD, rejects invalid weights, and sho
   });
 
   await test.step("Run, wait for mixed CRUD traffic, Stop, and inspect per-operation summary", async () => {
-    await page.getByRole("button", { name: "Run" }).click();
-    await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
+    await runUntilHealthy(page);
     // Enough for the fixed seed to send every operation.
     await waitForRequests(25);
-    await page.getByRole("button", { name: "Stop" }).click();
-    await expect(status(page)).toHaveText("Completed", { timeout: 120_000 });
-    const ops = inspector(page).getByRole("table", {
-      name: "Operations summary",
-    });
-    await expect(ops).toBeVisible();
-    for (const op of ["create", "read", "update"]) {
-      const row = ops.locator("tbody tr", { hasText: op });
-      await expect(row).toBeVisible();
-      await expect(row.locator("td").nth(1)).toHaveText(/^[1-9]\d*$/);
-      await expect(row.locator("td").nth(2)).toHaveText("0");
+    await stop(page);
+    await openPiece(page, "Load");
+    for (const operation of ["Create", "Read", "Update"]) {
+      const cells = page
+        .locator(".run-operations")
+        .getByRole("row", { name: operation })
+        .getByRole("cell");
+      await expect(cells.nth(0)).toHaveText(/^[1-9]/);
+      await expect(cells.nth(1)).toHaveText("0");
     }
     expect(experimentResources()).toEqual([]);
     await shot("1-summary");
@@ -1205,7 +1138,6 @@ test("runs REPEATED_READ against CACHE_ASIDE with Redis and PostgreSQL, shows ca
     await connect(page, "orders-api", "database", "Database", "PostgreSQL");
 
     await page.getByRole("button", { name: "Load", exact: true }).click();
-    await inspector(page).getByRole("button", { name: "Add load" }).click();
     await inspector(page).getByLabel("Profile").click();
     await page.getByRole("option", { name: "REPEATED_READ" }).click();
     await inspector(page).getByLabel("Target").click();
@@ -1221,35 +1153,29 @@ test("runs REPEATED_READ against CACHE_ASIDE with Redis and PostgreSQL, shows ca
     ).toBeVisible();
   });
 
-  await test.step("Run, observe real cache hits/misses on orders-api and no fabricated counters on Redis, then Stop", async () => {
-    await page.getByRole("button", { name: "Run" }).click();
-    await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
+  await test.step("Run, observe real cache hits and misses, also seen from Redis, then Stop", async () => {
+    await runUntilHealthy(page);
 
     // Wait for at least one metrics scrape after repeated reads warm the cache.
-    await select(page, "orders-api");
-    const counters = inspector(page).getByRole("figure", { name: "Counters" });
-    await expect(counters).toBeVisible({ timeout: 30_000 });
-    await expect(counters).toContainText(/Cache hits[1-9]\d*/, {
+    await openPiece(page, "orders-api");
+    await expect(measure(page, /^Cache hits [1-9]/)).toBeVisible({
       timeout: 30_000,
     });
-    await expect(counters).toContainText(/Cache misses[1-9]\d*/);
-    await expect(counters).toContainText(/Cache errors0/);
-    await expect(counters).toContainText(/Database queries[1-9]\d*/);
+    await expect(measure(page, /^Cache misses [1-9]/)).toBeVisible();
+    await expect(measure(page, /^Cache errors 0$/)).toBeVisible();
+    await expect(measure(page, /^Database queries [1-9]/)).toBeVisible();
     await shot("1-running-counters");
 
-    // Redis declares no Prometheus counters of its own and must not fabricate zeros.
-    await select(page, "Redis");
-    await expect(
-      inspector(page).getByRole("figure", { name: "Counters" }),
-    ).not.toBeVisible();
+    // Redis declares no counters of its own: what it answered comes from the service that asked.
+    await openPiece(page, "Redis");
+    await expect(measure(page, /^Answered by the cache [1-9]/)).toBeVisible();
 
-    await page.getByRole("button", { name: "Stop" }).click();
-    await expect(status(page)).toHaveText("Completed", { timeout: 120_000 });
+    await stop(page);
     expect(experimentResources()).toEqual([]);
   });
 });
 
-test("runs QUEUE_PRODUCER with temporary RabbitMQ without Worker, warns, accumulates real tasks, shows gauges with timestamp, and cleans up", async ({
+test("runs QUEUE_PRODUCER with temporary RabbitMQ without Worker, warns, accumulates real tasks, shows what waits, and cleans up", async ({
   page,
 }, testInfo) => {
   const shot = (name: string) =>
@@ -1257,7 +1183,6 @@ test("runs QUEUE_PRODUCER with temporary RabbitMQ without Worker, warns, accumul
       path: testInfo.outputPath(`queue-producer-${name}.png`),
       fullPage: true,
     });
-  const node = (name: string) => canvasNode(page, name);
 
   await test.step("Configure QUEUE_PRODUCER connected to RabbitMQ without Worker and observe NO_CONSUMER warning", async () => {
     await register(page, "queueprod");
@@ -1291,18 +1216,17 @@ test("runs QUEUE_PRODUCER with temporary RabbitMQ without Worker, warns, accumul
     await expect(page.getByRole("button", { name: "Run" })).toBeEnabled();
   });
 
-  await test.step("Run, publish real tasks, verify RabbitMQ accumulation and UI gauges with timestamp, then Stop", async () => {
-    await page.getByRole("button", { name: "Run" }).click();
-    await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
-    await expect(node("RabbitMQ").getByText("Healthy")).toBeVisible();
-    await expect(node("orders-api").getByText("Healthy")).toBeVisible();
+  await test.step("Run, publish real tasks, verify RabbitMQ accumulation and its figures, then Stop", async () => {
+    await runUntilHealthy(page);
+    await expect(row(page, "RabbitMQ")).toContainText("Healthy");
+    await expect(row(page, "orders-api")).toContainText("Healthy");
 
-    await select(page, "orders-api");
-    const response = inspector(page).getByRole("figure", { name: "Response" });
-    await expect(response).toContainText('"mode":"QUEUE_PRODUCER"', {
+    await openPiece(page, "orders-api");
+    const answer = line(page, "Last answer");
+    await expect(answer).toContainText('"mode":"QUEUE_PRODUCER"', {
       timeout: 30_000,
     });
-    await expect(response).toContainText('"queue":"infracture.tasks"');
+    await expect(answer).toContainText('"queue":"infracture.tasks"');
 
     // Publish 3 real tasks through the producer HTTP API and verify real accumulation in RabbitMQ.
     const [service] = containers(DEMO_APP);
@@ -1328,37 +1252,34 @@ test("runs QUEUE_PRODUCER with temporary RabbitMQ without Worker, warns, accumul
       docker("container", "inspect", "-f", "{{len .Mounts}}", broker),
     ).toBe("0");
     expect(
-      docker("exec", broker, "rabbitmqctl", "list_queues", "-q", "name", "messages_ready"),
+      docker(
+        "exec",
+        broker,
+        "rabbitmqctl",
+        "list_queues",
+        "-q",
+        "name",
+        "messages_ready",
+      ),
     ).toMatch(/infracture\.tasks\s+3/);
 
-    // Producer inspector displays published task counters with units.
-    const producerCounters = inspector(page).getByRole("figure", {
-      name: "Counters",
-    });
-    await expect(producerCounters).toContainText(/Tasks published3 tasks/, {
+    await expect(measure(page, /^Tasks published 3$/)).toBeVisible({
       timeout: 30_000,
     });
-    await expect(producerCounters).toContainText(/Publish failures0 tasks/);
+    await expect(measure(page, /^Publish failures 0$/)).toBeVisible();
 
-    // RabbitMQ inspector shows gauges without /s rate, units, and latest reading timestamp.
-    await select(page, "RabbitMQ");
-    await expect(inspector(page)).not.toContainText("No response yet");
-    const brokerCounters = inspector(page).getByRole("figure", {
-      name: "Counters",
-    });
-    await expect(brokerCounters).toBeVisible({ timeout: 30_000 });
-    await expect(brokerCounters.locator("time")).toBeVisible();
-    await expect(brokerCounters).toContainText(/Messages ready3 messages/, {
+    await openPiece(page, "RabbitMQ");
+    await expect(measure(page, /^Messages waiting up to 3$/)).toBeVisible({
       timeout: 30_000,
     });
-    await expect(brokerCounters).not.toContainText(/Messages ready3 messages ·/);
-    await expect(brokerCounters).toContainText(/Messages unacked0 messages/);
-    await expect(brokerCounters).toContainText(/Messages published3 messages/);
-    await expect(brokerCounters).toContainText(/Messages delivered0 messages/);
-    await shot("1-running-gauges");
+    await expect(
+      measure(page, /^Messages in progress (up to )?0$/),
+    ).toBeVisible();
+    await expect(measure(page, /^Messages published 3$/)).toBeVisible();
+    await expect(measure(page, /^Messages delivered 0$/)).toBeVisible();
+    await shot("1-running-queue");
 
-    await page.getByRole("button", { name: "Stop" }).click();
-    await expect(status(page)).toHaveText("Completed", { timeout: 120_000 });
+    await stop(page);
     expect(experimentResources()).toEqual([]);
   });
 });
@@ -1371,7 +1292,6 @@ test("runs TASK_PRODUCER against QUEUE_PRODUCER and RabbitMQ, accumulates real t
       path: testInfo.outputPath(`task-producer-${name}.png`),
       fullPage: true,
     });
-  const node = (name: string) => canvasNode(page, name);
 
   await test.step("Configure TASK_PRODUCER aimed at QUEUE_PRODUCER -> RabbitMQ without Worker", async () => {
     await register(page, "taskload");
@@ -1392,18 +1312,13 @@ test("runs TASK_PRODUCER against QUEUE_PRODUCER and RabbitMQ, accumulates real t
     await connect(page, "tasks-api", "queue", "Publishes to", "RabbitMQ");
 
     await page.getByRole("button", { name: "Load", exact: true }).click();
-    await inspector(page).getByRole("button", { name: "Add load" }).click();
     await inspector(page).getByLabel("Profile").click();
     await page.getByRole("option", { name: "TASK_PRODUCER" }).click();
-    await expect(
-      inspector(page).getByLabel("Dataset size"),
-    ).not.toBeVisible();
+    await expect(inspector(page).getByLabel("Dataset size")).not.toBeVisible();
 
     // Only QUEUE_PRODUCER is offered as a compatible target; RabbitMQ is excluded.
     await inspector(page).getByLabel("Target").click();
-    await expect(
-      page.getByRole("option", { name: "RabbitMQ" }),
-    ).toHaveCount(0);
+    await expect(page.getByRole("option", { name: "RabbitMQ" })).toHaveCount(0);
     await page.getByRole("option", { name: "tasks-api" }).click();
 
     await inspector(page).getByLabel("Requests per second").fill("2");
@@ -1425,10 +1340,9 @@ test("runs TASK_PRODUCER against QUEUE_PRODUCER and RabbitMQ, accumulates real t
   });
 
   await test.step("Run, verify continuous HTTP task creation and broker accumulation, then Stop and inspect summary", async () => {
-    await page.getByRole("button", { name: "Run" }).click();
-    await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
-    await expect(node("RabbitMQ").getByText("Healthy")).toBeVisible();
-    await expect(node("tasks-api").getByText("Healthy")).toBeVisible();
+    await runUntilHealthy(page);
+    await expect(row(page, "RabbitMQ")).toContainText("Healthy");
+    await expect(row(page, "tasks-api")).toContainText("Healthy");
 
     // k6 receives only the HTTP target URL and numbers, never direct RabbitMQ credentials or URL.
     const [loadContainer] = containers("infracture/load-generator:0.1.0");
@@ -1444,47 +1358,44 @@ test("runs TASK_PRODUCER against QUEUE_PRODUCER and RabbitMQ, accumulates real t
     expect(loadEnv).not.toContain("QUEUE_URL=");
     expect(loadEnv).not.toContain("QUEUE_PASSWORD=");
 
-    // Wait for k6 to send tasks and for RabbitMQ gauges/producer counters to reflect real accumulation.
-    await select(page, "tasks-api");
-    const producerCounters = inspector(page).getByRole("figure", {
-      name: "Counters",
-    });
-    await expect(producerCounters).toContainText(/Tasks published[1-9]\d* tasks/, {
+    // Wait for k6 to send tasks and for the readings to show the real accumulation.
+    await openPiece(page, "tasks-api");
+    await expect(measure(page, /^Tasks published [1-9]/)).toBeVisible({
       timeout: 30_000,
     });
-    await expect(producerCounters).toContainText(/Publish failures0 tasks/);
+    await expect(measure(page, /^Publish failures 0$/)).toBeVisible();
 
     const [broker] = containers("rabbitmq:4-management-alpine");
     expect(
-      docker("exec", broker, "rabbitmqctl", "list_queues", "-q", "name", "messages_ready"),
+      docker(
+        "exec",
+        broker,
+        "rabbitmqctl",
+        "list_queues",
+        "-q",
+        "name",
+        "messages_ready",
+      ),
     ).toMatch(/infracture\.tasks\s+[1-9]\d*/);
 
-    await select(page, "RabbitMQ");
-    const brokerCounters = inspector(page).getByRole("figure", {
-      name: "Counters",
-    });
-    await expect(brokerCounters).toContainText(/Messages ready[1-9]\d* messages/, {
+    await openPiece(page, "RabbitMQ");
+    await expect(measure(page, /^Messages waiting up to [1-9]/)).toBeVisible({
       timeout: 30_000,
     });
-    await expect(brokerCounters).toContainText(
-      /Messages published[1-9]\d* messages/,
-    );
-    await expect(brokerCounters).toContainText(/Messages delivered0 messages/);
+    await expect(measure(page, /^Messages published [1-9]/)).toBeVisible();
+    await expect(measure(page, /^Messages delivered 0$/)).toBeVisible();
     await shot("1-running");
 
     // Stop halts k6 first, keeps its summary, and removes both load generator and broker.
-    await page.getByRole("button", { name: "Stop" }).click();
-    await expect(status(page)).toHaveText("Completed", { timeout: 120_000 });
+    await stop(page);
     expect(experimentResources()).toEqual([]);
 
-    await page.getByRole("button", { name: "Load", exact: true }).click();
-    const executed = inspector(page).getByLabel("Executed load");
-    await expect(executed).toContainText("profileTASK_PRODUCER");
-    await expect(executed).toContainText("requestsPerSecond2");
-    await expect(executed).toContainText("seed42");
-    const summary = inspector(page).getByLabel("Load summary");
-    await expect(summary).toContainText(/requests[1-9]\d*/);
-    await expect(summary).toContainText("failed0");
+    await openPiece(page, "Load");
+    await expect(line(page, "Profile")).toHaveText("Task producer");
+    await expect(line(page, "requestsPerSecond")).toHaveText("2");
+    await expect(line(page, "Seed")).toHaveText("42");
+    await expect(line(page, "Requests")).toHaveText(/^[1-9]/);
+    await expect(line(page, "Failed")).toHaveText("0");
     await shot("2-summary");
   });
 });
@@ -1497,7 +1408,6 @@ test("runs TASK_PRODUCER -> QUEUE_PRODUCER -> RabbitMQ <- Worker with bounded re
       path: testInfo.outputPath(`worker-${name}.png`),
       fullPage: true,
     });
-  const node = (name: string) => canvasNode(page, name);
 
   await test.step("Build TASK_PRODUCER -> QUEUE_PRODUCER -> RabbitMQ <- Worker and verify NO_CONSUMER clears", async () => {
     await register(page, "worker");
@@ -1542,7 +1452,6 @@ test("runs TASK_PRODUCER -> QUEUE_PRODUCER -> RabbitMQ <- Worker with bounded re
 
     // Configure TASK_PRODUCER aimed at tasks-api; Worker is never offered as a target.
     await page.getByRole("button", { name: "Load", exact: true }).click();
-    await inspector(page).getByRole("button", { name: "Add load" }).click();
     await inspector(page).getByLabel("Profile").click();
     await page.getByRole("option", { name: "TASK_PRODUCER" }).click();
     await inspector(page).getByLabel("Target").click();
@@ -1571,38 +1480,23 @@ test("runs TASK_PRODUCER -> QUEUE_PRODUCER -> RabbitMQ <- Worker with bounded re
   });
 
   await test.step("Run, observe real consumption, retries/exhaustion and broker metrics, then Stop cleanly", async () => {
-    await page.getByRole("button", { name: "Run" }).click();
-    await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
-    await expect(node("RabbitMQ").getByText("Healthy")).toBeVisible();
-    await expect(node("tasks-api").getByText("Healthy")).toBeVisible();
-    await expect(node("tasks-worker").getByText("Healthy")).toBeVisible();
+    await runUntilHealthy(page);
+    for (const name of ["RabbitMQ", "tasks-api", "tasks-worker"])
+      await expect(row(page, name)).toContainText("Healthy");
 
-    // Inspect Worker: real completed/retried/failed counters, avg processing time gauge, no HTTP response or per-worker stop control.
-    await select(page, "tasks-worker");
-    await expect(inspector(page)).not.toContainText("No response yet");
+    // What the worker really did, with no way to stop it on its own.
+    await openPiece(page, "tasks-worker");
     await expect(
-      inspector(page).getByRole("button", { name: /stop|restart|pause/i }),
+      page.getByRole("button", { name: /restart|pause/i }),
     ).toHaveCount(0);
-
-    const workerCounters = inspector(page).getByRole("figure", {
-      name: "Counters",
-    });
-    await expect(workerCounters).toContainText(
-      /Tasks completed[1-9]\d* tasks/,
-      { timeout: 30_000 },
-    );
-    await expect(workerCounters).toContainText(/Tasks retried[1-9]\d* tasks/, {
-      timeout: 30_000,
-    });
-    await expect(workerCounters).toContainText(/Tasks failed[1-9]\d* tasks/, {
-      timeout: 30_000,
-    });
-    await expect(workerCounters).toContainText(
-      /Avg processing time[1-9]\d*(?:\.\d+)? ms/,
-    );
-    await expect(workerCounters).not.toContainText(
-      /Avg processing time[1-9]\d*(?:\.\d+)? ms ·/,
-    );
+    for (const label of ["Tasks completed", "Tasks retried", "Tasks failed"]) {
+      await expect(measure(page, new RegExp(`^${label} [1-9]`))).toBeVisible({
+        timeout: 30_000,
+      });
+    }
+    await expect(
+      measure(page, /^Average time per task [1-9][\d.]* ms$/),
+    ).toBeVisible();
     await shot("2-worker-counters");
 
     // Verify in RabbitMQ that exhausted tasks reached infracture.tasks.failed and real deliveries occurred.
@@ -1619,17 +1513,12 @@ test("runs TASK_PRODUCER -> QUEUE_PRODUCER -> RabbitMQ <- Worker with bounded re
       ),
     ).toMatch(/infracture\.tasks\.failed\s+[1-9]\d*/);
 
-    await select(page, "RabbitMQ");
-    const brokerCounters = inspector(page).getByRole("figure", {
-      name: "Counters",
+    await openPiece(page, "RabbitMQ");
+    await expect(measure(page, /^Messages delivered [1-9]/)).toBeVisible({
+      timeout: 30_000,
     });
-    await expect(brokerCounters).toContainText(
-      /Messages delivered[1-9]\d* messages/,
-      { timeout: 30_000 },
-    );
 
-    await page.getByRole("button", { name: "Stop" }).click();
-    await expect(status(page)).toHaveText("Completed", { timeout: 120_000 });
+    await stop(page);
     expect(experimentResources()).toEqual([]);
     await shot("3-completed");
   });
@@ -1643,7 +1532,6 @@ test("runs Worker -> PostgreSQL result store, rejects dual destinations, verifie
       path: testInfo.outputPath(`worker-postgres-${name}.png`),
       fullPage: true,
     });
-  const node = (name: string) => canvasNode(page, name);
 
   await test.step("Build TASK_PRODUCER -> QUEUE_PRODUCER -> RabbitMQ <- Worker -> PostgreSQL and verify dual-destination rejection", async () => {
     await register(page, "workerpg");
@@ -1658,34 +1546,46 @@ test("runs Worker -> PostgreSQL result store, rejects dual destinations, verifie
     const pane = page.locator(".react-flow__pane");
     await page
       .getByRole("button", { name: "Add HTTP Service" })
-      .dragTo(pane, { targetPosition: { x: 80, y: 80 } });
+      .dragTo(pane, { targetPosition: { x: 80, y: 180 } });
     await inspector(page).getByLabel("Name").fill("tasks-api");
     await inspector(page).getByLabel("Profile").click();
     await page.getByRole("option", { name: "QUEUE_PRODUCER" }).click();
     await page
       .getByRole("button", { name: "Add RabbitMQ" })
-      .dragTo(pane, { targetPosition: { x: 380, y: 80 } });
+      .dragTo(pane, { targetPosition: { x: 380, y: 180 } });
     await page
       .getByRole("button", { name: "Add Worker", exact: true })
-      .dragTo(pane, { targetPosition: { x: 80, y: 280 } });
+      .dragTo(pane, { targetPosition: { x: 80, y: 380 } });
     await inspector(page).getByLabel("Name").fill("tasks-worker");
     await inspector(page).getByLabel("Processing time").fill("25");
     await inspector(page).getByLabel("Failure rate").fill("0");
     await inspector(page).getByLabel("Max attempts").fill("3");
     await page
       .getByRole("button", { name: "Add PostgreSQL" })
-      .dragTo(pane, { targetPosition: { x: 380, y: 260 } });
+      .dragTo(pane, { targetPosition: { x: 380, y: 360 } });
     await inspector(page).getByLabel("Name").fill("results-db");
     await page
       .getByRole("button", { name: "Add Redis" })
-      .dragTo(pane, { targetPosition: { x: 380, y: 420 } });
+      .dragTo(pane, { targetPosition: { x: 380, y: 520 } });
     await inspector(page).getByLabel("Name").fill("extra-cache");
     await fitView(page);
 
     await connect(page, "tasks-api", "queue", "Publishes to", "RabbitMQ");
     await connect(page, "tasks-worker", "queue", "Consumes from", "RabbitMQ");
-    await connect(page, "tasks-worker", "result", "Writes results to", "results-db");
-    await connect(page, "tasks-worker", "result", "Writes results to", "extra-cache");
+    await connect(
+      page,
+      "tasks-worker",
+      "result",
+      "Writes results to",
+      "results-db",
+    );
+    await connect(
+      page,
+      "tasks-worker",
+      "result",
+      "Writes results to",
+      "extra-cache",
+    );
 
     // Two destinations on Worker.result must fail validation and block Run while preserving the draft.
     await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -1711,7 +1611,6 @@ test("runs Worker -> PostgreSQL result store, rejects dual destinations, verifie
     ).toBeVisible();
 
     await page.getByRole("button", { name: "Load", exact: true }).click();
-    await inspector(page).getByRole("button", { name: "Add load" }).click();
     await inspector(page).getByLabel("Profile").click();
     await page.getByRole("option", { name: "TASK_PRODUCER" }).click();
     await inspector(page).getByLabel("Target").click();
@@ -1729,27 +1628,16 @@ test("runs Worker -> PostgreSQL result store, rejects dual destinations, verifie
   });
 
   await test.step("Run, verify real PostgreSQL rows, platform isolation, UI result counters, and full cleanup", async () => {
-    await page.getByRole("button", { name: "Run" }).click();
-    await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
-    await expect(node("RabbitMQ").getByText("Healthy")).toBeVisible();
-    await expect(node("results-db").getByText("Healthy")).toBeVisible();
-    await expect(node("tasks-api").getByText("Healthy")).toBeVisible();
-    await expect(node("tasks-worker").getByText("Healthy")).toBeVisible();
+    await runUntilHealthy(page);
+    for (const name of ["RabbitMQ", "results-db", "tasks-api", "tasks-worker"])
+      await expect(row(page, name)).toContainText("Healthy");
 
-    await select(page, "tasks-worker");
-    const workerCounters = inspector(page).getByRole("figure", {
-      name: "Counters",
+    await openPiece(page, "tasks-worker");
+    await expect(measure(page, /^Results written [1-9]/)).toBeVisible({
+      timeout: 30_000,
     });
-    await expect(workerCounters).toContainText(
-      /Results written[1-9]\d* results/,
-      { timeout: 30_000 },
-    );
-    await expect(workerCounters).toContainText(
-      /Tasks completed[1-9]\d* tasks/,
-    );
-    await expect(workerCounters).toContainText(
-      /Result write failures0 results/,
-    );
+    await expect(measure(page, /^Tasks completed [1-9]/)).toBeVisible();
+    await expect(measure(page, /^Result write failures 0$/)).toBeVisible();
     await shot("1-worker-counters");
 
     // Verify real rows in temporary PostgreSQL (D1 tmpfs, zero mounts) and isolation from platform PostgreSQL.
@@ -1771,14 +1659,11 @@ test("runs Worker -> PostgreSQL result store, rejects dual destinations, verifie
 
     expect(platformSql("SELECT to_regclass('public.task_results')")).toBe("");
 
-    // PostgreSQL inspector does not fabricate counters of its own.
-    await select(page, "results-db");
-    await expect(
-      inspector(page).getByRole("figure", { name: "Counters" }),
-    ).not.toBeVisible();
+    // PostgreSQL declares no counters of its own: what it keeps comes from the worker that wrote it.
+    await openPiece(page, "results-db");
+    await expect(measure(page, /^Results [1-9]/)).toBeVisible();
 
-    await page.getByRole("button", { name: "Stop" }).click();
-    await expect(status(page)).toHaveText("Completed", { timeout: 120_000 });
+    await stop(page);
     expect(experimentResources()).toEqual([]);
     await shot("2-completed");
   });
@@ -1792,7 +1677,6 @@ test("runs Worker -> Redis result store, verifies real result:* keys with TTL, s
       path: testInfo.outputPath(`worker-redis-${name}.png`),
       fullPage: true,
     });
-  const node = (name: string) => canvasNode(page, name);
 
   await test.step("Build TASK_PRODUCER -> QUEUE_PRODUCER -> RabbitMQ <- Worker -> Redis", async () => {
     await register(page, "workerredis");
@@ -1807,30 +1691,31 @@ test("runs Worker -> Redis result store, verifies real result:* keys with TTL, s
     const pane = page.locator(".react-flow__pane");
     await page
       .getByRole("button", { name: "Add HTTP Service" })
-      .dragTo(pane, { targetPosition: { x: 80, y: 80 } });
+      .dragTo(pane, { targetPosition: { x: 80, y: 180 } });
     await inspector(page).getByLabel("Name").fill("tasks-api");
     await inspector(page).getByLabel("Profile").click();
     await page.getByRole("option", { name: "QUEUE_PRODUCER" }).click();
     await page
       .getByRole("button", { name: "Add RabbitMQ" })
-      .dragTo(pane, { targetPosition: { x: 380, y: 80 } });
+      .dragTo(pane, { targetPosition: { x: 380, y: 180 } });
     await page
       .getByRole("button", { name: "Add Worker", exact: true })
-      .dragTo(pane, { targetPosition: { x: 80, y: 280 } });
+      .dragTo(pane, { targetPosition: { x: 80, y: 380 } });
     await inspector(page).getByLabel("Name").fill("tasks-worker");
     await inspector(page).getByLabel("Processing time").fill("25");
     await inspector(page).getByLabel("Failure rate").fill("0");
     await inspector(page).getByLabel("Max attempts").fill("3");
     await page
       .getByRole("button", { name: "Add Redis" })
-      .dragTo(pane, { targetPosition: { x: 380, y: 280 } });
+      .dragTo(pane, { targetPosition: { x: 380, y: 380 } });
     await inspector(page).getByLabel("Name").fill("results-cache");
     await fitView(page);
 
     await connect(page, "tasks-api", "queue", "Publishes to", "RabbitMQ");
     await connect(page, "tasks-worker", "queue", "Consumes from", "RabbitMQ");
     await connect(
-      page, "tasks-worker",
+      page,
+      "tasks-worker",
       "result",
       "Writes results to",
       "results-cache",
@@ -1842,7 +1727,6 @@ test("runs Worker -> Redis result store, verifies real result:* keys with TTL, s
     ).toBeVisible();
 
     await page.getByRole("button", { name: "Load", exact: true }).click();
-    await inspector(page).getByRole("button", { name: "Add load" }).click();
     await inspector(page).getByLabel("Profile").click();
     await page.getByRole("option", { name: "TASK_PRODUCER" }).click();
     await inspector(page).getByLabel("Target").click();
@@ -1860,27 +1744,21 @@ test("runs Worker -> Redis result store, verifies real result:* keys with TTL, s
   });
 
   await test.step("Run, verify real Redis result:* keys with 30-min TTL, UI result counters, and full cleanup", async () => {
-    await page.getByRole("button", { name: "Run" }).click();
-    await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
-    await expect(node("RabbitMQ").getByText("Healthy")).toBeVisible();
-    await expect(node("results-cache").getByText("Healthy")).toBeVisible();
-    await expect(node("tasks-api").getByText("Healthy")).toBeVisible();
-    await expect(node("tasks-worker").getByText("Healthy")).toBeVisible();
+    await runUntilHealthy(page);
+    for (const name of [
+      "RabbitMQ",
+      "results-cache",
+      "tasks-api",
+      "tasks-worker",
+    ])
+      await expect(row(page, name)).toContainText("Healthy");
 
-    await select(page, "tasks-worker");
-    const workerCounters = inspector(page).getByRole("figure", {
-      name: "Counters",
+    await openPiece(page, "tasks-worker");
+    await expect(measure(page, /^Results written [1-9]/)).toBeVisible({
+      timeout: 30_000,
     });
-    await expect(workerCounters).toContainText(
-      /Results written[1-9]\d* results/,
-      { timeout: 30_000 },
-    );
-    await expect(workerCounters).toContainText(
-      /Tasks completed[1-9]\d* tasks/,
-    );
-    await expect(workerCounters).toContainText(
-      /Result write failures0 results/,
-    );
+    await expect(measure(page, /^Tasks completed [1-9]/)).toBeVisible();
+    await expect(measure(page, /^Result write failures 0$/)).toBeVisible();
     await shot("1-worker-counters");
 
     // Verify real result:* keys, valid JSON payload, positive TTL <= 1800s, and D1 zero mounts in temporary Redis.
@@ -1917,14 +1795,11 @@ test("runs Worker -> Redis result store, verifies real result:* keys with TTL, s
     expect(typeof payload.taskId).toBe("string");
     expect(typeof payload.processedAt).toBe("string");
 
-    // Redis inspector does not fabricate counters of its own.
-    await select(page, "results-cache");
-    await expect(
-      inspector(page).getByRole("figure", { name: "Counters" }),
-    ).not.toBeVisible();
+    // Redis declares no counters of its own: what it keeps comes from the worker that wrote it.
+    await openPiece(page, "results-cache");
+    await expect(measure(page, /^Results [1-9]/)).toBeVisible();
 
-    await page.getByRole("button", { name: "Stop" }).click();
-    await expect(status(page)).toHaveText("Completed", { timeout: 120_000 });
+    await stop(page);
     expect(experimentResources()).toEqual([]);
     await shot("2-completed");
   });
@@ -1938,7 +1813,6 @@ test("runs a ROUND_ROBIN Load Balancer over two CACHE_ASIDE backends with REPEAT
       path: testInfo.outputPath(`load-balancer-${name}.png`),
       fullPage: true,
     });
-  const node = (name: string) => canvasNode(page, name);
 
   let scenarioPath = "";
 
@@ -1956,7 +1830,7 @@ test("runs a ROUND_ROBIN Load Balancer over two CACHE_ASIDE backends with REPEAT
     const pane = page.locator(".react-flow__pane");
     await page
       .getByRole("button", { name: "Add Load Balancer" })
-      .dragTo(pane, { targetPosition: { x: 70, y: 180 } });
+      .dragTo(pane, { targetPosition: { x: 70, y: 280 } });
     await inspector(page).getByLabel("Name").fill("edge-lb");
     await inspector(page)
       .getByLabel("Health check interval", { exact: true })
@@ -1970,24 +1844,24 @@ test("runs a ROUND_ROBIN Load Balancer over two CACHE_ASIDE backends with REPEAT
 
     await page
       .getByRole("button", { name: "Add HTTP Service" })
-      .dragTo(pane, { targetPosition: { x: 330, y: 70 } });
+      .dragTo(pane, { targetPosition: { x: 330, y: 170 } });
     await inspector(page).getByLabel("Name").fill("api-1");
     await inspector(page).getByLabel("Profile").click();
     await page.getByRole("option", { name: "CACHE_ASIDE" }).click();
 
     await page
       .getByRole("button", { name: "Add HTTP Service" })
-      .dragTo(pane, { targetPosition: { x: 330, y: 290 } });
+      .dragTo(pane, { targetPosition: { x: 330, y: 390 } });
     await inspector(page).getByLabel("Name").fill("api-2");
     await inspector(page).getByLabel("Profile").click();
     await page.getByRole("option", { name: "CACHE_ASIDE" }).click();
 
     await page
       .getByRole("button", { name: "Add PostgreSQL" })
-      .dragTo(pane, { targetPosition: { x: 590, y: 70 } });
+      .dragTo(pane, { targetPosition: { x: 590, y: 170 } });
     await page
       .getByRole("button", { name: "Add Redis" })
-      .dragTo(pane, { targetPosition: { x: 590, y: 290 } });
+      .dragTo(pane, { targetPosition: { x: 590, y: 390 } });
 
     await fitView(page);
 
@@ -1999,7 +1873,6 @@ test("runs a ROUND_ROBIN Load Balancer over two CACHE_ASIDE backends with REPEAT
     await connect(page, "api-2", "cache", "Cache", "Redis");
 
     await page.getByRole("button", { name: "Load", exact: true }).click();
-    await inspector(page).getByRole("button", { name: "Add load" }).click();
     await inspector(page).getByLabel("Profile").click();
     await page.getByRole("option", { name: "REPEATED_READ" }).click();
     await inspector(page).getByLabel("Target").click();
@@ -2041,17 +1914,9 @@ test("runs a ROUND_ROBIN Load Balancer over two CACHE_ASIDE backends with REPEAT
   };
 
   await test.step("Run and observe shared round-robin traffic on both UP backends", async () => {
-    await page.getByRole("button", { name: "Run" }).click();
-    await expect(status(page)).toHaveText("Running", { timeout: 180_000 });
-    await expect(
-      node("edge-lb").getByText("Healthy", { exact: true }),
-    ).toBeVisible();
-    await expect(
-      node("api-1").getByText("Healthy", { exact: true }),
-    ).toBeVisible();
-    await expect(
-      node("api-2").getByText("Healthy", { exact: true }),
-    ).toBeVisible();
+    await runUntilHealthy(page);
+    for (const name of ["edge-lb", "api-1", "api-2"])
+      await expect(row(page, name)).toContainText("Healthy");
 
     const current = await (
       await page.request.get(`${scenarioPath}/executions/current`)
@@ -2084,16 +1949,12 @@ test("runs a ROUND_ROBIN Load Balancer over two CACHE_ASIDE backends with REPEAT
       )
       .toBe(true);
 
-    await select(page, "edge-lb");
-    const lbCounters = inspector(page).getByRole("figure", {
-      name: "Counters",
+    await openPiece(page, "edge-lb");
+    await expect(measure(page, /^Active backends 2$/)).toBeVisible({
+      timeout: 15_000,
     });
-    await expect(lbCounters).toContainText(/Active backends2/);
-    const lbBackends = inspector(page).getByRole("figure", {
-      name: "Backends",
-    });
-    await expect(lbBackends).toContainText(/api-1UP[1-9]\d*/);
-    await expect(lbBackends).toContainText(/api-2UP[1-9]\d*/);
+    await expect(measure(page, /^Sent to api-1 [1-9]/)).toBeVisible();
+    await expect(measure(page, /^Sent to api-2 [1-9]/)).toBeVisible();
     await shot("1-both-up");
   });
 
@@ -2113,9 +1974,8 @@ test("runs a ROUND_ROBIN Load Balancer over two CACHE_ASIDE backends with REPEAT
     api1Container = backends[0];
     docker("stop", api1Container);
 
-    await expect(
-      node("api-1").getByText("Stopped", { exact: true }),
-    ).toBeVisible({
+    await page.getByRole("button", { name: "All components" }).click();
+    await expect(row(page, "api-1")).toContainText("Stopped", {
       timeout: 30_000,
     });
     await expect(status(page)).toHaveText("Running");
@@ -2153,19 +2013,17 @@ test("runs a ROUND_ROBIN Load Balancer over two CACHE_ASIDE backends with REPEAT
     expect(afterAbsorb[`backend:${api1Key}:requests`]).toBe(api1Frozen);
     await expect(status(page)).toHaveText("Running");
 
-    const lbBackends = inspector(page).getByRole("figure", {
-      name: "Backends",
+    await openPiece(page, "edge-lb");
+    await expect(measure(page, /^Active backends 1$/)).toBeVisible({
+      timeout: 15_000,
     });
-    await expect(lbBackends).toContainText(/api-1DOWN/, { timeout: 15_000 });
-    await expect(lbBackends).toContainText(/api-2UP/, { timeout: 15_000 });
     await shot("2-failover");
   });
 
   await test.step("Restart api-1 container: HAProxy restores it to UP and Stop cleans up all resources", async () => {
     docker("start", api1Container);
-    await expect(
-      node("api-1").getByText("Healthy", { exact: true }),
-    ).toBeVisible({
+    await page.getByRole("button", { name: "All components" }).click();
+    await expect(row(page, "api-1")).toContainText("Healthy", {
       timeout: 60_000,
     });
 
@@ -2184,8 +2042,7 @@ test("runs a ROUND_ROBIN Load Balancer over two CACHE_ASIDE backends with REPEAT
       .toBe(true);
     await shot("3-restored");
 
-    await page.getByRole("button", { name: "Stop" }).click();
-    await expect(status(page)).toHaveText("Completed", { timeout: 120_000 });
+    await stop(page);
     expect(experimentResources()).toEqual([]);
     await shot("4-completed");
   });

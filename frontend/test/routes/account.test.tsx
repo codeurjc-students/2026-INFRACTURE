@@ -16,7 +16,7 @@ import {
 } from "~/features/auth/api/auth-service";
 import { cropToSquare } from "~/features/auth/crop-image";
 import type { UserDTO } from "~/features/auth/model/UserDTO";
-import { getExecutionHistory } from "~/features/execution-history/api/execution-history-service";
+import { getFinishedRuns } from "~/features/execution-history/api/execution-history-service";
 import type { ExecutionSummaryDTO } from "~/features/execution-history/model/ExecutionSummaryDTO";
 import { getOwnActivity } from "~/features/profile/api/activity-service";
 import { getAllProjects, getPinnedProjects, pinProjects } from "~/features/projects/api/project-service";
@@ -106,7 +106,7 @@ beforeEach(() => {
   vi.mocked(getAllProjects).mockResolvedValue([]);
   vi.mocked(getPinnedProjects).mockResolvedValue([]);
   vi.mocked(getOwnActivity).mockResolvedValue({ from: "2025-12-22", to: "2026-12-22", days: [] });
-  vi.mocked(getExecutionHistory).mockResolvedValue(pageOf<ExecutionSummaryDTO>([]));
+  vi.mocked(getFinishedRuns).mockResolvedValue({ page: pageOf<ExecutionSummaryDTO>([]), live: null });
   vi.stubGlobal("URL", Object.assign(URL, {
     createObjectURL: vi.fn(() => "blob:photo"),
     revokeObjectURL: vi.fn(),
@@ -175,25 +175,20 @@ describe("your profile", () => {
     durationSeconds: 60,
   } as ExecutionSummaryDTO;
 
-  it("shows who you are and your latest runs, and leaves your projects to their own page", async () => {
+  it("shows who you are and counts your runs, and leaves projects and runs to their own pages", async () => {
     vi.mocked(getCurrentUser).mockResolvedValue(account);
     vi.mocked(getAllProjects).mockResolvedValue(Array.from({ length: 11 }, (_, i) => project(i + 1)));
-    vi.mocked(getExecutionHistory).mockResolvedValue(pageOf([run], 27));
+    vi.mocked(getFinishedRuns).mockResolvedValue({ page: pageOf([run], 27), live: null });
     renderAccount();
 
     expect(await screen.findByRole("heading", { level: 1, name: "Alice" })).toBeInTheDocument();
     expect(screen.getByText("@alice")).toBeInTheDocument();
     expect(screen.getByText("Joined 24 Nov 2026")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "11 projects" })).toHaveAttribute("href", "/projects");
-    expect(screen.getByRole("link", { name: "27 runs" })).toHaveAttribute("href", "/history");
+    expect(screen.getByText("27").parentElement).toHaveTextContent("27 runs");
 
     expect(screen.queryByText("Lab 1")).not.toBeInTheDocument();
-    const runs = await section("Latest runs");
-    expect(runs.getByRole("link", { name: "Redis goes away" })).toHaveAttribute(
-      "href",
-      "/projects/3/scenarios/5/executions/41",
-    );
-    expect(runs.getByRole("link", { name: "See all 27" })).toHaveAttribute("href", "/history");
+    expect(screen.queryByText("Redis goes away")).not.toBeInTheDocument();
 
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(screen.queryByText("alice@example.com")).not.toBeInTheDocument();
@@ -211,14 +206,6 @@ describe("your profile", () => {
     expect(mainNav.queryByRole("link", { name: /admin/i })).not.toBeInTheDocument();
   });
 
-  it("leaves out the runs of a new account", async () => {
-    vi.mocked(getCurrentUser).mockResolvedValue(account);
-    renderAccount();
-
-    expect(await screen.findByRole("heading", { level: 1, name: "Alice" })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Latest runs" })).not.toBeInTheDocument();
-  });
-
   it("still opens when its lists fail and loads them on retry", async () => {
     vi.mocked(getCurrentUser).mockResolvedValue(account);
     vi.mocked(getAllProjects)
@@ -230,22 +217,22 @@ describe("your profile", () => {
     vi.mocked(getOwnActivity)
       .mockRejectedValueOnce(new HttpError(500, "Internal detail"))
       .mockResolvedValue({ from: "2025-12-22", to: "2026-12-22", days: [] });
-    vi.mocked(getExecutionHistory)
+    vi.mocked(getFinishedRuns)
       .mockRejectedValueOnce(new HttpError(500, "Internal detail"))
-      .mockResolvedValue(pageOf([run]));
+      .mockResolvedValue({ page: pageOf([run]), live: null });
     renderAccount();
-    const runs = await section("Latest runs");
+    const pinned = await section("Pinned projects");
 
-    expect(runs.getByRole("alert")).toHaveTextContent("Your runs could not be loaded");
-    expect((await section("Pinned projects")).getByRole("alert")).toHaveTextContent("could not be loaded");
+    expect(pinned.getByRole("alert")).toHaveTextContent("could not be loaded");
+    expect(screen.queryByText(/^0$/)).not.toBeInTheDocument();
     expect((await section("Activity")).getByRole("alert")).toHaveTextContent("could not be loaded");
     expect(screen.queryByRole("button", { name: "Choose projects" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /0 projects/ })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit profile" })).toBeEnabled();
 
-    fireEvent.click(runs.getByRole("button", { name: "Try again" }));
+    fireEvent.click(pinned.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("link", { name: "1 project" })).toBeInTheDocument();
-    expect(runs.getByRole("link", { name: "Redis goes away" })).toBeInTheDocument();
+    expect(screen.getByText("run").parentElement).toHaveTextContent("1 run");
     expect(screen.getByRole("link", { name: /Lab 1/ })).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });

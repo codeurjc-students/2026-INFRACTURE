@@ -1,14 +1,7 @@
 export type ExecutionResultFilter =
-  | "COMPLETED"
-  | "FAILED"
-  | "INTERRUPTED"
-  | "ACTIVE";
+  "COMPLETED" | "FAILED" | "INTERRUPTED" | "ACTIVE";
 
-export type ExecutionHistorySort =
-  | "recent"
-  | "oldest"
-  | "longest"
-  | "shortest";
+export type ExecutionHistorySort = "recent" | "oldest" | "longest" | "shortest";
 
 export interface ExecutionSummaryDTO {
   id: number;

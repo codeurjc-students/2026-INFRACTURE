@@ -30,6 +30,19 @@ async function csrfToken(page: Page) {
   return cookie.value;
 }
 
+// The scenario was renamed and emptied after the run, which keeps what it had.
+async function expectFrozenDesign(page: Page) {
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Mutated Scenario" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("The scenario was called Original Checkout then."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^checkout-api/ }).first(),
+  ).toBeVisible();
+}
+
 test("browses own execution history with immutable snapshots, retention expiration, and account isolation", async ({
   browser,
   page,
@@ -86,35 +99,32 @@ test("browses own execution history with immutable snapshots, retention expirati
     );
     expect(graphRes.status()).toBe(200);
 
-    const runRes = await page.request.post(
-      `/api/v1/projects/${project.id}/scenarios/${scenario.id}/executions`,
-      {
-        data: { revision: 2 },
-        headers: { "X-XSRF-TOKEN": await csrfToken(page) },
-      },
+    // Run opens the live view, and the run is not history until it is stopped.
+    const scenarioPath = `/projects/${project.id}/scenarios/${scenario.id}`;
+    await page.goto(scenarioPath);
+    await page.getByRole("button", { name: "Run", exact: true }).click();
+    await expect(page).toHaveURL(`${scenarioPath}/live`);
+    await expect(
+      page.getByRole("button", { name: /^checkout-api/ }).first(),
+    ).toBeVisible();
+    const currentRes = await page.request.get(
+      `/api/v1${scenarioPath}/executions/current`,
     );
-    expect(runRes.status()).toBe(202);
-    const execution = (await runRes.json()) as { id: number };
+    const execution = (await currentRes.json()) as { id: number };
+    await page.getByRole("link", { name: "Runs", exact: true }).click();
+    await expect(page).toHaveURL(`${scenarioPath}/live`);
+    await testInfo.attach("live-run.png", {
+      body: await page.screenshot({ fullPage: true }),
+      contentType: "image/png",
+    });
 
-    const stopRes = await page.request.post(
-      `/api/v1/projects/${project.id}/scenarios/${scenario.id}/executions/${execution.id}/stop`,
-      { headers: { "X-XSRF-TOKEN": await csrfToken(page) } },
-    );
-    expect(stopRes.status()).toBe(202);
-
-    // Wait for the reconciler to release the stopped execution.
-    await expect
-      .poll(
-        async () => {
-          const current = await page.request.get(
-            `/api/v1/projects/${project.id}/scenarios/${scenario.id}/executions/${execution.id}`,
-          );
-          const body = (await current.json()) as { phase: string };
-          return body.phase;
-        },
-        { timeout: 30_000 },
-      )
-      .toBe("RELEASED");
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(page).toHaveURL(`${scenarioPath}/executions/${execution.id}`, {
+      timeout: 30_000,
+    });
+    await expect(
+      page.getByRole("link", { name: "Live", exact: true }),
+    ).toHaveCount(0);
 
     // Rename the scenario and clear its canvas after the execution finished.
     const renameRes = await page.request.put(
@@ -137,26 +147,18 @@ test("browses own execution history with immutable snapshots, retention expirati
     detailPath = `/projects/${project.id}/scenarios/${scenario.id}/executions/${execution.id}`;
   });
 
-  await test.step("Browse history and verify frozen design survives edits", async () => {
-    await page.getByRole("link", { name: "Open your projects" }).click();
-    await expect(page).toHaveURL("/projects");
-    await page.getByRole("link", { name: "History", exact: true }).click();
-    await expect(page).toHaveURL("/history");
+  await test.step("Open the last run of the scenario and verify frozen design survives edits", async () => {
+    await page.goto(detailPath.replace(/\/\d+$/, ""));
+    await expect(page.getByText("Stopped by you").first()).toBeVisible();
+    await expectFrozenDesign(page);
     await expect(
-      page.getByRole("heading", { name: "Execution history" }),
-    ).toBeVisible();
-    await expect(page.getByText("Original Checkout")).toBeVisible();
-    await expect(page.getByText("Stopped by you")).toBeVisible();
-
-    await page.getByRole("link", { name: "Inspect" }).click();
-    await expect(page).toHaveURL(detailPath);
-    await expect(
-      page.getByRole("heading", { level: 1, name: "Original Checkout" }),
-    ).toBeVisible();
-    await expect(page.getByText("checkout-api")).toBeVisible();
+      page.getByRole("button", { name: "Run", exact: true }),
+    ).toHaveCount(0);
+    await page.getByRole("button", { name: "What happened" }).click();
     await expect(page.getByText("Run reserved the scenario")).toBeVisible();
+    await page.getByRole("checkbox", { name: "Logs" }).check();
     await expect(
-      page.getByText("No logs were collected for this execution."),
+      page.getByText("No logs were collected in this run."),
     ).toBeVisible();
 
     await testInfo.attach("history-detail-before-purge.png", {
@@ -173,9 +175,11 @@ test("browses own execution history with immutable snapshots, retention expirati
     );
     expect(day8.status()).toBe(200);
     await page.reload();
+    await page.getByRole("button", { name: "What happened" }).click();
     await expect(page.getByText("Run reserved the scenario")).toBeVisible();
+    await page.getByRole("checkbox", { name: "Logs" }).check();
     await expect(
-      page.getByText("No logs were collected for this execution."),
+      page.getByText("No logs were collected in this run."),
     ).toBeVisible();
 
     // At +31 days: events expire while summary and frozen design snapshot stay intact.
@@ -185,12 +189,12 @@ test("browses own execution history with immutable snapshots, retention expirati
     );
     expect(day31.status()).toBe(200);
     await page.reload();
-    await expect(page.getByText("Events expired")).toBeVisible();
-    await expect(page.getByText("Status expired")).toBeVisible();
+    await expect(page.getByText("Status expired").first()).toBeVisible();
+    await expectFrozenDesign(page);
+    await page.getByRole("button", { name: "What happened" }).click();
     await expect(
-      page.getByRole("heading", { level: 1, name: "Original Checkout" }),
+      page.getByText("Events are kept 30 days, and these are gone."),
     ).toBeVisible();
-    await expect(page.getByText("checkout-api")).toBeVisible();
 
     await testInfo.attach("history-detail-after-purge.png", {
       body: await page.screenshot({ fullPage: true }),
@@ -198,14 +202,30 @@ test("browses own execution history with immutable snapshots, retention expirati
     });
   });
 
-  await test.step("Another account cannot view this history or detail", async () => {
+  await test.step("Reach the run from its scenario and go back to the design", async () => {
+    const scenarioPath = detailPath.replace(/\/executions\/\d+$/, "");
+    await page.goto(scenarioPath);
+    await page.getByRole("link", { name: "Runs", exact: true }).click();
+    await expect(page).toHaveURL(detailPath);
+    await page.getByRole("button", { name: "Show the runs" }).click();
+    await expect(
+      page
+        .getByRole("navigation", { name: "Runs of this scenario" })
+        .getByRole("link", { name: /Stopped by you/ }),
+    ).toHaveAttribute("aria-current", "page");
+    await page.getByRole("button", { name: "Failed", exact: true }).click();
+    await expect(
+      page.getByText("No run of this scenario has failed."),
+    ).toBeVisible();
+    await page.getByRole("link", { name: "Design", exact: true }).click();
+    await expect(page).toHaveURL(scenarioPath);
+  });
+
+  await test.step("Another account cannot view this run", async () => {
     const otherContext = await browser.newContext();
     const otherPage = await otherContext.newPage();
     try {
       await register(otherPage, stranger);
-      await otherPage.goto("/history");
-      await expect(otherPage.getByText("No executions yet")).toBeVisible();
-
       await otherPage.goto(detailPath);
       await expect(
         otherPage.getByRole("heading", { name: "Execution not found" }),

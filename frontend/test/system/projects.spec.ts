@@ -306,7 +306,7 @@ test("deletes scenarios, replaces the cover and deletes the project for good", a
     await expect(row).toContainText("3 scenarios");
     await row.hover();
     const block = page.locator(`.project-block[href="${projectPath}"]`);
-    await expect(block.locator(".project-city g")).toHaveCount(3);
+    await expect(block.locator(".project-city .building")).toHaveCount(3);
     await shot("0-block");
     await block.click();
     await expect(page).toHaveURL(projectPath);

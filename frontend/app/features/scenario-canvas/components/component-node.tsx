@@ -6,7 +6,6 @@ import {
   type Node,
   type NodeProps,
 } from "@xyflow/react";
-import { CircleXIcon, TriangleAlertIcon } from "lucide-react";
 import { memo, useEffect, type CSSProperties } from "react";
 import { cn } from "cn";
 import {
@@ -19,13 +18,10 @@ import {
   STAGE_HEIGHT,
 } from "../canvas-pieces";
 import { READERS_HANDLE } from "../canvas-view";
-import { toneText, type StatusView } from "../execution-status";
 import type { ComponentNodeData } from "../graph-reducer";
-import { queueMarkup } from "../piece-drawings";
 import { Cable, CONNECTOR, Connector, LEAD } from "./cable";
-import { LoadPiece, type Traffic } from "./load-piece";
+import IssueCount from "./issue-count";
 import Piece from "./piece";
-import { StatusIcon } from "./status-icon";
 
 // A node ready to draw: its data plus the template name and its issues, added by the editor.
 export type DisplayedNode = Node<
@@ -42,12 +38,6 @@ export type DisplayedNode = Node<
     // The outgoing ports drawn on the node. "stale" ports are not in the profile any more but still
     // have an arrow, so the arrow stays visible until the user removes it.
     ports: { name: string; label: string; stale: boolean; used: boolean }[];
-    // What Docker says about the node while an experiment runs, or null.
-    runtime: StatusView | null;
-    // Messages a queue holds right now, or null without a reading.
-    waiting: number | null;
-    // The load this node receives, or null when it is not the load's target.
-    traffic: Traffic | null;
   },
   "component"
 >;
@@ -55,16 +45,10 @@ export type DisplayedNode = Node<
 const MAX_CHANGES = 2;
 // Distance between two ports on the same side.
 const PORT_GAP = 30;
-const HANDLE = "rounded-none! border-0! bg-transparent!";
-
-// "1 error", "2 warnings", or nothing for zero.
-function count(value: number, noun: string) {
-  if (value === 0) return "";
-  return value === 1 ? `1 ${noun}` : `${value} ${noun}s`;
-}
+export const HANDLE = "rounded-none! border-0! bg-transparent!";
 
 // The box of a connector, next to one side of the machine. React Flow starts the wire at its outer edge.
-function beside(
+export function beside(
   side: "left" | "right",
   edge: number,
   top = AXIS,
@@ -97,8 +81,6 @@ function ComponentNodeView({
     () => updateNodeInternals(id),
     [id, portNames, updateNodeInternals],
   );
-  const failed = data.runtime?.tone === "failed";
-  const starting = data.runtime?.tone === "recovering";
   const sides = sidesOf(data.type);
   const outgoing = data.ports.filter(
     (port) => !readsFromTarget(data.type, port.name),
@@ -116,8 +98,7 @@ function ComponentNodeView({
       )}
       style={{ width: NODE_WIDTH }}
     >
-      {data.traffic && <LoadPiece traffic={data.traffic} type={data.type} />}
-      <div className="contents" data-health={failed ? "failed" : undefined}>
+      <div className="contents">
         {/* The leads come from behind the machine to its connectors. */}
         <svg
           aria-hidden="true"
@@ -144,18 +125,9 @@ function ComponentNodeView({
         {/* Only the drawing enters with a movement: React Flow measures the ports as soon as they appear. */}
         <Piece
           type={data.type}
-          markup={
-            data.type === "RABBITMQ" && data.waiting !== null
-              ? queueMarkup(data.waiting)
-              : undefined
-          }
-          live={data.runtime?.tone === "healthy"}
           width={PIECE_BOX.width * PIECE_SCALE}
           height={STAGE_HEIGHT}
-          className={cn(
-            "enter-soft relative shrink-0",
-            starting && "machine-starting",
-          )}
+          className="enter-soft relative shrink-0"
         />
 
         <Handle
@@ -226,10 +198,7 @@ function ComponentNodeView({
 
       <p
         title={data.name}
-        className={cn(
-          "max-w-full truncate px-2 text-[17px] leading-6 font-[620] tracking-[-0.01em]",
-          failed && "font-display text-destructive",
-        )}
+        className="max-w-full truncate px-2 text-[17px] leading-6 font-[620] tracking-[-0.01em]"
       >
         {data.name.trim() || "Unnamed"}
       </p>
@@ -238,22 +207,6 @@ function ComponentNodeView({
         <p className="type-small whitespace-nowrap text-muted-foreground">
           {data.templateName}
           {data.profileLabel && ` · ${data.profileLabel}`}
-        </p>
-      )}
-      {data.runtime && (
-        <p
-          className={cn(
-            "mt-1 flex items-center gap-1.5 type-small font-[520]",
-            toneText[data.runtime.tone],
-          )}
-        >
-          <StatusIcon tone={data.runtime.tone} />
-          {data.runtime.label}
-          {data.waiting !== null && (
-            <span className="font-mono text-foreground tabular-nums">
-              {data.waiting} waiting
-            </span>
-          )}
         </p>
       )}
       {changes.length > 0 && (
@@ -274,26 +227,7 @@ function ComponentNodeView({
           )}
         </ul>
       )}
-      {data.errorCount + data.warningCount > 0 && (
-        <p
-          className={cn(
-            "mt-1 flex items-center gap-1.5 type-small font-[520]",
-            data.errorCount > 0 ? "text-destructive" : "text-degraded-text",
-          )}
-        >
-          {data.errorCount > 0 ? (
-            <CircleXIcon className="size-3.5" aria-hidden />
-          ) : (
-            <TriangleAlertIcon className="size-3.5" aria-hidden />
-          )}
-          {[
-            count(data.errorCount, "error"),
-            count(data.warningCount, "warning"),
-          ]
-            .filter(Boolean)
-            .join(", ")}
-        </p>
-      )}
+      <IssueCount errors={data.errorCount} warnings={data.warningCount} />
     </div>
   );
 }

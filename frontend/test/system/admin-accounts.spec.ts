@@ -160,6 +160,7 @@ test("admin deactivates and reactivates a published, executing account with revo
 
   let publicProjectId = 0;
   let privateProjectId = 0;
+  let scenarioId = 0;
 
   const csrf = async () => {
     await page.request.get("/api/v1/auth/csrf");
@@ -210,7 +211,7 @@ test("admin deactivates and reactivates a published, executing account with revo
       },
     );
     expect(scenarioResp.status()).toBe(201);
-    const scenarioId = ((await scenarioResp.json()) as { id: number }).id;
+    scenarioId = ((await scenarioResp.json()) as { id: number }).id;
     const graphResp = await page.request.put(
       `/api/v1/projects/${privateProjectId}/scenarios/${scenarioId}/graph`,
       {
@@ -384,10 +385,14 @@ test("admin deactivates and reactivates a published, executing account with revo
       await expect(page.getByText(`Public-${suffix}`)).toBeVisible();
       await expect(page.getByText(`Private-${suffix}`)).toBeVisible();
 
-      await page.goto("/history");
-      await expect(page.getByText(`Running-${suffix}`)).toBeVisible();
+      await page.goto(
+        `/projects/${privateProjectId}/scenarios/${scenarioId}/executions`,
+      );
       await expect(
-        page.getByText("Interrupted by account deactivation"),
+        page.getByRole("heading", { level: 1, name: `Running-${suffix}` }),
+      ).toBeVisible();
+      await expect(
+        page.getByText("Interrupted by account deactivation").first(),
       ).toBeVisible();
 
       // The other specs share this database and count every published project.

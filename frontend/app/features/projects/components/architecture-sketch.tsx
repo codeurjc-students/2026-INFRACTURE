@@ -17,6 +17,7 @@ import {
 } from "~/features/scenario-canvas/canvas-pieces";
 import { formatComponentType } from "~/features/scenario-canvas/components/component-icon";
 import Piece from "~/features/scenario-canvas/components/piece";
+import type { PositionDTO } from "~/features/scenario-canvas/model/PositionDTO";
 import type { PublicScenarioGraphDTO } from "~/features/scenario-canvas/model/PublicScenarioGraphDTO";
 import "./architecture-sketch.css";
 
@@ -46,35 +47,47 @@ export function loadLevel(graph: PublicScenarioGraphDTO | null | undefined) {
   return rps > 0 ? 1 : 0;
 }
 
-// Where the drawing puts each component. A thumbnail brings them closer, so the pieces look bigger.
+// A thumbnail brings the pieces closer, so they look bigger.
+function spread({ x, y }: PositionDTO, compact: boolean) {
+  const scale = compact ? 0.68 : 1;
+  return { x: x * scale, y: y * scale };
+}
+
+// Where the drawing puts each component.
 function placed(graph: PublicScenarioGraphDTO, compact: boolean) {
-  const spread = compact ? 0.68 : 1;
   return graph.components.map((component) => ({
     ...component,
-    position: {
-      x: component.position.x * spread,
-      y: component.position.y * spread,
-    },
+    position: spread(component.position, compact),
   }));
 }
 
-const lead = (compact: boolean) => (compact ? 200 : LOAD_LEAD);
+// Where the drawing puts the load: where the user left it or, by default, to the left of its target.
+function loadPlace(graph: PublicScenarioGraphDTO, compact: boolean) {
+  const target = placed(graph, compact).find(
+    ({ key }) => key === graph.workload?.targetKey,
+  );
+  if (!target) return null;
+  const saved = graph.workload?.position;
+  if (saved) return spread(saved, compact);
+  return {
+    x: target.position.x - (compact ? 200 : LOAD_LEAD),
+    y: target.position.y,
+  };
+}
 
 // The drawing's box in board pixels, the same one its viewBox uses.
 export function sketchBox(graph: PublicScenarioGraphDTO, compact = false) {
   const components = placed(graph, compact);
   if (components.length === 0)
     return { minX: 0, minY: 0, width: NODE_WIDTH, height: NODE_HEIGHT };
-  const xs = components.map(({ key, position }) =>
-    key === graph.workload?.targetKey ? position.x - lead(compact) : position.x,
-  );
-  const ys = components.map(({ position }) => position.y);
+  const load = loadPlace(graph, compact);
+  const positions = components.map(({ position }) => position);
+  if (load) positions.push(load);
+  const xs = positions.map(({ x }) => x);
+  const ys = positions.map(({ y }) => y);
   const minX = Math.min(...xs) - PAD;
   const minY = Math.min(...ys) - PAD;
-  const maxX =
-    Math.max(...components.map(({ position }) => position.x)) +
-    NODE_WIDTH +
-    PAD;
+  const maxX = Math.max(...xs) + NODE_WIDTH + PAD;
   const height = compact ? STAGE_HEIGHT : NODE_HEIGHT;
   const maxY = Math.max(...ys) + height + PAD;
   return { minX, minY, width: maxX - minX, height: maxY - minY };
@@ -96,8 +109,9 @@ export function sketchTour(graph: PublicScenarioGraphDTO): {
     (a, b) => b.position.x - a.position.x || a.position.y - b.position.y,
   )[0];
   const [x, y] = first ? middle(first.position) : [0, 0];
+  const load = loadPlace(graph, false);
   return {
-    from: [x - LOAD_LEAD, y],
+    from: load ? middle(load) : [x - LOAD_LEAD, y],
     to: last ? middle(last.position) : [0, 0],
   };
 }
@@ -399,9 +413,6 @@ export default function ArchitectureSketch({
   const uid = useId().replace(/:/g, "");
   const level = Math.max(1, loadLevel(graph));
   const components = useMemo(() => placed(graph, compact), [graph, compact]);
-  const target = components.find(
-    ({ key }) => key === graph.workload?.targetKey,
-  );
   const box = sketchBox(graph, compact);
 
   const wires = useMemo(() => {
@@ -432,21 +443,18 @@ export default function ArchitectureSketch({
       );
     });
     const first = byKey.get(graph.workload?.targetKey ?? "");
-    if (first) {
-      const y = first.position.y + AXIS;
+    const load = loadPlace(graph, compact);
+    if (first && load) {
       list.unshift(
         wire(
           `${uid}-in`,
           LOAD,
           first.key,
+          [load.x + sidesOf("LOAD").right, load.y + AXIS],
           [
-            first.position.x -
-              lead(compact) +
-              PIECE_LEFT +
-              LOAD_PIECE.right * PIECE_SCALE,
-            y,
+            first.position.x + sidesOf(first.type).left,
+            first.position.y + AXIS,
           ],
-          [first.position.x + sidesOf(first.type).left, y],
         ),
       );
     }
@@ -469,7 +477,7 @@ export default function ArchitectureSketch({
     width: PIECE_BOX.width * PIECE_SCALE,
     height: STAGE_HEIGHT,
   };
-  const loadX = target ? target.position.x - lead(compact) : 0;
+  const load = loadPlace(graph, compact);
 
   return (
     <svg
@@ -538,21 +546,21 @@ export default function ArchitectureSketch({
             style={{ transformBox: "fill-box", transformOrigin: "center" }}
           />
         ))}
-      {target && (
+      {load && (
         <g>
           <Piece
             type="LOAD"
             markup={LOAD_PIECE.markup}
             live={live}
-            x={loadX + PIECE_LEFT}
-            y={target.position.y}
+            x={load.x + PIECE_LEFT}
+            y={load.y}
             {...size}
           />
           {!compact && (
             <>
               <text
-                x={loadX + NODE_WIDTH / 2}
-                y={target.position.y + STAGE_HEIGHT + 18}
+                x={load.x + NODE_WIDTH / 2}
+                y={load.y + STAGE_HEIGHT + 18}
                 textAnchor="middle"
                 fill="var(--ink-muted)"
                 fontSize={17}
@@ -562,8 +570,8 @@ export default function ArchitectureSketch({
                 Load
               </text>
               <text
-                x={loadX + NODE_WIDTH / 2}
-                y={target.position.y + STAGE_HEIGHT + 37}
+                x={load.x + NODE_WIDTH / 2}
+                y={load.y + STAGE_HEIGHT + 37}
                 textAnchor="middle"
                 fill="var(--ink-muted)"
                 fontSize={13}

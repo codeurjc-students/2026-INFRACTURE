@@ -162,7 +162,7 @@ describe("public project route", () => {
     ).toBeInTheDocument();
   });
 
-  it("says what changed from one scenario to the next, without anything about its runs", async () => {
+  it("says what each scenario is made of, without anything about its runs", async () => {
     vi.mocked(getPublicProject).mockResolvedValue(publicProject);
     vi.mocked(getAllPublicScenarios).mockResolvedValue([
       scenario(12, "Broken"),
@@ -183,7 +183,7 @@ describe("public project route", () => {
         .getAllByRole("heading", { level: 3 })
         .map((heading) => heading.textContent),
     ).toEqual(["Cold cache", "Warm cache", "Broken"]);
-    expect(table).toHaveTextContent("+ Redis");
+    expect(table).toHaveTextContent("HTTP Service, Redis");
     expect(table).toHaveTextContent("Design unavailable");
     expect(screen.queryByText(/run yet|Last runs/)).not.toBeInTheDocument();
     expect(within(table).queryByRole("button")).not.toBeInTheDocument();

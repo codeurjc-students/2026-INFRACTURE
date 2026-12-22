@@ -1,7 +1,7 @@
 import { describe as group, expect, it } from "vitest";
 
 import { executionEventsUrl } from "~/features/scenario-canvas/api/execution-service";
-import { describe } from "~/features/scenario-canvas/components/execution-activity";
+import { describe } from "~/features/scenario-canvas/event-text";
 import type { ExecutionEventDTO } from "~/features/scenario-canvas/model/ExecutionEventDTO";
 
 function event(fields: Partial<ExecutionEventDTO>): ExecutionEventDTO {
@@ -15,7 +15,7 @@ function event(fields: Partial<ExecutionEventDTO>): ExecutionEventDTO {
   };
 }
 
-group("execution activity", () => {
+group("event text", () => {
   it("says why the experiment stops, with the failure reason when there is one", () => {
     expect(describe(event({ type: "STOP", cause: "TIME_LIMIT" }))).toBe(
       "Time limit reached",
@@ -53,9 +53,9 @@ group("execution activity", () => {
     expect(describe(event({ kind: "STATE", status: "EXITED" }))).toBe(
       "Stopped",
     );
-    expect(
-      describe(event({ kind: "LOG", line: "password=[redacted]" })),
-    ).toBe("password=[redacted]");
+    expect(describe(event({ kind: "LOG", line: "password=[redacted]" }))).toBe(
+      "password=[redacted]",
+    );
   });
 
   it("resumes the stream after a cursor only when there is one", () => {

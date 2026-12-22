@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
+import { runPath } from "~/features/execution-history/components/run-list";
+import { formatComponentType } from "~/features/scenario-canvas/components/component-icon";
 import type { PublicScenarioGraphDTO } from "~/features/scenario-canvas/model/PublicScenarioGraphDTO";
 import type { ProjectDTO } from "../model/ProjectDTO";
 import type { PublicScenarioDetail, ScenarioDetail } from "../project-overview";
-import { changesFrom, composition } from "../scenario-changes";
 import ArchitectureSketch, { LoadMeter } from "./architecture-sketch";
 import EmptyCanvas from "./empty-canvas";
 import ScenarioMenu from "./scenario-menu";
@@ -11,10 +12,23 @@ import { LastRun, RunColumns } from "./scenario-runs";
 
 const COLUMNS = "lg:grid-cols-[13rem_minmax(0,5fr)_minmax(0,4fr)_11rem_2rem]";
 const PUBLIC_COLUMNS = "lg:grid-cols-[13rem_minmax(0,5fr)_minmax(0,4fr)]";
-// Two designs with little in common have no useful list of changes.
-const MOST_CHANGES = 4;
 
-// The scenarios in the order they were created, and what changed from each one to the next.
+// The components of a design, such as "2 × HTTP Service, Redis".
+function composition({ components }: PublicScenarioGraphDTO) {
+  if (components.length === 0) return "Empty canvas";
+  const counts = new Map<string, number>();
+  for (const { type } of components)
+    counts.set(type, (counts.get(type) ?? 0) + 1);
+  return [...counts]
+    .map(([type, count]) =>
+      count === 1
+        ? formatComponentType(type)
+        : `${count}\u00a0×\u00a0${formatComponentType(type)}`,
+    )
+    .join(", ");
+}
+
+// The scenarios in the order they were created, and what each one is made of.
 export default function ScenarioTable({
   project,
   scenarios,
@@ -24,18 +38,22 @@ export default function ScenarioTable({
 }) {
   return (
     <Table scenarios={scenarios} columns={COLUMNS} lastColumn="Last runs">
-      {scenarios.map((detail, i) => (
+      {scenarios.map((detail) => (
         <ScenarioRow
           key={detail.scenario.id}
           detail={detail}
-          previous={i > 0 ? scenarios[i - 1].graph : null}
           to={`/projects/${project.id}/scenarios/${detail.scenario.id}`}
           columns={COLUMNS}
         >
           <div className="col-start-2 flex flex-col gap-2 lg:col-start-4">
-            {detail.runs && <RunColumns runs={detail.runs} />}
             {detail.runs?.[0] ? (
-              <LastRun run={detail.runs[0]} />
+              <Link
+                to={runPath(detail.runs[0])}
+                className="relative -m-1.5 flex w-fit flex-col gap-2 rounded-md p-1.5 no-underline outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-fine:hover:bg-accent"
+              >
+                <RunColumns runs={detail.runs} />
+                <LastRun run={detail.runs[0]} />
+              </Link>
             ) : (
               <span className="type-small text-muted-foreground">
                 {detail.runs ? "Not run yet" : "Runs unavailable"}
@@ -63,11 +81,10 @@ export function PublicScenarioTable({
 }) {
   return (
     <Table scenarios={scenarios} columns={PUBLIC_COLUMNS}>
-      {scenarios.map((detail, i) => (
+      {scenarios.map((detail) => (
         <ScenarioRow
           key={detail.scenario.id}
           detail={detail}
-          previous={i > 0 ? scenarios[i - 1].graph : null}
           to={`/discover/${projectId}/scenarios/${detail.scenario.id}`}
           columns={PUBLIC_COLUMNS}
         />
@@ -98,9 +115,7 @@ function Table({
             ? "1 scenario"
             : `${scenarios.length} scenarios`}
         </span>
-        <span className="truncate">
-          {scenarios.length > 1 ? "Changed from the one above" : "Made of"}
-        </span>
+        <span>Made of</span>
         {lastColumn && <span>{lastColumn}</span>}
       </div>
       <ul aria-label="Scenarios">{children}</ul>
@@ -110,14 +125,11 @@ function Table({
 
 function ScenarioRow({
   detail: { scenario, graph },
-  previous,
   to,
   columns,
   children,
 }: {
   detail: PublicScenarioDetail;
-  // The design in the row above; the first row has none.
-  previous: PublicScenarioGraphDTO | null;
   to: string;
   columns: string;
   // The cells only the owner has.
@@ -164,35 +176,10 @@ function ScenarioRow({
           <LoadMeter graph={graph} className="pt-1 text-muted-foreground" />
         )}
       </div>
-      <div className="col-start-2 min-w-0 type-body lg:col-start-3">
-        <Changes graph={graph} previous={previous} />
-      </div>
+      <p className="col-start-2 min-w-0 type-body text-pretty text-muted-foreground lg:col-start-3">
+        {graph ? composition(graph) : "Design unavailable"}
+      </p>
       {children}
     </li>
-  );
-}
-
-function Changes({
-  graph,
-  previous,
-}: {
-  graph: PublicScenarioGraphDTO | null;
-  previous: PublicScenarioGraphDTO | null;
-}) {
-  if (!graph) {
-    return <p className="text-muted-foreground">Design unavailable</p>;
-  }
-  const changes = previous ? changesFrom(previous, graph) : [];
-  if (changes.length === 0 || changes.length > MOST_CHANGES) {
-    return (
-      <p className="text-pretty text-muted-foreground">{composition(graph)}</p>
-    );
-  }
-  return (
-    <ul className="flex flex-col gap-0.5">
-      {changes.map((change) => (
-        <li key={change}>{change}</li>
-      ))}
-    </ul>
   );
 }

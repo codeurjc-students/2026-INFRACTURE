@@ -1,19 +1,50 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { createRoutesStub } from "react-router";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ExecutionSummaryDTO } from "~/features/execution-history/model/ExecutionSummaryDTO";
+import { getProject } from "~/features/projects/api/project-service";
+import { getScenario } from "~/features/projects/api/scenario-service";
 import type { ExecutionDTO } from "~/features/scenario-canvas/model/ExecutionDTO";
+import type { ExecutionEventDTO } from "~/features/scenario-canvas/model/ExecutionEventDTO";
 import ExecutionDetailRoute, {
   ErrorBoundary,
   clientLoader,
 } from "~/routes/execution-detail";
+import LiveRunRoute, { clientLoader as liveLoader } from "~/routes/live-run";
+import ScenarioRunsRoute, {
+  clientLoader as runsLoader,
+} from "~/routes/scenario-runs";
 import { HttpError } from "~/shared/api/api-fetch";
 
-const { getExecutionDetail, getExecutionEventPage, getExecutionMetrics } =
-  vi.hoisted(() => ({
-    getExecutionDetail: vi.fn(),
-    getExecutionEventPage: vi.fn(),
-    getExecutionMetrics: vi.fn(),
-  }));
+const {
+  getExecutionDetail,
+  getExecutionHistory,
+  getFinishedRuns,
+  getNeighbourRuns,
+  getExecutionEventPage,
+  getExecutionMetrics,
+  getCurrentExecution,
+  stopExecution,
+} = vi.hoisted(() => ({
+  getExecutionDetail: vi.fn(),
+  getExecutionHistory: vi.fn(),
+  getFinishedRuns: vi.fn(),
+  getCurrentExecution: vi.fn(),
+  stopExecution: vi.fn(),
+  getNeighbourRuns: vi.fn(),
+  getExecutionEventPage: vi.fn(),
+  getExecutionMetrics: vi.fn(),
+}));
+
+vi.mock("~/features/projects/api/project-service");
+vi.mock("~/features/projects/api/scenario-service");
 
 vi.mock(
   "~/features/execution-history/api/execution-history-service",
@@ -25,6 +56,9 @@ vi.mock(
     return {
       ...actual,
       getExecutionDetail,
+      getExecutionHistory,
+      getFinishedRuns,
+      getNeighbourRuns,
       getExecutionEventPage,
     };
   },
@@ -40,6 +74,8 @@ vi.mock(
     return {
       ...actual,
       getExecutionMetrics,
+      getCurrentExecution,
+      stopExecution,
     };
   },
 );
@@ -128,256 +164,609 @@ function detail(overrides: Partial<ExecutionDTO> = {}): ExecutionDTO {
   };
 }
 
-function renderDetail() {
+const START = Date.parse("2026-11-21T10:00:00Z");
+const at = (second: number) => new Date(START + second * 1000).toISOString();
+
+// Requests come in from the start; from second 60 the database gets slower and the API fails.
+function metricsPage(seconds: number[], hasMore = false) {
+  const component = (key: string, name: string) => ({
+    key,
+    name,
+    cpuLimitPercent: 50,
+    memoryLimitBytes: 100 * 1024 * 1024,
+    counters:
+      key === ORDERS_KEY
+        ? [
+            { name: "requests", kind: "COUNTER", unit: null },
+            { name: "database_queries", kind: "COUNTER", unit: null },
+          ]
+        : [],
+  });
+  return {
+    source: "DOCKER_STATS",
+    cpuUnit: "PERCENT_OF_ONE_CORE",
+    memoryUnit: "BYTES",
+    intervalSeconds: 5,
+    capturing: false,
+    hasMore,
+    nextAfter: seconds.at(-1) ?? 0,
+    components: [component(ORDERS_KEY, "orders-api"), component(DB_KEY, "orders-db")],
+    samples: seconds.flatMap((second) => [
+      {
+        id: second,
+        componentKey: ORDERS_KEY,
+        at: at(second),
+        cpuPercent: 10,
+        memoryBytes: 40 * 1024 * 1024,
+        counters: {
+          requests: second * 10,
+          errors: Math.max(0, second - 60),
+          database_queries: second * 5,
+        },
+      },
+      {
+        id: second + 1,
+        componentKey: DB_KEY,
+        at: at(second),
+        cpuPercent: 20,
+        memoryBytes: (second > 60 ? 95 : 30) * 1024 * 1024,
+        counters: {},
+      },
+    ]),
+  };
+}
+
+const everyFive = (from: number, to: number) =>
+  Array.from({ length: (to - from) / 5 + 1 }, (_, i) => from + i * 5);
+
+const event = (
+  id: number,
+  second: number,
+  rest: Partial<ExecutionEventDTO>,
+): ExecutionEventDTO => ({
+  id,
+  executionId: 42,
+  componentKey: null,
+  kind: "EVENT",
+  at: at(second),
+  ...rest,
+});
+
+const FAILURE = [
+  event(1, 0, { type: "PHASE", phase: "RESERVED" }),
+  event(2, 8, { kind: "STATE", componentKey: DB_KEY, status: "HEALTHY" }),
+  event(3, 9, { kind: "STATE", componentKey: ORDERS_KEY, status: "HEALTHY" }),
+  event(4, 10, { type: "PHASE", phase: "RUNNING" }),
+  event(5, 90, { kind: "STATE", componentKey: DB_KEY, status: "EXITED" }),
+  event(6, 91, { type: "STOP", cause: "FAILURE", reason: "orders-db exited" }),
+];
+
+const LOGS = [
+  event(7, 20, { kind: "LOG", componentKey: DB_KEY, line: "ready to accept connections" }),
+  event(8, 21, { kind: "LOG", componentKey: ORDERS_KEY, line: "Started DemoApplication" }),
+];
+
+const failed: Partial<ExecutionDTO> = {
+  stopCause: "FAILURE",
+  outcome: "FAILED",
+  failureReason: "orders-db exited",
+  interruptedAt: null,
+  interruptedPhase: null,
+  durationSeconds: 100,
+  components: detail().components.map((component) => ({
+    ...component,
+    status: component.key === DB_KEY ? "EXITED" : "HEALTHY",
+  })),
+  evidence: {
+    logs: { retentionDays: 7, expiredAt: null },
+    events: { retentionDays: 30, expiredAt: null },
+    metrics: { retentionDays: 30, expiredAt: null },
+  },
+};
+
+function eventPage(items: ExecutionEventDTO[], hasMore = false) {
+  return {
+    items,
+    hasMore,
+    nextAfter: items.at(-1)?.id ?? 0,
+    expiredAt: null,
+    retentionDays: 30,
+  };
+}
+
+function summary(id: number, overrides: Partial<ExecutionSummaryDTO> = {}) {
+  return {
+    ...detail(),
+    id,
+    projectName: "Shop",
+    createdAt: at(-id * 60),
+    outcome: "COMPLETED",
+    stopCause: "STOP_REQUESTED",
+    ...overrides,
+  } as ExecutionSummaryDTO;
+}
+
+function runsPage(content: ExecutionSummaryDTO[], total = content.length, number = 0) {
+  return {
+    content,
+    page: { size: 10, number, totalElements: total, totalPages: Math.ceil(total / 10) },
+  };
+}
+
+const finished = (
+  page: ReturnType<typeof runsPage>,
+  live: ExecutionSummaryDTO | null = null,
+) => ({ page, live });
+
+const runList = () =>
+  within(screen.getByRole("navigation", { name: "Runs of this scenario" }));
+
+function renderDetail(path = "/projects/1/scenarios/2/executions/42") {
   const Stub = createRoutesStub([
     {
       path: "/projects/:projectId/scenarios/:scenarioId/executions/:executionId",
-      Component: ExecutionDetailRoute,
+      Component: ExecutionDetailRoute as never,
       ErrorBoundary,
       loader: clientLoader as never,
     },
+    {
+      path: "/projects/:projectId/scenarios/:scenarioId/executions",
+      Component: ScenarioRunsRoute as never,
+      loader: runsLoader as never,
+    },
+    {
+      path: "/projects/:projectId/scenarios/:scenarioId/live",
+      Component: LiveRunRoute as never,
+      loader: liveLoader as never,
+    },
+    {
+      path: "/projects/:projectId/scenarios/:scenarioId",
+      Component: () => <p>Design page</p>,
+    },
   ]);
-  return render(<Stub initialEntries={["/projects/1/scenarios/2/executions/42"]} />);
+  return render(<Stub initialEntries={[path]} />);
 }
+
+const board = () => screen.getByRole("list", { name: "Connections" });
+const table = () => within(screen.getByRole("table", { name: "Components" }));
+const row = (name: string) => table().getByRole("row", { name: new RegExp(`^${name}`) });
+const openPiece = async (name: string) =>
+  fireEvent.click(
+    within(await screen.findByRole("table", { name: "Components" })).getByRole("button", {
+      name: new RegExp(`^${name}`),
+    }),
+  );
+const timeline = () => screen.getByRole("slider", { name: "Moment of the run" });
 
 describe("ExecutionDetailRoute", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-  });
-
-  afterEach(() => {
-    cleanup();
-  });
-
-  it("renders immutable snapshot, incomplete workload, expired logs vs available events, and retries errors", async () => {
-    getExecutionDetail.mockResolvedValueOnce(detail());
+    vi.mocked(getProject).mockResolvedValue({ id: 1, name: "Shop" } as never);
+    vi.mocked(getScenario).mockResolvedValue({
+      id: 2,
+      name: "Frozen orders scenario",
+    } as never);
+    getFinishedRuns.mockResolvedValue(finished(runsPage([summary(42)])));
+    getNeighbourRuns.mockResolvedValue({});
+    getExecutionDetail.mockResolvedValue(detail(failed));
     getExecutionEventPage.mockImplementation(
-      (_p: string, _s: string, _e: number, category: string, after: number) => {
-        if (category === "LOGS") {
-          return Promise.resolve({
-            items: [],
-            hasMore: false,
-            nextAfter: 0,
-            expiredAt: "2026-11-28T10:02:10Z",
-            retentionDays: 7,
-          });
-        }
-        if (after === 0) {
-          return Promise.resolve({
-            items: [
-              {
-                id: 1,
-                executionId: 42,
-                componentKey: null,
-                kind: "EVENT",
-                at: "2026-11-21T10:00:00Z",
-                type: "PHASE",
-                phase: "RESERVED",
-              },
-            ],
-            hasMore: true,
-            nextAfter: 1,
-            expiredAt: null,
-            retentionDays: 30,
-          });
-        }
-        return Promise.reject(new Error("temporary failure"));
-      },
+      (_p: string, _s: string, _e: number, category: string) =>
+        Promise.resolve(eventPage(category === "LOGS" ? LOGS : FAILURE)),
     );
-    getExecutionMetrics.mockResolvedValueOnce({
-      source: "DOCKER_STATS",
-      cpuUnit: "PERCENT_OF_ONE_CORE",
-      memoryUnit: "BYTES",
-      intervalSeconds: 5,
-      capturing: false,
-      hasMore: false,
-      nextAfter: 10,
-      components: [
-        {
-          key: ORDERS_KEY,
-          name: "orders-api",
-          cpuLimitPercent: 50,
-          memoryLimitBytes: 384 * 1024 * 1024,
-          counters: [{ name: "errors", kind: "COUNTER", unit: null }],
-        },
-      ],
-      samples: [
-        {
-          id: 10,
-          componentKey: ORDERS_KEY,
-          at: "2026-11-21T10:01:00Z",
-          cpuPercent: 0,
-          memoryBytes: 64 * 1024 * 1024,
-          counters: { errors: 0 },
-        },
-      ],
-    });
+    getExecutionMetrics.mockResolvedValue(metricsPage(everyFive(10, 90)));
+  });
 
+  it("shows the run inside its scenario, without a way to run it from there", async () => {
     renderDetail();
 
     expect(
       await screen.findByRole("heading", { name: "Frozen orders scenario" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Interrupted by restart")).toBeInTheDocument();
+    const views = within(
+      screen.getByRole("navigation", { name: "Scenario views" }),
+    );
+    expect(views.getByRole("link", { name: "Runs" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(views.getByRole("link", { name: "Design" })).toHaveAttribute(
+      "href",
+      "/projects/1/scenarios/2",
+    );
     expect(
-      screen.getByText(/Incomplete load: stopped before its full configured duration/i),
-    ).toBeInTheDocument();
-    expect(screen.getByText("infracture/demo-app:0.1.0")).toBeInTheDocument();
-    expect(screen.getByText("database")).toBeInTheDocument();
-
-    // Logs expired banner is shown while events remain available.
-    expect(await screen.findByText(/^Logs expired on/)).toBeInTheDocument();
-    expect(
-      await screen.findByText("Run reserved the scenario"),
-    ).toBeInTheDocument();
-
-    // Loading next events page fails and offers retry while preserving prior event.
-    fireEvent.click(screen.getByRole("button", { name: "Load more events" }));
-    expect(await screen.findByText("Could not load events")).toBeInTheDocument();
-    expect(screen.getByText("Run reserved the scenario")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+      screen.queryByRole("button", { name: "Run" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Failed", { selector: "p span" })).toBeVisible();
+    expect(screen.getByText("orders-db exited")).toBeVisible();
+    expect(screen.getByText("after 1 m 40 s")).toBeVisible();
   });
 
-  it("distinguishes expired events and metrics from never-collected evidence", async () => {
-    getExecutionDetail.mockResolvedValueOnce(
+  it("says what went through every connection, in total and at one moment", async () => {
+    renderDetail();
+
+    await screen.findByRole("list", { name: "Connections" });
+    // The load knows what it sent; the components, what they had counted at the last reading.
+    expect(board()).toHaveTextContent("Load to orders-api: 120 requests");
+    expect(board()).toHaveTextContent("orders-api to orders-db: 450 queries");
+
+    fireEvent.change(timeline(), { target: { value: "50" } });
+
+    expect(board()).toHaveTextContent("Load to orders-api: 10/s requests");
+    expect(board()).toHaveTextContent("orders-api to orders-db: 5/s queries");
+    expect(screen.getByText(/^At 0:50/)).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: "See the whole run" }));
+    expect(board()).toHaveTextContent("Load to orders-api: 120 requests");
+    expect(screen.getByText(/^Totals of the whole run.*read at 1:30/)).toBeVisible();
+  });
+
+  it("keeps what is known when the backend could not read the counters", async () => {
+    const page = metricsPage(everyFive(10, 90));
+    getExecutionMetrics.mockResolvedValue({
+      ...page,
+      samples: page.samples.map((sample) => ({ ...sample, counters: {} })),
+    });
+    renderDetail();
+
+    expect(
+      await screen.findByText(/^No request counts were read in this run/),
+    ).toBeVisible();
+    expect(board()).toHaveTextContent(
+      `Load to orders-api: ${detail().workload!.summary!.requests} requests`,
+    );
+    expect(row("orders-api")).toHaveTextContent("20%");
+    expect(row("orders-api")).not.toHaveTextContent("requests");
+    await openPiece("orders-api");
+    expect(screen.getByRole("button", { name: "CPU used up to 20%" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Database queries/ })).not.toBeInTheDocument();
+  });
+
+  it("marks a component that stopped although the run went on without it", async () => {
+    getExecutionDetail.mockResolvedValue(
+      detail({ ...failed, outcome: "COMPLETED", stopCause: "STOP_REQUESTED" }),
+    );
+    getExecutionEventPage.mockResolvedValue(
+      eventPage([
+        event(1, 40, { kind: "STATE", componentKey: DB_KEY, status: "EXITED" }),
+        event(2, 91, { type: "STOP", cause: "STOP_REQUESTED" }),
+      ]),
+    );
+    renderDetail();
+
+    expect(await screen.findByText("orders-db stopped")).toBeVisible();
+    expect(screen.getByText("Stop requested")).toBeVisible();
+  });
+
+  it("opens a component with its readings, its setup and its own logs, and goes back", async () => {
+    renderDetail();
+
+    await openPiece("orders-db");
+
+    expect(
+      screen.getByRole("heading", { level: 2, name: "orders-db" }),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Memory used up to 95%" })).toBeVisible();
+    expect(await screen.findByText("ready to accept connections")).toBeVisible();
+    expect(screen.queryByText("Started DemoApplication")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "All components" }));
+    await openPiece("orders-api");
+    expect(screen.getByText("infracture/demo-app:0.1.0")).toBeVisible();
+    expect(screen.getByText("responseDelayMs")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Database queries 450" }));
+    expect(
+      screen.getByRole("region", { name: "Along the run" }),
+    ).toHaveTextContent("orders-api: database queries per second 450 in total");
+  });
+
+  it("compares every component in one table, and draws the figure that is pressed", async () => {
+    renderDetail();
+    const chart = await screen.findByRole("region", { name: "Along the run" });
+    expect(chart).toHaveTextContent("Load: requests per second 120 in total");
+    expect(row("orders-api")).toHaveTextContent("30 failed");
+    expect(row("orders-api")).toHaveTextContent("450 queries");
+    expect(row("orders-db")).toHaveTextContent("None");
+
+    const memory = within(row("orders-db")).getAllByRole("button", { name: /95%/ })[0];
+    fireEvent.click(memory);
+    expect(memory).toHaveAttribute("aria-pressed", "true");
+    expect(chart).toHaveTextContent("orders-db: memory used up to 95%");
+
+    fireEvent.change(timeline(), { target: { value: "50" } });
+    expect(row("orders-api")).toHaveTextContent("5/s queries");
+    expect(row("orders-api")).toHaveTextContent("None");
+    expect(chart).toHaveTextContent("orders-db: memory used 30%");
+
+    fireEvent.click(screen.getByRole("button", { name: "Back to the load" }));
+    expect(chart).toHaveTextContent("Load: requests per second 10/s");
+  });
+
+  it("starts with the processor of the first component when there was no load", async () => {
+    getExecutionDetail.mockResolvedValue(detail({ ...failed, workload: null }));
+    renderDetail();
+
+    const chart = await screen.findByRole("region", { name: "Along the run" });
+    expect(chart).toHaveTextContent("orders-api: CPU used up to 20%");
+    expect(table().queryByRole("row", { name: /^Load/ })).not.toBeInTheDocument();
+    fireEvent.click(within(row("orders-db")).getAllByRole("button", { name: /95%/ })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Back to the first chart" }));
+    expect(chart).toHaveTextContent("orders-api: CPU used");
+  });
+
+  it("says first what stands out, and takes to the measure that shows it", async () => {
+    renderDetail();
+    const found = within(await screen.findByRole("list", { name: "What stands out" }));
+    // Why it ended is already in the title.
+    expect(found.queryByText("orders-db stopped")).not.toBeInTheDocument();
+
+    fireEvent.click(found.getByRole("button", { name: "orders-db reached 95% of its memory" }));
+    expect(
+      screen.getByRole("region", { name: "Along the run" }),
+    ).toHaveTextContent("orders-db: memory used");
+  });
+
+  it("opens the load with what it measured and how it was set", async () => {
+    const { workload } = detail();
+    const read = { requests: 90, failedRequests: 4, averageLatencyMs: 11, p95LatencyMs: 20 };
+    getExecutionDetail.mockResolvedValue(
+      detail({
+        ...failed,
+        workload: { ...workload!, summary: { ...workload!.summary!, operations: { READ: read } } },
+      }),
+    );
+    renderDetail();
+
+    await openPiece("Load");
+
+    expect(
+      screen.getByText("It stopped before its full duration."),
+    ).toBeVisible();
+    expect(screen.getByText("Not sent in time")).toBeVisible();
+    expect(screen.getByRole("row", { name: "Read 90 4 11 ms 20 ms" })).toBeVisible();
+    expect(screen.getByText("Constant HTTP")).toBeVisible();
+    expect(screen.getByText("Seed")).toBeVisible();
+  });
+
+  it("goes to the moment of an event, and to where the failure began", async () => {
+    renderDetail();
+
+    fireEvent.click(await screen.findByRole("button", { name: "What happened" }));
+    fireEvent.click(screen.getByRole("button", { name: /Every component is healthy/ }));
+    expect(timeline()).toHaveValue("10");
+
+    fireEvent.click(screen.getByRole("button", { name: "Go to the failure" }));
+    expect(Number((timeline() as HTMLInputElement).value)).toBeGreaterThan(30);
+    expect(Number((timeline() as HTMLInputElement).value)).toBeLessThan(90);
+  });
+
+  it("plays the run at the chosen speed up to the end", async () => {
+    renderDetail();
+    const play = await screen.findByRole("button", { name: "Play" });
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "10×" }));
+      fireEvent.click(play);
+      expect(screen.getByRole("button", { name: "Pause" })).toBeVisible();
+      act(() => vi.advanceTimersByTime(3_000));
+      expect(Number((timeline() as HTMLInputElement).value)).toBeCloseTo(30, 0);
+      act(() => vi.advanceTimersByTime(30_000));
+      expect(screen.getByText(/^At 1:40/)).toBeVisible();
+      expect(screen.getByRole("button", { name: "Play" })).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("opens the list of runs on request and goes from one to another keeping the component", async () => {
+    getFinishedRuns.mockResolvedValue(
+      finished(
+        runsPage([summary(41), summary(42), summary(43, { failureReason: "It broke" })]),
+      ),
+    );
+    getNeighbourRuns.mockResolvedValue({ older: summary(43) });
+    renderDetail();
+
+    await openPiece("orders-db");
+    expect(
+      screen.queryByRole("navigation", { name: "Runs of this scenario" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show the runs" }));
+    const list = runList();
+    expect(screen.getByRole("button", { name: "Newer run" })).toBeDisabled();
+    expect(list.getAllByRole("link")).toHaveLength(3);
+    expect(list.getByRole("link", { name: /It broke/ })).toHaveAttribute(
+      "href",
+      "/projects/1/scenarios/2/executions/43",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Older run" }));
+    await waitFor(() =>
+      expect(getExecutionDetail).toHaveBeenLastCalledWith("1", "2", "43"),
+    );
+    expect(
+      screen.getByRole("heading", { level: 2, name: "orders-db" }),
+    ).toBeVisible();
+  });
+
+  it("loads ten runs at a time and keeps them when the next ones fail", async () => {
+    const run = (i: number) => summary(41 + i);
+    const live = summary(50, { phase: "RUNNING", outcome: null, stopCause: null });
+    getFinishedRuns.mockResolvedValue(
+      finished(runsPage(Array.from({ length: 10 }, (_, i) => run(i)), 12), live),
+    );
+    renderDetail();
+    fireEvent.click(await screen.findByRole("button", { name: "Show the runs" }));
+    const list = runList();
+    expect(list.getAllByRole("link")).toHaveLength(10);
+
+    getExecutionHistory.mockRejectedValueOnce(new Error("network down"));
+    fireEvent.click(list.getByRole("button", { name: "More results" }));
+    expect(await list.findByText("Could not load more runs")).toBeVisible();
+    expect(list.getAllByRole("link")).toHaveLength(10);
+
+    getExecutionHistory.mockResolvedValueOnce(runsPage([run(10), run(11)], 12, 1));
+    fireEvent.click(list.getByRole("button", { name: "Try again" }));
+    expect(await list.findByText("Showing 12 of 12")).toBeVisible();
+    // The one going on is not in the list, but it has its own view.
+    expect(getExecutionHistory).toHaveBeenLastCalledWith(
+      { scenarioId: 2, to: live.createdAt },
+      1,
+    );
+    expect(screen.getByRole("link", { name: "Live" })).toHaveAttribute(
+      "href",
+      "/projects/1/scenarios/2/live",
+    );
+  });
+
+  it("lists only the failed runs on request, and says when there are none", async () => {
+    getFinishedRuns.mockResolvedValue(finished(runsPage([summary(41), summary(42)])));
+    renderDetail();
+    fireEvent.click(await screen.findByRole("button", { name: "Show the runs" }));
+    const list = runList();
+
+    getExecutionHistory.mockRejectedValueOnce(new Error("network down"));
+    fireEvent.click(list.getByRole("button", { name: "Failed" }));
+    expect(await list.findByText("The runs could not be loaded")).toBeVisible();
+
+    getExecutionHistory.mockResolvedValueOnce(runsPage([]));
+    fireEvent.click(list.getByRole("button", { name: "Try again" }));
+    expect(
+      await list.findByText("No run of this scenario has failed."),
+    ).toBeVisible();
+    expect(getExecutionHistory).toHaveBeenLastCalledWith(
+      { scenarioId: 2, result: "FAILED" },
+      0,
+    );
+
+    fireEvent.click(list.getByRole("button", { name: "All" }));
+    expect(list.getAllByRole("link")).toHaveLength(2);
+  });
+
+  it("shows the run even when the other runs cannot be loaded", async () => {
+    getFinishedRuns.mockRejectedValue(new Error("network down"));
+    getNeighbourRuns.mockRejectedValue(new Error("network down"));
+    renderDetail();
+    fireEvent.click(await screen.findByRole("button", { name: "Show the runs" }));
+
+    expect(runList().getByText("The runs could not be loaded")).toBeVisible();
+    expect(board()).toBeVisible();
+    expect(screen.getByRole("button", { name: "Older run" })).toBeDisabled();
+  });
+
+  it("fills the window and leaves with Escape", async () => {
+    renderDetail();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Full screen" }));
+    expect(
+      screen.getByRole("button", { name: "Leave full screen" }),
+    ).toBeVisible();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.getByRole("button", { name: "Full screen" })).toBeVisible();
+  });
+
+  it("keeps the design when the evidence expired, and says so without an error", async () => {
+    getExecutionDetail.mockResolvedValue(
       detail({
         workload: null,
         evidence: {
-          logs: { retentionDays: 7, expiredAt: null },
+          logs: { retentionDays: 7, expiredAt: "2026-11-28T10:02:10Z" },
           events: { retentionDays: 30, expiredAt: "2026-12-21T10:02:10Z" },
           metrics: { retentionDays: 30, expiredAt: "2026-12-21T10:02:10Z" },
         },
       }),
     );
-    getExecutionEventPage.mockImplementation(
-      (_p: string, _s: string, _e: number, category: string) =>
-        Promise.resolve({
-          items: [],
-          hasMore: false,
-          nextAfter: 0,
-          expiredAt: category === "EVENTS" ? "2026-12-21T10:02:10Z" : null,
-          retentionDays: category === "LOGS" ? 7 : 30,
-        }),
-    );
-    getExecutionMetrics.mockResolvedValueOnce({
-      source: "DOCKER_STATS",
-      cpuUnit: "PERCENT_OF_ONE_CORE",
-      memoryUnit: "BYTES",
-      intervalSeconds: 5,
-      capturing: false,
-      hasMore: false,
-      nextAfter: 0,
-      components: [],
-      samples: [],
-    });
-
+    getExecutionEventPage.mockResolvedValue(eventPage([]));
+    getExecutionMetrics.mockResolvedValue({ ...metricsPage([]), components: [] });
     renderDetail();
 
-    expect(await screen.findByText(/^Events expired on/)).toBeInTheDocument();
-    expect(screen.getByText(/^Metrics expired on/)).toBeInTheDocument();
     expect(
-      await screen.findByText("No logs were collected for this execution."),
-    ).toBeInTheDocument();
+      await screen.findByText("Metrics are kept 30 days, and these are gone."),
+    ).toBeVisible();
     expect(screen.getAllByText("Status expired")).toHaveLength(2);
-    // Snapshot remains completely intact after expiration.
-    expect(screen.getByText("Frozen orders scenario")).toBeInTheDocument();
+    expect(board()).toHaveTextContent("orders-api to orders-db: queries");
+    expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "What happened" }));
+    expect(
+      screen.getByText("Events are kept 30 days, and these are gone."),
+    ).toBeVisible();
+    expect(
+      screen.getByText("Logs are kept 7 days, and these are gone."),
+    ).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("offers to try again when the readings or the logs could not be loaded", async () => {
+    getExecutionMetrics.mockRejectedValueOnce(new Error("offline"));
+    let logs = 0;
+    getExecutionEventPage.mockImplementation(
+      (_p: string, _s: string, _e: number, category: string, after: number) => {
+        if (category === "EVENTS") return Promise.resolve(eventPage(FAILURE));
+        logs += 1;
+        if (logs === 1) return Promise.resolve(eventPage([LOGS[0]], true));
+        if (logs === 2) return Promise.reject(new Error("offline"));
+        expect(after).toBe(LOGS[0].id);
+        return Promise.resolve(eventPage([LOGS[1]]));
+      },
+    );
+    renderDetail();
+
+    expect(
+      await screen.findByText("Some readings or events could not be loaded"),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() =>
+      expect(board()).toHaveTextContent("orders-api to orders-db: 450 queries"),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "What happened" }));
+    expect(getExecutionEventPage).not.toHaveBeenCalledWith(
+      "1", "2", 42, "LOGS", 0, 200,
+    );
+    fireEvent.click(screen.getByRole("checkbox", { name: "Logs" }));
+    expect(
+      await screen.findByText("The logs could not be loaded"),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    const log = await screen.findByText("Started DemoApplication");
+    expect(
+      log.compareDocumentPosition(screen.getByText("The run failed")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.getAllByText("ready to accept connections")).toHaveLength(1);
+  });
+
+  it("explains a restart, a failed cleanup and an old name", async () => {
+    vi.mocked(getScenario).mockResolvedValue({ id: 2, name: "Renamed" } as never);
+    getExecutionDetail.mockResolvedValue(
+      detail({ cleanupFailures: 2, cleanupError: "The volume is in use" }),
+    );
+    renderDetail();
+
+    expect(
+      await screen.findByText("The scenario was called Frozen orders scenario then."),
+    ).toBeVisible();
+    expect(screen.getByText(/^The backend restarted on .* while it was running\.$/)).toBeVisible();
+    expect(screen.getByText("The cleanup failed 2 times")).toBeVisible();
   });
 
   it("labels a run stopped by account deactivation without a restart notice", async () => {
-    getExecutionDetail.mockResolvedValueOnce(
+    getExecutionDetail.mockResolvedValue(
       detail({
         stopCause: "ACCOUNT_DEACTIVATED",
         interruptedAt: null,
         interruptedPhase: null,
-        workload: null,
       }),
     );
-    getExecutionEventPage.mockResolvedValue({
-      items: [],
-      hasMore: false,
-      nextAfter: 0,
-      expiredAt: null,
-      retentionDays: 30,
-    });
-    getExecutionMetrics.mockResolvedValueOnce({
-      source: "DOCKER_STATS",
-      cpuUnit: "PERCENT_OF_ONE_CORE",
-      memoryUnit: "BYTES",
-      intervalSeconds: 5,
-      capturing: false,
-      hasMore: false,
-      nextAfter: 0,
-      components: [],
-      samples: [],
-    });
-
     renderDetail();
 
     expect(
       await screen.findByText("Interrupted by account deactivation"),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByText(/Interrupted by a backend restart/),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/The backend restarted/)).not.toBeInTheDocument();
   });
 
-  it("offers a Try again button when metrics fail to load and recovers on retry", async () => {
-    getExecutionDetail.mockResolvedValueOnce(
-      detail({
-        evidence: {
-          logs: { retentionDays: 7, expiredAt: null },
-          events: { retentionDays: 30, expiredAt: null },
-          metrics: { retentionDays: 30, expiredAt: null },
-        },
-      }),
-    );
-    getExecutionEventPage.mockResolvedValue({
-      items: [],
-      hasMore: false,
-      nextAfter: 0,
-      expiredAt: null,
-      retentionDays: 30,
-    });
-    getExecutionMetrics
-      .mockRejectedValueOnce(new Error("metrics unavailable"))
-      .mockResolvedValueOnce({
-        source: "DOCKER_STATS",
-        cpuUnit: "PERCENT_OF_ONE_CORE",
-        memoryUnit: "BYTES",
-        intervalSeconds: 5,
-        capturing: false,
-        hasMore: false,
-        nextAfter: 10,
-        components: [
-          {
-            key: ORDERS_KEY,
-            name: "orders-api",
-            cpuLimitPercent: 50,
-            memoryLimitBytes: 384 * 1024 * 1024,
-            counters: [],
-          },
-        ],
-        samples: [
-          {
-            id: 10,
-            componentKey: ORDERS_KEY,
-            at: "2026-11-21T10:01:00Z",
-            cpuPercent: 4.5,
-            memoryBytes: 64 * 1024 * 1024,
-            counters: {},
-          },
-        ],
-      });
-
-    renderDetail();
-
-    expect(await screen.findByText("Could not load metrics")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByText(/Latest 4\.5%/)).toBeInTheDocument();
-  });
-
-  it("links execution 404 errors back to history", async () => {
-    getExecutionDetail.mockRejectedValueOnce(new HttpError(404, "Not found"));
+  it("links execution 404 errors to the projects", async () => {
+    getExecutionDetail.mockRejectedValue(new HttpError(404, "Not found"));
 
     renderDetail();
 
@@ -385,7 +774,160 @@ describe("ExecutionDetailRoute", () => {
       await screen.findByRole("heading", { name: "Execution not found" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Back to history" }),
-    ).toHaveAttribute("href", "/history");
+      screen.getByRole("link", { name: "Go to your projects" }),
+    ).toHaveAttribute("href", "/projects");
+  });
+});
+
+describe("ScenarioRunsRoute", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(getProject).mockResolvedValue({ id: 1, name: "Shop" } as never);
+    vi.mocked(getScenario).mockResolvedValue({ id: 2, name: "Checkout" } as never);
+  });
+
+  it("opens the last run that ended, and not the one going on", async () => {
+    getFinishedRuns.mockResolvedValue(
+      finished(runsPage([summary(42)]), summary(43, { phase: "RUNNING" })),
+    );
+    getNeighbourRuns.mockResolvedValue({});
+    getExecutionDetail.mockResolvedValue(detail(failed));
+    getExecutionEventPage.mockResolvedValue(eventPage([]));
+    getExecutionMetrics.mockResolvedValue(metricsPage([]));
+    renderDetail("/projects/1/scenarios/2/executions");
+
+    await screen.findByRole("list", { name: "Connections" });
+    expect(getExecutionDetail).toHaveBeenCalledWith("1", "2", "42");
+  });
+
+  it("points to the design when the scenario has never run", async () => {
+    getFinishedRuns.mockResolvedValue(finished(runsPage([])));
+    renderDetail("/projects/1/scenarios/2/executions");
+
+    expect(
+      await screen.findByRole("heading", { name: "This scenario has not run yet" }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "Open the design" }),
+    ).toHaveAttribute("href", "/projects/1/scenarios/2");
+  });
+});
+
+describe("LiveRunRoute", () => {
+  const LIVE = "/projects/1/scenarios/2/live";
+  const running = detail({
+    phase: "RUNNING",
+    stopCause: null,
+    outcome: null,
+    interruptedAt: null,
+    interruptedPhase: null,
+    releasedAt: null,
+    durationSeconds: 30,
+    workload: {
+      ...detail().workload!,
+      summaryCollectedAt: null,
+      completed: null,
+      summary: null,
+    },
+  });
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(getProject).mockResolvedValue({ id: 1, name: "Shop" } as never);
+    vi.mocked(getScenario).mockResolvedValue({ id: 2, name: "Checkout" } as never);
+    getFinishedRuns.mockResolvedValue(finished(runsPage([summary(42)])));
+    getNeighbourRuns.mockResolvedValue({});
+    getCurrentExecution.mockResolvedValue(running);
+    getExecutionDetail.mockResolvedValue(running);
+    getExecutionEventPage.mockResolvedValue(eventPage(FAILURE.slice(0, 4)));
+    getExecutionMetrics.mockResolvedValue(metricsPage(everyFive(10, 30)));
+  });
+
+  const step = () => act(() => vi.advanceTimersByTimeAsync(2_000));
+
+  it("follows the run by itself, and leaves it in Runs once it is stopped", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      renderDetail(LIVE);
+      const clock = await screen.findByText(/^Last reading at/);
+      expect(clock).toHaveTextContent("0:30");
+      expect(screen.getByRole("link", { name: "Live" })).toHaveAttribute("aria-current", "page");
+      expect(screen.queryByRole("button", { name: "Play" })).not.toBeInTheDocument();
+
+      // A read that fails leaves what was there.
+      getExecutionDetail.mockRejectedValueOnce(new Error("offline"));
+      await step();
+      expect(clock).toHaveTextContent("0:30");
+
+      getExecutionDetail.mockResolvedValue({ ...running, durationSeconds: 40 });
+      getExecutionEventPage.mockResolvedValue(eventPage([]));
+      getExecutionMetrics.mockResolvedValue(metricsPage([35, 40]));
+      await step();
+      expect(clock).toHaveTextContent("0:40");
+      expect(getExecutionMetrics).toHaveBeenLastCalledWith("1", "2", 42, 31);
+      expect(board()).toHaveTextContent("Load to orders-api: 10/s requests");
+      expect(screen.getByText("Requests so far").nextElementSibling).toHaveTextContent("400");
+
+      fireEvent.click(screen.getByRole("button", { name: "Since the start" }));
+      expect(board()).toHaveTextContent("Load to orders-api: 400 requests");
+      fireEvent.change(timeline(), { target: { value: "20" } });
+      expect(clock).toHaveTextContent("Looking at 0:20");
+      fireEvent.click(screen.getByRole("button", { name: "Right now" }));
+      expect(clock).toHaveTextContent("Last reading at 0:40");
+
+      stopExecution.mockRejectedValueOnce(new HttpError(503, "Docker does not answer"));
+      fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+      expect(await screen.findByText("Docker does not answer")).toBeVisible();
+
+      stopExecution.mockResolvedValue({
+        ...running,
+        phase: "STOPPING",
+        stopCause: "STOP_REQUESTED",
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+      expect(await screen.findByRole("button", { name: "Stopping…" })).toBeDisabled();
+      expect(stopExecution).toHaveBeenLastCalledWith("1", "2", 42);
+
+      const ended = detail(failed);
+      getExecutionDetail.mockResolvedValue(ended);
+      getCurrentExecution.mockResolvedValue(ended);
+      getExecutionEventPage.mockResolvedValue(eventPage(FAILURE));
+      getExecutionMetrics.mockResolvedValue(metricsPage(everyFive(10, 90)));
+      await step();
+      expect(await screen.findByRole("button", { name: "Play" })).toBeVisible();
+      expect(screen.queryByRole("link", { name: "Live" })).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows the design from the first second, before there is any reading", async () => {
+    getExecutionEventPage.mockResolvedValue(eventPage([]));
+    getExecutionMetrics.mockResolvedValue({ ...metricsPage([]), components: [] });
+    renderDetail(LIVE);
+
+    expect(await screen.findByText(/^The components are starting/)).toBeVisible();
+    expect(board()).toBeInTheDocument();
+    expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Stop" })).toBeEnabled();
+  });
+
+  it("takes the address of a run that has not ended to the live view", async () => {
+    renderDetail();
+    expect(await screen.findByRole("button", { name: "Stop" })).toBeVisible();
+  });
+
+  it("opens the live view from Runs when nothing has ended yet", async () => {
+    getFinishedRuns.mockResolvedValue(
+      finished(runsPage([]), summary(42, { phase: "RUNNING" })),
+    );
+    renderDetail("/projects/1/scenarios/2/executions");
+    expect(await screen.findByRole("button", { name: "Stop" })).toBeVisible();
+  });
+
+  it("goes back to the design when nothing is running", async () => {
+    getCurrentExecution.mockResolvedValue(null);
+    renderDetail(LIVE);
+    expect(await screen.findByText("Design page")).toBeVisible();
   });
 });
