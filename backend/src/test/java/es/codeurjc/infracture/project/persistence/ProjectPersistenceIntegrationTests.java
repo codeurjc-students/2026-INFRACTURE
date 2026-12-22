@@ -2,6 +2,7 @@ package es.codeurjc.infracture.project.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 
 import es.codeurjc.infracture.catalog.domain.ComponentConfiguration;
 import es.codeurjc.infracture.catalog.domain.ComponentTemplate;
@@ -341,6 +342,37 @@ class ProjectPersistenceIntegrationTests {
                 """).setParameter("owner", alice.getId()).executeUpdate())
                 .isInstanceOf(PersistenceException.class)
                 .hasMessageContaining("ck_projects_published_at_matches_visibility");
+    }
+
+    @Test
+    void movesThePinnedProjectsWithoutTouchingThemAndSavingAProjectKeepsItsPlace() {
+        Project first = repository.save(new Project(alice, "First", null));
+        Project second = repository.save(new Project(alice, "Second", null));
+        Project other = repository.save(new Project(bob, "Other", null));
+        Project hidden = repository.save(new Project(alice, "Hidden", null));
+        List.of(first, second, other).forEach(project -> project.publish(Instant.now()));
+        entityManager.flush();
+        Instant updatedAt = first.getUpdatedAt();
+        repository.pin(first.getId(), 1);
+        repository.pin(second.getId(), 2);
+        repository.pin(other.getId(), 1);
+
+        repository.unpinAll(alice.getId());
+        repository.pin(second.getId(), 1);
+        repository.pin(first.getId(), 2);
+        repository.pin(hidden.getId(), 3);
+        // This copy was loaded before the project had a place.
+        second.changeDetails("Second renamed", null);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(repository.findPinned(alice.getId())).extracting(Project::getName)
+                .containsExactly("Second renamed", "First");
+        assertThat(repository.findPinned(bob.getId())).extracting(Project::getName).containsExactly("Other");
+        assertThat(repository.countOwnPublic(List.of(first.getId(), hidden.getId(), other.getId()), alice.getId()))
+                .isOne();
+        assertThat(repository.findById(first.getId()).orElseThrow().getUpdatedAt())
+                .isCloseTo(updatedAt, within(1, ChronoUnit.MICROS));
     }
 
     private Page<Project> listed(String author, String pattern, PublicProjectSort sort, int page) {

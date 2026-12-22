@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -23,6 +24,7 @@ import jakarta.validation.ValidatorFactory;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -34,6 +36,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
+import org.mockito.InOrder;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -265,6 +268,7 @@ class ProjectServiceTests {
         assertThat(unpublished.getPublishedAt()).isNull();
         assertThat(unpublished.getOwner()).isSameAs(owner);
         assertThat(unpublished.getName()).isEqualTo("Public lab");
+        verify(repository).unpin(5L);
 
         // Repeating unpublish on an already private project stays PRIVATE without error.
         Project stillPrivate = service.unpublishAsAdmin(5L);
@@ -272,5 +276,34 @@ class ProjectServiceTests {
         assertThat(stillPrivate.getPublishedAt()).isNull();
 
         assertThatThrownBy(() -> service.unpublishAsAdmin(6L)).isInstanceOf(NotFoundException.class);
+    }
+
+    @Test
+    void pinsProjectsInTheGivenOrderAfterLockingTheOwner() {
+        when(repository.countOwnPublic(List.of(9L, 4L), 7L)).thenReturn(2L);
+
+        service.pinProjects(7L, List.of(9L, 4L));
+
+        InOrder order = inOrder(userService, repository);
+        order.verify(userService).requireActiveLockedUser(7L);
+        order.verify(repository).countOwnPublic(List.of(9L, 4L), 7L);
+        order.verify(repository).unpinAll(7L);
+        order.verify(repository).pin(9L, 1);
+        order.verify(repository).pin(4L, 2);
+        order.verify(repository).findPinned(7L);
+    }
+
+    @Test
+    void refusesToPinTooManyRepeatedMissingForeignOrPrivateProjects() {
+        assertThatThrownBy(() -> service.pinProjects(7L, null)).isInstanceOf(InvalidDataException.class);
+        assertThatThrownBy(() -> service.pinProjects(7L, Arrays.asList(1L, null)))
+                .isInstanceOf(InvalidDataException.class);
+        assertThatThrownBy(() -> service.pinProjects(7L, List.of(1L, 1L))).isInstanceOf(InvalidDataException.class);
+        assertThatThrownBy(() -> service.pinProjects(7L, List.of(1L, 2L, 3L, 4L)))
+                .isInstanceOf(InvalidDataException.class).hasMessage("At most 3 projects can be pinned");
+        when(repository.countOwnPublic(List.of(1L, 2L), 7L)).thenReturn(1L);
+        assertThatThrownBy(() -> service.pinProjects(7L, List.of(1L, 2L))).isInstanceOf(NotFoundException.class);
+
+        verify(repository, never()).unpinAll(any());
     }
 }

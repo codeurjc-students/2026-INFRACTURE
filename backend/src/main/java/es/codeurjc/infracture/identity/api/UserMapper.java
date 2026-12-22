@@ -54,7 +54,7 @@ public interface UserMapper {
 
     default PublicProfileDTO toPublicProfileDTO(User user) {
         String avatarUrl = avatarPath("/api/v1/public/users/" + user.getUsername() + "/avatar", user.getAvatarKey());
-        return new PublicProfileDTO(user.getUsername(), user.getDisplayName(), avatarUrl);
+        return new PublicProfileDTO(user.getUsername(), user.getDisplayName(), user.getBio(), avatarUrl);
     }
 
     @Named("avatarUrl")

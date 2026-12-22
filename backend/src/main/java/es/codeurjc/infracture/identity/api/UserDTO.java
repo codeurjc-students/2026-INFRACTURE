@@ -7,6 +7,7 @@ public record UserDTO(
         Long id,
         String username,
         String displayName,
+        String bio,
         String email,
         UserRole role,
         boolean active,

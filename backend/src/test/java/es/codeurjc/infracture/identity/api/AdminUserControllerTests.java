@@ -108,11 +108,11 @@ class AdminUserControllerTests {
     @Test
     void updatesOnlyDisplayNameAndPreservesUsername() {
         User updated = user(7L, "bob", "Robert", "bob@example.com", UserRole.USER, null);
-        when(userService.updateProfile(7L, "Robert", null)).thenReturn(updated);
+        when(userService.updateProfile(7L, "Robert", null, null)).thenReturn(updated);
 
         AdminUserDTO dto = controller.updateUser(7L, new AdminUpdateUserDTO("Robert"));
 
-        verify(userService).updateProfile(7L, "Robert", null);
+        verify(userService).updateProfile(7L, "Robert", null, null);
         assertThat(dto.displayName()).isEqualTo("Robert");
         assertThat(dto.username()).isEqualTo("bob");
         assertThat(dto.avatarUrl()).isNull();

@@ -227,16 +227,44 @@
                 "me"
               ]
             },
-            "description": "Authenticated. Returns 200 OK. Updates displayName and/or username.",
+            "description": "Authenticated. Returns 200 OK. Updates displayName, username and/or bio; a blank bio removes it.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"displayName\": \"Updated Student\",\n  \"username\": \"{{username}}\"\n}",
+              "raw": "{\n  \"displayName\": \"Updated Student\",\n  \"username\": \"{{username}}\",\n  \"bio\": \"I break caches on purpose\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Own Activity",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/activity?zone=Europe/Madrid",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me",
+                "activity"
+              ],
+              "query": [
+                {
+                  "key": "zone",
+                  "value": "Europe/Madrid"
+                }
+              ]
+            },
+            "description": "Authenticated. Returns 200 OK with the projects, scenarios and runs added each day of the last year, in the given time zone."
           },
           "response": []
         },
@@ -779,6 +807,52 @@
             "description": "Public. Returns 200 OK (image/png) for an active account with avatar."
           },
           "response": []
+        },
+        {
+          "name": "Get Public Pinned Projects",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/public/users/{{username}}/pinned-projects",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "public",
+                "users",
+                "{{username}}",
+                "pinned-projects"
+              ]
+            },
+            "description": "Public. Returns 200 OK with the pinned projects of an active account, in its order."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Public User Activity",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/public/users/{{username}}/activity",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "public",
+                "users",
+                "{{username}}",
+                "activity"
+              ]
+            },
+            "description": "Public. Returns 200 OK with the daily counts, in UTC, of the projects that are public now."
+          },
+          "response": []
         }
       ]
     },
@@ -987,6 +1061,66 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"scenarioId\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Pinned Projects",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/pinned",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects",
+                "pinned"
+              ]
+            },
+            "description": "Authenticated owner. Returns 200 OK with the pinned projects in order."
+          },
+          "response": []
+        },
+        {
+          "name": "Replace Pinned Projects",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/pinned",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects",
+                "pinned"
+              ]
+            },
+            "description": "Authenticated owner. Replaces the pinned projects, up to three and all of them public, in the given order. An empty list unpins them all.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"projectIds\": [{{projectId}}]\n}",
               "options": {
                 "raw": {
                   "language": "json"
