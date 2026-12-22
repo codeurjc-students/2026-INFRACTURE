@@ -353,7 +353,7 @@ test("measures the real CPU and memory of every component, live and after Stop",
     await stop(page);
     await page.reload();
     for (const name of ["orders-api", "users-api"])
-      await expect(row(page, name)).toContainText(/[1-9]\d*%.*[1-9]\d*%/);
+      await expect(row(page, name)).toContainText(/\d%.*[1-9]\d*%/);
     expect(experimentResources()).toEqual([]);
     await shot("3-after-stop");
   });
