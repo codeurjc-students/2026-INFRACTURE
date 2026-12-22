@@ -681,10 +681,11 @@ function Editor({
     const wasOpen = wasPanelOpenRef.current;
     wasPanelOpenRef.current = panelOpen;
     if (!panelOpen) {
+      // The first run can come after a press that already chose where the focus returns.
+      if (!wasOpen) return;
       if (
-        wasOpen &&
-        (restoreFocusOnCloseRef.current ||
-          document.activeElement === document.body)
+        restoreFocusOnCloseRef.current ||
+        document.activeElement === document.body
       ) {
         restoreFocusOnCloseRef.current = false;
         const target = returnFocusRef.current;
