@@ -1,5 +1,6 @@
 package es.codeurjc.infracture.project.api;
 
+import es.codeurjc.infracture.catalog.domain.ComponentType;
 import es.codeurjc.infracture.project.application.ProjectCoverService;
 import es.codeurjc.infracture.project.application.ProjectCoverService.CoverImage;
 import es.codeurjc.infracture.project.application.ProjectService;
@@ -8,6 +9,9 @@ import es.codeurjc.infracture.project.domain.Project;
 import es.codeurjc.infracture.shared.NotFoundException;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.CacheControl;
@@ -38,9 +42,10 @@ public class PublicProjectController {
             @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size,
             @RequestParam(required = false) String q,
             @RequestParam(required = false) String author,
+            @RequestParam(required = false) @Size(max = 4) List<@NotNull ComponentType> blocks,
             @RequestParam(defaultValue = "recent") String sort) {
         return service
-                .getPublicProjects(author, q, PublicProjectSort.fromValue(sort), PageRequest.of(page, size))
+                .getPublicProjects(author, q, blocks, PublicProjectSort.fromValue(sort), PageRequest.of(page, size))
                 .map(mapper::toPublicDTO);
     }
 

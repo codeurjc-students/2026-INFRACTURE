@@ -1,10 +1,31 @@
 import type { Route } from "./+types/discover";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { useNavigate } from "react-router";
 import AppHeader from "~/components/app-header";
-import RouteErrorPage from "~/features/error-page/route-error-page";
+import RouteErrorView from "~/components/route-error-view";
 import { getPublicProjects } from "~/features/projects/api/project-service";
-import PublicProjectBrowser, {
-  parsePublicProjectSort,
-} from "~/features/projects/components/public-project-browser";
+import BlockTray from "~/features/projects/components/block-tray";
+import DiscoverFeed from "~/features/projects/components/discover-feed";
+import DiscoverRow from "~/features/projects/components/discover-row";
+import PublicProjectBrowser from "~/features/projects/components/public-project-browser";
+import {
+  discoverPath,
+  MAX_BLOCKS,
+  parseDiscover,
+  type DiscoverParams,
+  type DiscoverView,
+} from "~/features/projects/discover-params";
+
+const VIEWS: { id: DiscoverView; label: string }[] = [
+  { id: "foryou", label: "For you" },
+  { id: "search", label: "Search" },
+];
 
 export function meta() {
   return [
@@ -17,60 +38,211 @@ export function meta() {
 }
 
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
-  const url = new URL(request.url);
-  const q = url.searchParams.get("q")?.trim() ?? "";
-  const sort = parsePublicProjectSort(url.searchParams.get("sort"));
-  const projects = await getPublicProjects({ page: 0, q, sort });
-  return { projects, q, sort };
+  const params = parseDiscover(new URL(request.url).searchParams);
+  const { q, sort, blocks } = params;
+  const projects = await getPublicProjects({ page: 0, q, sort, blocks });
+  return { projects, params };
 }
 
-function DiscoverPage({ children }: { children: React.ReactNode }) {
+function DiscoverPage({
+  children,
+  controls,
+  fills = false,
+}: {
+  children: ReactNode;
+  controls?: { tabs: ReactNode; tray: ReactNode };
+  fills?: boolean;
+}) {
   return (
     <div className="min-h-svh">
       <AppHeader />
-      <div className="mx-auto max-w-7xl px-4 pb-20 sm:px-6">
-        <main>
-          <section className="flex flex-col gap-4 pt-8 pb-7 sm:pt-14 sm:pb-10">
-            <h1 className="type-headline">Discover</h1>
-            <p className="max-w-[54ch] type-title text-muted-foreground">
-              Explore projects published by active accounts. Public projects are
-              read-only and never expose private account data or execution
-              history.
-            </p>
-          </section>
-          {children}
-        </main>
-      </div>
+      <main
+        className={`mx-auto flex max-w-7xl flex-col gap-4 px-4 pt-4 sm:px-6 sm:pt-6 ${
+          fills ? "h-[calc(100svh-4.5rem)] pb-4" : "pb-20"
+        }`}
+      >
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-5">
+          <div className="flex items-center gap-5">
+            <h1
+              className="type-page-title"
+              style={{ fontVariationSettings: '"SHRP" 100, "CRSV" 1' }}
+            >
+              Discover
+            </h1>
+            {controls?.tabs}
+          </div>
+          {controls && <div className="min-w-0 flex-1">{controls.tray}</div>}
+        </div>
+        {children}
+      </main>
     </div>
   );
 }
 
 export function ErrorBoundary() {
   return (
-    <RouteErrorPage
-      title="Public projects unavailable"
-      description="Published projects could not be loaded. Try again in a moment."
-    />
+    <DiscoverPage>
+      <RouteErrorView title="The projects could not be loaded" />
+    </DiscoverPage>
   );
 }
 
 export default function DiscoverRoute({
   loaderData,
 }: Pick<Route.ComponentProps, "loaderData">) {
-  const { projects, q, sort } = loaderData;
+  const { projects, params } = loaderData;
+  const { view, q, sort, blocks } = params;
+  const navigate = useNavigate();
+  // The last thing asked for. The tabs and the tray show it at once, and each change builds on it, so quick
+  // changes add up instead of overwriting each other while the results load.
+  const latest = useRef(params);
+  const [wanted, setWanted] = useState(params);
+  useEffect(() => {
+    latest.current = params;
+    setWanted(params);
+  }, [params]);
+
+  function show(change: Partial<DiscoverParams>) {
+    latest.current = { ...latest.current, ...change };
+    setWanted(latest.current);
+    void navigate(discoverPath(latest.current), { replace: true });
+  }
+
+  const loadPage = (page: number) =>
+    getPublicProjects({ page, q, sort, blocks });
 
   return (
-    <DiscoverPage>
-      <PublicProjectBrowser
-        basePath="/discover"
-        q={q}
-        sort={sort}
-        projects={projects}
-        loadPage={(page) => getPublicProjects({ page, q, sort })}
-        searchId="discover-search"
-        searchLabel="Search projects"
-        emptyDescription="Published projects from active accounts will appear here."
-      />
+    <DiscoverPage
+      fills={view === "foryou"}
+      controls={{
+        tabs: (
+          <ViewTabs
+            view={wanted.view}
+            onChange={(nextView) => {
+              if (nextView !== wanted.view)
+                show({ view: nextView, q: "", sort: "recent" });
+            }}
+          />
+        ),
+        tray: (
+          <BlockTray
+            blocks={wanted.blocks}
+            onChange={(nextBlocks) => show({ blocks: nextBlocks })}
+            matches={wanted === params ? projects.page.totalElements : null}
+          />
+        ),
+      }}
+    >
+      <div
+        role="tabpanel"
+        id={`panel-${view}`}
+        aria-labelledby={`tab-${view}`}
+        className={view === "foryou" ? "flex min-h-0 flex-1" : ""}
+      >
+        {view === "foryou" ? (
+          <DiscoverFeed
+            key={blocks.join()}
+            firstPage={projects}
+            loadPage={loadPage}
+            blocks={blocks}
+            onSimilar={(similar) =>
+              show({ blocks: similar.slice(0, MAX_BLOCKS) })
+            }
+          />
+        ) : (
+          <PublicProjectBrowser
+            basePath="/discover"
+            onQuery={(change) => {
+              // A search still waiting when the feed is asked for has nothing to do.
+              if (latest.current.view === "search") show(change);
+            }}
+            clearPath="/discover?view=search"
+            q={q}
+            sort={sort}
+            sorts={["recent", "name", "load"]}
+            blocks={blocks}
+            projects={projects}
+            loadPage={loadPage}
+            renderItem={(project) => (
+              <DiscoverRow project={project} blocks={blocks} />
+            )}
+            listClassName="divide-y border-y"
+            searchId="discover-search"
+            searchLabel="Search projects"
+            emptyDescription="Published projects with something on their canvas will appear here."
+          />
+        )}
+      </div>
     </DiscoverPage>
+  );
+}
+
+function ViewTabs({
+  view,
+  onChange,
+}: {
+  view: DiscoverView;
+  onChange: (view: DiscoverView) => void;
+}) {
+  const refs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [indicator, setIndicator] = useState({ left: 0, width: 0 });
+
+  useLayoutEffect(() => {
+    const tab = refs.current[view];
+    if (!tab) return;
+    const measure = () =>
+      setIndicator({ left: tab.offsetLeft, width: tab.offsetWidth });
+    measure();
+    // Labels change width when the web font arrives.
+    const observer = new ResizeObserver(measure);
+    observer.observe(tab);
+    return () => observer.disconnect();
+  }, [view]);
+
+  return (
+    <div
+      role="tablist"
+      aria-label="Ways to discover"
+      className="relative flex rounded-lg border bg-card p-0.5"
+      onKeyDown={(event) => {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        const index = VIEWS.findIndex((m) => m.id === view);
+        const next =
+          VIEWS[
+            (index + (event.key === "ArrowRight" ? 1 : -1) + VIEWS.length) %
+              VIEWS.length
+          ];
+        onChange(next.id);
+        refs.current[next.id]?.focus();
+      }}
+    >
+      <span
+        aria-hidden="true"
+        className="tab-indicator absolute top-0.5 bottom-0.5 left-0 rounded-md bg-accent"
+        style={{ translate: `${indicator.left}px 0`, width: indicator.width }}
+      />
+      {VIEWS.map((m) => (
+        <button
+          key={m.id}
+          ref={(el) => {
+            refs.current[m.id] = el;
+          }}
+          role="tab"
+          type="button"
+          id={`tab-${m.id}`}
+          aria-selected={view === m.id}
+          aria-controls={view === m.id ? `panel-${m.id}` : undefined}
+          tabIndex={view === m.id ? 0 : -1}
+          onClick={() => onChange(m.id)}
+          className={`relative h-8 rounded-md px-3 type-body font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${
+            view === m.id
+              ? "text-foreground"
+              : "text-muted-foreground pointer-fine:hover:text-foreground"
+          }`}
+        >
+          {m.label}
+        </button>
+      ))}
+    </div>
   );
 }

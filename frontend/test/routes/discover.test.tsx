@@ -1,15 +1,18 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import {
   createMemoryRouter,
   Outlet,
   RouterProvider,
   useLoaderData,
 } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { UserDTO } from "~/features/auth/model/UserDTO";
 import { getPublicProjects } from "~/features/projects/api/project-service";
+import { getPublicScenarios } from "~/features/projects/api/scenario-service";
 import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
+import { getPublicGraph } from "~/features/scenario-canvas/api/graph-service";
+import type { PublicScenarioGraphDTO } from "~/features/scenario-canvas/model/PublicScenarioGraphDTO";
 import DiscoverRoute, {
   clientLoader,
   ErrorBoundary,
@@ -19,6 +22,59 @@ import { HttpError } from "~/shared/api/api-fetch";
 import type { PageDTO } from "~/shared/model/PageDTO";
 
 vi.mock("~/features/projects/api/project-service");
+vi.mock("~/features/projects/api/scenario-service");
+vi.mock("~/features/scenario-canvas/api/graph-service");
+
+// jsdom has no layout: the feed is told which design is in view.
+let bringIntoView = (index: number) => void index;
+
+beforeEach(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(report: IntersectionObserverCallback) {
+        bringIntoView = (index) => {
+          const target = document.querySelector(`[data-index="${index}"]`)!;
+          act(() => report([{ isIntersecting: true, target } as never], this as never));
+        };
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal("matchMedia", () => ({
+    matches: true,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  Element.prototype.scrollTo = vi.fn() as never;
+  vi.mocked(getPublicGraph).mockResolvedValue(graph);
+  vi.mocked(getPublicScenarios).mockResolvedValue({
+    content: [],
+    page: { size: 10, number: 0, totalElements: 0, totalPages: 0 },
+  });
+});
+
+const graph = {
+  revision: 1,
+  components: ["HTTP_SERVICE", "REDIS"].map((type, index) => ({
+    key: `key-${index}`,
+    type,
+    name: type.toLowerCase(),
+    position: { x: index * 300, y: 0 },
+    profile: "DEFAULT",
+    parameters: {},
+  })),
+  connections: [],
+  workload: null,
+} as unknown as PublicScenarioGraphDTO;
 
 function publicProject(id: number): ProjectDTO {
   return {
@@ -27,7 +83,7 @@ function publicProject(id: number): ProjectDTO {
     description: id === 1 ? "Redis in front of PostgreSQL." : null,
     visibility: "PUBLIC",
     publishedAt: "2026-10-20T10:00:00Z",
-    coverScenarioId: null,
+    coverScenarioId: id * 10,
     coverUrl: null,
     author: {
       username: `author_${id}`,
@@ -93,119 +149,196 @@ function renderDiscover(options: { path?: string; user?: UserDTO | null } = {}) 
   );
   activeRouters.push(router);
   render(<RouterProvider router={router} />);
+  return router;
 }
 
 afterEach(() => {
   activeRouters.splice(0).forEach((router) => router.dispose());
   vi.resetAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("discover route", () => {
-  it("shows ten published projects initially, loads more results and shows visitor navigation", async () => {
+  it("shows one design at a time, loads the drawings nearby and asks for more near the end", async () => {
     vi.mocked(getPublicProjects)
       .mockResolvedValueOnce(pageOf(firstTen, 0, 12))
-      .mockResolvedValueOnce(pageOf([2, 1], 1, 12));
+      .mockResolvedValueOnce(pageOf([3, 2, 1], 1, 13));
     renderDiscover();
 
-    expect(
-      await screen.findByRole("heading", { level: 1, name: "Discover" }),
-    ).toBeInTheDocument();
-    const cards = within(screen.getByRole("list")).getAllByRole("link");
-    expect(cards).toHaveLength(10);
-    expect(cards[0]).toHaveAttribute("href", "/discover/12");
-    expect(cards[0]).toHaveTextContent("Author 12");
-    expect(cards[0]).toHaveTextContent("@author_12");
-    expect(cards[0]).toHaveTextContent("Published 20 Oct 2026");
-    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
-      "href",
-      "/login",
-    );
-    expect(
-      screen.queryByRole("link", { name: "Projects" }),
-    ).not.toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Showing 10 of 12");
+    expect(await screen.findByRole("heading", { level: 1, name: "Discover" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "For you" })).toHaveAttribute("aria-selected", "true");
+    const first = screen.getByRole("region", { name: "Public Lab 12" });
+    expect(within(first).getByRole("link", { name: "Public Lab 12" })).toHaveAttribute("href", "/discover/12");
+    expect(within(first).getByRole("link", { name: "Author 12" })).toHaveAttribute("href", "/users/author_12");
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
+    expect(screen.queryByRole("link", { name: "Projects" })).not.toBeInTheDocument();
+    await waitFor(() => expect(getPublicGraph).toHaveBeenCalledTimes(2));
+    expect(getPublicGraph).toHaveBeenCalledWith("12", "120");
+    expect(getPublicProjects).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole("button", { name: "More results" }));
+    bringIntoView(8);
 
-    expect(await screen.findByText("Showing 12 of 12")).toBeInTheDocument();
-    expect(within(screen.getByRole("list")).getAllByRole("link")).toHaveLength(
-      12,
-    );
-    expect(getPublicProjects).toHaveBeenNthCalledWith(2, {
-      page: 1,
+    // The page moved while it was read: the design already shown is not repeated.
+    expect(await screen.findByRole("region", { name: "Public Lab 1" })).toBeInTheDocument();
+    expect(screen.getAllByRole("region", { name: "Public Lab 3" })).toHaveLength(1);
+    expect(getPublicProjects).toHaveBeenLastCalledWith({ page: 1, q: "", sort: "recent", blocks: [] });
+  });
+
+  it("keeps the feed when the next designs fail to load and asks again only on request", async () => {
+    vi.mocked(getPublicProjects)
+      .mockResolvedValueOnce(pageOf(firstTen, 0, 11))
+      .mockRejectedValueOnce(new HttpError(500, "Unavailable"))
+      .mockResolvedValueOnce(pageOf([1], 1, 11));
+    renderDiscover();
+    await screen.findByRole("region", { name: "Public Lab 12" });
+
+    bringIntoView(9);
+
+    expect(await screen.findByText("Could not load more designs")).toBeInTheDocument();
+    expect(getPublicProjects).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("region", { name: "Public Lab 1" })).toBeInTheDocument();
+  });
+
+  it("adds up blocks chosen faster than the results load", async () => {
+    vi.mocked(getPublicProjects).mockResolvedValueOnce(pageOf(firstTen, 0, 12));
+    const router = renderDiscover();
+    await screen.findByRole("region", { name: "Public Lab 12" });
+    let finish: (page: PageDTO<ProjectDTO>) => void = () => {};
+    vi.mocked(getPublicProjects).mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+
+    fireEvent.click(screen.getByRole("button", { name: "Add HTTP Service" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add HTTP Service" }));
+
+    expect(screen.getAllByRole("button", { name: "Remove HTTP Service" })).toHaveLength(2);
+    await act(async () => finish(pageOf([4], 0, 1)));
+    expect(await screen.findByRole("region", { name: "Public Lab 4" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Public Lab 12" })).not.toBeInTheDocument();
+    expect(router.state.location.search).toBe("?blocks=HTTP_SERVICE&blocks=HTTP_SERVICE");
+    expect(getPublicProjects).toHaveBeenLastCalledWith({
+      page: 0,
       q: "",
       sort: "recent",
+      blocks: ["HTTP_SERVICE", "HTTP_SERVICE"],
     });
   });
 
-  it("shows signed-in navigation when a session exists and resets results on search", async () => {
+  it("keeps the blocks added while a search is waiting to run", async () => {
+    vi.mocked(getPublicProjects).mockResolvedValue(pageOf([12], 0, 1));
+    const router = renderDiscover({ path: "/discover?view=search" });
+
+    fireEvent.change(await screen.findByLabelText("Search projects"), { target: { value: "Lab" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add Redis" }));
+
+    await waitFor(() => expect(router.state.location.search).toBe("?view=search&q=Lab&blocks=REDIS"));
+    expect(screen.getByLabelText("Search projects")).toHaveValue("Lab");
+  });
+
+  it("keeps the sort chosen just before typing a search", async () => {
+    vi.mocked(getPublicProjects).mockResolvedValueOnce(pageOf([12], 0, 1));
+    const router = renderDiscover({ path: "/discover?view=search" });
+    const search = await screen.findByLabelText("Search projects");
+    vi.mocked(getPublicProjects).mockImplementation(() => new Promise(() => {}));
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Sort by" }));
+    const highestLoad = await screen.findByRole("option", { name: "Highest load" });
+    fireEvent.pointerDown(highestLoad);
+    fireEvent.click(highestLoad);
+    await waitFor(() => expect(router.state.navigation.location?.search).toBe("?view=search&sort=load"));
+    fireEvent.change(search, { target: { value: "Lab" } });
+
+    await waitFor(() => expect(router.state.navigation.location?.search).toBe("?view=search&q=Lab&sort=load"));
+    expect(getPublicProjects).toHaveBeenLastCalledWith({ page: 0, q: "Lab", sort: "load", blocks: [] });
+  });
+
+  it("keeps the search when its own tab is pressed and the focus when a block is removed", async () => {
+    vi.mocked(getPublicProjects).mockResolvedValue(pageOf([12], 0, 1));
+    const router = renderDiscover({ path: "/discover?q=Lab&blocks=REDIS" });
+
+    fireEvent.click(await screen.findByRole("tab", { name: "Search" }));
+    expect(router.state.location.search).toBe("?q=Lab&blocks=REDIS");
+    expect(router.state.navigation.state).toBe("idle");
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove Redis" }));
+    expect(screen.getByRole("group", { name: "Chosen blocks" })).toHaveFocus();
+    await waitFor(() => expect(router.state.location.search).toBe("?view=search&q=Lab"));
+  });
+
+  it("looks for designs similar to the one in view", async () => {
+    vi.mocked(getPublicProjects).mockResolvedValue(pageOf([12], 0, 1));
+    const router = renderDiscover();
+
+    const similar = await screen.findByRole("button", { name: "Similar" });
+    await waitFor(() => expect(similar).toBeEnabled());
+    fireEvent.click(similar);
+
+    await waitFor(() => expect(router.state.location.search).toBe("?blocks=HTTP_SERVICE&blocks=REDIS"));
+  });
+
+  it("lists, searches and loads more in the search view", async () => {
     vi.mocked(getPublicProjects)
-      .mockResolvedValueOnce(pageOf([12, 11], 0, 2))
+      .mockResolvedValueOnce(pageOf(firstTen, 0, 12))
+      .mockResolvedValueOnce(pageOf([2, 1], 1, 12))
       .mockResolvedValueOnce(pageOf([1], 0, 1));
     renderDiscover({
+      path: "/discover?view=search",
       user: { displayName: "Alice Smith", avatarUrl: null } as UserDTO,
     });
 
-    expect(
-      await screen.findByRole("link", { name: "Your account" }),
-    ).toHaveTextContent("AS");
-    expect(screen.getByRole("link", { name: "Projects" })).toHaveAttribute(
-      "href",
-      "/projects",
-    );
+    expect(await screen.findByRole("link", { name: "Your account" })).toHaveTextContent("AS");
+    const rows = within(screen.getByRole("list")).getAllByRole("link");
+    expect(rows).toHaveLength(10);
+    expect(rows[0]).toHaveAttribute("href", "/discover/12");
+    expect(rows[0]).toHaveTextContent("20 Oct 2026");
+    expect(await within(rows[0]).findByText("Uses HTTP Service, Redis")).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Search projects"), {
-      target: { value: "Redis" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: "More results" }));
+    expect(await screen.findByText("Showing 12 of 12")).toBeInTheDocument();
 
-    expect(
-      await screen.findByRole("heading", { name: "Public Lab 1" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("heading", { name: "Public Lab 12" }),
-    ).not.toBeInTheDocument();
-    expect(getPublicProjects).toHaveBeenLastCalledWith({
-      page: 0,
-      q: "Redis",
-      sort: "recent",
-    });
+    fireEvent.change(screen.getByLabelText("Search projects"), { target: { value: "Redis" } });
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Public Lab 12" })).not.toBeInTheDocument());
+    expect(screen.getByRole("heading", { name: "Public Lab 1" })).toBeInTheDocument();
+    expect(getPublicProjects).toHaveBeenLastCalledWith({ page: 0, q: "Redis", sort: "recent", blocks: [] });
+  });
+
+  it("marks a found project that has nothing on its canvas", async () => {
+    vi.mocked(getPublicGraph).mockResolvedValue({ ...graph, components: [] });
+    vi.mocked(getPublicProjects).mockResolvedValue(pageOf([12], 0, 1));
+    renderDiscover({ path: "/discover?q=Lab" });
+
+    expect(await screen.findByText("Empty")).toBeInTheDocument();
   });
 
   it("opens the clicked project even if the search has not run yet", async () => {
     vi.mocked(getPublicProjects).mockResolvedValue(pageOf([12], 0, 1));
-    renderDiscover();
+    renderDiscover({ path: "/discover?view=search" });
 
-    fireEvent.change(await screen.findByLabelText("Search projects"), {
-      target: { value: "Lab" },
-    });
+    fireEvent.change(await screen.findByLabelText("Search projects"), { target: { value: "Lab" } });
     fireEvent.click(screen.getByRole("link", { name: /Public Lab 12/ }));
 
-    expect(
-      await screen.findByText("Public project detail"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Public project detail")).toBeInTheDocument();
   });
 
-  it("shows distinct empty states for no public projects and no search matches", async () => {
+  it.each([
+    ["/discover", "No designs yet. Published projects with something on their canvas appear here."],
+    ["/discover?blocks=REDIS", "No design uses all of these blocks yet. Remove one from the tray."],
+    ["/discover?view=search", "No public projects yet"],
+    ["/discover?view=search&blocks=REDIS", "No matching public projects"],
+    ["/discover?q=missing&sort=name", "No matching public projects"],
+  ])("explains why %s is empty", async (path, text) => {
     vi.mocked(getPublicProjects).mockResolvedValue(pageOf([], 0, 0));
-    renderDiscover();
+    renderDiscover({ path });
 
-    expect(
-      await screen.findByRole("heading", { name: "No public projects yet" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(text)).toBeInTheDocument();
   });
 
-  it("shows a filtered empty state when search has no matches", async () => {
+  it("clears the search and the blocks without leaving the list", async () => {
     vi.mocked(getPublicProjects).mockResolvedValue(pageOf([], 0, 0));
-    renderDiscover({ path: "/discover?q=missing&sort=name" });
+    renderDiscover({ path: "/discover?q=missing&blocks=REDIS" });
 
-    expect(
-      await screen.findByRole("heading", {
-        name: "No matching public projects",
-      }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Clear filters" })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: "Clear filters" })).toHaveAttribute(
       "href",
-      "/discover",
+      "/discover?view=search",
     );
   });
 
@@ -215,16 +348,10 @@ describe("discover route", () => {
       .mockResolvedValueOnce(pageOf([1], 0, 1));
     renderDiscover();
 
-    expect(
-      await screen.findByRole("heading", {
-        name: "Public projects unavailable",
-      }),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("The projects could not be loaded")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
 
-    expect(
-      await screen.findByRole("heading", { name: "Public Lab 1" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Public Lab 1" })).toBeInTheDocument();
   });
 
   it("skips revalidating the public layout session on GET navigations and revalidates on retry or mutations", () => {

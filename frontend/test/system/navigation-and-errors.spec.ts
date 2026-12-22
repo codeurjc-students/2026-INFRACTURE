@@ -73,31 +73,26 @@ test("connects actor navigation, recovers from 404, 403 and 500 errors, and pres
     ).toHaveCount(0);
   });
 
-  await test.step("Unknown SPA URL shows styled 404 with Main navigation and signed-in avatar", async () => {
+  await test.step("Unknown SPA URL shows a full-page 404 with a single way out", async () => {
     await page.goto("/no-such-route-120");
     await expect(
       page.getByRole("heading", { level: 1, name: "Page not found" }),
     ).toBeVisible();
     await expect(page.getByText("404", { exact: true })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Main" })).toHaveCount(0);
     await expect(
-      page.getByRole("navigation", { name: "Main" }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: "Your account" }),
-    ).toBeVisible();
+      page.getByRole("link", { name: "Infracture home" }),
+    ).toHaveAttribute("href", "/");
 
     await testInfo.attach("unknown-route-404.png", {
       body: await page.screenshot({ fullPage: true }),
       contentType: "image/png",
     });
 
-    await page
-      .getByRole("main")
-      .getByRole("link", { name: "Discover projects" })
-      .click();
-    await expect(page).toHaveURL("/discover");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL("/");
     await expect(
-      page.getByRole("heading", { level: 1, name: "Discover" }),
+      page.getByRole("link", { name: "Your account" }),
     ).toBeVisible();
   });
 
@@ -135,11 +130,8 @@ test("connects actor navigation, recovers from 404, 403 and 500 errors, and pres
     });
 
     await page.reload();
-    await expect(
-      page.getByRole("heading", { name: "Projects unavailable" }),
-    ).toBeVisible();
     await expect(page.getByRole("alert")).toContainText(
-      "Your projects could not be loaded.",
+      "Your projects could not be loaded",
     );
 
     await testInfo.attach("server-error-500.png", {
@@ -158,14 +150,18 @@ test("connects actor navigation, recovers from 404, 403 and 500 errors, and pres
 test("supports narrow mobile widths and keyboard navigation across header and scenario canvas", async ({
   page,
 }, testInfo) => {
-  await test.step("Admin header fits at 360px, 390px and 640px without hiding a link or overflowing", async () => {
+  await test.step("Admin header keeps Admin out of Main nav, exposes Admin panel in profile, and fits narrow widths", async () => {
     await signInAsAdmin(page);
+    const mainNav = page.getByRole("navigation", { name: "Main" });
+    await expect(mainNav.getByRole("link", { name: /admin/i })).toHaveCount(0);
+
+    await page.getByRole("link", { name: "Your account" }).click();
+    await expect(page).toHaveURL("/account");
     await expect(
-      page.getByRole("link", { name: "Admin", exact: true }),
+      page.getByRole("link", { name: "Admin panel", exact: true }),
     ).toHaveAttribute("href", "/admin/accounts");
 
     await page.goto("/discover");
-    const mainNav = page.getByRole("navigation", { name: "Main" });
 
     for (const width of [360, 390, 640]) {
       await page.setViewportSize({ width, height: 844 });
@@ -174,12 +170,12 @@ test("supports narrow mobile widths and keyboard navigation across header and sc
         "Discover",
         "Projects",
         "History",
-        "Admin",
       ]) {
         const link = mainNav.getByRole("link", { name, exact: true });
         await expect(link).toBeVisible();
         await expectInsideViewport(page, link);
       }
+      await expect(mainNav.getByRole("link", { name: /admin/i })).toHaveCount(0);
     }
 
     await page.setViewportSize({ width: 390, height: 844 });
@@ -301,6 +297,7 @@ test("supports narrow mobile widths and keyboard navigation across header and sc
       page.getByRole("heading", { level: 1, name: "Discover" }),
     ).toBeVisible();
     await expectNoHorizontalOverflow(page);
+    await page.getByRole("tab", { name: "Search" }).click();
     const discoverSearch = page.getByPlaceholder("Search published projects…");
     await discoverSearch.focus();
     await page.keyboard.type("Mobile");

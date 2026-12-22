@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createRoutesStub } from "react-router";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { getPublicProfile } from "~/features/auth/api/public-profile-service";
@@ -14,12 +14,19 @@ beforeAll(() => {
   vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
     nodeFetch(new URL(String(input), window.location.origin), init),
   );
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
 });
 
 afterAll(() => vi.unstubAllGlobals());
 
 describe("examples served by the real API", () => {
-  it("shows ten public examples with their covers and adds the rest with More results", async () => {
+  it("lists ten public examples with their designs, adds the rest with More results and filters by block", async () => {
     const Stub = createRoutesStub([
       {
         path: "/discover",
@@ -28,16 +35,23 @@ describe("examples served by the real API", () => {
         HydrateFallback: () => null,
       },
     ]);
-    const { container } = render(<Stub initialEntries={["/discover"]} />);
+    render(<Stub initialEntries={["/discover?view=search"]} />);
 
     expect(await screen.findByText("Hello HTTP")).toBeInTheDocument();
     expect(screen.getByText("Showing 10 of 12")).toBeInTheDocument();
-    expect(container.querySelectorAll('img[src*="/cover"]').length).toBe(10);
+    await waitFor(() => expect(screen.getAllByText(/^Uses /)).toHaveLength(10));
 
     fireEvent.click(screen.getByRole("button", { name: "More results" }));
 
     expect(await screen.findByText("Showing 12 of 12")).toBeInTheDocument();
     expect(screen.getByText("Hello HTTP")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Add Load Balancer" }));
+
+    await waitFor(() =>
+      expect(screen.queryByText("Hello HTTP")).not.toBeInTheDocument(),
+    );
+    expect(screen.getByText("Complete platform")).toBeInTheDocument();
   });
 
   it("reads an example author and a graph with the six component types", async () => {

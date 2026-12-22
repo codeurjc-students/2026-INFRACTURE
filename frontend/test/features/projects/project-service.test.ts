@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   changeProjectVisibility,
   createProject,
+  getAllProjects,
   getProject,
   getProjects,
   getPublicProject,
@@ -56,6 +57,21 @@ afterEach(() => {
 });
 
 describe("project service", () => {
+  it("reads an account without projects in one request", async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(
+      Response.json({
+        content: [],
+        page: { size: 100, totalElements: 0, totalPages: 0, number: 0 },
+      }),
+    );
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(getAllProjects()).resolves.toEqual([]);
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(requestOf(fetch).path).toBe("/api/v1/projects?page=0&size=100");
+  });
+
   it("reads the requested page of own projects", async () => {
     const page = {
       content: [project],
@@ -164,11 +180,12 @@ describe("project service", () => {
         q: "  cache  ",
         author: "  alice  ",
         sort: "name",
+        blocks: ["REDIS", "REDIS"],
       }),
     ).resolves.toEqual(page);
 
     expect(requestOf(fetch)).toEqual({
-      path: "/api/v1/public/projects?page=1&q=cache&author=alice&sort=name",
+      path: "/api/v1/public/projects?page=1&q=cache&author=alice&sort=name&blocks=REDIS&blocks=REDIS",
       method: "GET",
       body: undefined,
     });
@@ -190,17 +207,15 @@ describe("project service", () => {
   it("reports a project that does not exist for this account", async () => {
     vi.stubGlobal(
       "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(
-          Response.json(
-            { status: 404, detail: "Project not found" },
-            {
-              status: 404,
-              headers: { "Content-Type": "application/problem+json" },
-            },
-          ),
+      vi.fn().mockResolvedValue(
+        Response.json(
+          { status: 404, detail: "Project not found" },
+          {
+            status: 404,
+            headers: { "Content-Type": "application/problem+json" },
+          },
         ),
+      ),
     );
 
     await expect(getProject("99")).rejects.toEqual(

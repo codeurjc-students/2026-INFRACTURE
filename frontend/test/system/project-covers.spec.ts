@@ -20,7 +20,22 @@ async function csrfHeader(page: Page) {
   };
 }
 
-test("generates automatic project covers on editor Save, switches with Use as cover, handles load failure, and enforces visibility", async ({
+async function chooseVisibility(page: Page, value: "Public" | "Private") {
+  await page.getByRole("button", { name: /^Visibility:/ }).click();
+  await page
+    .getByRole("menuitemradio", { name: new RegExp(`^${value}`) })
+    .click();
+}
+
+// Public profiles list projects with their covers.
+const ownerProfile = `/users/cov_owner_${suffix}`;
+
+async function coverOf(page: Page, name: string) {
+  await page.goto(ownerProfile);
+  return page.getByRole("link", { name: new RegExp(name) });
+}
+
+test("generates automatic project covers on editor Save, switches to another scenario, handles load failure, and enforces visibility", async ({
   browser,
   page,
 }, testInfo) => {
@@ -41,10 +56,11 @@ test("generates automatic project covers on editor Save, switches with Use as co
     projectId = String((await projectRes.json()).id);
 
     await page.goto(`/projects/${projectId}`);
-    const coverRegion = page.getByRole("region", { name: "Project cover" });
-    await expect(coverRegion.locator("img")).toHaveCount(0);
-    await expect(coverRegion.locator("svg")).toHaveCount(1);
-    await expect(page.locator('input[type="file"]')).toHaveCount(0);
+    await chooseVisibility(page, "Public");
+    await expect(page.getByText("Now public")).toBeVisible();
+    const card = await coverOf(page, "Cover topology");
+    await expect(card.locator("[aria-hidden] > svg")).toHaveCount(1);
+    await expect(card.locator("img")).toHaveCount(0);
 
     const firstRes = await page.request.post(`/api/v1/projects/${projectId}/scenarios`, {
       data: { name: "Primary graph", description: "Selected first by default." },
@@ -60,11 +76,11 @@ test("generates automatic project covers on editor Save, switches with Use as co
     expect(secondRes.status()).toBe(201);
     secondScenarioId = String((await secondRes.json()).id);
 
-    await page.reload();
-    await expect(coverRegion.locator("img")).toHaveCount(0);
-    const scenariosRegion = page.getByRole("region", { name: "Scenarios" });
-    await expect(scenariosRegion.getByText("Cover", { exact: true })).toHaveCount(1);
-    await expect(scenariosRegion.getByRole("button", { name: "Use as cover" })).toHaveCount(1);
+    await page.goto(`/projects/${projectId}`);
+    await page.getByRole("button", { name: "More options for Primary graph" }).click();
+    await expect(
+      page.getByRole("menuitemcheckbox", { name: "This is the cover" }),
+    ).toBeChecked();
   });
 
   await test.step("Edit selected scenario in the canvas: unsaved changes do not create a cover until Save succeeds", async () => {
@@ -80,12 +96,11 @@ test("generates automatic project covers on editor Save, switches with Use as co
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible();
 
-    await page.goto(`/projects/${projectId}`);
-    const coverImg = page.getByRole("region", { name: "Project cover" }).locator("img");
+    const coverImg = (await coverOf(page, "Cover topology")).locator("img");
     await expect(coverImg).toBeVisible();
     await expect(coverImg).toHaveAttribute(
       "src",
-      new RegExp(`^/api/v1/projects/${projectId}/cover\\?v=[0-9a-f-]{36}$`),
+      new RegExp(`^/api/v1/public/projects/${projectId}/cover\\?v=[0-9a-f-]{36}$`),
     );
     firstCoverSrc = (await coverImg.getAttribute("src"))!;
     await expect
@@ -106,15 +121,19 @@ test("generates automatic project covers on editor Save, switches with Use as co
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible();
 
-    await page.goto(`/projects/${projectId}`);
+    await page.goto(ownerProfile);
     await expect(coverImg).toHaveAttribute("src", firstCoverSrc);
   });
 
-  await test.step("Switch representative scenario with Use as cover and verify persistence across reload and project list", async () => {
-    await page.getByRole("button", { name: "Use as cover" }).click();
-    await expect(page.getByText("Project cover updated")).toBeVisible();
+  await test.step("Switch the representative scenario and verify persistence across reload", async () => {
+    await page.goto(`/projects/${projectId}`);
+    await page.getByRole("button", { name: "More options for Alternate graph" }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Use as project cover" }).click();
+    await expect(
+      page.getByRole("menuitemcheckbox", { name: "This is the cover" }),
+    ).toBeChecked();
 
-    const coverImg = page.getByRole("region", { name: "Project cover" }).locator("img");
+    const coverImg = (await coverOf(page, "Cover topology")).locator("img");
     await expect(coverImg).not.toHaveAttribute("src", firstCoverSrc);
     secondCoverSrc = (await coverImg.getAttribute("src"))!;
     await expect
@@ -127,33 +146,23 @@ test("generates automatic project covers on editor Save, switches with Use as co
       body: await page.screenshot({ fullPage: true }),
       contentType: "image/png",
     });
-
-    await page.goto("/projects");
-    const projectCard = page.getByRole("link", { name: /Cover topology/ });
-    await expect(projectCard.locator("img")).toHaveAttribute("src", secondCoverSrc);
   });
 
   await test.step("Simulate cover image outage in browser and verify adapted logo fallback", async () => {
-    await page.route(`**/api/v1/projects/${projectId}/cover*`, (route) =>
+    await page.route(`**/api/v1/public/projects/${projectId}/cover*`, (route) =>
       route.fulfill({ status: 503, contentType: "application/problem+json", body: "{}" }),
     );
-    await page.goto(`/projects/${projectId}`);
-    const coverRegion = page.getByRole("region", { name: "Project cover" });
-    await expect(coverRegion.locator("img")).toHaveCount(0);
-    await expect(coverRegion.locator("svg")).toHaveCount(1);
-    await page.unroute(`**/api/v1/projects/${projectId}/cover*`);
+    const card = await coverOf(page, "Cover topology");
+    await expect(card.locator("[aria-hidden] > svg")).toHaveCount(1);
+    await expect(card.locator("img")).toHaveCount(0);
+    await page.unroute(`**/api/v1/public/projects/${projectId}/cover*`);
   });
 
-  await test.step("Publish project so visitors see public cover in Discover, then hide on withdrawal", async () => {
-    await page.goto(`/projects/${projectId}`);
-    await page.getByRole("button", { name: "Publish project" }).click();
-    await expect(page.getByText("Project published")).toBeVisible();
-
+  await test.step("A visitor sees the public cover until the project is withdrawn", async () => {
     const visitor = await browser.newPage({
       baseURL: testInfo.project.use.baseURL,
     });
-    await visitor.goto(`/discover/${projectId}`);
-    const publicImg = visitor.locator("main img").first();
+    const publicImg = (await coverOf(visitor, "Cover topology")).locator("img");
     await expect(publicImg).toBeVisible();
     const publicSrc = (await publicImg.getAttribute("src"))!;
     expect(publicSrc).toMatch(
@@ -163,8 +172,9 @@ test("generates automatic project covers on editor Save, switches with Use as co
       .poll(() => publicImg.evaluate((element: HTMLImageElement) => element.naturalWidth))
       .toBe(800);
 
-    await page.getByRole("button", { name: "Make private" }).click();
-    await expect(page.getByText("Project is now private")).toBeVisible();
+    await page.goto(`/projects/${projectId}`);
+    await chooseVisibility(page, "Private");
+    await expect(page.getByText("Hidden from Discover")).toBeVisible();
 
     expect((await visitor.request.get(publicSrc)).status()).toBe(404);
     await visitor.close();

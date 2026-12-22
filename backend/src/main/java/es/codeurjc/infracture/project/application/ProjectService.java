@@ -3,22 +3,26 @@ package es.codeurjc.infracture.project.application;
 import static es.codeurjc.infracture.project.application.DetailNormalizer.normalizeDescription;
 import static es.codeurjc.infracture.project.application.DetailNormalizer.normalizeText;
 
+import es.codeurjc.infracture.catalog.domain.ComponentType;
 import es.codeurjc.infracture.identity.application.UserService;
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.project.domain.Project;
 import es.codeurjc.infracture.project.domain.ProjectVisibility;
 import es.codeurjc.infracture.project.persistence.ProjectRepository;
+import es.codeurjc.infracture.project.persistence.PublicProjectSpecification;
 import es.codeurjc.infracture.shared.InvalidDataException;
 import es.codeurjc.infracture.shared.NotFoundException;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
 import java.time.Clock;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -89,15 +93,18 @@ public class ProjectService {
     }
 
     @Transactional(readOnly = true)
-    public Page<Project> getPublicProjects(String author, String query, PublicProjectSort sort, Pageable pageable) {
+    public Page<Project> getPublicProjects(String author, String query, List<ComponentType> blocks,
+            PublicProjectSort sort, Pageable pageable) {
         PublicProjectSort effectiveSort = sort == null ? PublicProjectSort.RECENT : sort;
         Pageable sorted = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), effectiveSort.toSort());
         String normalizedAuthor = author == null ? "" : author.trim().toLowerCase(Locale.ROOT);
         String normalizedQuery = query == null ? "" : query.trim();
-        if (normalizedQuery.isEmpty()) {
-            return projectRepository.findAllPublicProjects(normalizedAuthor, sorted);
-        }
-        return projectRepository.searchPublicProjects(normalizedAuthor, toContainsLikePattern(normalizedQuery), sorted);
+        String pattern = normalizedQuery.isEmpty() ? "" : toContainsLikePattern(normalizedQuery);
+        Specification<Project> matching = PublicProjectSpecification.matching(normalizedAuthor, pattern,
+                blocks == null ? List.of() : blocks);
+        return projectRepository.findAll(effectiveSort == PublicProjectSort.LOAD
+                ? matching.and(PublicProjectSpecification.byHighestLoad())
+                : matching, sorted);
     }
 
     @Transactional(readOnly = true)

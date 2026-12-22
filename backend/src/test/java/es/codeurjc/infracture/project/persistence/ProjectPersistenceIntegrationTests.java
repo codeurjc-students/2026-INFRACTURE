@@ -3,17 +3,26 @@ package es.codeurjc.infracture.project.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import es.codeurjc.infracture.catalog.domain.ComponentConfiguration;
+import es.codeurjc.infracture.catalog.domain.ComponentTemplate;
+import es.codeurjc.infracture.catalog.domain.ComponentType;
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.identity.domain.UserRole;
 import es.codeurjc.infracture.project.application.PublicProjectSort;
+import es.codeurjc.infracture.project.domain.ComponentDraft;
 import es.codeurjc.infracture.project.domain.Project;
 import es.codeurjc.infracture.project.domain.ProjectVisibility;
+import es.codeurjc.infracture.project.domain.Scenario;
+import es.codeurjc.infracture.project.domain.Workload;
 import es.codeurjc.infracture.shared.TestDatabase;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,6 +30,7 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -114,20 +124,23 @@ class ProjectPersistenceIntegrationTests {
         for (int number = 1; number <= 11; number++) {
             Project project = new Project(alice, "Public lab " + number, "Shared setup " + number);
             project.publish(base.plusSeconds(number));
-            repository.save(project);
+            withCover(project, null, "redis");
         }
-        repository.save(new Project(alice, "Private lab", "Hidden setup"));
+        withCover(new Project(alice, "Private lab", "Hidden setup"), null, "redis");
         Project bobPublic = new Project(bob, "Bob public lab", "From inactive owner");
         bobPublic.publish(base.plusSeconds(100));
-        repository.save(bobPublic);
+        withCover(bobPublic, null, "redis");
+        Project deleting = new Project(alice, "Deleting lab", null);
+        deleting.publish(base.plusSeconds(200));
+        withCover(deleting, null, "redis");
+        entityManager.createNativeQuery("UPDATE projects SET deletion_requested_at = now() WHERE id = :id")
+                .setParameter("id", deleting.getId()).executeUpdate();
         bob.setActive(false);
         entityManager.flush();
         entityManager.clear();
 
-        Page<Project> first = repository.findAllPublicProjects("",
-                PageRequest.of(0, 10, PublicProjectSort.RECENT.toSort()));
-        Page<Project> second = repository.findAllPublicProjects("",
-                PageRequest.of(1, 10, PublicProjectSort.RECENT.toSort()));
+        Page<Project> first = listed("", "", PublicProjectSort.RECENT, 0);
+        Page<Project> second = listed("", "", PublicProjectSort.RECENT, 1);
 
         assertThat(first.getTotalElements()).isEqualTo(11);
         assertThat(first.getContent()).hasSize(10);
@@ -142,8 +155,7 @@ class ProjectPersistenceIntegrationTests {
         entityManager.flush();
         entityManager.clear();
 
-        Page<Project> afterReactivation = repository.findAllPublicProjects("",
-                PageRequest.of(0, 10, PublicProjectSort.RECENT.toSort()));
+        Page<Project> afterReactivation = listed("", "", PublicProjectSort.RECENT, 0);
         assertThat(afterReactivation.getTotalElements()).isEqualTo(12);
         assertThat(afterReactivation.getContent().get(0).getName()).isEqualTo("Bob public lab");
         assertThat(repository.findPublicProjectById(bobPublic.getId())).isPresent();
@@ -163,12 +175,10 @@ class ProjectPersistenceIntegrationTests {
         repository.flush();
         entityManager.clear();
 
-        Page<Project> matched = repository.searchPublicProjects("", "%100\\%\\_literal%",
-                PageRequest.of(0, 10, PublicProjectSort.RECENT.toSort()));
+        Page<Project> matched = listed("", "%100\\%\\_literal%", PublicProjectSort.RECENT, 0);
         assertThat(matched.getContent()).extracting(Project::getName).containsExactly("Gateway");
 
-        Page<Project> cacheMatched = repository.searchPublicProjects("", "%cache%",
-                PageRequest.of(0, 10, PublicProjectSort.NAME.toSort()));
+        Page<Project> cacheMatched = listed("", "%cache%", PublicProjectSort.NAME, 0);
         assertThat(cacheMatched.getContent()).extracting(Project::getName).containsExactly("Cache node", "Gateway");
     }
 
@@ -179,18 +189,16 @@ class ProjectPersistenceIntegrationTests {
         first.publish(sameTime);
         Project second = new Project(alice, "alpha", null);
         second.publish(sameTime);
-        repository.save(first);
-        repository.save(second);
+        withCover(first, null, "redis");
+        withCover(second, null, "redis");
         repository.flush();
         entityManager.clear();
 
-        Page<Project> byRecent = repository.findAllPublicProjects("",
-                PageRequest.of(0, 10, PublicProjectSort.RECENT.toSort()));
+        Page<Project> byRecent = listed("", "", PublicProjectSort.RECENT, 0);
         assertThat(byRecent.getContent()).extracting(Project::getId)
                 .containsExactly(second.getId(), first.getId());
 
-        Page<Project> byName = repository.findAllPublicProjects("",
-                PageRequest.of(0, 10, PublicProjectSort.NAME.toSort()));
+        Page<Project> byName = listed("", "", PublicProjectSort.NAME, 0);
         assertThat(byName.getContent()).extracting(Project::getId)
                 .containsExactly(first.getId(), second.getId());
     }
@@ -209,13 +217,11 @@ class ProjectPersistenceIntegrationTests {
         repository.flush();
         entityManager.clear();
 
-        Page<Project> allAlice = repository.findAllPublicProjects("alice",
-                PageRequest.of(0, 10, PublicProjectSort.RECENT.toSort()));
+        Page<Project> allAlice = listed("alice", "", PublicProjectSort.RECENT, 0);
         assertThat(allAlice.getContent()).extracting(Project::getName)
                 .containsExactly("Beta queue", "Alpha cache");
 
-        Page<Project> searchedAlice = repository.searchPublicProjects("alice", "%cache%",
-                PageRequest.of(0, 10, PublicProjectSort.NAME.toSort()));
+        Page<Project> searchedAlice = listed("alice", "%cache%", PublicProjectSort.NAME, 0);
         assertThat(searchedAlice.getContent()).extracting(Project::getName)
                 .containsExactly("Alpha cache");
 
@@ -224,10 +230,77 @@ class ProjectPersistenceIntegrationTests {
         entityManager.flush();
         entityManager.clear();
 
-        assertThat(repository.findAllPublicProjects("alice",
-                PageRequest.of(0, 10, PublicProjectSort.RECENT.toSort())).getContent()).isEmpty();
-        assertThat(repository.searchPublicProjects("alice", "%cache%",
-                PageRequest.of(0, 10, PublicProjectSort.NAME.toSort())).getContent()).isEmpty();
+        assertThat(listed("alice", "", PublicProjectSort.RECENT, 0).getContent()).isEmpty();
+        assertThat(listed("alice", "%cache%", PublicProjectSort.NAME, 0).getContent()).isEmpty();
+    }
+
+    @Test
+    void hidesProjectsWithAnEmptyCoverUnlessSomeoneLooksForThem() {
+        Instant now = Instant.parse("2026-10-20T10:00:00Z");
+        Project drawn = new Project(alice, "Drawn lab", null);
+        drawn.publish(now);
+        withCover(drawn, null, "redis");
+        Project withoutScenarios = new Project(alice, "Bare lab", null);
+        withoutScenarios.publish(now.plusSeconds(1));
+        repository.save(withoutScenarios);
+        Project emptyCover = new Project(alice, "Blank lab", null);
+        emptyCover.publish(now.plusSeconds(2));
+        withCover(emptyCover, null);
+        entityManager.flush();
+        entityManager.clear();
+
+        Page<Project> discovered = listed("", "", PublicProjectSort.RECENT, 0);
+        assertThat(discovered.getContent()).extracting(Project::getName).containsExactly("Drawn lab");
+        assertThat(discovered.getTotalElements()).isEqualTo(1);
+        assertThat(listed("", "%lab%", PublicProjectSort.RECENT, 0).getContent()).extracting(Project::getName)
+                .containsExactly("Blank lab", "Bare lab", "Drawn lab");
+        assertThat(listed("alice", "", PublicProjectSort.RECENT, 0).getContent()).hasSize(3);
+    }
+
+    @Test
+    void findsTheCoversWithEveryRequestedBlockCountingRepetitions() {
+        Instant now = Instant.parse("2026-10-20T10:00:00Z");
+        Project single = new Project(alice, "Single", null);
+        single.publish(now);
+        withCover(single, null, "http-service", "redis");
+        Project pair = new Project(alice, "Pair", null);
+        pair.publish(now.plusSeconds(1));
+        withCover(pair, null, "http-service", "http-service");
+        // Only its cover counts, not the other scenarios.
+        Project other = new Project(alice, "Other", null);
+        other.publish(now.plusSeconds(2));
+        Scenario second = new Scenario(withCover(other, null, "redis"), "Second", null);
+        draw(second, null, "http-service", "http-service");
+        entityManager.persist(second);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(withBlocks(ComponentType.HTTP_SERVICE)).containsExactly("Pair", "Single");
+        assertThat(withBlocks(ComponentType.HTTP_SERVICE, ComponentType.HTTP_SERVICE)).containsExactly("Pair");
+        assertThat(withBlocks(ComponentType.HTTP_SERVICE, ComponentType.REDIS)).containsExactly("Single");
+        assertThat(withBlocks(ComponentType.WORKER)).isEmpty();
+    }
+
+    @Test
+    void ordersByTheLoadOfTheCoverAsANumberWithUnloadedProjectsLast() {
+        Instant now = Instant.parse("2026-10-20T10:00:00Z");
+        Integer[] loads = { 9, null, 15, 9 };
+        for (int index = 0; index < loads.length; index++) {
+            Project project = new Project(alice, "Load " + loads[index] + " " + index, null);
+            project.publish(now);
+            withCover(project, loads[index], "http-service");
+        }
+        entityManager.flush();
+        entityManager.clear();
+
+        Specification<Project> byLoad = PublicProjectSpecification.matching("", "", List.of())
+                .and(PublicProjectSpecification.byHighestLoad());
+        Page<Project> first = repository.findAll(byLoad, PageRequest.of(0, 3));
+        assertThat(first.getContent()).extracting(Project::getName).containsExactly("Load 15 2", "Load 9 3",
+                "Load 9 0");
+        assertThat(first.getTotalElements()).isEqualTo(4);
+        assertThat(repository.findAll(byLoad, PageRequest.of(1, 3)).getContent()).extracting(Project::getName)
+                .containsExactly("Load null 1");
     }
 
     @Test
@@ -268,5 +341,42 @@ class ProjectPersistenceIntegrationTests {
                 """).setParameter("owner", alice.getId()).executeUpdate())
                 .isInstanceOf(PersistenceException.class)
                 .hasMessageContaining("ck_projects_published_at_matches_visibility");
+    }
+
+    private Page<Project> listed(String author, String pattern, PublicProjectSort sort, int page) {
+        return repository.findAll(PublicProjectSpecification.matching(author, pattern, List.of()),
+                PageRequest.of(page, 10, sort.toSort()));
+    }
+
+    private List<String> withBlocks(ComponentType... blocks) {
+        return repository.findAll(PublicProjectSpecification.matching("", "", List.of(blocks)),
+                PageRequest.of(0, 10, PublicProjectSort.RECENT.toSort())).map(Project::getName).getContent();
+    }
+
+    private Project withCover(Project project, Integer requestsPerSecond, String... templates) {
+        repository.saveAndFlush(project);
+        Scenario cover = new Scenario(project, "Cover", null);
+        draw(cover, requestsPerSecond, templates);
+        entityManager.persist(cover);
+        entityManager.flush();
+        project.selectCoverScenario(cover.getId());
+        return repository.saveAndFlush(project);
+    }
+
+    private static void draw(Scenario scenario, Integer requestsPerSecond, String... templates) {
+        List<ComponentDraft> components = Arrays.stream(templates)
+                .map(template -> new ComponentDraft(UUID.randomUUID(), template, template, 0, 0,
+                        new ComponentConfiguration(null, Map.of())))
+                .toList();
+        Workload load = requestsPerSecond == null ? null
+                : new Workload(components.getFirst().key(), "CONSTANT_HTTP",
+                        Map.of("requestsPerSecond", requestsPerSecond), 1);
+        scenario.replaceGraph(1, components, List.of(), load, Map.of(
+                "http-service", template("http-service", ComponentType.HTTP_SERVICE),
+                "redis", template("redis", ComponentType.REDIS)));
+    }
+
+    private static ComponentTemplate template(String key, ComponentType type) {
+        return new ComponentTemplate(key, key, type, true, new ComponentConfiguration(null, Map.of()));
     }
 }
