@@ -4,7 +4,6 @@ import {
   BackgroundVariant,
   ControlButton,
   Controls,
-  MarkerType,
   MiniMap,
   ReactFlow,
   ReactFlowProvider,
@@ -16,7 +15,6 @@ import {
 import {
   ActivityIcon,
   CheckIcon,
-  CircleAlertIcon,
   CircleXIcon,
   HistoryIcon,
   GaugeIcon,
@@ -32,11 +30,14 @@ import {
   useReducer,
   useRef,
   useState,
+  type ComponentProps,
   type DragEvent,
+  type ReactNode,
 } from "react";
 import { Link, useLocation } from "react-router";
+import { cn } from "cn";
 import Logo from "~/components/logo";
-import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
+import Notice, { noticeAction, NoticeAction } from "~/components/notice";
 import { Button, buttonVariants } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
 import type { ComponentTemplateDTO } from "~/features/component-catalogue/model/ComponentTemplateDTO";
@@ -49,13 +50,18 @@ import { HttpError } from "~/shared/api/api-fetch";
 import { getGraph, saveGraph } from "../api/graph-service";
 import type { ExecutionDTO } from "../model/ExecutionDTO";
 import { backendReadings, counterReadings } from "../execution-counters";
+import { NODE_WIDTH, readsFromTarget, STAGE_HEIGHT } from "../canvas-pieces";
 import {
   isSendingTraffic,
   nodeView,
   type StatusView,
 } from "../execution-status";
 import { useExecution } from "../use-execution";
-import { useExecutionMetrics } from "../use-execution-metrics";
+import {
+  useExecutionMetrics,
+  type ExecutionMetricsSeries,
+} from "../use-execution-metrics";
+import { messagesWaiting, wireRate } from "../wire-traffic";
 import ExecutionActivity from "./execution-activity";
 import ExecutionMetrics, {
   readPanelOpen,
@@ -66,10 +72,13 @@ import { RunButton } from "./run-button";
 import {
   BOARD_EXTENT,
   VIEW_EXTENT,
+  configurationOf,
   CRUMB_LINK,
   FLOW_THEME,
+  MAP_FROM,
   nodePorts,
   portLabelOf,
+  READERS_HANDLE,
   toTraffic,
   useBoardViewport,
 } from "../canvas-view";
@@ -96,11 +105,13 @@ import type { ScenarioGraphDTO } from "../model/ScenarioGraphDTO";
 import type { ValidationIssueDTO } from "../model/ValidationIssueDTO";
 import type { WorkloadDTO } from "../model/WorkloadDTO";
 import { formatComponentType } from "./component-icon";
+import { DraggedCable } from "./cable";
 import ComponentNode, { type DisplayedNode } from "./component-node";
 import ComponentPalette, { TEMPLATE_MIME } from "./component-palette";
 import IssueList, { type LocatedIssue } from "./issue-list";
 import NodeInspector, { type NodeConnection } from "./node-inspector";
 import ScenarioDetails from "./scenario-details";
+import WireEdgeView, { type WireEdge } from "./wire-edge";
 import WorkloadInspector from "./workload-inspector";
 
 // Only to show "⌘S" or "Ctrl S" in the save button tooltip.
@@ -123,6 +134,7 @@ const interruptedDoing: Record<
 // Tells React Flow to draw nodes of type "component" with ComponentNode.
 // Defined outside the component so React Flow does not get a new object on every render.
 const nodeTypes = { component: ComponentNode };
+const edgeTypes = { wire: WireEdgeView };
 
 // Everything the route loaded.
 interface ScenarioCanvasProps {
@@ -137,6 +149,8 @@ interface ScenarioCanvasProps {
   execution: ExecutionDTO | null;
   // The signed-in account; the local draft is kept per account. Without it there is no draft.
   userId?: number;
+  // Goes to another scenario of the project; it stands next to the name.
+  switcher?: ReactNode;
 }
 
 // The backend explains its errors in the ProblemDetail "detail"; anything else gets a generic message.
@@ -146,7 +160,7 @@ function errorMessage(error: unknown) {
 
 // Explains where a recovered draft comes from and whether the scenario changed since.
 function draftDescription(draft: GraphDraft, revision: number) {
-  const when = `Last edited ${formatDateTime(draft.savedAt)}, from revision ${draft.baseRevision}.`;
+  const when = `Last edited ${formatDateTime(draft.savedAt)}.`;
   if (draft.baseRevision === revision) return when;
   return `${when} The scenario was saved after that (revision ${revision}); saving them will ask you which version to keep.`;
 }
@@ -155,6 +169,17 @@ function draftDescription(draft: GraphDraft, revision: number) {
 function saveLabel(state: CanvasState) {
   if (state.status === "saving") return "Saving…";
   return state.dirty ? "Unsaved changes" : "Graph saved";
+}
+
+// A notice of the canvas: a full-width strip that opens under the top bar.
+function CanvasNotice(props: Readonly<ComponentProps<typeof Notice>>) {
+  return (
+    <div className="grid grid-rows-[1fr] border-b bg-card duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-safe:transition-[grid-template-rows] motion-safe:starting:grid-rows-[0fr]">
+      <div className="min-h-0 overflow-hidden">
+        <Notice {...props} className="px-4 py-2" />
+      </div>
+    </div>
+  );
 }
 
 // Announces the save state to screen readers. It is hidden on screen because the save button already shows it.
@@ -240,14 +265,17 @@ function edgeIssue(
   );
 }
 
-// The arrows as they are drawn: labelled with the port, and dashed red when they have an error.
+// The arrows as they are drawn: in the direction their messages travel, dashed red when they have an error
+// or one of their ends failed, and moving at the rate measured while an experiment runs.
 function toDisplayedEdges(
   edges: Edge[],
   nodes: ComponentNodeModel[],
   issues: ValidationIssueDTO[],
   contractsByType: Map<string, ComponentTypeContractDTO>,
   capabilitiesByNode: Map<string, string[] | null>,
-): Edge[] {
+  runtime: Runtime,
+  metrics: ExecutionMetricsSeries | null,
+): WireEdge[] {
   const byKey = new Map(nodes.map((node) => [node.id, node]));
   return edges.map((edge) => {
     const source = byKey.get(edge.source);
@@ -262,14 +290,27 @@ function toDisplayedEdges(
       contractsByType,
       capabilitiesByNode,
     );
-    const color = issue ? "var(--destructive)" : undefined;
+    const failed = [edge.source, edge.target].some(
+      (key) => runtime.get(key)?.view?.tone === "failed",
+    );
+    let broken: "issue" | "failed" | undefined;
+    if (issue) broken = "issue";
+    else if (failed) broken = "failed";
+    const reversed = readsFromTarget(source?.data.type, port);
     return {
       ...edge,
-      label,
+      type: "wire",
+      targetHandle:
+        reversed && target?.data.type === "RABBITMQ" ? READERS_HANDLE : null,
       ariaLabel: `${source?.data.name} ${label} ${target?.data.name}${issue ? ", not allowed" : ""}`,
-      markerEnd: { type: MarkerType.ArrowClosed, color },
-      style: issue ? { stroke: color, strokeDasharray: "6 4" } : undefined,
-      labelStyle: issue ? { fill: color } : undefined,
+      data: {
+        portLabel: label,
+        reversed,
+        broken,
+        rate: metrics
+          ? wireRate(edge.source, port, edge.target, metrics)
+          : null,
+      },
     };
   });
 }
@@ -325,6 +366,7 @@ function toDisplayed(
   runtime: Runtime,
   workload: WorkloadDTO | null,
   sending: boolean,
+  metrics: ExecutionMetricsSeries | null,
 ): DisplayedNode[] {
   const byNode = new Map<string, ValidationIssueDTO[]>();
   for (const issue of issues) {
@@ -360,6 +402,7 @@ function toDisplayed(
       }`,
       data: {
         ...node.data,
+        ...configurationOf(node.data, contractsByType),
         templateName,
         errorCount: nodeIssues.filter((issue) => issue.severity === "ERROR")
           .length,
@@ -370,6 +413,10 @@ function toDisplayed(
         ),
         ports,
         runtime: runtime.get(node.id)?.view ?? null,
+        waiting:
+          metrics && node.data.type === "RABBITMQ"
+            ? messagesWaiting(node.id, metrics)
+            : null,
         traffic,
       },
     };
@@ -417,6 +464,7 @@ function Editor({
   workloadProfiles,
   execution: initialExecution,
   userId,
+  switcher,
 }: Readonly<ScenarioCanvasProps>) {
   // The graph state lives in the reducer; every change goes through dispatch.
   const [state, dispatch] = useReducer(graphReducer, graph, toCanvasState);
@@ -433,9 +481,9 @@ function Editor({
   const [resolving, setResolving] = useState(false);
   const [dragging, setDragging] = useState(false);
   // What the side panel shows when no node is selected.
-  const [panel, setPanel] = useState<"details" | "issues" | "load" | "activity" | null>(
-    null,
-  );
+  const [panel, setPanel] = useState<
+    "details" | "issues" | "load" | "activity" | null
+  >(null);
   // The CPU and memory panel under the canvas: Run opens it and it stays as the person leaves it.
   const [metricsOpen, setMetricsOpen] = useState(readPanelOpen);
   function showMetrics(open: boolean) {
@@ -479,23 +527,25 @@ function Editor({
   );
   // An experiment holds the scenario from the reservation until its cleanup ends (#86).
   const readOnly = experiment.active;
-  const runtime: Runtime = useMemo(() => {
-    const byKey: Runtime = new Map();
-    if (!experiment.active) return byKey;
-    for (const component of experiment.execution?.components ?? []) {
-      byKey.set(component.key, {
-        view: component.status ? nodeView(component.status) : null,
-        response: component.response,
-      });
-    }
-    return byKey;
-  }, [experiment.active, experiment.execution]);
   const [dismissedFailure, setDismissedFailure] = useState<number | null>(null);
   const failure =
     experiment.execution?.stopCause === "FAILURE" &&
     experiment.execution.id !== dismissedFailure
       ? experiment.execution
       : null;
+  // What each component is doing while the experiment runs. After a failure, the ones that went down keep
+  // saying so until the notice is dismissed.
+  const runtime: Runtime = useMemo(() => {
+    const byKey: Runtime = new Map();
+    if (!experiment.active && !failure) return byKey;
+    for (const component of experiment.execution?.components ?? []) {
+      const view = component.status ? nodeView(component.status) : null;
+      if (experiment.active || view?.tone === "failed") {
+        byKey.set(component.key, { view, response: component.response });
+      }
+    }
+    return byKey;
+  }, [experiment.active, experiment.execution, failure]);
 
   // A backend restart ended the experiment (#90). Shown while its containers go, then until dismissed.
   const [dismissedInterruption, setDismissedInterruption] = useState<
@@ -514,6 +564,8 @@ function Editor({
       : null;
 
   const sending = isSendingTraffic(experiment.execution);
+  // Readings only move the canvas while the experiment that takes them is alive.
+  const liveMetrics = experiment.active ? metricsSeries : null;
   const displayed = useMemo(
     () =>
       toDisplayed(
@@ -525,6 +577,7 @@ function Editor({
         runtime,
         state.workload,
         sending,
+        liveMetrics,
       ),
     [
       state.nodes,
@@ -535,6 +588,7 @@ function Editor({
       runtime,
       state.workload,
       sending,
+      liveMetrics?.samples,
     ],
   );
   const capabilitiesByNode = useMemo(
@@ -549,8 +603,18 @@ function Editor({
         state.issues,
         contractsByType,
         capabilitiesByNode,
+        runtime,
+        liveMetrics,
       ),
-    [state.edges, state.nodes, state.issues, contractsByType, capabilitiesByNode],
+    [
+      state.edges,
+      state.nodes,
+      state.issues,
+      contractsByType,
+      capabilitiesByNode,
+      runtime,
+      liveMetrics?.samples,
+    ],
   );
 
   // Where an arrow may be dropped: on another node that offers what the port accepts,
@@ -617,10 +681,11 @@ function Editor({
     const wasOpen = wasPanelOpenRef.current;
     wasPanelOpenRef.current = panelOpen;
     if (!panelOpen) {
+      // The first run can come after a press that already chose where the focus returns.
+      if (!wasOpen) return;
       if (
-        wasOpen &&
-        (restoreFocusOnCloseRef.current ||
-          document.activeElement === document.body)
+        restoreFocusOnCloseRef.current ||
+        document.activeElement === document.body
       ) {
         restoreFocusOnCloseRef.current = false;
         const target = returnFocusRef.current;
@@ -720,8 +785,8 @@ function Editor({
     const rect = area.current!.getBoundingClientRect();
     const position = screenToFlowPosition(
       point ?? {
-        x: rect.left + rect.width / 2 - 88,
-        y: rect.top + rect.height / 2 - 40,
+        x: rect.left + rect.width / 2 - NODE_WIDTH / 2,
+        y: rect.top + rect.height / 2 - STAGE_HEIGHT / 2,
       },
     );
     dispatch({
@@ -892,7 +957,7 @@ function Editor({
         </Link>
         <nav
           aria-label="Breadcrumb"
-          className="min-w-0 flex-1 max-sm:basis-40"
+          className="flex min-w-0 flex-1 items-center gap-3 max-sm:basis-40"
         >
           <ol className="flex min-w-0 items-center gap-1.5 text-sm max-sm:flex-col max-sm:items-start max-sm:gap-0">
             <li className="max-w-full min-w-12 truncate text-muted-foreground max-sm:text-xs">
@@ -906,15 +971,28 @@ function Editor({
             >
               /
             </li>
-            <li aria-current="page" className="max-w-full min-w-0 shrink-[0.1]">
+            <li
+              aria-current="page"
+              className="flex max-w-full min-w-0 shrink-[0.1] items-center gap-0.5"
+            >
               <h1
                 title={scenario.name}
                 className="truncate font-display text-[15px] leading-5 font-semibold"
               >
                 {scenario.name}
               </h1>
+              {switcher}
             </li>
           </ol>
+          {readOnly && (
+            <p
+              title="Stop the experiment to edit the scenario"
+              className="enter-soft flex shrink-0 items-center gap-1.5 type-small text-muted-foreground"
+            >
+              <LockIcon aria-hidden="true" className="size-3.5" />
+              Read-only
+            </p>
+          )}
         </nav>
         <div className="ml-auto flex flex-wrap items-center gap-1.5 sm:flex-nowrap sm:gap-2">
           {state.issues.length > 0 && (
@@ -1013,14 +1091,131 @@ function Editor({
       </header>
 
       <div
-        className={`grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] max-lg:content-start lg:grid-rows-[minmax(0,1fr)_auto] ${
+        className={`grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] max-lg:content-start lg:grid-rows-[auto_minmax(0,1fr)_auto] ${
           panelOpen
             ? "lg:grid-cols-[15rem_minmax(0,1fr)_20rem]"
             : "lg:grid-cols-[15rem_minmax(0,1fr)]"
         }`}
       >
+        {/* Under the top bar: what needs attention. It pushes the canvas down instead of covering it. */}
+        <div className="min-w-0 lg:col-start-2 lg:row-start-1">
+          {pendingDraft && (
+            <CanvasNotice
+              icon={HistoryIcon}
+              tone="quiet"
+              title="You have unsaved changes from earlier"
+              detail={draftDescription(pendingDraft, state.revision)}
+              actions={
+                <>
+                  <NoticeAction onClick={restoreDraft} disabled={readOnly}>
+                    Restore
+                  </NoticeAction>
+                  <NoticeAction onClick={draft.discard}>Discard</NoticeAction>
+                </>
+              }
+            />
+          )}
+          {state.status === "expired" && (
+            <CanvasNotice
+              title="Your session has expired"
+              detail="Your changes are kept in this browser."
+              actions={
+                <Link
+                  to={`/login?${new URLSearchParams({ redirectTo: location.pathname })}`}
+                  className={cn(
+                    buttonVariants({ variant: "link" }),
+                    noticeAction,
+                  )}
+                >
+                  Sign in again
+                </Link>
+              }
+            />
+          )}
+          {failure && (
+            <CanvasNotice
+              icon={CircleXIcon}
+              title="The experiment failed"
+              detail={failure.failureReason ?? "The backend did not say why."}
+              onDismiss={() => setDismissedFailure(failure.id)}
+            />
+          )}
+          {interrupted?.interruptedPhase && (
+            <CanvasNotice
+              tone="quiet"
+              title={`The backend restarted while this experiment was ${interruptedDoing[interrupted.interruptedPhase]}`}
+              detail={
+                experiment.active
+                  ? "Its containers are being removed. Run unlocks when that ends."
+                  : "It was not resumed. Run starts a new experiment."
+              }
+              onDismiss={
+                experiment.active
+                  ? undefined
+                  : () => setDismissedInterruption(interrupted.id)
+              }
+            />
+          )}
+          {failedCleanup && (
+            <CanvasNotice
+              icon={CircleXIcon}
+              title={
+                failedCleanup.cleanupRetryNeeded
+                  ? "The cleanup could not finish"
+                  : "The cleanup failed, trying again"
+              }
+              detail={
+                <>
+                  {failedCleanup.cleanupError}{" "}
+                  {failedCleanup.cleanupRetryNeeded &&
+                    "Fix the cause in Docker and press Retry cleanup."}
+                </>
+              }
+            />
+          )}
+          {experiment.error && (
+            <CanvasNotice
+              title={
+                experiment.active
+                  ? "Could not stop the experiment"
+                  : "Could not run the scenario"
+              }
+              detail={experiment.error}
+              onDismiss={experiment.dismissError}
+            />
+          )}
+          {state.status === "failed" && (
+            <CanvasNotice
+              title="Could not save the graph"
+              detail={`${state.error} Your changes are still here.`}
+            />
+          )}
+          {state.status === "conflict" && (
+            <CanvasNotice
+              title="This scenario was saved somewhere else"
+              detail="Your changes are still here."
+              actions={
+                <>
+                  <NoticeAction
+                    disabled={resolving}
+                    onClick={() => resolve(false)}
+                  >
+                    Load that version
+                  </NoticeAction>
+                  <NoticeAction
+                    disabled={resolving}
+                    onClick={() => resolve(true)}
+                  >
+                    Save mine over it
+                  </NoticeAction>
+                </>
+              }
+            />
+          )}
+        </div>
+
         {/* Left: the component list. */}
-        <aside className="flex min-h-0 flex-col border-b lg:row-span-2 lg:border-r lg:border-b-0">
+        <aside className="flex min-h-0 flex-col border-b lg:col-start-1 lg:row-span-3 lg:row-start-1 lg:border-r lg:border-b-0">
           <ComponentPalette
             templates={templates}
             count={state.nodes.length}
@@ -1048,7 +1243,7 @@ function Editor({
             }
           }}
           onDrop={drop}
-          className="relative min-h-0 outline-none max-lg:h-[60svh]"
+          className="relative min-h-0 outline-none max-lg:h-[60svh] lg:col-start-2 lg:row-start-2"
         >
           {/* Controlled React Flow: it reports moves, selections and deletions through onNodesChange,
               and the reducer decides. The extents and zoom limits keep everything on the board. */}
@@ -1056,6 +1251,7 @@ function Editor({
             nodes={displayed}
             edges={displayedEdges}
             nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
             // While read-only only selecting and measuring go through, so a node can still be inspected.
             onNodesChange={(changes) =>
               dispatch({
@@ -1091,6 +1287,7 @@ function Editor({
               })
             }
             isValidConnection={canConnect}
+            connectionLineComponent={DraggedCable}
             deleteKeyCode={readOnly ? null : ["Backspace", "Delete"]}
             nodeExtent={BOARD_EXTENT}
             translateExtent={VIEW_EXTENT}
@@ -1115,28 +1312,28 @@ function Editor({
                 <MaximizeIcon style={{ fill: "none" }} />
               </ControlButton>
             </Controls>
-            <MiniMap
-              pannable
-              zoomable
-              position="bottom-right"
-              ariaLabel="Mini map"
-              style={{ width: 120, height: 80 }}
-              nodeBorderRadius={12}
-              nodeColor={(node) => {
-                const { errorCount, warningCount } = (node as DisplayedNode)
-                  .data;
-                if (errorCount > 0) return "var(--failed-fill)";
-                return warningCount > 0
-                  ? "var(--degraded-fill)"
-                  : "var(--accent)";
-              }}
-              className={`rounded-lg border max-sm:hidden ${
-                state.nodes.length === 0 ? "hidden" : ""
-              }`}
-            />
+            {state.nodes.length > MAP_FROM && (
+              <MiniMap
+                pannable
+                zoomable
+                position="bottom-right"
+                ariaLabel="Mini map"
+                style={{ width: 120, height: 80 }}
+                nodeBorderRadius={12}
+                nodeColor={(node) => {
+                  const { errorCount, warningCount } = (node as DisplayedNode)
+                    .data;
+                  if (errorCount > 0) return "var(--failed-fill)";
+                  return warningCount > 0
+                    ? "var(--degraded-fill)"
+                    : "var(--connection)";
+                }}
+                className="rounded-lg border max-sm:hidden"
+              />
+            )}
           </ReactFlow>
 
-          {/* Overlays: drop zone, empty state, and save errors or conflicts. */}
+          {/* Overlays: drop zone and empty state. */}
           {dragging && (
             <div className="pointer-events-none absolute inset-2 grid place-items-center rounded-xl border-2 border-dashed border-foreground/35 bg-foreground/[0.03]">
               <p className="rounded-md bg-card px-3 py-1.5 text-sm font-medium">
@@ -1155,227 +1352,11 @@ function Editor({
               </div>
             </div>
           )}
-
-          <div className="pointer-events-none absolute inset-x-3 top-3 z-10 mx-auto flex max-w-xl flex-col gap-2 *:pointer-events-auto">
-            {pendingDraft && (
-              <Alert className="bg-card shadow-lg">
-                <HistoryIcon />
-                <AlertTitle>You have unsaved changes from earlier</AlertTitle>
-                <AlertDescription className="flex flex-col gap-3">
-                  <span>{draftDescription(pendingDraft, state.revision)}</span>
-                  <span className="flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      onClick={restoreDraft}
-                      disabled={readOnly}
-                    >
-                      Restore my changes
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={draft.discard}
-                      className="text-foreground"
-                    >
-                      Discard them
-                    </Button>
-                  </span>
-                </AlertDescription>
-              </Alert>
-            )}
-            {state.status === "expired" && (
-              <Alert
-                variant="destructive"
-                role="alert"
-                className="bg-card shadow-lg"
-              >
-                <CircleAlertIcon />
-                <AlertTitle>Your session has expired</AlertTitle>
-                <AlertDescription className="flex flex-col gap-3">
-                  <span>
-                    Your changes are kept in this browser. Sign in again to save
-                    them.
-                  </span>
-                  <span>
-                    <Link
-                      to={`/login?${new URLSearchParams({ redirectTo: location.pathname })}`}
-                      className={buttonVariants({
-                        className: "text-primary-foreground",
-                      })}
-                    >
-                      Sign in again
-                    </Link>
-                  </span>
-                </AlertDescription>
-              </Alert>
-            )}
-            {readOnly && (
-              <Alert className="bg-card shadow-lg">
-                <LockIcon />
-                <AlertTitle>
-                  The scenario is read-only while the experiment runs
-                </AlertTitle>
-                <AlertDescription>
-                  Stop the experiment to edit it again. Select a component to
-                  see its state.
-                </AlertDescription>
-              </Alert>
-            )}
-            {failure && (
-              <Alert
-                variant="destructive"
-                role="alert"
-                className="bg-card shadow-lg"
-              >
-                <CircleXIcon />
-                <AlertTitle>The experiment failed</AlertTitle>
-                <AlertDescription className="flex flex-col gap-3">
-                  <span className="[overflow-wrap:anywhere]">
-                    {failure.failureReason ?? "The backend did not say why."}
-                  </span>
-                  <span>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => setDismissedFailure(failure.id)}
-                      className="text-foreground"
-                    >
-                      Dismiss
-                    </Button>
-                  </span>
-                </AlertDescription>
-              </Alert>
-            )}
-            {interrupted?.interruptedPhase && (
-              <Alert role="status" className="bg-card shadow-lg">
-                <CircleAlertIcon />
-                <AlertTitle>
-                  The backend restarted while this experiment was{" "}
-                  {interruptedDoing[interrupted.interruptedPhase]}
-                </AlertTitle>
-                <AlertDescription className="flex flex-col gap-3">
-                  {experiment.active ? (
-                    <span>
-                      Its containers are being removed. Run unlocks when that
-                      ends.
-                    </span>
-                  ) : (
-                    <>
-                      <span>
-                        It was not resumed. Run starts a new experiment.
-                      </span>
-                      <span>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={() =>
-                            setDismissedInterruption(interrupted.id)
-                          }
-                        >
-                          Dismiss
-                        </Button>
-                      </span>
-                    </>
-                  )}
-                </AlertDescription>
-              </Alert>
-            )}
-            {failedCleanup && (
-              <Alert
-                variant="destructive"
-                role="alert"
-                className="bg-card shadow-lg"
-              >
-                <CircleXIcon />
-                <AlertTitle>
-                  {failedCleanup.cleanupRetryNeeded
-                    ? "The cleanup could not finish"
-                    : "The cleanup failed, trying again"}
-                </AlertTitle>
-                <AlertDescription className="flex flex-col gap-3">
-                  <span className="[overflow-wrap:anywhere]">
-                    {failedCleanup.cleanupError}
-                  </span>
-                  <span>
-                    Run stays blocked and the scenario stays read-only until
-                    nothing of this experiment is left.{" "}
-                    {failedCleanup.cleanupRetryNeeded
-                      ? "Fix the cause in Docker and press Retry cleanup."
-                      : "The backend tries again on its own."}
-                  </span>
-                </AlertDescription>
-              </Alert>
-            )}
-            {experiment.error && (
-              <Alert
-                variant="destructive"
-                role="alert"
-                className="bg-card shadow-lg"
-              >
-                <CircleAlertIcon />
-                <AlertTitle>
-                  {experiment.active
-                    ? "Could not stop the experiment"
-                    : "Could not run the scenario"}
-                </AlertTitle>
-                <AlertDescription className="flex flex-col gap-3">
-                  <span>{experiment.error}</span>
-                  <span>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={experiment.dismissError}
-                      className="text-foreground"
-                    >
-                      Dismiss
-                    </Button>
-                  </span>
-                </AlertDescription>
-              </Alert>
-            )}
-            {(state.status === "failed" || state.status === "conflict") && (
-              <Alert
-                variant="destructive"
-                role="alert"
-                className="bg-card shadow-lg"
-              >
-                <CircleAlertIcon />
-                <AlertTitle>
-                  {state.status === "conflict"
-                    ? "This scenario was saved somewhere else"
-                    : "Could not save the graph"}
-                </AlertTitle>
-                <AlertDescription className="flex flex-col gap-3">
-                  <span>{`${state.error} Your changes are still here.`}</span>
-                  {state.status === "conflict" && (
-                    <span className="flex flex-wrap gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={resolving}
-                        onClick={() => resolve(false)}
-                        className="text-foreground"
-                      >
-                        Discard mine and reload
-                      </Button>
-                      <Button
-                        type="button"
-                        disabled={resolving}
-                        onClick={() => resolve(true)}
-                      >
-                        Save mine over it
-                      </Button>
-                    </span>
-                  )}
-                </AlertDescription>
-              </Alert>
-            )}
-          </div>
         </div>
 
         {/* Under the canvas: the CPU and memory of the latest execution, in view while it runs. */}
         {experiment.execution && (
-          <div className="min-w-0 lg:col-start-2 lg:row-start-2">
+          <div className="min-w-0 lg:col-start-2 lg:row-start-3">
             <ExecutionMetrics
               execution={experiment.execution}
               series={metricsSeries}
@@ -1402,7 +1383,7 @@ function Editor({
               event.preventDefault();
               closeInspector();
             }}
-            className="min-h-0 overflow-y-auto border-t p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:border-t-0 lg:border-l lg:p-5"
+            className="min-h-0 overflow-y-auto border-t p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 lg:col-start-3 lg:row-span-3 lg:row-start-1 lg:border-t-0 lg:border-l lg:p-5"
           >
             {selected && (
               <NodeInspector

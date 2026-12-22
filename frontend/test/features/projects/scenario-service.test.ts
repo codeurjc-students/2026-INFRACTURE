@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   createScenario,
+  getAllScenarios,
   getPublicScenario,
   getPublicScenarios,
   getScenario,
-  getScenarios,
   updateScenario,
 } from "~/features/projects/api/scenario-service";
 import type { ScenarioDTO } from "~/features/projects/model/ScenarioDTO";
@@ -41,22 +41,33 @@ afterEach(() => {
 });
 
 describe("scenario service", () => {
-  it("reads scenarios under their project", async () => {
-    const page = {
-      content: [scenario],
-      page: { size: 10, totalElements: 11, totalPages: 2, number: 1 },
-    };
+  it("reads every page of a project's scenarios", async () => {
+    const pageOf = (number: number) => ({
+      content: [{ ...scenario, id: number + 1 }],
+      page: { size: 100, totalElements: 101, totalPages: 2, number },
+    });
     const fetch = vi
       .fn()
-      .mockResolvedValueOnce(Response.json(page))
-      .mockResolvedValueOnce(Response.json(scenario));
+      .mockResolvedValueOnce(Response.json(pageOf(0)))
+      .mockResolvedValueOnce(Response.json(pageOf(1)));
     vi.stubGlobal("fetch", fetch);
 
-    await expect(getScenarios("7", 1)).resolves.toEqual(page);
+    const all = await getAllScenarios("7");
+
+    expect(all.map(({ id }) => id)).toEqual([1, 2]);
+    expect(requests(fetch).map(({ path }) => path)).toEqual([
+      "/api/v1/projects/7/scenarios?page=0&size=100",
+      "/api/v1/projects/7/scenarios?page=1&size=100",
+    ]);
+  });
+
+  it("reads a scenario under its project", async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json(scenario));
+    vi.stubGlobal("fetch", fetch);
+
     await expect(getScenario("7", "3")).resolves.toEqual(scenario);
 
     expect(requests(fetch).map(({ path }) => path)).toEqual([
-      "/api/v1/projects/7/scenarios?page=1",
       "/api/v1/projects/7/scenarios/3",
     ]);
   });

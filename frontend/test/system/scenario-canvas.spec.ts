@@ -143,7 +143,7 @@ test("designs, saves and reopens a graph, and resolves a save from another tab",
       contentType: "image/png",
     });
 
-    await page.getByRole("button", { name: "Discard mine and reload" }).click();
+    await page.getByRole("button", { name: "Load that version" }).click();
     await expect(page.getByText("Revision 3", { exact: true })).toBeVisible();
     await expect(node(page, "Redis 2")).toBeVisible();
     // The discarded version is not lost: it is offered back.
@@ -187,7 +187,7 @@ test("keeps unsaved work through an expired session and offers it only to its ow
     await expect(
       page.getByText("You have unsaved changes from earlier"),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Restore my changes" }).click();
+    await page.getByRole("button", { name: "Restore", exact: true }).click();
     await expect(node(page, "Session cache")).toBeVisible();
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(

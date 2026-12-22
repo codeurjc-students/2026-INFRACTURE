@@ -1,3 +1,4 @@
+import { allPages, MAX_PAGE_SIZE } from "~/shared/api/all-pages";
 import { apiFetch } from "~/shared/api/api-fetch";
 import type { PageDTO } from "~/shared/model/PageDTO";
 import type { PendingDeletionDTO } from "../model/PendingDeletionDTO";
@@ -12,12 +13,11 @@ function publicScenariosPath(projectId: string) {
   return `/api/v1/public/projects/${encodeURIComponent(projectId)}/scenarios`;
 }
 
-export function getScenarios(
-  projectId: string,
-  page = 0,
-): Promise<PageDTO<ScenarioDTO>> {
-  return apiFetch<PageDTO<ScenarioDTO>>(
-    `${scenariosPath(projectId)}?page=${page}`,
+export function getAllScenarios(projectId: string): Promise<ScenarioDTO[]> {
+  return allPages((page) =>
+    apiFetch<PageDTO<ScenarioDTO>>(
+      `${scenariosPath(projectId)}?page=${page}&size=${MAX_PAGE_SIZE}`,
+    ),
   );
 }
 
@@ -72,6 +72,16 @@ export function getPublicScenarios(
 ): Promise<PageDTO<ScenarioDTO>> {
   return apiFetch<PageDTO<ScenarioDTO>>(
     `${publicScenariosPath(projectId)}?page=${page}`,
+  );
+}
+
+export function getAllPublicScenarios(
+  projectId: string,
+): Promise<ScenarioDTO[]> {
+  return allPages((page) =>
+    apiFetch<PageDTO<ScenarioDTO>>(
+      `${publicScenariosPath(projectId)}?page=${page}&size=${MAX_PAGE_SIZE}`,
+    ),
   );
 }
 

@@ -48,8 +48,8 @@ test("admin modifies an account's display name and removes its avatar while ordi
     await page.getByRole("button", { name: "Save photo" }).click();
     await expect(page.getByText("Photo saved")).toBeVisible();
 
-    // Ordinary user cannot see Admin link and gets access denied on /admin/accounts and direct API calls.
-    await expect(page.getByRole("link", { name: "Admin" })).toHaveCount(0);
+    // Ordinary user cannot see Admin panel link in profile or navbar and gets access denied on /admin/accounts and direct API calls.
+    await expect(page.getByRole("link", { name: /admin/i })).toHaveCount(0);
     await page.goto("/admin/accounts");
     await expect(
       page.getByRole("heading", { name: "Administrator access required" }),
@@ -94,7 +94,12 @@ test("admin modifies an account's display name and removes its avatar while ordi
       await signIn(adminPage, ADMIN_EMAIL, ADMIN_PASSWORD);
       await adminPage.getByRole("link", { name: "Open your projects" }).click();
       await expect(adminPage).toHaveURL("/projects");
-      await adminPage.getByRole("link", { name: "Admin", exact: true }).click();
+      await expect(
+        adminPage.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /admin/i }),
+      ).toHaveCount(0);
+      await adminPage.getByRole("link", { name: "Your account" }).click();
+      await expect(adminPage).toHaveURL("/account");
+      await adminPage.getByRole("link", { name: "Admin panel", exact: true }).click();
       await expect(adminPage).toHaveURL("/admin/accounts");
       await expect(
         adminPage.getByRole("heading", { name: "Account administration" }),
@@ -341,7 +346,8 @@ test("admin deactivates and reactivates a published, executing account with revo
       await page.getByLabel("Email", { exact: true }).fill(member.email);
       await page.getByLabel("Password", { exact: true }).fill(member.password);
       await page.getByRole("button", { name: "Sign in" }).click();
-      await expect(page.getByRole("alert")).toBeVisible();
+      await expect(page.getByLabel("Password", { exact: true }))
+        .toHaveAccessibleDescription("Error: That email and password don't match.");
     });
 
     await test.step("Admin reactivates user; old tokens stay dead, fresh login works, private project stays private", async () => {

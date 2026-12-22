@@ -1,5 +1,5 @@
 import { ArrowUpDownIcon, SearchIcon, XIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Form, Link, useNavigate, useNavigation } from "react-router";
 import PagedList from "~/components/paged-list";
 import { useCancelPendingSearch } from "~/shared/use-cancel-pending-search";
@@ -28,11 +28,14 @@ import PublicProjectCard from "./public-project-card";
 const SORT_LABELS: Record<PublicProjectSort, string> = {
   recent: "Recently published",
   name: "Name (A–Z)",
+  load: "Highest load",
 };
 
 const SEARCH_DEBOUNCE_MS = 220;
 
-export function parsePublicProjectSort(value: string | null): PublicProjectSort {
+export function parsePublicProjectSort(
+  value: string | null,
+): PublicProjectSort {
   return value === "name" ? "name" : "recent";
 }
 
@@ -53,6 +56,9 @@ export function publicProjectsPath(
   return search ? `${basePath}?${search}` : basePath;
 }
 
+// Without a sort, the one already chosen stays.
+type ProjectQuery = { q: string; sort?: PublicProjectSort };
+
 type PublicProjectBrowserProps = {
   basePath: string;
   q: string;
@@ -63,6 +69,13 @@ type PublicProjectBrowserProps = {
   searchLabel: string;
   emptyDescription: string;
   emptyHeadingLevel?: "h2" | "h3";
+  sorts?: PublicProjectSort[];
+  blocks?: string[];
+  // What a search or a sort does, when the page keeps more than those two in its address.
+  onQuery?: (change: ProjectQuery) => void;
+  clearPath?: string;
+  renderItem?: (project: ProjectDTO) => ReactNode;
+  listClassName?: string;
 };
 
 export default function PublicProjectBrowser({
@@ -75,6 +88,12 @@ export default function PublicProjectBrowser({
   searchLabel,
   emptyDescription,
   emptyHeadingLevel = "h2",
+  sorts = ["recent", "name"],
+  blocks = [],
+  onQuery,
+  clearPath = basePath,
+  renderItem = (project) => <PublicProjectCard project={project} />,
+  listClassName,
 }: PublicProjectBrowserProps) {
   const navigate = useNavigate();
   const navigation = useNavigation();
@@ -85,7 +104,7 @@ export default function PublicProjectBrowser({
     navigation.state === "loading" &&
     navigation.location?.pathname !== basePath;
   const total = projects.page.totalElements;
-  const hasFilters = q.length > 0 || sort !== "recent";
+  const hasFilters = q.length > 0 || sort !== "recent" || blocks.length > 0;
 
   const [searchValue, setSearchValue] = useState(q);
   const [prevQ, setPrevQ] = useState(q);
@@ -98,34 +117,38 @@ export default function PublicProjectBrowser({
 
   useCancelPendingSearch(debounceRef, leaving);
 
-  function updateQuery(nextQ: string, nextSort: PublicProjectSort) {
+  function cancelPendingSearch() {
     if (debounceRef.current !== null) {
       clearTimeout(debounceRef.current);
       debounceRef.current = null;
     }
-    void navigate(publicProjectsPath(basePath, nextQ, nextSort), {
+  }
+
+  function runQuery(change: ProjectQuery) {
+    cancelPendingSearch();
+    if (onQuery) {
+      onQuery(change);
+      return;
+    }
+    void navigate(publicProjectsPath(basePath, change.q, change.sort ?? sort), {
       replace: true,
     });
   }
 
   function handleSearchChange(nextValue: string) {
     setSearchValue(nextValue);
-    if (debounceRef.current !== null) {
-      clearTimeout(debounceRef.current);
-    }
-    debounceRef.current = setTimeout(() => {
-      debounceRef.current = null;
-      void navigate(publicProjectsPath(basePath, nextValue, sort), {
-        replace: true,
-      });
-    }, SEARCH_DEBOUNCE_MS);
+    cancelPendingSearch();
+    debounceRef.current = setTimeout(
+      () => runQuery({ q: nextValue }),
+      SEARCH_DEBOUNCE_MS,
+    );
   }
 
   function handleSortChange(nextSort: PublicProjectSort | null) {
     if (!nextSort || nextSort === sort) {
       return;
     }
-    updateQuery(searchValue, nextSort);
+    runQuery({ q: searchValue, sort: nextSort });
   }
 
   const EmptyHeading = emptyHeadingLevel;
@@ -137,7 +160,7 @@ export default function PublicProjectBrowser({
         action={basePath}
         onSubmit={(event) => {
           event.preventDefault();
-          updateQuery(searchValue, sort);
+          runQuery({ q: searchValue });
         }}
         className="mb-6 flex flex-col gap-2.5 sm:flex-row sm:items-center"
       >
@@ -166,7 +189,7 @@ export default function PublicProjectBrowser({
                 size="icon-xs"
                 onClick={() => {
                   setSearchValue("");
-                  updateQuery("", sort);
+                  runQuery({ q: "" });
                 }}
               >
                 <XIcon className="size-3.5" />
@@ -193,8 +216,11 @@ export default function PublicProjectBrowser({
             </span>
           </SelectTrigger>
           <SelectContent align="end" alignItemWithTrigger={false}>
-            <SelectItem value="recent">{SORT_LABELS.recent}</SelectItem>
-            <SelectItem value="name">{SORT_LABELS.name}</SelectItem>
+            {sorts.map((option) => (
+              <SelectItem key={option} value={option}>
+                {SORT_LABELS[option]}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
       </Form>
@@ -202,16 +228,20 @@ export default function PublicProjectBrowser({
       {total === 0 ? (
         <section className="flex flex-col items-start gap-3.5 rounded-xl border bg-card p-5 sm:p-8">
           <EmptyHeading className="type-page-title">
-            {q ? "No matching public projects" : "No public projects yet"}
+            {q || blocks.length > 0
+              ? "No matching public projects"
+              : "No public projects yet"}
           </EmptyHeading>
           <p className="max-w-[52ch] type-body text-muted-foreground">
             {q
               ? `No published projects matched "${q}". Try another search or clear the filter.`
-              : emptyDescription}
+              : blocks.length > 0
+                ? "No published project uses all of these blocks. Remove one from the tray."
+                : emptyDescription}
           </p>
           {hasFilters && (
             <Link
-              to={basePath}
+              to={clearPath}
               className={buttonVariants({ variant: "outline" })}
             >
               Clear filters
@@ -220,11 +250,12 @@ export default function PublicProjectBrowser({
         </section>
       ) : (
         <PagedList
-          key={`${basePath}|${q}|${sort}`}
+          key={`${basePath}|${q}|${sort}|${blocks.join()}`}
           initialPage={projects}
           loadPage={loadPage}
           noun="projects"
-          renderItem={(project) => <PublicProjectCard project={project} />}
+          renderItem={renderItem}
+          listClassName={listClassName}
         />
       )}
     </>

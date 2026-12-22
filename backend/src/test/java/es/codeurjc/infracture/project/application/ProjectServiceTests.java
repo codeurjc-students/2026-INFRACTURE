@@ -25,17 +25,21 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 
 class ProjectServiceTests {
 
@@ -182,33 +186,20 @@ class ProjectServiceTests {
         verify(repository, never()).saveAndFlush(any());
     }
 
-    @Test
-    void queriesPublicProjectsWithoutSearchUsingRecentOrderByDefault() {
+    // What each filter matches is proven against PostgreSQL in ProjectPersistenceIntegrationTests.
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = { "none,publishedAt: DESC|id: DESC", "NAME,name: ASC|id: ASC", "LOAD,''" })
+    void pagesPublicProjectsInTheRequestedOrder(PublicProjectSort sort, String order) {
         Page<Project> page = new PageImpl<>(List.of());
-        when(repository.findAllPublicProjects(eq(""), any(Pageable.class))).thenReturn(page);
+        when(repository.findAll(ArgumentMatchers.<Specification<Project>>any(), any(Pageable.class))).thenReturn(page);
 
-        assertThat(service.getPublicProjects(null, "   ", null, PageRequest.of(0, 10))).isSameAs(page);
+        assertThat(service.getPublicProjects(" ALICE ", " Lab ", null, sort, PageRequest.of(1, 10))).isSameAs(page);
 
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
-        verify(repository).findAllPublicProjects(eq(""), captor.capture());
-        assertThat(captor.getValue().getSort()).isEqualTo(
-                Sort.by(Sort.Order.desc("publishedAt"), Sort.Order.desc("id")));
-    }
-
-    @Test
-    void escapesWildcardsAndAppliesAuthorAndNameSortWhenSearchingPublicProjects() {
-        Page<Project> page = new PageImpl<>(List.of());
-        when(repository.searchPublicProjects(eq("alice"), eq("%100\\%\\_\\\\lab%"), any(Pageable.class)))
-                .thenReturn(page);
-
-        assertThat(service.getPublicProjects(" ALICE ", " 100%_\\Lab ", PublicProjectSort.NAME, PageRequest.of(1, 10)))
-                .isSameAs(page);
-
-        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
-        verify(repository).searchPublicProjects(eq("alice"), eq("%100\\%\\_\\\\lab%"), captor.capture());
+        verify(repository).findAll(ArgumentMatchers.<Specification<Project>>any(), captor.capture());
         assertThat(captor.getValue().getPageNumber()).isEqualTo(1);
-        assertThat(captor.getValue().getSort()).isEqualTo(
-                Sort.by(Sort.Order.asc("name").ignoreCase(), Sort.Order.asc("id")));
+        assertThat(captor.getValue().getSort().stream().map(by -> by.getProperty() + ": " + by.getDirection())
+                .collect(Collectors.joining("|"))).isEqualTo(order);
     }
 
     @Test

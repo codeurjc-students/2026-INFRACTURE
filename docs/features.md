@@ -29,9 +29,10 @@ Cualquier persona que abre Infracture sin iniciar sesión puede conocer el produ
 
 ### 1.2 Exploración pública de proyectos (`/discover` y `/discover/:id`)
 
-- Muestra únicamente los proyectos publicados voluntariamente por cuentas activas, con portada SVG generada automáticamente desde el escenario representativo del proyecto.
-- Admite búsqueda por texto, ordenación y paginación incremental mediante el botón **Más resultados** (10 elementos por página).
-- Al abrir un proyecto (`/discover/:id`) se consultan su nombre, descripción, enlace al autor y la lista de escenarios disponibles, sin exponer correo electrónico ni datos privados.
+- Muestra únicamente los proyectos publicados voluntariamente por cuentas activas. Un proyecto cuyo escenario de portada no tiene componentes no aparece, salvo que se busque por texto; en el perfil de su autor sí se lista.
+- **For you** enseña los diseños de uno en uno, del más reciente al más antiguo, y pide más al acercarse al final. **Search** es la lista: búsqueda por nombre y descripción, orden por fecha, nombre o carga, y botón **More results** (10 elementos por página).
+- En las dos vistas, la bandeja de bloques limita los resultados a los diseños que usan los componentes elegidos (hasta cuatro; repetir uno pide esa cantidad). El filtro queda en la dirección, así que se puede compartir.
+- Al abrir un proyecto (`/discover/:id`) se consultan su nombre, descripción, enlace al autor y la tabla de escenarios con lo que cambia de uno a otro, sin exponer correo electrónico ni datos privados.
 - *Captura real (`0.1.0`): pendiente de captura tras el pulido final del frontend.*
 
 ### 1.3 Visor público de escenarios en solo lectura (`/discover/:projectId/scenarios/:scenarioId`)
@@ -42,7 +43,7 @@ Cualquier persona que abre Infracture sin iniciar sesión puede conocer el produ
 
 ### 1.4 Perfiles públicos (`/users/:username`) y páginas de error
 
-- Muestra nombre visible, nombre de usuario, avatar (si existe) y proyectos publicados paginados de cuentas activas; las cuentas desactivadas o inexistentes devuelven páginas de error coherentes (`404`, `403`, `500`) con el mismo estilo de la aplicación.
+- Muestra nombre visible, nombre de usuario, avatar (si existe) y proyectos publicados paginados de cuentas activas; las cuentas desactivadas o inexistentes devuelven páginas de error coherentes (`404`, `403`, `500`) con el mismo estilo de la aplicación. Los errores que ocupan toda la página (no existe, es de otra cuenta, falta permiso, sesión caducada o fallo de carga) muestran una sala de servidores de noche con el código en la pantalla de un monitor; la lámpara del techo se enciende y se apaga.
 
 ---
 
@@ -59,6 +60,8 @@ Al registrarse (`/register`, con inicio de sesión automático) o iniciar sesió
 ### 2.2 Gestión de proyectos, portadas y publicación (`/projects`)
 
 - Cada cuenta crea, edita y organiza sus propios proyectos (privados por defecto) y sus escenarios.
+- En `/projects` cada proyecto es una pila de hojas y cada hoja, uno de sus últimos escenarios: se abre el proyecto o, directamente, un escenario. Con siete proyectos o más aparece un buscador por proyecto o escenario.
+- La página de un proyecto lista sus escenarios por orden de creación, con lo que cambia respecto al anterior y el resultado de sus últimas ejecuciones. Desde el canvas se pasa a otro escenario del mismo proyecto sin volver atrás.
 - La portada SVG se genera automáticamente a partir del escenario representativo al guardar, y el propietario puede elegir qué escenario actúa como portada (`PUT /api/v1/projects/{id}/cover-scenario`).
 - El propietario puede publicar o retirar voluntariamente un proyecto en `/discover`, así como eliminar definitivamente proyectos o escenarios (si hay una ejecución activa, el servidor devuelve `202 Accepted`, la detiene y limpia primero y elimina después el proyecto, su historial y su portada).
 - *Captura real (`0.1.0`): pendiente de captura tras el pulido final del frontend.*
@@ -71,7 +74,7 @@ Al registrarse (`/register`, con inicio de sesión automático) o iniciar sesió
   - `Worker` (`CONSUMER`, con reintentos acotados y almacenamiento opcional de resultados en PostgreSQL o Redis)
   - `PostgreSQL`, `Redis` y `RabbitMQ` (temporales en memoria por ejecución).
 - Conecta puertos compatibles según las capacidades ofrecidas y propagadas, permite configurar hasta 50 componentes en borrador (cuota ejecutable de 12 componentes), conserva un borrador local en navegador por cuenta y escenario y gestiona conflictos de guardado entre pestañas sin sobrescribir cambios (`409`).
-- El panel **Load** configura una carga reproducible con Grafana k6 (`CONSTANT_HTTP`, `REPEATED_READ`, `WEIGHTED_CRUD` o `TASK_PRODUCER`) dibujada como carril de tráfico hacia el nodo destino.
+- El panel **Load** configura una carga reproducible con Grafana k6 (`CONSTANT_HTTP`, `REPEATED_READ`, `WEIGHTED_CRUD` o `TASK_PRODUCER`) dibujada como una máquina más, con su frecuencia, conectada al nodo destino.
 - El panel de incidencias señala errores bloqueantes (conexiones faltantes, ciclos, límites superados) y avisos informativos (`NO_CONSUMER`, `SINGLE_BACKEND`) que llevan directamente al componente afectado.
 - *Captura real (`0.1.0`): pendiente de captura tras el pulido final del frontend.*
 
@@ -126,7 +129,7 @@ Guion previsto para grabar la demostración con voz en off una vez finalizado el
 | Tramo | Actor | Qué se muestra en pantalla | Idea principal de la locución |
 | --- | --- | --- | --- |
 | `0:00–0:15` | **Visitante** | Landing (`/`) → `/discover` → proyecto publicado → visor solo lectura de un escenario y perfil `/users/marta`. | Qué es Infracture `0.1.0`: explorar arquitecturas distribuidas publicadas y sus grafos sin crear cuenta. |
-| `0:15–0:48` | **Usuario registrado** | Inicio de sesión → `/projects` (portada SVG) → abrir escenario en el canvas (componentes, puertos, panel Load) → **Run** → panel **Activity** en vivo (SSE) + gráfica CPU/memoria + métricas en el inspector → **Stop** → `/history` con snapshot y evidencias. | Diseñar una arquitectura controlada, ejecutarla localmente en contenedores Docker aislados, observar tráfico, eventos y métricas reales, detener con limpieza automática y conservar el historial. |
+| `0:15–0:48` | **Usuario registrado** | Inicio de sesión → `/projects` (pilas de escenarios) → abrir escenario en el canvas (componentes, puertos, panel Load) → **Run** → panel **Activity** en vivo (SSE) + gráfica CPU/memoria + métricas en el inspector → **Stop** → `/history` con snapshot y evidencias. | Diseñar una arquitectura controlada, ejecutarla localmente en contenedores Docker aislados, observar tráfico, eventos y métricas reales, detener con limpieza automática y conservar el historial. |
 | `0:48–1:00` | **Administrador** | `/admin/accounts` → `/admin/projects` → `/admin/catalogue` (renombrar/desactivar plantilla). | Gestión acotada de cuentas, moderación de proyectos y control de disponibilidad del catálogo del sistema. |
 
 ---

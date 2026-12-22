@@ -89,13 +89,15 @@ describe("auth client against the real API", () => {
 
   it("shows the backend message for a duplicate account", async () => {
     await expect(registerAction(submit("/register", account) as never))
-      .resolves.toEqual({ error: "Username is already in use" });
+      .resolves.toEqual({ fields: { username: "Username is already in use." } });
   });
 
   it("asks to check the credentials when the password is wrong", async () => {
     await expect(loginAction(
       submit("/login", { email: account.email, password: "Wrong integration password 2026!" }) as never,
-    )).resolves.toEqual({ error: "Check your email and password, then try again." });
+    )).resolves.toEqual({
+      fields: { email: "", password: "That email and password don't match." },
+    });
   });
 
   it("signs in and returns to the page that asked for the session", async () => {

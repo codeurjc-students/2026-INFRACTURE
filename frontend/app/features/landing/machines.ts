@@ -1,694 +1,581 @@
 import {
+  BELT,
+  BELT_FRONT,
+  balancerMarkup,
+  CABINET,
+  connectorMarkup,
+  DISKS,
+  DRAWINGS,
+  KEYS,
+  KEYS_IN_USE,
+  LETTER,
+} from "~/features/scenario-canvas/piece-drawings";
+import "~/features/scenario-canvas/components/piece.css";
+import {
   EASE,
   svgElement,
   type Machine,
   type MachineStage,
 } from "./machine-stage";
 
-// The six catalogue components drawn as small machines: what each one does at rest, how it breaks and how it
-// comes back. All markup here is constant; nothing from a user reaches it.
+// The six catalogue components at work, with the drawings of the canvas: what each one does at rest, how it
+// breaks and how it comes back. All markup here is constant; nothing from a user reaches it.
 
-interface ShapeOptions {
-  // Depth of the box.
-  d?: number;
-  // Name the stage uses to find the part.
-  k?: string;
-  attrs?: string;
-  // Soft light around the shape; false removes it.
-  amb?: boolean;
-  bands?: number[];
-  inner?: string;
-}
+// The height where the cables of a scene run.
+const AXIS = 124;
 
-interface Card {
-  g: SVGGElement;
+interface Place {
   x: number;
-  x0: number;
-  row: number;
+  y?: number;
+  scale: number;
+  // Name the stage uses to find the part.
+  k: string;
+  markup?: string;
+  attrs?: string;
 }
 
-// An object in oblique projection: front face, depth to the right and down, light from the top left.
-export function box(
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  o: ShapeOptions = {},
+// A machine with its cable axis at (x, y). Lines keep their width at any size.
+export function machine(
+  type: string,
+  { x, y = AXIS, scale, k, markup, attrs = "" }: Place,
 ) {
-  const d = o.d ?? 14,
-    k = o.k ? ` data-k="${o.k}"` : "",
-    extra = o.attrs || "";
-  return `<g class="obj"${k}${extra}>
-    ${o.amb === false ? "" : `<ellipse class="amb" cx="${x + w / 2 + d / 2}" cy="${y + h + d * 0.6}" rx="${w * 0.85 + 20}" ry="${Math.max(14, h * 0.28)}"/>`}
-    <path class="side" d="M${x} ${y}H${x + w}L${x + w + d} ${y + d}V${y + h + d}H${x + d}L${x} ${y + h}Z"/>
-    <rect class="face" x="${x}" y="${y}" width="${w}" height="${h}" rx="2"/>
-    <rect class="tint" x="${x}" y="${y}" width="${w}" height="${h}" rx="2"/>
-    <path class="edge" d="M${x} ${y + h}V${y}H${x + w}"/>
-    <path class="hi" d="M${x + 1.5} ${y + 1.5}H${x + w - 1.5}"/>
-    <path class="fold" d="M${x + w} ${y}L${x + w + d} ${y + d}"/>
-    ${o.inner || ""}
-  </g>`;
+  return `<g class="obj piece piece-live" data-k="${k}"${attrs}><g transform="translate(${x - 90 * scale} ${y - 75 * scale}) scale(${scale})" stroke-width="${(1 / scale).toFixed(2)}">${markup ?? DRAWINGS[type].markup}</g></g>`;
+}
+// Where the cables of that machine meet it.
+export function sides(type: string, x: number, scale: number) {
+  const { left, right } = DRAWINGS[type];
+  return { left: x + (left - 90) * scale, right: x + (right - 90) * scale };
 }
 export const wire = (k: string, d: string, cls = "") =>
-  `<path class="wire ${cls}" data-k="${k}" d="${d}"/>`;
-export const port = (x: number, y: number) =>
-  `<circle class="port" cx="${x}" cy="${y}" r="3"/>`;
-export const led = (k: string, x: number, y: number) =>
-  `<rect class="led" data-k="${k}" x="${x}" y="${y}" width="4" height="4" rx="1"/>`;
+  `<g class="piece wire ${cls}"><path class="cable" d="${d}"/><path class="core" data-k="${k}" d="${d}"/></g>`;
+// The connector at the end of a cable, next to the machine on its left or on its right.
+export const plug = (way: "in" | "out", x: number, y = AXIS) =>
+  `<g class="piece" transform="translate(${way === "in" ? x - 15 : x + 5} ${y - 5}) scale(.72)" stroke-width="1.4">${connectorMarkup(way)}</g>`;
 export const tag = (x: number, y: number) =>
   `<g class="tag" data-k="tag" transform="translate(${x} ${y})"><rect x="-20" y="-10" width="40" height="20" rx="4"/><text x="0" y="0.5"></text></g>`;
 export const marks = (x: number, y: number) =>
   `<g class="mark ok" data-k="ok" transform="translate(${x} ${y})"><circle r="9"/><path d="m-4 0 3 3 5-6"/></g><g class="mark err" data-k="err" transform="translate(${x} ${y})"><circle r="9"/><path d="m-3.5-3.5 7 7m0-7-7 7"/></g>`;
-const chev = (d: string) => `<path class="chev" d="${d}"/>`;
-// A cylinder seen slightly from above: round body, lit top, bands where the platters meet.
-function cyl(
-  cx: number,
-  y: number,
-  rx: number,
-  ry: number,
-  h: number,
-  o: ShapeOptions = {},
-) {
-  const k = o.k ? ` data-k="${o.k}"` : "",
-    L = cx - rx,
-    R = cx + rx,
-    B = y + h;
-  const body = `M${L} ${y}V${B}A${rx} ${ry} 0 0 0 ${R} ${B}V${y}Z`;
-  const hull = `M${L} ${y}A${rx} ${ry} 0 0 1 ${R} ${y}V${B}A${rx} ${ry} 0 0 1 ${L} ${B}Z`;
-  const arc = (yy: number) => `M${L} ${yy}A${rx} ${ry} 0 0 0 ${R} ${yy}`;
-  const sx = cx - rx * 0.45,
-    sb = B + ry * Math.sqrt(1 - 0.45 * 0.45);
-  return `<g class="obj cyl"${k}${o.attrs || ""}>
-    ${o.amb === false ? "" : `<ellipse class="amb" cx="${cx + 4}" cy="${B + ry + 6}" rx="${rx * 1.5 + 18}" ry="${Math.max(12, ry * 1.8)}"/>`}
-    <path class="face cbody" d="${body}"/>
-    <path class="spec" d="M${sx} ${y + ry}V${sb - 3}"/>
-    ${(o.bands || []).map((b) => `<path class="band" d="${arc(y + b)}"/><path class="band-hi" d="${arc(y + b + 1.4)}"/>`).join("")}
-    <path class="rim" d="${arc(B)}"/>
-    <ellipse class="ctop" cx="${cx}" cy="${y}" rx="${rx}" ry="${ry}"/>
-    <path class="tint" d="${hull}"/>
-    <ellipse class="edge" cx="${cx}" cy="${y}" rx="${rx}" ry="${ry}"/>
-    ${o.inner || ""}
-  </g>`;
+
+// A straight cable between two machines, plugged at both ends.
+function link(k: string, from: number, to: number) {
+  return {
+    wire: wire(k, `M${from} ${AXIS}H${to}`),
+    plugs: plug("out", from) + plug("in", to),
+  };
 }
-// A line drawn on the round surface of a cylinder, at height yc.
-const surf = (
-  cx: number,
-  rx: number,
-  ry: number,
-  yc: number,
-  x0: number,
-  x1: number,
-) =>
-  Array.from({ length: 9 }, (_, i) => {
-    const x = x0 + ((x1 - x0) * i) / 8;
-    return `${i ? "L" : "M"}${x.toFixed(1)} ${(yc + ry * Math.sqrt(Math.max(0, 1 - ((x - cx) / rx) ** 2))).toFixed(1)}`;
-  }).join("");
-// A browser window: tab bar, a heading, two lines of text and the pointer.
-export const browser = (
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  s = 1,
-) => `<path class="fine" d="M${x} ${y + 10 * s}H${x + w}"/>${[0, 1, 2].map((i) => `<circle class="dotc" cx="${x + 7 * s + i * 5 * s}" cy="${y + 5 * s}" r="${1.5 * s}"/>`).join("")}
-  <path class="txt" d="M${x + 9 * s} ${y + 20 * s}H${x + w * 0.58}M${x + 9 * s} ${y + 28 * s}H${x + w * 0.46}M${x + 9 * s} ${y + 35 * s}H${x + w * 0.52}"/>
-  <path class="cursor" d="M${x + w * 0.64} ${y + h * 0.5}v${12 * s}l${3 * s} ${-2.8 * s} ${2.3 * s} ${4.8 * s} ${2.2 * s} ${-1} ${-2.3 * s} ${-4.7 * s}h${4.3 * s}z"/>`;
-// A small service: two rack units, each with a vent and a light.
-const svc = (cx: number, cy: number) =>
-  [-12, 2]
-    .map(
-      (dy) =>
-        `<rect class="unit" x="${cx - 16}" y="${cy + dy}" width="32" height="10" rx="1.5"/><path class="vent" d="M${cx - 11} ${cy + dy + 5}H${cx}"/><rect class="unit-led" x="${cx + 8}" y="${cy + dy + 3.5}" width="3" height="3" rx="0.8"/>`,
-    )
-    .join("");
+
+function down(s: MachineStage, keys: string[]) {
+  keys.forEach((key) => s.part(key).classList.add("is-down"));
+}
+function boot(s: MachineStage, keys: string[]) {
+  keys.forEach((key) => s.part(key).classList.replace("is-down", "is-boot"));
+}
+function rest(s: MachineStage, keys: string[]) {
+  keys.forEach((key) =>
+    s.part(key).classList.remove("is-down", "is-boot", "is-warn"),
+  );
+}
+
+// Requests that leave and come back because nobody answers.
+async function refused(s: MachineStage, key: string, times: number) {
+  for (let n = 0; n < times; n++) {
+    await s.travel(key, 480, { to: 0.88, ease: EASE.in });
+    await s.travel(key, 440, {
+      from: 0.88,
+      to: 0,
+      kind: "err",
+      ease: EASE.out,
+    });
+    await s.wait(150);
+  }
+}
 
 /* HTTP Service: a request crosses to the service, the service asks what it depends on, the answer comes back. */
-const http = (): Machine => ({
-  parts: ["srv"],
-  markup: `
-    ${box(36, 95, 76, 58, { d: 8, k: "client", inner: browser(36, 95, 76, 58) })}
-    ${box(222, 60, 88, 128, {
-      k: "srv",
-      inner: [0, 1, 2]
-        .map((i) => {
-          const y = 72 + i * 38;
-          return `<rect class="bay" data-k="bay${i}" x="232" y="${y}" width="68" height="28" rx="1"/><rect class="bay-hot" data-k="hot${i}" x="232" y="${y}" width="68" height="28" rx="1"/>
-        <path class="vent" d="M242 ${y + 10}H266M242 ${y + 17}H258"/>${led(`led${i}`, 286, y + 10)}`;
-        })
-        .join(""),
-    })}
-    ${cyl(445, 104, 26, 7, 40, { k: "dep", bands: [11, 24], inner: led("ledd", 455, 124) })}
-    ${wire("w-req", "M112 112H222")}${wire("w-res", "M222 136H112")}${wire("w-call", "M310 112H419")}${wire("w-back", "M419 136H310")}
-    ${port(112, 112)}${port(222, 112)}${port(112, 136)}${port(222, 136)}${port(310, 112)}${port(419, 112)}${port(310, 136)}${port(419, 136)}
-    ${chev("m163 108 4 4-4 4")}${chev("m171 132-4 4 4 4")}${chev("m358 108 4 4-4 4")}${chev("m364 132-4 4 4 4")}
-    ${marks(74, 75)}${tag(266, 40)}`,
-  loops: [
-    async (s) => {
-      for (;;) {
-        await s.travel("w-req", 760);
-        [0, 1, 2].forEach((i) =>
-          s.flash([`hot${i}`, `led${i}`], "on", 260, 90 * i),
-        );
-        await s.wait(260);
-        await s.travel("w-call", 480);
-        s.flash(["ledd"], "on", 300);
-        await s.wait(160);
-        await s.travel("w-back", 480, { kind: "res" });
-        await s.travel("w-res", 760, { kind: "res" });
-        s.flash(["ok"], "show", 700);
-        s.metric(`p99 ${38 + ((Math.random() * 14) | 0)} ms`);
-        await s.wait(700);
-      }
-    },
-  ],
-  async fail(s) {
-    s.part("srv").classList.add("is-down");
-    for (let i = 2; i >= 0; i--) {
-      s.part(`bay${i}`).classList.add("off");
-      s.part(`led${i}`).classList.add("err");
-      await s.wait(130);
-    }
-    s.tag("503", "err");
-    for (let n = 0; n < 2; n++) {
-      await s.travel("w-req", 560, { to: 0.9, ease: EASE.in });
-      await s.travel("w-req", 520, {
-        from: 0.9,
-        to: 0,
-        kind: "err",
-        ease: EASE.out,
-      });
-      s.flash(["err"], "show", 520);
-      await s.wait(160);
-    }
-  },
-  async recover(s) {
-    const srv = s.part("srv");
-    srv.classList.remove("is-down");
-    srv.classList.add("is-boot");
-    s.tag("booting", "rec");
-    for (let i = 0; i < 3; i++) {
-      s.part(`bay${i}`).classList.remove("off");
-      const l = s.part(`led${i}`);
-      l.classList.remove("err");
-      l.classList.add("rec");
-      await s.wait(260);
-    }
-    await s.wait(500);
-  },
-  reset(s) {
-    s.part("srv").classList.remove("is-down", "is-boot");
-    [0, 1, 2].forEach((i) => {
-      s.part(`bay${i}`).classList.remove("off");
-      s.part(`led${i}`).classList.remove("err", "rec");
-    });
-    s.tag();
-  },
-});
-
-/* Worker: jobs ride a conveyor into the worker, a ring fills while it works, the result lands on the tray. */
-const worker = (): Machine => {
-  let cards: Card[] = [];
-  let done = 128;
-  function placeCard(card: Card, x: number, row: number) {
-    card.x = x;
-    card.row = row;
-    card.g.setAttribute("transform", `translate(${x} ${109 - row * 38})`);
-  }
-  function addCard(s: MachineStage, x: number, row: number, fade = false) {
-    const g = svgElement("g");
-    g.innerHTML = box(0, 0, 20, 30, {
-      d: 6,
-      amb: false,
-      inner: '<path class="fine" d="M5 8H15M5 13H12"/>',
-    });
-    s.part("queue").append(g);
-    const card = { g, x, x0: x, row };
-    placeCard(card, x, row);
-    cards.push(card);
-    if (fade)
-      g.animate([{ opacity: 0 }, { opacity: 1 }], {
-        duration: 300,
-        easing: "ease-out",
-      });
-    return card;
-  }
-  function refill(s: MachineStage) {
-    for (let i = 0; i < 4; i++) addCard(s, 180 - i * 30, 0);
-  }
+const http = (): Machine => {
+  const people = { x: 72, scale: 0.62 };
+  const service = { x: 262, scale: 1.12 };
+  const store = { x: 446, scale: 0.62 };
+  const [from, main, to] = [
+    sides("LOAD", people.x, people.scale),
+    sides("HTTP_SERVICE", service.x, service.scale),
+    sides("POSTGRESQL", store.x, store.scale),
+  ];
+  const request = link("w-req", from.right, main.left);
+  const call = link("w-call", main.right, to.left);
   return {
-    parts: ["cpu"],
-    markup: `
-    <path class="rail" d="M20 145H214"/>
-    <g data-k="queue"></g>
-    ${box(220, 76, 96, 96, {
-      k: "cpu",
-      inner: `
-      ${[236, 252, 268, 284, 300].map((x) => `<path class="pin" d="M${x} 76V66"/>`).join("")}
-      ${[92, 108, 124, 140, 156].map((y) => `<path class="pin" d="M220 ${y}H210"/>`).join("")}
-      <rect class="die" x="242" y="98" width="52" height="52" rx="3"/>
-      <circle class="ring-track" cx="268" cy="124" r="15"/>
-      <circle class="ring" data-k="ring" cx="268" cy="124" r="15" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/>
-      ${led("led", 302, 84)}`,
-    })}
-    ${wire("w-out", "M316 124H404")}${port(316, 124)}${port(404, 124)}${chev("m357 120 4 4-4 4")}
-    ${box(404, 109, 84, 30, { d: 8, k: "tray", inner: `<text class="count" data-k="done" x="446" y="128">128</text>` })}
-    <g data-k="stack"></g>
-    ${tag(117, 50)}`,
-    setup: refill,
+    parts: ["srv"],
+    markup:
+      request.wire +
+      call.wire +
+      machine("LOAD", { ...people, k: "client" }) +
+      machine("HTTP_SERVICE", { ...service, k: "srv" }) +
+      machine("POSTGRESQL", { ...store, k: "dep" }) +
+      request.plugs +
+      call.plugs +
+      marks(74, 62) +
+      tag(262, 34),
     loops: [
       async (s) => {
         for (;;) {
-          // The conveyor advances one place; the first job slides into the worker.
-          const first = cards[0];
-          await s.tween(560, (e) => {
-            cards.forEach((c, i) =>
-              placeCard(c, c.x0 + (i === 0 ? 64 * e : 30 * e), c.row),
-            );
-            first.g.style.opacity = String(1 - Math.max(0, e - 0.55) / 0.45);
-          });
-          first.g.remove();
-          cards.shift();
-          cards.forEach((c) => {
-            c.x0 = c.x;
-          });
-          addCard(
-            s,
-            cards.length ? cards[cards.length - 1].x0 - 30 : 180,
-            0,
-            true,
-          );
-          const ring = s.part("ring");
-          s.part("led").classList.add("on");
-          await s.tween(
-            900,
-            (e) =>
-              ring.setAttribute("stroke-dashoffset", String(100 - 100 * e)),
-            EASE.inOut,
-          );
-          s.part("led").classList.remove("on");
-          ring.setAttribute("stroke-dashoffset", "100");
-          await s.travel("w-out", 440);
-          done += 1;
-          s.part("done").textContent = String(done);
-          s.flash(["tray"], "is-lit", 300);
-          s.metric(
-            `${cards.length} queued · ${11 + ((Math.random() * 3) | 0)} jobs/s`,
-          );
+          await s.travel("w-req", 700);
+          s.flash(["srv"], "is-hot", 260);
+          await s.wait(240);
+          await s.travel("w-call", 480);
+          s.flash(["dep"], "is-hot", 260);
+          await s.wait(160);
+          await s.travel("w-call", 480, { from: 1, to: 0, kind: "res" });
+          await s.travel("w-req", 700, { from: 1, to: 0, kind: "res" });
+          s.flash(["ok"], "show", 700);
+          s.metric(`p99 ${38 + ((Math.random() * 14) | 0)} ms`);
+          await s.wait(700);
         }
       },
     ],
     async fail(s) {
-      s.part("cpu").classList.add("is-down");
-      s.part("ring").classList.add("err");
-      s.part("led").classList.add("err");
-      s.part("ring").setAttribute("stroke-dashoffset", "62");
-      // Jobs keep arriving and pile up against the stopped worker.
-      const slot = (i: number) => [184 - (i % 6) * 28, i < 6 ? 0 : 1];
-      const from = cards.map((c) => c.x);
-      await s.tween(260, (e) =>
-        cards.forEach((c, i) =>
-          placeCard(c, from[i] + (slot(i)[0] - from[i]) * e, 0),
+      down(s, ["srv"]);
+      await s.wait(360);
+      s.tag("503", "err");
+      s.flash(["err"], "show", 520, 900);
+      await refused(s, "w-req", 2);
+    },
+    async recover(s) {
+      boot(s, ["srv"]);
+      s.tag("booting", "rec");
+      await s.wait(1300);
+    },
+    reset(s) {
+      rest(s, ["srv"]);
+      s.tag();
+    },
+  };
+};
+
+/* Worker: letters reach the arm one by one, the arm works on each and the result goes to the database. */
+const worker = (): Machine => {
+  interface Card {
+    g: SVGGElement;
+    // Its place in the pile: the first four wait in a row and the rest on top of them.
+    at: number;
+  }
+  const arm = { x: 306, scale: 1.12 };
+  const store = { x: 452, scale: 0.6 };
+  const out = link(
+    "w-out",
+    sides("WORKER", arm.x, arm.scale).right,
+    sides("POSTGRESQL", store.x, store.scale).left,
+  );
+  const HAND = 273;
+  let cards: Card[] = [];
+  let done = 128;
+  function put(card: Card, x: number, level: number) {
+    card.g.setAttribute(
+      "transform",
+      `translate(${x - 74} ${105 - level * 8}) scale(.8)`,
+    );
+  }
+  const slot = (at: number): [number, number] => [
+    206 - (at % 4) * 46,
+    Math.floor(at / 4),
+  ];
+  function add(s: MachineStage) {
+    const g = svgElement("g");
+    g.innerHTML = LETTER;
+    s.part("queue").append(g);
+    const card = { g, at: cards.length };
+    put(card, ...slot(card.at));
+    cards.push(card);
+    return g;
+  }
+  function arrive(s: MachineStage) {
+    add(s).animate([{ opacity: 0 }, { opacity: 1 }], {
+      duration: 300,
+      easing: "ease-out",
+    });
+  }
+  const turn = (s: MachineStage, degrees: number) =>
+    s.part("reach").setAttribute("transform", `rotate(${degrees})`);
+  // The first letter goes to the hand and the others take its place.
+  async function take(s: MachineStage, ms: number) {
+    const [first] = cards;
+    await s.tween(ms, (e) => {
+      cards.forEach((card) => {
+        const [x, level] = slot(card.at);
+        const [nextX, nextLevel] =
+          card.at === 0 ? [HAND, 0] : slot(card.at - 1);
+        put(card, x + (nextX - x) * e, level + (nextLevel - level) * e);
+      });
+      first.g.style.opacity = String(1 - Math.max(0, e - 0.6) / 0.4);
+    });
+    first.g.remove();
+    cards.shift();
+    cards.forEach((card) => (card.at -= 1));
+  }
+  function refill(s: MachineStage) {
+    while (cards.length < 4) add(s);
+  }
+  return {
+    parts: ["arm"],
+    markup:
+      out.wire +
+      '<g class="piece" data-k="queue"></g>' +
+      machine("WORKER", {
+        ...arm,
+        k: "arm",
+        // The stage moves the arm itself.
+        markup: DRAWINGS.WORKER.markup.replace(
+          'class="reach"',
+          'data-k="reach"',
         ),
-      );
+      }) +
+      machine("POSTGRESQL", { ...store, k: "dep" }) +
+      out.plugs +
+      tag(146, 66),
+    setup: refill,
+    loops: [
+      async (s) => {
+        for (;;) {
+          await Promise.all([
+            take(s, 560),
+            s.tween(560, (e) => turn(s, 5 - 14 * e)),
+          ]);
+          arrive(s);
+          await s.tween(700, (e) => turn(s, -9 + 14 * e));
+          await s.travel("w-out", 420);
+          s.flash(["dep"], "is-hot", 260);
+          done += 1;
+          s.metric(`${done} jobs done`);
+          await s.wait(160);
+        }
+      },
+    ],
+    async fail(s) {
+      down(s, ["arm"]);
+      // Jobs keep arriving and pile up in front of the stopped arm.
+      cards.forEach((card) => {
+        put(card, ...slot(card.at));
+        card.g.style.opacity = "1";
+      });
+      await s.tween(320, (e) => turn(s, -12 * e), EASE.out);
       for (let n = 0; n < 8; n++) {
-        const [x, row] = slot(cards.length);
-        const c = addCard(s, 10, row, true);
-        await s.tween(230, (e) =>
-          placeCard(c, 10 + (x - 10) * EASE.out(e), row),
-        );
-        s.tag(`+${(n + 1) * 4} backlog`, "err");
-        await s.wait(40);
+        arrive(s);
+        s.tag(`${cards.length} waiting`, "err");
+        await s.wait(260);
       }
       await s.wait(500);
     },
     async recover(s) {
-      const cpu = s.part("cpu");
-      cpu.classList.remove("is-down");
-      cpu.classList.add("is-boot");
-      s.part("ring").classList.replace("err", "rec");
-      s.part("led").classList.replace("err", "rec");
+      boot(s, ["arm"]);
       s.tag("draining", "rec");
       while (cards.length > 4) {
-        const c = cards[0],
-          x0 = c.x;
-        cards.shift();
-        await s.tween(150, (e) => {
-          placeCard(c, x0 + (244 - x0) * e, c.row);
-          c.g.style.opacity = String(1 - e);
-          s.part("ring").setAttribute(
-            "stroke-dashoffset",
-            String(100 - 100 * e),
-          );
-        });
-        c.g.remove();
+        await take(s, 170);
         done += 1;
-        s.part("done").textContent = String(done);
       }
       await s.wait(300);
     },
     reset(s) {
-      s.part("cpu").classList.remove("is-down", "is-boot");
-      s.part("ring").classList.remove("err", "rec");
-      s.part("led").classList.remove("err", "rec", "on");
-      s.part("ring").setAttribute("stroke-dashoffset", "100");
+      rest(s, ["arm"]);
+      turn(s, 0);
       s.tag();
-      cards.forEach((c) => c.g.remove());
+      cards.forEach((card) => card.g.remove());
       cards = [];
       refill(s);
     },
   };
 };
 
-/* PostgreSQL: a query scans the stacked storage, and a worker writes its results. Break it and the layers come apart. */
+/* PostgreSQL: a query scans the disks, and a worker writes its results. Break it and the disks come apart. */
 const pg = (): Machine => {
+  const service = { x: 66, scale: 0.6 };
+  const store = { x: 262, scale: 1.15 };
+  const writer = { x: 452, scale: 0.6 };
+  const main = sides("POSTGRESQL", store.x, store.scale);
+  const query = link(
+    "w-q",
+    sides("HTTP_SERVICE", service.x, service.scale).right,
+    main.left,
+  );
+  // The writer sends its rows from the right to the left.
+  const { left: writerLeft } = sides("WORKER", writer.x, writer.scale);
+  const disks = ["disk0", "disk1", "disk2"];
   const drift = [
-    [-10, -14],
-    [6, 2],
-    [16, 14],
+    [14, 15],
+    [-12, 0],
+    [8, -5],
   ];
+  const spread = (s: MachineStage, amount: number) =>
+    disks.forEach((key, i) =>
+      s
+        .part(key)
+        .setAttribute(
+          "transform",
+          `translate(${drift[i][0] * amount} ${drift[i][1] * amount})`,
+        ),
+    );
   return {
-    parts: ["slab0", "slab1", "slab2"],
-    markup: `
-    ${box(30, 99, 70, 50, { d: 8, k: "api", inner: svc(65, 124) })}
-    <g data-k="db" class="obj-group">
-      <ellipse class="amb" cx="264" cy="194" rx="108" ry="20"/>
-      ${[2, 1, 0]
-        .map((i) => {
-          const y = 73 + i * 36;
-          return cyl(258, y, 58, 12, 30, {
-            k: `slab${i}`,
-            amb: false,
-            inner: `
-        <g class="rows" data-k="rows${i}">${[0, 1, 2].map((r) => `<path class="row" data-k="row${i}${r}" d="${surf(258, 58, 12, y + 7 + r * 5, 214, 238 + (((i * 3 + r) * 17) % 40))}"/>`).join("")}</g>
-        ${led(`led${i}`, 294, y + 18)}`,
-          });
-        })
-        .join("")}
-    </g>
-    ${box(422, 100, 50, 48, { d: 8, k: "writer", inner: `<rect class="glyph" x="437" y="114" width="20" height="20" rx="2"/><path class="glyph" d="M442 114v-4m10 4v-4m-10 28v-4m10 4v-4M437 119h-4m4 10h-4m28-10h-4m4 10h-4"/>` })}
-    ${wire("w-q", "M100 124H200")}${port(100, 124)}${port(200, 124)}
-    ${wire("w-write", "M422 124H316", "dash")}${port(316, 124)}${port(422, 124)}
-    ${tag(260, 32)}`,
+    parts: disks,
+    markup:
+      query.wire +
+      wire("w-write", `M${writerLeft} ${AXIS}H${main.right}`) +
+      machine("HTTP_SERVICE", { ...service, k: "api" }) +
+      DISKS.map((markup, i) =>
+        machine("POSTGRESQL", { ...store, k: disks[i], markup }),
+      ).join("") +
+      machine("WORKER", { ...writer, k: "writer" }) +
+      query.plugs +
+      tag(262, 28),
     loops: [
       async (s) => {
-        let n = 0;
-        for (;;) {
+        for (let n = 0; ; n++) {
           await s.travel("w-q", 620);
-          for (let i = 0; i < 3; i++) {
-            s.flash([`row${i}${n % 3}`, `led${i}`], "on", 260);
+          for (const key of [...disks].reverse()) {
+            s.flash([key], "is-hot", 220);
             await s.wait(110);
           }
           await s.travel("w-q", 620, { from: 1, to: 0, kind: "res" });
           s.metric(`query ${2 + ((Math.random() * 4) | 0)} ms`);
           if (n % 2 === 0) {
-            s.flash(["writer"], "is-lit", 360);
-            await s.travel("w-write", 900, { ease: EASE.linear });
-            s.flash(["row00", "row01", "row02"], "on", 420);
+            await s.travel("w-write", 700, { ease: EASE.linear });
+            s.flash(["disk2"], "is-hot", 420);
           }
-          n++;
           await s.wait(380);
         }
       },
     ],
     async fail(s) {
       s.tag("connection refused", "err");
-      [0, 1, 2].forEach((i) => {
-        s.part(`slab${i}`).classList.add("is-down");
-        s.part(`rows${i}`).classList.add("off");
-        s.part(`led${i}`).classList.add("err");
-      });
-      await s.tween(
-        620,
-        (e) =>
-          [0, 1, 2].forEach((i) =>
-            s
-              .part(`slab${i}`)
-              .setAttribute(
-                "transform",
-                `translate(${drift[i][0] * e} ${drift[i][1] * e})`,
-              ),
-          ),
-        EASE.out,
-      );
-      for (let n = 0; n < 2; n++) {
-        await s.travel("w-q", 520, { to: 0.88, ease: EASE.in });
-        await s.travel("w-q", 480, {
-          from: 0.88,
-          to: 0,
-          kind: "err",
-          ease: EASE.out,
-        });
-        await s.wait(120);
-      }
+      down(s, disks);
+      await s.tween(620, (e) => spread(s, e), EASE.out);
+      await refused(s, "w-q", 2);
     },
     async recover(s) {
       s.tag("restoring rows", "rec");
-      [0, 1, 2].forEach((i) => {
-        const sl = s.part(`slab${i}`);
-        sl.classList.remove("is-down");
-        sl.classList.add("is-boot");
-        s.part(`led${i}`).classList.replace("err", "rec");
-      });
-      await s.tween(
-        560,
-        (e) =>
-          [0, 1, 2].forEach((i) =>
-            s
-              .part(`slab${i}`)
-              .setAttribute(
-                "transform",
-                `translate(${drift[i][0] * (1 - e)} ${drift[i][1] * (1 - e)})`,
-              ),
-          ),
-        EASE.inOut,
-      );
-      for (let i = 2; i >= 0; i--) {
-        s.part(`rows${i}`).classList.remove("off");
-        await s.wait(220);
-      }
-      await s.wait(300);
+      boot(s, disks);
+      await s.tween(560, (e) => spread(s, 1 - e));
+      await s.wait(900);
     },
     reset(s) {
-      [0, 1, 2].forEach((i) => {
-        const sl = s.part(`slab${i}`);
-        sl.classList.remove("is-down", "is-boot");
-        sl.removeAttribute("transform");
-        s.part(`rows${i}`).classList.remove("off");
-        s.part(`led${i}`).classList.remove("err", "rec");
-      });
+      rest(s, disks);
+      spread(s, 0);
       s.tag();
     },
   };
 };
 
-/* Redis: hot keys answer in a blink. Lose them and every read takes the long way to the database. */
-const redis = (): Machine => ({
-  parts: ["cache"],
-  markup: `
-    ${box(28, 100, 64, 48, { d: 8, k: "api", inner: svc(60, 124) })}
-    ${box(174, 68, 170, 112, { k: "cache", inner: Array.from({ length: 12 }, (_, n) => `<rect class="key" data-k="key${n}" x="${188 + (n % 4) * 38}" y="${83 + Math.floor(n / 4) * 30}" width="30" height="22" rx="2"/>`).join("") })}
-    ${cyl(457, 102, 30, 8, 44, { k: "db", bands: [12, 26], inner: led("ledd", 468, 125) })}
-    ${wire("w-hit", "M92 117H174")}${wire("w-ret", "M174 131H92")}${port(92, 117)}${port(174, 117)}${port(92, 131)}${port(174, 131)}
-    ${wire("w-miss", "M344 124H427", "dash")}${port(344, 124)}${port(427, 124)}
-    ${wire("w-bypass", "M60 100V34H457V94", "dash bypass")}
-    ${tag(265, 52)}`,
-  loops: [
-    async (s) => {
-      let n = 0;
-      for (;;) {
-        await s.travel("w-hit", 300, { ease: EASE.out });
-        const k = (Math.random() * 12) | 0;
-        if (n % 5 === 4) {
-          s.flash([`key${k}`], "miss", 900);
-          await s.travel("w-miss", 520);
-          s.flash(["ledd"], "on", 260);
-          await s.travel("w-miss", 520, { from: 1, to: 0, kind: "res" });
-        } else {
-          s.flash([`key${k}`], "hit", 240);
-          await s.wait(60);
+/* Redis: keys in use answer in a blink. Lose them and every read takes the long way to the database. */
+const redis = (): Machine => {
+  const service = { x: 66, scale: 0.6 };
+  const cache = { x: 262, scale: 1.15 };
+  const store = { x: 452, scale: 0.6 };
+  const main = sides("REDIS", cache.x, cache.scale);
+  const hit = link(
+    "w-hit",
+    sides("HTTP_SERVICE", service.x, service.scale).right,
+    main.left,
+  );
+  const miss = link(
+    "w-miss",
+    main.right,
+    sides("POSTGRESQL", store.x, store.scale).left,
+  );
+  const keys = KEYS.map((_, n) => `key${n}`);
+  return {
+    parts: ["cache"],
+    markup:
+      hit.wire +
+      miss.wire +
+      wire(
+        "w-bypass",
+        "M66 150V196Q66 212 82 212H436Q452 212 452 196V150",
+        "bypass",
+      ) +
+      machine("HTTP_SERVICE", { ...service, k: "api" }) +
+      machine("REDIS", {
+        ...cache,
+        k: "cache",
+        markup:
+          CABINET +
+          KEYS.map(
+            (key, n) =>
+              `<g class="lit key ${KEYS_IN_USE.includes(n) ? "used" : ""}" data-k="key${n}">${key}</g>`,
+          ).join(""),
+      }) +
+      machine("POSTGRESQL", { ...store, k: "db" }) +
+      hit.plugs +
+      miss.plugs +
+      tag(262, 28),
+    loops: [
+      async (s) => {
+        for (let n = 0; ; n++) {
+          await s.travel("w-hit", 320, { ease: EASE.out });
+          const key = `key${(Math.random() * 12) | 0}`;
+          if (n % 5 === 4) {
+            await s.travel("w-miss", 520);
+            s.flash(["db"], "is-hot", 260);
+            await s.travel("w-miss", 520, { from: 1, to: 0, kind: "res" });
+          }
+          s.flash([key], "hit", 420);
+          await s.travel("w-hit", 320, {
+            from: 1,
+            to: 0,
+            kind: "res",
+            ease: EASE.out,
+          });
+          if (n % 3 === 0)
+            s.metric(`hit rate ${96 + ((Math.random() * 4) | 0)}%`);
+          await s.wait(160);
         }
-        await s.travel("w-ret", 300, { kind: "res", ease: EASE.out });
-        if (n % 3 === 0)
-          s.metric(`hit rate ${96 + ((Math.random() * 4) | 0)}%`);
-        n++;
-        await s.wait(120);
+      },
+    ],
+    async fail(s) {
+      down(s, ["cache"]);
+      s.tag("hit rate 0%", "err");
+      for (const key of keys) {
+        s.part(key).classList.add("lost");
+        await s.wait(40);
       }
+      s.part("w-bypass").classList.add("show");
+      s.part("db").classList.add("is-warn");
+      await s.travel("w-bypass", 1300, { kind: "warn", ease: EASE.linear });
+      await s.wait(160);
+      await s.travel("w-bypass", 1300, {
+        from: 1,
+        to: 0,
+        kind: "warn",
+        ease: EASE.linear,
+      });
     },
-  ],
-  async fail(s) {
-    s.part("cache").classList.add("is-down");
-    const keys = Array.from({ length: 12 }, (_, n) => s.part(`key${n}`)).sort(
-      () => Math.random() - 0.5,
-    );
-    keys.forEach((k, i) =>
-      k.animate(
-        [
-          { opacity: 1, transform: "translateY(0)" },
-          { opacity: 0, transform: "translateY(-16px)" },
-        ],
-        {
-          duration: 420,
-          delay: i * 35,
-          easing: "cubic-bezier(0.55, 0.055, 0.675, 0.19)",
-          fill: "forwards",
-        },
-      ),
-    );
-    s.tag("hit rate 0%", "err");
-    await s.wait(500);
-    s.part("w-bypass").classList.add("show");
-    s.part("db").classList.add("is-warn");
-    s.part("ledd").classList.add("warn");
-    await s.travel("w-bypass", 1300, { kind: "warn", ease: EASE.linear });
-    await s.wait(160);
-    await s.travel("w-bypass", 1300, {
-      from: 1,
-      to: 0,
-      kind: "warn",
-      ease: EASE.linear,
-    });
-  },
-  async recover(s) {
-    const cache = s.part("cache");
-    cache.classList.remove("is-down");
-    cache.classList.add("is-boot");
-    s.tag("warming up", "rec");
-    for (let n = 0; n < 12; n++) {
-      const k = s.part(`key${n}`);
-      k.getAnimations().forEach((a) => a.cancel());
-      k.classList.add("cold");
-      k.animate(
-        [
-          { opacity: 0, transform: "scale(0.6)" },
-          { opacity: 0.4, transform: "none" },
-        ],
-        { duration: 260, easing: "ease-out" },
-      );
-      await s.wait(60);
-    }
-    s.part("w-bypass").classList.remove("show");
-    s.part("db").classList.remove("is-warn");
-    s.part("ledd").classList.remove("warn");
-    for (let n = 0; n < 12; n++) {
-      s.part(`key${n}`).classList.remove("cold");
-      await s.wait(40);
-    }
-    await s.wait(200);
-  },
-  reset(s) {
-    s.part("cache").classList.remove("is-down", "is-boot");
-    s.part("w-bypass").classList.remove("show");
-    s.part("db").classList.remove("is-warn");
-    s.part("ledd").classList.remove("warn");
-    s.tag();
-    for (let n = 0; n < 12; n++) {
-      const k = s.part(`key${n}`);
-      k.getAnimations().forEach((a) => a.cancel());
-      k.classList.remove("cold", "hit", "miss");
-    }
-  },
-});
+    async recover(s) {
+      boot(s, ["cache"]);
+      s.tag("warming up", "rec");
+      for (const key of keys) {
+        s.part(key).classList.remove("lost");
+        await s.wait(90);
+      }
+      s.part("w-bypass").classList.remove("show");
+      s.part("db").classList.remove("is-warn");
+      await s.wait(300);
+    },
+    reset(s) {
+      rest(s, ["cache", "db"]);
+      s.part("w-bypass").classList.remove("show");
+      keys.forEach((key) => s.part(key).classList.remove("lost", "hit"));
+      s.tag();
+    },
+  };
+};
 
 /* RabbitMQ: messages wait in one queue and leave in order. Break the broker and the queue freezes. */
 const rabbit = (): Machine => {
+  // Places along the belt, in its own units.
+  const [START, END, GAP, ROOM] = [-46, 26, 24, 4];
+  const service = { x: 62, scale: 0.55 };
+  const queue = { x: 258, scale: 1.2 };
+  const arm = { x: 450, scale: 0.6 };
+  const main = sides("RABBITMQ", queue.x, queue.scale);
+  const enter = link(
+    "w-in",
+    sides("HTTP_SERVICE", service.x, service.scale).right,
+    main.left,
+  );
+  const leave = link(
+    "w-out",
+    main.right,
+    sides("WORKER", arm.x, arm.scale).left,
+  );
   const messages: { g: SVGGElement; x: number }[] = [];
-  let speed = 70;
-  function addMessage(s: MachineStage) {
-    const g = svgElement("g", { transform: "translate(152 115)" });
-    g.innerHTML =
-      '<rect class="env" width="22" height="18" rx="2"/><path class="flap" d="M2 3l9 7 9-7"/>';
+  const CALM = 26;
+  let speed = CALM;
+  const place = ({ g, x }: { g: SVGGElement; x: number }) =>
+    g.setAttribute("transform", `translate(${x} ${x / 2})`);
+  function addMessage(s: MachineStage, x = START) {
+    const g = svgElement("g");
+    g.innerHTML = LETTER;
     s.part("msgs").append(g);
-    messages.push({ g, x: 152 });
-    g.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240 });
+    const message = { g, x };
+    place(message);
+    messages.push(message);
+    return g;
   }
   return {
-    parts: ["tube"],
-    markup: `
-    ${box(24, 100, 60, 48, { d: 8, k: "prod", inner: `<rect class="glyph" x="47" y="117" width="22" height="15" rx="2"/><path class="glyph" d="m48 119 10 7 10-7M35 121h7M38 128h5"/>` })}
-    ${box(140, 96, 244, 56, { k: "tube", inner: `<rect class="well" x="150" y="110" width="224" height="28" rx="3"/><g data-k="msgs"></g>` })}
-    ${box(438, 100, 58, 48, { d: 8, k: "cons", inner: `<path class="glyph" d="M467 110v10m-4-4 4 4 4-4M454 125h6l2 3.5h10l2-3.5h6v8.5a1.5 1.5 0 0 1-1.5 1.5h-23a1.5 1.5 0 0 1-1.5-1.5z"/>${led("ledc", 484, 108)}` })}
-    ${wire("w-in", "M84 124H140")}${wire("w-out", "M384 124H438")}${port(84, 124)}${port(140, 124)}${port(384, 124)}${port(438, 124)}
-    ${tag(269, 78)}`,
+    parts: ["belt"],
+    markup:
+      enter.wire +
+      leave.wire +
+      machine("HTTP_SERVICE", { ...service, k: "prod" }) +
+      machine("RABBITMQ", {
+        ...queue,
+        k: "belt",
+        markup: `${BELT}<g data-k="msgs"></g>${BELT_FRONT}`,
+      }) +
+      machine("WORKER", { ...arm, k: "cons" }) +
+      enter.plugs +
+      leave.plugs +
+      tag(258, 36),
+    setup(s) {
+      [END, END - GAP].forEach((x) => addMessage(s, x));
+    },
     frame(dt) {
-      // Messages move at the queue's speed but never overlap the one ahead.
-      for (let i = 0; i < messages.length; i++) {
-        const m = messages[i],
-          ahead = messages[i - 1],
-          limit = ahead ? ahead.x - 30 : 352;
-        m.x = Math.min(limit, m.x + speed * dt);
-        m.g.setAttribute("transform", `translate(${m.x} 115)`);
-      }
+      // Messages move at the speed of the belt but never overlap the one ahead.
+      messages.forEach((message, i) => {
+        const limit = i === 0 ? END : messages[i - 1].x - GAP;
+        message.x = Math.min(limit, message.x + speed * dt);
+        place(message);
+      });
     },
     loops: [
       async (s) => {
         for (;;) {
-          await s.travel("w-in", 420, { ease: EASE.out });
-          if (
-            messages.length < 7 &&
-            (!messages.length || messages[messages.length - 1].x > 182)
-          )
-            addMessage(s);
+          await s.travel("w-in", 460, { ease: EASE.out });
+          const last = messages.at(-1);
+          if (messages.length < ROOM && (!last || last.x >= START + GAP))
+            addMessage(s).animate([{ opacity: 0 }, { opacity: 1 }], {
+              duration: 240,
+            });
           await s.wait(900);
         }
       },
       async (s) => {
         for (;;) {
           await s.wait(40);
-          const m = messages[0];
-          if (m && m.x >= 351) {
+          const message = messages[0];
+          if (message && message.x >= END) {
             messages.shift();
             await s.tween(200, (e) => {
-              m.g.style.opacity = String(1 - e);
+              message.g.style.opacity = String(1 - e);
             });
-            m.g.remove();
-            await s.travel("w-out", 380, { ease: EASE.out });
-            s.flash(["ledc"], "on", 260);
-            s.metric(`depth ${messages.length}`);
-            await s.wait(700);
+            message.g.remove();
+            await s.travel("w-out", 420, { ease: EASE.out });
+            s.flash(["cons"], "is-hot", 260);
+            s.metric(`${messages.length} waiting`);
+            await s.wait(800);
           }
         }
       },
     ],
     async fail(s) {
       speed = 0;
-      s.part("tube").classList.add("is-down");
-      s.part("msgs").classList.add("frozen");
+      down(s, ["belt"]);
       s.tag("connection refused", "err");
-      for (let n = 0; n < 3; n++) {
-        await s.travel("w-in", 380, { to: 0.86, ease: EASE.in });
-        await s.travel("w-in", 360, {
-          from: 0.86,
-          to: 0,
-          kind: "err",
-          ease: EASE.out,
-        });
-        await s.wait(180);
-      }
+      await refused(s, "w-in", 3);
     },
     async recover(s) {
-      const t = s.part("tube");
-      t.classList.remove("is-down");
-      t.classList.add("is-boot");
-      s.part("msgs").classList.remove("frozen");
-      s.part("msgs").classList.add("thaw");
+      boot(s, ["belt"]);
       s.tag("draining", "rec");
-      speed = 420;
+      speed = 150;
       while (messages.length) {
-        const m = messages[0];
-        if (m.x >= 351) {
+        const [message] = messages;
+        if (message.x >= END) {
           messages.shift();
-          m.g.remove();
-          s.flash(["ledc"], "on", 120);
+          message.g.remove();
+          s.flash(["cons"], "is-hot", 120);
         }
         await s.wait(30);
       }
       await s.wait(200);
     },
     reset(s) {
-      speed = 70;
-      const t = s.part("tube");
-      t.classList.remove("is-down", "is-boot");
-      s.part("msgs").classList.remove("frozen", "thaw");
+      speed = CALM;
+      rest(s, ["belt"]);
       s.tag();
     },
   };
@@ -696,112 +583,116 @@ const rabbit = (): Machine => {
 
 /* Load balancer: requests take turns across three replicas. Click a replica to fail only that one. */
 const lb = (): Machine => {
-  let down = [false, false, false];
+  const people = { x: 58, scale: 0.56 };
+  const balancer = { x: 210, scale: 0.92 };
+  const replica = { x: 446, scale: 0.44 };
+  const main = sides("LOAD_BALANCER", balancer.x, balancer.scale);
+  const { left: replicaLeft } = sides("HTTP_SERVICE", replica.x, replica.scale);
+  const enter = link(
+    "w-in",
+    sides("LOAD", people.x, people.scale).right,
+    main.left,
+  );
+  const exitY = (i: number) => AXIS + (i - 1) * 45 * balancer.scale;
+  const replicaY = (i: number) => AXIS + (i - 1) * 70;
+  const REPLICAS = [0, 1, 2];
+  let isDown = [false, false, false];
   let turn = 0;
-  const healthy = () =>
-    `${down.filter((isDown) => !isDown).length} of 3 healthy`;
+  const healthy = () => `${isDown.filter((each) => !each).length} of 3 healthy`;
   function failReplica(s: MachineStage, i: number) {
-    if (down[i]) return;
-    const replica = s.part(`rep${i}`),
-      led = s.part(`led${i}`),
-      route = s.part(`w-r${i}`);
-    down[i] = true;
-    replica.classList.add("is-down");
-    route.classList.add("err");
-    led.classList.add("err");
-    s.part("lb").classList.add("is-warn");
-    s.part("ledb").classList.add("warn");
+    if (isDown[i]) return;
+    isDown[i] = true;
+    down(s, [`rep${i}`]);
+    s.part(`w-r${i}`).classList.add("err");
     s.setState("degraded");
     s.tag(healthy(), "warn");
     s.run(async () => {
       await s.wait(2600);
-      replica.classList.replace("is-down", "is-boot");
-      led.classList.replace("err", "rec");
-      route.classList.remove("err");
+      boot(s, [`rep${i}`]);
+      s.part(`w-r${i}`).classList.remove("err");
       await s.wait(900);
-      replica.classList.remove("is-boot");
-      led.classList.remove("rec");
-      down[i] = false;
-      if (down.includes(true)) {
+      rest(s, [`rep${i}`]);
+      isDown[i] = false;
+      if (isDown.includes(true)) {
         s.tag(healthy(), "warn");
         return;
       }
-      s.part("lb").classList.remove("is-warn");
-      s.part("ledb").classList.remove("warn");
       s.tag();
       s.setState("healthy");
     });
   }
   function reset(s: MachineStage) {
-    down = [false, false, false];
-    s.part("lb").classList.remove("is-down", "is-boot", "is-warn");
-    s.part("ledb").classList.remove("err", "rec", "warn");
-    [0, 1, 2].forEach((i) => {
-      s.part(`rep${i}`).classList.remove("is-down", "is-boot");
-      s.part(`led${i}`).classList.remove("err", "rec");
+    isDown = [false, false, false];
+    rest(s, ["lb"]);
+    REPLICAS.forEach((i) => {
+      rest(s, [`rep${i}`]);
       s.part(`w-r${i}`).classList.remove("err", "off");
     });
     s.tag();
   }
   return {
     parts: ["lb"],
-    markup: `
-    ${box(22, 102, 58, 44, { d: 8, k: "client", inner: browser(22, 102, 58, 44, 0.78) })}
-    ${box(168, 90, 80, 68, { k: "lb", inner: `<path class="glyph" d="M178 124h8.5"/><circle class="glyph" cx="190" cy="124" r="3.5"/><path class="glyph br" data-k="b0" d="M193.5 124c10 0 10-14 20-14h8"/><path class="glyph br" data-k="b1" d="M193.5 124h28"/><path class="glyph br" data-k="b2" d="M193.5 124c10 0 10 14 20 14h8"/><circle class="gdot" cx="224" cy="110" r="2"/><circle class="gdot" cx="224" cy="124" r="2"/><circle class="gdot" cx="224" cy="138" r="2"/>${led("ledb", 236, 98)}` })}
-    ${[0, 1, 2].map((i) => box(400, 38 + i * 66, 72, 40, { d: 10, k: `rep${i}`, attrs: ` data-replica="${i}"`, inner: `<path class="vent" d="M410 ${52 + i * 66}H432M410 ${59 + i * 66}H426"/>${led(`led${i}`, 458, 44 + i * 66)}<rect class="hitbox" x="396" y="${34 + i * 66}" width="86" height="56"/>` })).join("")}
-    ${wire("w-in", "M80 124H168")}${port(80, 124)}${port(168, 124)}
-    ${[0, 1, 2].map((i) => wire(`w-r${i}`, `M248 124C318 124 330 ${58 + i * 66} 400 ${58 + i * 66}`)).join("")}
-    ${port(248, 124)}${[0, 1, 2].map((i) => port(400, 58 + i * 66)).join("")}
-    ${tag(212, 70)}`,
+    markup:
+      enter.wire +
+      REPLICAS.map((i) =>
+        wire(
+          `w-r${i}`,
+          `M${main.right} ${exitY(i)}C${main.right + 70} ${exitY(i)} ${replicaLeft - 70} ${replicaY(i)} ${replicaLeft} ${replicaY(i)}`,
+        ),
+      ).join("") +
+      machine("LOAD", { ...people, k: "client" }) +
+      machine("LOAD_BALANCER", {
+        ...balancer,
+        k: "lb",
+        markup: `<g data-k="ways">${balancerMarkup()}</g>`,
+      }) +
+      REPLICAS.map((i) =>
+        machine("HTTP_SERVICE", {
+          ...replica,
+          y: replicaY(i),
+          k: `rep${i}`,
+          attrs: ` data-replica="${i}"`,
+        }),
+      ).join("") +
+      enter.plugs +
+      REPLICAS.map((i) => plug("in", replicaLeft, replicaY(i))).join("") +
+      tag(210, 50),
     loops: [
       async (s) => {
         for (;;) {
           await s.travel("w-in", 420, { ease: EASE.out });
-          s.flash(["ledb"], "on", 160);
-          const alive = [0, 1, 2].filter((i) => !down[i]);
+          const alive = REPLICAS.filter((i) => !isDown[i]);
           const i = alive[turn++ % alive.length];
-          s.flash([`b${i}`], "on", 420);
-          if (alive.length < 3) s.tag(`${alive.length} of 3 healthy`, "warn");
+          s.part("ways").innerHTML = balancerMarkup(i);
+          if (alive.length < 3) s.tag(healthy(), "warn");
           else s.metric("3 of 3 healthy");
           s.run(async (t) => {
             await t.travel(`w-r${i}`, 640);
-            t.flash([`led${i}`], "on", 240);
+            t.flash([`rep${i}`], "is-hot", 240);
           });
-          await s.wait(260);
+          await s.wait(360);
         }
       },
     ],
     click(s, target) {
-      const replica = target.closest<SVGElement>("[data-replica]");
-      if (!replica || s.mode !== "healthy") return false;
-      failReplica(s, Number(replica.dataset.replica));
+      const clicked = target.closest<SVGElement>("[data-replica]");
+      if (!clicked || s.mode !== "healthy") return false;
+      failReplica(s, Number(clicked.dataset.replica));
       return true;
     },
     async fail(s) {
       reset(s);
-      s.part("lb").classList.add("is-down");
-      s.part("ledb").classList.add("err");
-      [0, 1, 2].forEach((i) => s.part(`w-r${i}`).classList.add("off"));
+      down(s, ["lb"]);
+      REPLICAS.forEach((i) => s.part(`w-r${i}`).classList.add("off"));
       s.tag("502", "err");
-      for (let n = 0; n < 3; n++) {
-        await s.travel("w-in", 420, { to: 0.88, ease: EASE.in });
-        await s.travel("w-in", 400, {
-          from: 0.88,
-          to: 0,
-          kind: "err",
-          ease: EASE.out,
-        });
-        await s.wait(140);
-      }
+      await refused(s, "w-in", 3);
     },
     async recover(s) {
-      const lb = s.part("lb");
-      lb.classList.replace("is-down", "is-boot");
-      s.part("ledb").classList.replace("err", "rec");
+      boot(s, ["lb"]);
       s.tag("checking replicas", "rec");
-      for (let i = 0; i < 3; i++) {
+      for (const i of REPLICAS) {
         s.part(`w-r${i}`).classList.remove("off");
-        s.flash([`led${i}`], "rec", 300);
+        s.flash([`rep${i}`], "is-hot", 300);
         await s.wait(280);
       }
       await s.wait(400);

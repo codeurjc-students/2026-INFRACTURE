@@ -1,0 +1,45 @@
+/* Static full-width app bar shared across the app.
+   Only the landing (landing.css) pins it and closes it into a floating panel on scroll. */
+.app-bar {
+  position: relative;
+}
+@media (max-width: 767px) {
+  .app-bar nav {
+    gap: 0;
+    margin-inline: -8px;
+  }
+  .app-bar nav a {
+    padding-inline: 8px;
+  }
+}
+@media (min-width: 768px) {
+  .app-bar {
+    margin-block-start: 8px;
+    inline-size: min(100%, 80rem);
+    margin-inline: auto;
+  }
+  .app-bar > div {
+    grid-template-columns: auto auto auto;
+    justify-content: space-between;
+    column-gap: 0;
+    block-size: 44px;
+  }
+  .app-bar svg {
+    block-size: 15px;
+  }
+  .app-bar nav {
+    gap: 0;
+  }
+  .app-bar a[href="/login"],
+  .app-bar a[href="/account"] > span {
+    block-size: 30px;
+  }
+  .app-bar a[href="/login"] {
+    border-color: transparent;
+    background: color-mix(in oklch, var(--ink) 10%, transparent);
+  }
+  .app-bar a[href="/account"] > span {
+    inline-size: 30px;
+    font-size: 0.75rem;
+  }
+}

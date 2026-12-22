@@ -592,7 +592,13 @@
                 {
                   "key": "sort",
                   "value": "recent",
-                  "description": "Sort order: recent | name"
+                  "description": "Sort order: recent | name | load"
+                },
+                {
+                  "key": "blocks",
+                  "value": "REDIS",
+                  "description": "Component type the cover scenario must use. Repeatable, up to 4",
+                  "disabled": true
                 }
               ]
             },

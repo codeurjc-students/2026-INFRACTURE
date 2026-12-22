@@ -118,8 +118,10 @@ El `outline` se reserva para el foco y la selección, para que nunca se confunda
 
 Dos recursos se repiten en la aplicación. Cada uno tiene su sitio, para que no cansen:
 
-- **Puntos.** La trama del globo de la landing. Sirve para lo que tiene tamaño o duración: el calor que se extiende por el mapa y cae en columnas hacia la página, la latencia, la duración de una ejecución y el número de un error de página. Los gráficos de latencia usan siempre el mismo componente, `heat-columns.tsx`: una columna de puntos por lectura, fría abajo y caliente arriba. Los colores salen de la escala térmica o del estado. El acceso y el registro usan ese mismo gráfico a pantalla completa, como un valle con el formulario en su parte fría: cada tecla lanza una onda y un intento fallido lo calienta.
-- **Máquinas dibujadas.** Un dibujo por tipo de componente (`machine.tsx`). Solo en la landing, donde el componente es el protagonista. En el canvas, la lista de componentes, los paneles, la administración y las ejecuciones se usa el icono, que se lee mejor en pequeño.
+- **Puntos.** La trama del globo de la landing. Sirve para lo que tiene tamaño o duración: el calor que se extiende por el mapa y cae en columnas hacia la página, la latencia y la duración de una ejecución. Los gráficos de latencia usan siempre el mismo componente, `heat-columns.tsx`: una columna de puntos por lectura, fría abajo y caliente arriba. Los colores salen de la escala térmica o del estado. El acceso y el registro usan ese mismo gráfico a pantalla completa, como un valle con el formulario en su parte fría: cada tecla lanza una onda y un intento fallido lo calienta.
+- **Máquinas dibujadas.** Un dibujo por tipo de componente, allí donde el componente es el protagonista. El canvas, su lista de componentes, las portadas, Discover y la landing comparten las máquinas en volumen de `piece-drawings.ts`. En los paneles, la administración, los filtros y las ejecuciones se usa el icono, que se lee mejor en pequeño.
+
+La **página de error** es una sala de servidores de noche en la que solo brilla la pantalla con el código del error. La lámpara del techo es el interruptor. No lleva barra de navegación: solo el logo y una única salida, una tecla como las del teclado de la escena, que también responde a Intro y se ilumina desde dentro cuando la luz está apagada. Se usa cuando el error deja la página sin nada que mostrar (`error-page.tsx`): no existe, es de otra cuenta, falta permiso, la sesión ha caducado o no ha podido cargarse. Si la página sigue en pie y solo falla una parte, como una lista, se usa `route-error-view.tsx`. Es la única imagen realista de la aplicación: dos renders de la misma sala, con la luz apagada y encendida.
 
 La **grieta** del titular (`fractured-text.tsx`) se abre solo mientras algo está roto: una ciudad en la portada o un intento de acceso fallido.
 
@@ -129,7 +131,16 @@ Los puntos se quedan en el globo, el enlace principal de la portada, el valle de
 
 La landing cuenta una idea por sección, siempre con el mismo fondo, el mismo tipo de título y una sola cosa que mirar. Antes de añadir una sección, hay que decidir cuál quita.
 
-La portada de un proyecto es una miniatura de su canvas: los mismos nodos, nombres y conexiones. Así cada proyecto se reconoce por lo que tiene dentro, no por un adorno que se repite.
+La portada de un proyecto es una miniatura de su canvas: las mismas máquinas, nombres, conexiones y carga. Así cada proyecto se reconoce por lo que tiene dentro, no por un adorno que se repite.
+
+### El canvas
+
+- **El componente es la máquina, sin caja.** La forma dice el tipo. Debajo van el nombre, el tipo con su perfil y, como mucho, dos parámetros que alguien haya cambiado. Lo demás está en el inspector.
+- **El volumen está en el objeto, no en el tablero.** Cada máquina es un sólido en proyección isométrica 2:1, con la cara de arriba clara, la izquierda media y la derecha oscura. El tablero, los cables y los textos siguen planos, así que colocar y conectar es igual de directo.
+- **Una sola parte encendida por máquina**, en el color contrario al resto: la que explica qué hace. La unidad que atiende en el servicio, el brazo del worker con su mensaje, el disco de PostgreSQL, las claves en uso de Redis, los sobres de la cola y la salida elegida del balanceador.
+- **Los cables siguen a los mensajes**, de izquierda a derecha: una cola va hacia el worker que la lee, aunque la conexión pertenezca al worker. Son tubos con los colores de las máquinas y acaban en un conector: recto por donde sale un mensaje y en punta por donde entra. Un puerto libre es un enchufe con sus dos patillas y su nombre al lado; al conectarlo, el cable sale del conector y las patillas y el nombre desaparecen. Un cable seleccionado o señalado se ilumina y enseña su nombre; uno roto queda cortado en rojo.
+- **La carga son personas**, porque cada petición empieza en alguien que usa el sistema. Su frecuencia va debajo, donde los componentes llevan su tipo.
+- **En un experimento solo se mueve lo que se ha medido.** Los trazos de un cable avanzan al ritmo de los contadores del componente. Una cola enciende un sobre por cada mensaje que espera. Sin lectura, el cable está quieto. Las luces verdes, el brazo del worker y las demás piezas móviles de una máquina solo se activan mientras el componente está sano; con movimiento reducido quedan las luces.
 
 ## Estados
 
@@ -137,11 +148,11 @@ Vocabulario común para nodos, conexiones, eventos y métricas:
 
 | Estado | Color | Icono | Tratamiento en el lienzo |
 | --- | --- | --- | --- |
-| Sano | `healthy-text` | marca de verificación | Nodo en `surface`, sin relleno; conexión `connection` |
-| Degradado | `degraded-fill` / `degraded-text` | triángulo de aviso | Nodo relleno en `degraded-fill` con texto `on-degraded`; conexión continua en `degraded-fill` |
-| Fallo | `failed-fill` / `failed-text` | círculo con aspa | Nodo relleno en `failed-fill` con texto `on-failed` y nombre en voz afilada; conexión discontinua en `failed-fill` |
-| Recuperando | `recovering-text` | flecha circular | Nodo en `surface` con borde discontinuo de 1,5 px en `recovering-text`; conexión `connection` |
-| Pausado | `ink-muted` | pausa | Nodo en `surface` con texto `ink-muted`; sin color: un componente parado está frío |
+| Sano | `healthy-text` | marca de verificación | Máquina en sus colores, con las luces en verde y sus piezas en marcha; conexión `connection` |
+| Degradado | `degraded-fill` / `degraded-text` | triángulo de aviso | Aviso en `degraded-text` bajo la máquina; conexión `connection` |
+| Fallo | `failed-fill` / `failed-text` | círculo con aspa | Máquina en los tonos de `failed-fill` y nombre en voz afilada; conexión discontinua en `failed-fill` |
+| Recuperando | `recovering-text` | flecha circular | Máquina que late en opacidad; conexión `connection` |
+| Pausado | `ink-muted` | pausa | Máquina en sus colores con texto `ink-muted`; sin color: un componente parado está frío |
 
 Un elemento seleccionado lleva un `outline` de 2 px en `ink` separado 3 px.
 
@@ -198,6 +209,14 @@ Los tokens sin equivalente en shadcn (`connection`, `healthy-text`, `recovering-
 - Las alturas de control cambian juntas: si cambia la del botón, también la de campos, selects, pestañas y toggles.
 - Animaciones: primero las transiciones de CSS y las utilidades que shadcn ya trae. Una librería como Motion se añade solo cuando una interacción concreta lo necesite.
 
+### Avisos
+
+Un aviso es **una línea sin caja** junto a lo que ha fallado (`components/notice.tsx`): icono, qué ha pasado en `ink`, el motivo en `ink-muted` y la acción al lado, subrayada. El rojo queda en el icono.
+
+- **Lienzo**: una franja bajo la barra superior que empuja el tablero hacia abajo y nunca lo tapa. Si el experimento falla, la máquina caída conserva el tratamiento de Fallo y su estado hasta que se cierra el aviso. Que el escenario sea de solo lectura no es un aviso, sino la etiqueta "Read-only" junto a su nombre.
+- **Listas**: la línea ocupa el sitio de la lista y no repite el título de la página. Si solo falla la página siguiente, va junto al botón que la vuelve a pedir.
+- **Datos caducados**: borrar datos antiguos es lo normal, así que se dice con texto `ink-muted`, sin icono.
+
 ### Formularios
 
 Son comportamiento, no composición, y se aplican igual en todas las páginas:
@@ -208,7 +227,7 @@ Son comportamiento, no composición, y se aplican igual en todas las páginas:
 - **Contraseña**: siempre con botón para mostrarla u ocultarla (`InputGroup` de shadcn, con `aria-label` y `aria-pressed`).
 - **Envío**: `<Form method="post">` de React Router, nunca un `<form>` sin método, que mandaría los campos en la URL. Mientras se envía, el botón principal se desactiva y muestra `Spinner` y un texto en gerundio ("Signing in…").
 - **Acceso y registro**: los campos no llevan caja, solo una línea debajo. La del campo enfocado se hace más gruesa y blanca, y es su indicador de foco.
-- **Mensaje de estado**: componente `Alert` con icono, título y detalle.
+- **Error al enviar**: un aviso en una línea encima del botón que se acaba de pulsar; los campos no se mueven. Un error que pertenece a un campo va en ese campo.
 
 ## Diseñar una página
 

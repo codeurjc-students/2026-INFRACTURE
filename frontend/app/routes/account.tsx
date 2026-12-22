@@ -1,5 +1,5 @@
 import type { Route } from "./+types/account";
-import { CircleCheckIcon, PlusIcon, SettingsIcon } from "lucide-react";
+import { CircleCheckIcon, PlusIcon, SettingsIcon, ShieldIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link, useRevalidator, useRouteLoaderData } from "react-router";
 import AppHeader from "~/components/app-header";
@@ -11,8 +11,9 @@ import ProfileHeader from "~/features/auth/components/profile-header";
 import { getExecutionHistory } from "~/features/execution-history/api/execution-history-service";
 import ExecutionHistoryRow from "~/features/execution-history/components/execution-history-row";
 import { getProjects } from "~/features/projects/api/project-service";
-import ProjectCard from "~/features/projects/components/project-card";
+import { StackList } from "~/features/projects/components/project-stacks";
 import { formatDate } from "~/features/projects/details-form-data";
+import { loadProjectOverviews } from "~/features/projects/project-overview";
 import type { clientLoader as privateLoader } from "./private-layout";
 
 const SHOWN_PROJECTS = 6;
@@ -22,11 +23,22 @@ export function meta() {
   return [{ title: "Your profile | Infracture" }];
 }
 
+async function loadProjects() {
+  const firstPage = getProjects();
+  const [{ page }, latest] = await Promise.all([
+    firstPage,
+    loadProjectOverviews(async () =>
+      (await firstPage).content.slice(0, SHOWN_PROJECTS),
+    ),
+  ]);
+  return { page, latest };
+}
+
 // The profile still opens, and can be edited, when one of its lists is unavailable. The layout loader is
 // the one that sends an expired session to the login.
 export async function clientLoader() {
   const [projects, runs] = await Promise.all([
-    getProjects().catch(() => null),
+    loadProjects().catch(() => null),
     getExecutionHistory({}, 0, SHOWN_RUNS).catch(() => null),
   ]);
   return { projects, runs };
@@ -151,6 +163,19 @@ export default function AccountRoute({
                   <SettingsIcon data-icon="inline-start" />
                   Settings
                 </Link>
+                {user.role === "ADMIN" && (
+                  <Link
+                    to="/admin/accounts"
+                    className={buttonVariants({
+                      variant: "outline",
+                      size: "lg",
+                      className: "h-11 px-4 sm:h-10",
+                    })}
+                  >
+                    <ShieldIcon data-icon="inline-start" />
+                    Admin panel
+                  </Link>
+                )}
               </>
             }
           />
@@ -180,7 +205,7 @@ export default function AccountRoute({
           >
             {!projects ? (
               <Unavailable what="projects" />
-            ) : projects.content.length === 0 ? (
+            ) : projects.latest.length === 0 ? (
               <div className="flex flex-col items-start gap-5">
                 <p className="max-w-[52ch] type-title text-muted-foreground">
                   What you build shows up here. Start with one service and break
@@ -198,13 +223,7 @@ export default function AccountRoute({
                 </Link>
               </div>
             ) : (
-              <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,340px),1fr))] gap-x-6 gap-y-11">
-                {projects.content.slice(0, SHOWN_PROJECTS).map((project) => (
-                  <li key={project.id}>
-                    <ProjectCard project={project} />
-                  </li>
-                ))}
-              </ul>
+              <StackList projects={projects.latest} inSection />
             )}
           </ProfileSection>
 

@@ -7,7 +7,7 @@ import {
 } from "~/features/admin/api/admin-project-service";
 import {
   AdminDetailsError,
-  AdminForbiddenSection,
+  AdminForbidden,
 } from "~/features/admin/components/admin-project-error";
 import {
   getComponentContracts,
@@ -24,7 +24,10 @@ export function meta({ loaderData }: Route.MetaArgs) {
   return [{ title }];
 }
 
-export async function clientLoader({ request, params }: Route.ClientLoaderArgs) {
+export async function clientLoader({
+  request,
+  params,
+}: Route.ClientLoaderArgs) {
   return loadAsAdmin(request, async () => {
     const [project, scenario, graph, templates, contracts] =
       await loadOrNotFound(
@@ -55,11 +58,7 @@ export default function AdminScenarioRoute({
 }: Pick<Route.ComponentProps, "loaderData">) {
   if (loaderData.forbidden) {
     return (
-      <AdminForbiddenSection
-        title="Project administration"
-        description="Inspect public and private projects across accounts."
-        message="You do not have permission to inspect scenarios in administration."
-      />
+      <AdminForbidden description="You do not have permission to inspect scenarios in administration." />
     );
   }
 

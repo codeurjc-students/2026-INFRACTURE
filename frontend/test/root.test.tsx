@@ -19,7 +19,7 @@ describe("application root", () => {
     });
   });
 
-  it("renders a not-found message for a 404 route response with recovery links", () => {
+  it("renders a not-found message for a 404 route response with a way home", () => {
     renderError({
       status: 404,
       statusText: "Not Found",
@@ -31,13 +31,10 @@ describe("application root", () => {
       screen.getByRole("heading", { name: "Page not found" }),
     ).toBeInTheDocument();
     expect(screen.getByText("404")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Go to home" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Go home" })).toHaveAttribute(
       "href",
       "/",
     );
-    expect(
-      screen.getByRole("link", { name: "Discover projects" }),
-    ).toHaveAttribute("href", "/discover");
     expect(
       screen.getByText("The requested page could not be found."),
     ).toBeInTheDocument();
@@ -53,7 +50,7 @@ describe("application root", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "You do not have permission to view this page.",
     );
-    expect(screen.getByRole("link", { name: "Go to home" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Go home" })).toHaveAttribute(
       "href",
       "/",
     );

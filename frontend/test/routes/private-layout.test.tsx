@@ -71,10 +71,9 @@ describe("private layout", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "This page could not be loaded right now. Try again in a moment.",
     );
-    expect(screen.getByRole("link", { name: "Go to home" })).toHaveAttribute(
-      "href",
-      "/",
-    );
+    expect(
+      screen.getByRole("link", { name: "Infracture home" }),
+    ).toHaveAttribute("href", "/");
     expect(
       screen.queryByRole("heading", { name: "Sign in page" }),
     ).not.toBeInTheDocument();

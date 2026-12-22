@@ -21,6 +21,18 @@ async function register(page: Page, user: ReturnType<typeof account>) {
   await expect(page).toHaveURL("/");
 }
 
+async function chooseVisibility(page: Page, value: "Public" | "Private") {
+  await page.getByRole("button", { name: /^Visibility:/ }).click();
+  await page
+    .getByRole("menuitemradio", { name: new RegExp(`^${value}`) })
+    .click();
+}
+
+async function chooseInMenu(page: Page, name: string, item: string) {
+  await page.getByRole("button", { name: `More options for ${name}` }).click();
+  await page.getByRole("menuitem", { name: item }).click();
+}
+
 test("creates, edits and reopens a private project that another account cannot read", async ({
   browser,
   page,
@@ -50,14 +62,14 @@ test("creates, edits and reopens a private project that another account cannot r
   });
 
   await test.step("Edit the name and description, then reopen the project", async () => {
-    await page.getByRole("button", { name: "Edit details" }).click();
+    await chooseInMenu(page, "Cache lab", "Edit name and description");
     await page.getByLabel("Name").fill("Cache drill");
     await page
       .getByLabel("Description")
       .fill("What happens without the cache?");
     await page.getByRole("button", { name: "Save changes" }).click();
 
-    await expect(page.getByText("Changes saved")).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await page.reload();
     await expect(
       page.getByRole("heading", { level: 1, name: "Cache drill" }),
@@ -85,12 +97,13 @@ test("creates, edits and reopens a private project that another account cannot r
     }
 
     await page.goto("/projects");
-    const cards = page.getByRole("main").getByRole("list").getByRole("link");
-    await expect(cards).toHaveCount(10);
-    await expect(page.getByRole("status")).toHaveText("Showing 10 of 11");
-    await page.getByRole("button", { name: "More results" }).click();
-    await expect(cards).toHaveCount(11);
-    await expect(cards.last()).toContainText("Cache drill");
+    const stacks = page.getByRole("main").getByRole("article");
+    await expect(stacks).toHaveCount(11);
+    await expect(stacks.last()).toContainText("Cache drill");
+    await page
+      .getByRole("searchbox", { name: "Find a project or scenario" })
+      .fill("drill");
+    await expect(stacks).toHaveCount(1);
     await testInfo.attach("projects.png", {
       body: await page.screenshot({ fullPage: true }),
       contentType: "image/png",
@@ -218,10 +231,8 @@ test("creates, renames and reopens empty scenarios that another account cannot o
     }
 
     await page.goto(projectPath);
-    await expect(scenarios).toHaveCount(10);
-    await page.getByRole("button", { name: "More results" }).click();
     await expect(scenarios).toHaveCount(11);
-    await expect(scenarios.last()).toContainText("Cold start");
+    await expect(scenarios.first()).toContainText("Cold start");
     await testInfo.attach("scenarios.png", {
       body: await page.screenshot({ fullPage: true }),
       contentType: "image/png",
@@ -246,7 +257,6 @@ test("deletes scenarios, replaces the cover and deletes the project for good", a
 }, testInfo) => {
   const region = page.getByRole("region", { name: "Scenarios" });
   const cards = region.getByRole("list").getByRole("link");
-  const cover = page.getByRole("region", { name: "Project cover" });
   const ids: Record<string, number> = {};
   let projectPath = "";
 
@@ -285,41 +295,48 @@ test("deletes scenarios, replaces the cover and deletes the project for good", a
     }
   });
 
-  await test.step("The card shows the whole cover", async () => {
+  await test.step("The list opens a scenario in one click and the canvas changes to another", async () => {
     await page.goto("/projects");
-    const hidden = await page
-      .getByRole("link", { name: /Doomed lab/ })
-      .locator("img")
-      .evaluate(async (img: HTMLImageElement) => {
-        await img.decode();
-        return img.offsetHeight - img.parentElement!.clientHeight;
-      });
-    expect(hidden).toBeLessThanOrEqual(0);
-    await shot("0-cards");
+    const stack = page.getByRole("article", { name: "Doomed lab" });
+    await expect(stack).toContainText("3 scenarios");
+    await stack.hover();
+    await shot("0-stack");
+    // Only the top of a sheet is in sight; the rest is behind the one in front.
+    await stack
+      .getByRole("link", { name: "First" })
+      .click({ position: { x: 40, y: 14 } });
+    await expect(page).toHaveURL(`${projectPath}/scenarios/${ids.First}`);
+    await page.getByRole("button", { name: "Switch scenario" }).click();
+    await page.getByRole("menuitem", { name: "Third" }).click();
+    await expect(page).toHaveURL(`${projectPath}/scenarios/${ids.Third}`);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Third" }),
+    ).toBeVisible();
   });
 
-  let coverSrc = "";
+  async function coverScenario() {
+    const response = await page.request.get(`/api/v1${projectPath}`);
+    return (await response.json()).coverScenarioId as number | null;
+  }
+
   await test.step("Delete a scenario that is not the cover: the cover stays", async () => {
     await page.goto(projectPath);
     await expect(cards).toHaveCount(3);
-    coverSrc = (await cover.locator("img").getAttribute("src"))!;
 
-    await region.getByRole("button", { name: "Delete Second" }).click();
-    const confirmation = region.getByRole("group", {
-      name: "Confirm deletion of Second",
-    });
+    await chooseInMenu(page, "Second", "Delete scenario…");
+    const confirmation = page.getByRole("dialog", { name: "Delete Second?" });
     await confirmation.getByRole("button", { name: "Cancel" }).click();
     await expect(confirmation).toHaveCount(0);
     await expect(cards).toHaveCount(3);
 
-    await region.getByRole("button", { name: "Delete Second" }).click();
+    await chooseInMenu(page, "Second", "Delete scenario…");
     await shot("1-confirm");
     await confirmation.getByRole("button", { name: "Confirm deletion" }).click();
     await expect(cards).toHaveCount(2);
     await expect(region.getByText("Deleting Second…")).toHaveCount(0, {
       timeout: 20_000,
     });
-    await expect(cover.locator("img")).toHaveAttribute("src", coverSrc);
+    expect(await coverScenario()).toBe(ids.First);
     await page.goto(`${projectPath}/scenarios/${ids.Second}`);
     await expect(
       page.getByRole("heading", { name: "Scenario not found" }),
@@ -328,36 +345,34 @@ test("deletes scenarios, replaces the cover and deletes the project for good", a
 
   await test.step("Delete the cover scenario: the oldest one left becomes the cover", async () => {
     await page.goto(projectPath);
-    await region.getByRole("button", { name: "Delete First" }).click();
-    await region.getByRole("button", { name: "Confirm deletion" }).click();
+    await chooseInMenu(page, "First", "Delete scenario…");
+    await page.getByRole("button", { name: "Confirm deletion" }).click();
     await expect(cards).toHaveCount(1);
-    await expect(cover.locator("img")).not.toHaveAttribute("src", coverSrc);
-    await expect
-      .poll(() =>
-        cover
-          .locator("img")
-          .evaluate((element: HTMLImageElement) => element.naturalWidth),
-      )
-      .toBe(800);
-    await expect(region.getByText("Cover", { exact: true })).toBeVisible();
+    expect(await coverScenario()).toBe(ids.Third);
+    await page
+      .getByRole("button", { name: "More options for Third" })
+      .click();
+    await expect(
+      page.getByRole("menuitemcheckbox", { name: "This is the cover" }),
+    ).toBeChecked();
     await shot("2-new-cover");
+    await page.keyboard.press("Escape");
   });
 
-  await test.step("Delete the last scenario: the project shows the logo and stays", async () => {
-    await region.getByRole("button", { name: "Delete Third" }).click();
-    await region.getByRole("button", { name: "Confirm deletion" }).click();
+  await test.step("Delete the last scenario: the project stays without a cover", async () => {
+    await chooseInMenu(page, "Third", "Delete scenario…");
+    await page.getByRole("button", { name: "Confirm deletion" }).click();
     await expect(
       region.getByRole("heading", { name: "No scenarios yet" }),
     ).toBeVisible();
-    await expect(cover.locator("img")).toHaveCount(0);
-    await expect(cover.locator("svg")).toHaveCount(1);
+    expect(await coverScenario()).toBeNull();
   });
 
   await test.step("Delete the project: it leaves the list and the other one stays", async () => {
-    await page.getByRole("button", { name: "Delete Doomed lab" }).click();
+    await chooseInMenu(page, "Doomed lab", "Delete project…");
     await page.getByRole("button", { name: "Confirm deletion" }).click();
     await expect(page).toHaveURL("/projects");
-    const projects = page.getByRole("main").getByRole("list").getByRole("link");
+    const projects = page.getByRole("main").getByRole("article");
     await expect(projects).toHaveCount(1);
     await expect(projects).toContainText("Kept lab");
     await expect(page.getByText("Deleting Doomed lab…")).toHaveCount(0, {
@@ -386,7 +401,38 @@ test("owner publishes, visitor discovers with pagination and search, and withdra
     };
   }
 
-  await test.step("Owner creates and publishes eleven projects", async () => {
+  // Discover leaves out projects with nothing on their canvas.
+  async function draw(projectId: string, templateKey: string) {
+    const scenario = await page.request.post(
+      `/api/v1/projects/${projectId}/scenarios`,
+      { data: { name: "Baseline" }, headers: await csrfHeader() },
+    );
+    expect(scenario.status()).toBe(201);
+    const graph = await page.request.put(
+      `/api/v1/projects/${projectId}/scenarios/${(await scenario.json()).id}/graph`,
+      {
+        data: {
+          revision: 1,
+          components: [
+            {
+              key: crypto.randomUUID(),
+              templateKey,
+              name: templateKey,
+              position: { x: 0, y: 0 },
+              profile: "DEFAULT",
+              parameters: {},
+            },
+          ],
+          connections: [],
+          workload: null,
+        },
+        headers: await csrfHeader(),
+      },
+    );
+    expect(graph.status()).toBe(200);
+  }
+
+  await test.step("Owner publishes eleven projects with components and an empty one", async () => {
     await register(page, owner);
 
     const created = await page.request.post("/api/v1/projects", {
@@ -399,21 +445,28 @@ test("owner publishes, visitor discovers with pagination and search, and withdra
     expect(created.status()).toBe(201);
     const mainProject = await created.json();
     publishedProjectId = String(mainProject.id);
+    await draw(publishedProjectId, "redis");
 
     await page.goto(`/projects/${publishedProjectId}`);
-    await page.getByRole("button", { name: "Publish project" }).click();
-    await expect(page.getByText("Project published")).toBeVisible();
+    await chooseVisibility(page, "Public");
+    await expect(page.getByText("Now public")).toBeVisible();
+    await page.getByRole("button", { name: "Visibility: Public" }).click();
     await expect(
-      page.getByRole("link", { name: /View public page/ }),
-    ).toBeVisible();
+      page.getByRole("menuitem", { name: "View public page" }),
+    ).toHaveAttribute("href", `/discover/${publishedProjectId}`);
+    await page.keyboard.press("Escape");
 
-    for (let index = 1; index <= 10; index++) {
+    for (let index = 0; index <= 10; index++) {
       const res = await page.request.post("/api/v1/projects", {
-        data: { name: `Public lab ${index}`, description: "Shared topology" },
+        data: {
+          name: index === 0 ? "Bare lab" : `Public lab ${index}`,
+          description: "Shared topology",
+        },
         headers: await csrfHeader(),
       });
       expect(res.status()).toBe(201);
       const item = await res.json();
+      if (index > 0) await draw(String(item.id), "postgresql");
       const pub = await page.request.put(
         `/api/v1/projects/${item.id}/visibility`,
         {
@@ -429,16 +482,46 @@ test("owner publishes, visitor discovers with pagination and search, and withdra
     baseURL: testInfo.project.use.baseURL,
   });
 
-  await test.step("Visitor opens Landing, browses Discover with More results and filters", async () => {
+  await test.step("Visitor opens Landing, goes through the feed, filters by block and searches", async () => {
     await visitor.goto("/");
     await expect(visitor.getByText("0.1.0 in development")).toBeVisible();
     await visitor.getByRole("link", { name: "Discover projects" }).click();
     await expect(visitor).toHaveURL("/discover");
 
+    const next = visitor.getByRole("button", { name: "Next design" });
+    await expect(
+      visitor.getByRole("link", { name: "Public lab 10", exact: true }),
+    ).toBeInViewport();
+    await next.click();
+    await expect(
+      visitor.getByRole("link", { name: "Public lab 9", exact: true }),
+    ).toBeInViewport();
+
+    await visitor.setViewportSize({ width: 390, height: 664 });
+    await visitor.reload();
+    await visitor.getByRole("button", { name: /^Next · Public lab 9/ }).click();
+    await expect(
+      visitor.getByRole("link", { name: "Public lab 9", exact: true }),
+    ).toBeInViewport();
+    await visitor.setViewportSize({ width: 1280, height: 720 });
+
+    await visitor.getByRole("button", { name: "Add Redis" }).click();
+    await expect(visitor).toHaveURL("/discover?blocks=REDIS");
+    await expect(
+      visitor.getByRole("link", { name: "Edge cache lab", exact: true }),
+    ).toBeInViewport();
+    await visitor.getByRole("button", { name: "Clear", exact: true }).click();
+
+    await visitor.getByRole("tab", { name: "Search" }).click();
     const cards = visitor.getByRole("main").getByRole("list").getByRole("link");
     await expect(cards).toHaveCount(10);
     await visitor.getByRole("button", { name: "More results" }).click();
-    await expect(cards).toHaveCount(11);
+    await expect(visitor.getByRole("heading", { name: "Public lab 1", exact: true })).toBeVisible();
+    await expect(visitor.getByRole("heading", { name: "Bare lab" })).toHaveCount(0);
+
+    await visitor.getByLabel("Search projects").fill("Bare lab");
+    await expect(visitor.getByRole("heading", { name: "Bare lab" })).toBeVisible();
+    await expect(visitor.getByText("Empty", { exact: true })).toBeVisible();
 
     await visitor.getByLabel("Search projects").fill("Edge cache");
     await expect(cards).toHaveCount(1);
@@ -460,8 +543,8 @@ test("owner publishes, visitor discovers with pagination and search, and withdra
 
   await test.step("Owner withdraws project and visitor reload gets not found", async () => {
     await page.goto(`/projects/${publishedProjectId}`);
-    await page.getByRole("button", { name: "Make private" }).click();
-    await expect(page.getByText("Project is now private")).toBeVisible();
+    await chooseVisibility(page, "Private");
+    await expect(page.getByText("Hidden from Discover")).toBeVisible();
 
     await visitor.reload();
     await expect(

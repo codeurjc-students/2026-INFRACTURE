@@ -33,6 +33,16 @@ export function formatComponentType(type: string): string {
   return TYPE_LABELS[type] ?? type;
 }
 
+// The backend's constants in words: CACHE_ASIDE reads as "Cache aside".
+export function formatProfile(profile: string): string {
+  const words = profile
+    .toLowerCase()
+    .split("_")
+    .map((word) => (["http", "crud"].includes(word) ? word.toUpperCase() : word))
+    .join(" ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 // The type icon in a neutral square. Unknown types get a generic box.
 export default function ComponentIcon({
   type,

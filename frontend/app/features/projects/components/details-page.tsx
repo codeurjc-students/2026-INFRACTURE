@@ -1,17 +1,7 @@
 import type { ReactNode } from "react";
-import {
-  data,
-  isRouteErrorResponse,
-  Link,
-  useRevalidator,
-  useRouteError,
-} from "react-router";
+import { data } from "react-router";
 import AppHeader from "~/components/app-header";
-import RouteErrorView, {
-  isUnauthorizedError,
-  SessionExpiredView,
-} from "~/components/route-error-view";
-import { buttonVariants } from "~/components/ui/button";
+import RouteErrorPage from "~/features/error-page/route-error-page";
 import { HttpError } from "~/shared/api/api-fetch";
 
 export default function DetailsPage({
@@ -34,68 +24,25 @@ export default function DetailsPage({
   );
 }
 
-// Error boundary body for a project, scenario or execution page: not found (404/400), expired session (401), or retry.
+// Error boundary of a project, scenario or execution page.
 export function DetailsError({
   subject,
 }: {
   subject: "Project" | "Scenario" | "Execution";
 }) {
-  const error = useRouteError();
-  const revalidator = useRevalidator();
-  const backTo = subject === "Execution" ? "/history" : "/projects";
-  const backLabel =
-    subject === "Execution" ? "Back to history" : "Go to your projects";
-
-  if (isUnauthorizedError(error)) {
-    return (
-      <DetailsPage>
-        <SessionExpiredView />
-      </DetailsPage>
-    );
-  }
-
-  if (isRouteErrorResponse(error) && error.status === 404) {
-    return (
-      <DetailsPage>
-        <RouteErrorView
-          status="404"
-          title={`${subject} not found`}
-          description="It does not exist, or it belongs to another account."
-          actions={
-            <Link
-              to={backTo}
-              className={buttonVariants({ size: "lg", className: "px-4" })}
-            >
-              {backLabel}
-            </Link>
-          }
-        />
-      </DetailsPage>
-    );
-  }
-
   return (
-    <DetailsPage>
-      <RouteErrorView
-        title={`${subject} unavailable`}
-        description={`This ${subject.toLowerCase()} could not be loaded. Try again in a moment.`}
-        alert
-        onRetry={() => revalidator.revalidate()}
-        retrying={revalidator.state === "loading"}
-        actions={
-          <Link
-            to={backTo}
-            className={buttonVariants({
-              variant: "outline",
-              size: "lg",
-              className: "px-4",
-            })}
-          >
-            {backLabel}
-          </Link>
-        }
-      />
-    </DetailsPage>
+    <RouteErrorPage
+      title={`${subject} unavailable`}
+      description={`This ${subject.toLowerCase()} could not be loaded. Try again in a moment.`}
+      notFound={{
+        title: `${subject} not found`,
+        description: "It does not exist, or it belongs to another account.",
+        exit:
+          subject === "Execution"
+            ? { label: "Back to history", href: "/history" }
+            : { label: "Go to your projects", href: "/projects" },
+      }}
+    />
   );
 }
 

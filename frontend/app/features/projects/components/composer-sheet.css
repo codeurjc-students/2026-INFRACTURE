@@ -1,0 +1,363 @@
+/* Tactile document-sheet composer for /projects/new and /projects/:projectId/scenarios/new.
+   Echoes the stacked sheets of /projects and the empty blueprint of /projects/:id,
+   built to sit cleanly above the fold on a laptop without scrolling. */
+
+.composer-shell {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-block-size: 100svh;
+  background: var(--ground);
+  color: var(--ink);
+}
+
+.composer-main {
+  display: grid;
+  align-content: safe center;
+  justify-items: center;
+  padding-inline: clamp(1rem, 4vw, 2rem);
+  padding-block: clamp(1.25rem, 3.5svh, 2.5rem) clamp(2rem, 5svh, 3.5rem);
+}
+
+.composer-wrap {
+  display: grid;
+  gap: 1.125rem;
+  inline-size: min(100%, 42rem);
+}
+
+/* Stack wrapper gives /projects/new the stepped sheets peeking behind the top edge, matching /projects. */
+.composer-stack {
+  position: relative;
+  isolation: isolate;
+}
+
+.composer-stack[data-stacked="true"] {
+  margin-block-start: 14px;
+}
+
+.composer-behind {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: calc(var(--n) * 14px);
+  z-index: calc(2 - var(--n));
+  border-radius: 12px;
+  border: 1px solid color-mix(in oklch, var(--ink) 12%, transparent);
+  background: color-mix(
+    in oklch,
+    var(--surface-selected),
+    var(--ground) calc(var(--n) * 24%)
+  );
+  translate: 0 calc(var(--n) * -8px);
+  box-shadow: inset 0 1px 0 color-mix(in oklch, var(--ink) 18%, transparent);
+  pointer-events: none;
+}
+
+.composer-stack[data-typed="true"] .composer-behind {
+  translate: 0 calc(var(--n) * -10px);
+}
+
+.composer-sheet {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  border: 1px solid color-mix(in oklch, var(--ink) 13%, transparent);
+  border-radius: 12px;
+  background: var(--surface);
+  overflow: clip;
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklch, var(--ink) 14%, transparent),
+    0 18px 42px -24px color-mix(in oklch, #000 65%, transparent);
+}
+
+.composer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+  padding-inline: clamp(1.25rem, 3.5vw, 1.875rem);
+  padding-block: 1.25rem 1.125rem;
+  border-block-end: 1px solid var(--border);
+}
+
+.composer-head-copy {
+  display: grid;
+  gap: 0.25rem;
+  min-inline-size: 0;
+}
+
+.composer-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 1.15rem + 1.1vw, 2.0625rem);
+  font-weight: 680;
+  line-height: 1.08;
+  letter-spacing: -0.038em;
+  overflow-wrap: anywhere;
+  font-variation-settings:
+    "SHRP" 100,
+    "CRSV" 1;
+}
+
+.composer-title[data-empty="true"] {
+  color: var(--ink-muted);
+}
+
+.composer-subtitle {
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.composer-head-mark {
+  flex: none;
+  inline-size: 3.5rem;
+  opacity: 0.92;
+}
+
+/* Writing zones: borderless editorial inputs divided by 1px hairlines. */
+.composer-zone {
+  display: grid;
+  gap: 0.25rem;
+  padding-inline: clamp(1.25rem, 3.5vw, 1.875rem);
+  padding-block: 1rem 0.9375rem;
+  border-block-end: 1px solid var(--border);
+}
+
+.composer-zone:focus-within {
+  background: color-mix(in oklch, var(--surface-selected) 48%, var(--surface));
+}
+
+.composer-zone[data-invalid="true"] {
+  background: color-mix(in oklch, var(--failed-fill) 6%, var(--surface));
+}
+
+.composer-zone-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.composer-zone [data-slot="field-label"] {
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.composer-zone:focus-within [data-slot="field-label"] {
+  color: var(--ink);
+}
+
+.composer-zone[data-invalid="true"] [data-slot="field-label"] {
+  color: var(--failed-text);
+}
+
+.composer-count {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero";
+  color: var(--ink-muted);
+}
+
+.composer-count[data-near="true"] {
+  color: var(--degraded-text);
+}
+
+.composer-count[data-invalid="true"] {
+  color: var(--failed-text);
+}
+
+.composer-zone :is(input, textarea) {
+  inline-size: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: 2px solid transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+}
+
+.composer-zone :is(input, textarea):focus-visible {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.composer-zone input {
+  block-size: 2.375rem;
+  font-size: clamp(1.1875rem, 1rem + 0.5vw, 1.4375rem);
+  font-weight: 580;
+  letter-spacing: -0.02em;
+}
+
+.composer-zone textarea {
+  field-sizing: content;
+  min-block-size: 2.75rem;
+  max-block-size: 9.5rem;
+  padding-block: 0.25rem;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  resize: none;
+}
+
+.composer-zone :is(input, textarea)::placeholder {
+  color: color-mix(in oklch, var(--ink-muted) 55%, transparent);
+}
+
+.composer-help {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--ink-muted);
+}
+
+.composer-help[data-invalid="true"] {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.375rem;
+  color: var(--failed-text);
+}
+
+.composer-help svg {
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+  margin-block-start: 2px;
+}
+
+/* Bottom instrument bar inside the sheet: compact control on the start, Cancel + Submit on the end. */
+.composer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding-inline: clamp(1.25rem, 3.5vw, 1.875rem);
+  padding-block: 0.875rem;
+  background: color-mix(in oklch, var(--ground) 58%, var(--surface));
+}
+
+.composer-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-inline-start: auto;
+}
+
+.composer-submit {
+  min-block-size: 2.5rem;
+  padding-inline: 1.125rem;
+  border-radius: 6px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.composer-submit:active,
+.composer-cancel:active,
+.composer-seg-option:active {
+  transform: scale(0.98);
+}
+
+/* Connected segmented radio switch for Private | Public inside the instrument bar. */
+.composer-seg {
+  display: inline-grid;
+  grid-template-columns: repeat(2, minmax(0, auto));
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--ground);
+  margin: 0;
+}
+
+.composer-seg-option {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+  block-size: 2.125rem;
+  padding-inline: 0.8125rem;
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  font-weight: 540;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .composer-submit {
+    min-block-size: 2.75rem;
+  }
+
+  .composer-seg-option {
+    block-size: 2.5rem;
+  }
+}
+
+.composer-seg-option:has(input:checked) {
+  background: var(--surface-selected);
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 color-mix(in oklch, var(--ink) 14%, transparent);
+}
+
+.composer-seg-option:has(input:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.composer-seg-radio {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.composer-bar-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--ink-muted);
+}
+
+.composer-footnote {
+  margin: 0;
+  padding-inline: 0.25rem;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .composer-seg-option:not(:has(input:checked)):hover {
+    color: var(--ink);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .composer-behind {
+    transition: translate 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .composer-zone {
+    transition: background-color 150ms ease-out;
+  }
+
+  .composer-title,
+  .composer-count,
+  .composer-zone [data-slot="field-label"] {
+    transition: color 150ms ease-out;
+  }
+
+  .composer-seg-option {
+    transition:
+      background-color 150ms ease-out,
+      color 150ms ease-out,
+      transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .composer-submit,
+  .composer-cancel {
+    transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}

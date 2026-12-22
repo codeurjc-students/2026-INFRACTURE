@@ -1,5 +1,5 @@
 export type ProjectVisibility = "PRIVATE" | "PUBLIC";
-export type PublicProjectSort = "recent" | "name";
+export type PublicProjectSort = "recent" | "name" | "load";
 
 export interface ProjectAuthorDTO {
   username: string;

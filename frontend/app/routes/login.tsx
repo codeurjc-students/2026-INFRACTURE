@@ -2,7 +2,7 @@ import type { Route } from "./+types/login";
 import { redirect, useNavigation } from "react-router";
 import { getCurrentUser, login } from "~/features/auth/api/auth-service";
 import AuthLayout from "~/features/auth/components/auth-layout";
-import LoginForm from "~/features/auth/components/login-form";
+import LoginForm, { type LoginFailure } from "~/features/auth/components/login-form";
 import { safeRedirect } from "~/features/auth/session";
 import { HttpError } from "~/shared/api/api-fetch";
 
@@ -27,12 +27,11 @@ export async function clientAction({ request }: Route.ClientActionArgs) {
   try {
     await login(String(form.get("email")), String(form.get("password")));
   } catch (error) {
-    return {
-      error:
-        error instanceof HttpError && error.status === 401
-          ? "Check your email and password, then try again."
-          : "Something went wrong. Try again in a moment.",
-    };
+    const failure: LoginFailure =
+      error instanceof HttpError && error.status === 401
+        ? { fields: { email: "", password: "That email and password don't match." } }
+        : { error: "Something went wrong. Try again in a moment." };
+    return failure;
   }
   return redirect(nextPage(request));
 }
@@ -46,7 +45,7 @@ export default function LoginRoute({ actionData }: Pick<Route.ComponentProps, "a
       failure={actionData}
       pending={navigation.state === "submitting"}
     >
-      <LoginForm error={actionData?.error} pending={navigation.state === "submitting"} />
+      <LoginForm failure={actionData} pending={navigation.state === "submitting"} />
     </AuthLayout>
   );
 }

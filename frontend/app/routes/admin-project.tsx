@@ -2,7 +2,6 @@ import type { Route } from "./+types/admin-project";
 import {
   CheckIcon,
   ChevronRightIcon,
-  CircleAlertIcon,
   CircleCheckIcon,
   ExternalLinkIcon,
   GlobeIcon,
@@ -11,7 +10,7 @@ import {
 } from "lucide-react";
 import { Link, redirect, useFetcher, useRevalidator } from "react-router";
 import PagedList from "~/components/paged-list";
-import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
+import Notice from "~/components/notice";
 import { Button, buttonVariants } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
 import { loadAsAdmin } from "~/features/admin/admin-loader";
@@ -25,7 +24,7 @@ import {
 } from "~/features/admin/api/admin-project-service";
 import {
   AdminDetailsError,
-  AdminForbiddenSection,
+  AdminForbidden,
 } from "~/features/admin/components/admin-project-error";
 import ConfirmDeletion from "~/features/projects/components/confirm-deletion";
 import DetailsPage, {
@@ -130,11 +129,7 @@ export default function AdminProjectRoute({
 
   if (loaderData.forbidden) {
     return (
-      <AdminForbiddenSection
-        title="Project administration"
-        description="Inspect public and private projects across accounts."
-        message="You do not have permission to inspect projects in administration."
-      />
+      <AdminForbidden description="You do not have permission to inspect projects in administration." />
     );
   }
 
@@ -289,25 +284,23 @@ export default function AdminProjectRoute({
             </div>
 
             {unpublishData && "unpublishError" in unpublishData && (
-              <Alert variant="destructive">
-                <CircleAlertIcon />
-                <AlertTitle>Visibility could not be updated</AlertTitle>
-                <AlertDescription>
-                  {unpublishData.unpublishError}
-                </AlertDescription>
-              </Alert>
+              <Notice
+                title="Visibility could not be updated"
+                detail={unpublishData.unpublishError}
+              />
             )}
 
             {unpublishData && "unpublished" in unpublishData && !isPublic && (
-              <Alert>
-                <CircleCheckIcon />
-                <AlertTitle>Project is now private</AlertTitle>
-                <AlertDescription>
-                  {project.owner.active
+              <Notice
+                icon={CircleCheckIcon}
+                tone="done"
+                title="Project is now private"
+                detail={
+                  project.owner.active
                     ? `Removed from Discover without deactivating @${project.owner.username}.`
-                    : `This project will remain private if @${project.owner.username} is reactivated.`}
-                </AlertDescription>
-              </Alert>
+                    : `This project will remain private if @${project.owner.username} is reactivated.`
+                }
+              />
             )}
           </section>
         </div>

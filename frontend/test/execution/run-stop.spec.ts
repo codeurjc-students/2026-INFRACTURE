@@ -59,7 +59,7 @@ test("runs an HTTP Service from the canvas, watches it and stops it", async ({
     await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
     await expect(status(page)).toHaveText(/Reserved|Starting/);
     await expect(
-      page.getByText("The scenario is read-only while the experiment runs"),
+      page.getByText("Read-only", { exact: true }),
     ).toBeVisible();
     await shot("2-starting");
 
@@ -141,6 +141,7 @@ test("runs an HTTP DATABASE_CRUD service on its own temporary PostgreSQL and rem
     await inspector(page).getByLabel("Profile").click();
     await page.getByRole("option", { name: "DATABASE_CRUD" }).click();
     await page.getByRole("button", { name: "Add PostgreSQL" }).click();
+    await fitView(page);
     await connect(page, "orders-api", "database", "Database", "PostgreSQL");
     await page.getByRole("button", { name: "Load", exact: true }).click();
     await inspector(page).getByRole("button", { name: "Add load" }).click();
@@ -485,13 +486,13 @@ test("runs the revision this tab saves and locks another tab without losing its 
     await other.bringToFront();
     await other.getByRole("button", { name: "Save", exact: true }).click();
     await expect(
-      other.getByText("The scenario is read-only while the experiment runs"),
+      other.getByText("Read-only", { exact: true }),
     ).toBeVisible();
     await expect(
       other.getByText("You have unsaved changes from earlier"),
     ).toBeVisible();
     await expect(
-      other.getByRole("button", { name: "Restore my changes" }),
+      other.getByRole("button", { name: "Restore", exact: true }),
     ).toBeDisabled();
     await expect(other.getByText("orders-v2")).toBeVisible();
     await expect(
@@ -508,7 +509,7 @@ test("runs the revision this tab saves and locks another tab without losing its 
     await page.getByRole("button", { name: "Stop" }).click();
     await expect(status(page)).toHaveText("Completed", { timeout: 120_000 });
     await expect(
-      other.getByRole("button", { name: "Restore my changes" }),
+      other.getByRole("button", { name: "Restore", exact: true }),
     ).toBeEnabled({ timeout: 10_000 });
     expect(experimentResources()).toEqual([]);
   });
@@ -650,25 +651,35 @@ test("deletes a running scenario and its project through a failed cleanup and a 
     const scenarios = page.getByRole("region", { name: "Scenarios" });
     await test.step("Delete the scenario: it leaves the list, the cover changes and the failed cleanup is explained", async () => {
       await page.goto(projectPath);
-      await scenarios.getByRole("button", { name: "Delete Stateless" }).click();
-      await scenarios.getByRole("button", { name: "Confirm deletion" }).click();
+      await page
+        .getByRole("button", { name: "More options for Stateless" })
+        .click();
+      await page.getByRole("menuitem", { name: "Delete scenario…" }).click();
+      await page.getByRole("button", { name: "Confirm deletion" }).click();
       await expect(scenarios.getByText("Deleting Stateless…")).toBeVisible();
       await expect(
         scenarios.getByRole("list").getByRole("link"),
       ).toHaveText([/Second/]);
-      await expect(scenarios.getByText("Cover", { exact: true })).toBeVisible();
       await shot("1-deleting");
+      await page
+        .getByRole("button", { name: "More options for Second" })
+        .click();
+      await expect(
+        page.getByRole("menuitemcheckbox", { name: "This is the cover" }),
+      ).toBeChecked();
+      await page.keyboard.press("Escape");
       await expect(
         scenarios.getByText(/^Stateless is not deleted yet: docker volume rm/),
       ).toBeVisible({ timeout: 180_000 });
       await shot("2-failed");
     });
 
-    const projects = page.getByRole("main").getByRole("list").getByRole("link");
+    const projects = page.getByRole("main").getByRole("article");
     await test.step("Delete the project too: it leaves the list and the cleanup starts again", async () => {
       await page
-        .getByRole("button", { name: "Delete Recovery lab" })
+        .getByRole("button", { name: "More options for Recovery lab" })
         .click();
+      await page.getByRole("menuitem", { name: "Delete project…" }).click();
       await page.getByRole("button", { name: "Confirm deletion" }).click();
       await expect(page).toHaveURL("/projects");
       await expect(page.getByText("Deleting Recovery lab…")).toBeVisible();
@@ -1109,6 +1120,7 @@ test("runs WEIGHTED_CRUD against DATABASE_CRUD, rejects invalid weights, and sho
     await inspector(page).getByLabel("Profile").click();
     await page.getByRole("option", { name: "DATABASE_CRUD" }).click();
     await page.getByRole("button", { name: "Add PostgreSQL" }).click();
+    await fitView(page);
     await connect(page, "orders-api", "database", "Database", "PostgreSQL");
     await page.getByRole("button", { name: "Load", exact: true }).click();
     await inspector(page).getByRole("button", { name: "Add load" }).click();

@@ -14,6 +14,7 @@ import {
   DetailsError,
   loadOrNotFound,
 } from "~/features/projects/components/details-page";
+import ScenarioSwitcher from "~/features/projects/components/scenario-switcher";
 import { getCurrentExecution } from "~/features/scenario-canvas/api/execution-service";
 import { getGraph } from "~/features/scenario-canvas/api/graph-service";
 import ScenarioCanvas from "~/features/scenario-canvas/components/scenario-canvas";
@@ -113,6 +114,9 @@ export default function ScenarioRoute({
       workloadProfiles={workloadProfiles}
       execution={execution}
       userId={user?.id}
+      switcher={
+        <ScenarioSwitcher projectId={project.id} scenarioId={scenario.id} />
+      }
     />
   );
 }

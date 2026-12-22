@@ -1,3 +1,4 @@
+import { allPages, MAX_PAGE_SIZE } from "~/shared/api/all-pages";
 import { apiFetch } from "~/shared/api/api-fetch";
 import type { PageDTO } from "~/shared/model/PageDTO";
 import type { PendingDeletionDTO } from "../model/PendingDeletionDTO";
@@ -13,6 +14,14 @@ const PUBLIC_API_PATH = "/api/v1/public/projects";
 
 export function getProjects(page = 0): Promise<PageDTO<ProjectDTO>> {
   return apiFetch<PageDTO<ProjectDTO>>(`${API_PATH}?page=${page}`);
+}
+
+export function getAllProjects(): Promise<ProjectDTO[]> {
+  return allPages((page) =>
+    apiFetch<PageDTO<ProjectDTO>>(
+      `${API_PATH}?page=${page}&size=${MAX_PAGE_SIZE}`,
+    ),
+  );
 }
 
 export function getProject(id: string): Promise<ProjectDTO> {
@@ -78,6 +87,7 @@ export function getPublicProjects(
     q?: string;
     author?: string;
     sort?: PublicProjectSort;
+    blocks?: string[];
   } = {},
 ): Promise<PageDTO<ProjectDTO>> {
   const params = new URLSearchParams();
@@ -93,6 +103,7 @@ export function getPublicProjects(
   if (options.sort) {
     params.set("sort", options.sort);
   }
+  options.blocks?.forEach((type) => params.append("blocks", type));
   return apiFetch<PageDTO<ProjectDTO>>(
     `${PUBLIC_API_PATH}?${params.toString()}`,
   );

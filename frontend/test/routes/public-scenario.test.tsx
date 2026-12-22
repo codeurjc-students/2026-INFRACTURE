@@ -390,6 +390,29 @@ describe("public scenario route", () => {
     expect(inspector).toHaveTextContent("Cache → orders-cache");
   });
 
+  it("returns focus to a button pressed as soon as the page shows", async () => {
+    mockPopulatedGraph();
+    // The observer runs right after the first paint, before React has run its effects.
+    const pressed = new Promise<HTMLElement>((resolve) => {
+      new MutationObserver((_, observer) => {
+        const button = document.querySelector<HTMLElement>('button[aria-label="Details"]');
+        if (!button) return;
+        observer.disconnect();
+        button.focus();
+        button.click();
+        resolve(button);
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    renderPublicScenario();
+
+    const detailsButton = await pressed;
+    const inspector = await screen.findByRole("complementary", { name: "Inspector" });
+    await waitFor(() => expect(inspector).toHaveFocus());
+    fireEvent.keyDown(inspector, { key: "Escape" });
+
+    await waitFor(() => expect(detailsButton).toHaveFocus());
+  });
+
   it("restores keyboard focus when closing the read-only inspector with Close or Escape", async () => {
     mockPopulatedGraph();
     renderPublicScenario();

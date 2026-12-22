@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider, useActionData } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -66,14 +66,66 @@ describe("register route", () => {
     expect(login).toHaveBeenCalledWith(registration.email, registration.password);
   });
 
-  it("shows the backend message when the account cannot be created", async () => {
+  it("shows the backend message under the field it is about", async () => {
     vi.mocked(register).mockRejectedValue(new HttpError(409, "Username is already in use"));
     renderRegister();
 
     createAccount();
 
-    expect(await screen.findByText("Username is already in use")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByLabelText("Username")).toHaveAccessibleDescription(/Error: Username is already in use\.$/),
+    );
+    expect(screen.getByLabelText("Email")).toHaveAttribute("aria-invalid", "false");
     expect(login).not.toHaveBeenCalled();
+  });
+
+  it("places each of several backend messages under its own field", async () => {
+    vi.mocked(register).mockRejectedValue(
+      new HttpError(
+        400,
+        "Display name may contain only letters, spaces, hyphens and apostrophes, Email is already in use",
+      ),
+    );
+    renderRegister();
+
+    createAccount();
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("Name")).toHaveAccessibleDescription(
+        "Error: Display name may contain only letters, spaces, hyphens and apostrophes.",
+      ),
+    );
+    expect(screen.getByLabelText("Email")).toHaveAccessibleDescription("Error: Email is already in use.");
+  });
+
+  it("keeps a weak password from the server and lists what it still needs", async () => {
+    renderRegister();
+
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: registration.displayName },
+    });
+    fireEvent.change(screen.getByLabelText("Username"), {
+      target: { value: registration.username },
+    });
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: registration.email },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "short2026" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+
+    const password = screen.getByLabelText("Password");
+    await waitFor(() => expect(password).toHaveAttribute("aria-invalid", "true"));
+    expect(password).toHaveFocus();
+    expect(password).toHaveAccessibleDescription(/Error: Add 6 more characters, an uppercase letter and a symbol\.$/);
+    expect(screen.getAllByRole("listitem").map((rule) => rule.dataset.met)).toEqual([
+      "false",
+      "false",
+      "true",
+      "false",
+    ]);
+    expect(register).not.toHaveBeenCalled();
   });
 
   it("shows a general message when the backend cannot answer", async () => {

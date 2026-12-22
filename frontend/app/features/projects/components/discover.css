@@ -1,0 +1,58 @@
+/* A block dropped on the tray settles in, instead of appearing from nowhere. */
+.chip-in {
+  transition:
+    opacity 200ms cubic-bezier(0.23, 1, 0.32, 1),
+    scale 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@starting-style {
+  .chip-in {
+    opacity: 0;
+    scale: 0.9;
+  }
+}
+
+/* The tray shows where a dragged block can land. */
+.tray-target {
+  border-color: transparent;
+  background:
+    linear-gradient(var(--surface), var(--surface)) padding-box,
+    linear-gradient(90deg, var(--heat-2), var(--heat-3), var(--heat-4))
+      border-box;
+}
+
+/* The card in view is the one that matters; the next one waits a little dimmer. */
+.reel-card {
+  transition:
+    opacity 300ms cubic-bezier(0.23, 1, 0.32, 1),
+    scale 300ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.reel-card[data-active="false"] {
+  opacity: 0.5;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reel-card[data-active="false"] {
+    scale: 0.98;
+  }
+}
+
+/* Dock: blocks grow toward the pointer, like the macOS Dock. Only with a mouse. */
+.dock-block {
+  transform-origin: 50% 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dock-block {
+    transition: scale 140ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+}
+
+/* Mode tabs: the selected background slides under the labels. */
+.tab-indicator {
+  transition:
+    translate 220ms cubic-bezier(0.23, 1, 0.32, 1),
+    width 220ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab-indicator {
+    transition: none;
+  }
+}

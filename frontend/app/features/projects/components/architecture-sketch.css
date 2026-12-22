@@ -1,0 +1,9 @@
+/* While requests travel a live sketch, its wires step back so they read. */
+.sketch-wire {
+  stroke-opacity: 0.55;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sketch-wire {
+    stroke-opacity: 0.45;
+  }
+}

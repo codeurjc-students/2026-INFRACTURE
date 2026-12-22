@@ -239,7 +239,6 @@ export class MachineStage {
     this.run(async () => {
       await this.machine.fail(this);
       this.enter("recovering");
-      this.sweep();
       await this.machine.recover(this);
       this.machine.reset(this);
       this.enter("healthy");
@@ -317,11 +316,7 @@ export class MachineStage {
   }
 
   private bounds() {
-    const boxes = this.machine.parts.flatMap((key) =>
-      [...this.part(key).querySelectorAll<SVGGraphicsElement>(OUTLINE)].map(
-        (shape) => shape.getBBox(),
-      ),
-    );
+    const boxes = this.machine.parts.map((key) => this.part(key).getBBox());
     const x = Math.min(...boxes.map((box) => box.x));
     const y = Math.min(...boxes.map((box) => box.y));
     return {
@@ -334,11 +329,10 @@ export class MachineStage {
 
   // A ring that leaves the broken component.
   private shock() {
-    const round = this.part(this.machine.parts[0]).classList.contains("cyl");
     this.fadeAway(
       this.effect("rect", {
         ...this.bounds(),
-        rx: round ? 14 : 4,
+        rx: 14,
         class: "shock",
       }),
       [
@@ -348,44 +342,7 @@ export class MachineStage {
       700,
     );
   }
-
-  // One band of light crosses the component while it boots, clipped to the outline of each part.
-  private sweep() {
-    const box = this.bounds();
-    for (const key of this.machine.parts) {
-      const part = this.part(key);
-      const id = `sweep-${crypto.randomUUID()}`;
-      const clip = svgElement("clipPath", { id });
-      clip.append(
-        ...[...part.querySelectorAll(OUTLINE)].map((shape) =>
-          shape.cloneNode(),
-        ),
-      );
-      const light = svgElement("rect", {
-        class: "sweep",
-        x: box.x - 40,
-        y: box.y,
-        width: 40,
-        height: box.height,
-      });
-      const clipped = svgElement("g", { "clip-path": `url(#${id})` });
-      clipped.append(light);
-      const group = svgElement("g");
-      group.append(clip, clipped);
-      part.append(group);
-      this.temporary.add(group);
-      light.animate(
-        [
-          { transform: "translateX(0)" },
-          { transform: `translateX(${box.width + 40}px)` },
-        ],
-        { duration: 900, easing: "cubic-bezier(0.65, 0, 0.35, 1)" },
-      ).onfinish = () => this.drop(group);
-    }
-  }
 }
-
-const OUTLINE = ":scope > .face, :scope > .ctop";
 
 // Moves the stages that are on screen, or inside the margin given around it.
 export function runStages(

@@ -4,12 +4,10 @@ import {
   BackgroundVariant,
   ControlButton,
   Controls,
-  MarkerType,
   MiniMap,
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
-  type Edge,
   type NodeChange,
 } from "@xyflow/react";
 import {
@@ -38,13 +36,17 @@ import type { ComponentTypeContractDTO } from "~/features/component-catalogue/mo
 import { formatDate } from "~/features/projects/details-form-data";
 import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
 import type { ScenarioDTO } from "~/features/projects/model/ScenarioDTO";
+import { NODE_HEIGHT, NODE_WIDTH, readsFromTarget } from "../canvas-pieces";
 import {
   BOARD_EXTENT,
   VIEW_EXTENT,
+  configurationOf,
   CRUMB_LINK,
   FLOW_THEME,
+  MAP_FROM,
   nodePorts,
   portLabelOf,
+  READERS_HANDLE,
   toTraffic,
   useBoardViewport,
 } from "../canvas-view";
@@ -52,8 +54,10 @@ import { connectionId } from "../connections";
 import type { PublicScenarioGraphDTO } from "../model/PublicScenarioGraphDTO";
 import ComponentIcon, { formatComponentType } from "./component-icon";
 import ComponentNode, { type DisplayedNode } from "./component-node";
+import WireEdgeView, { type WireEdge } from "./wire-edge";
 
 const nodeTypes = { component: ComponentNode };
+const edgeTypes = { wire: WireEdgeView };
 const PAN_STEP = 80;
 
 export interface ScenarioViewerContext {
@@ -204,6 +208,8 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
           selected: component.key === selectedKey,
           draggable: false,
           connectable: false,
+          // This graph never changes, so React Flow does not report sizes here and the map needs them.
+          measured: { width: NODE_WIDTH, height: NODE_HEIGHT },
           ariaLabel: `${component.name}, ${templateName}${
             traffic ? `, receives the load at ${traffic.label}` : ""
           }`,
@@ -214,11 +220,13 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
             profile: component.profile,
             parameters: component.parameters,
             templateName,
+            ...configurationOf(component, contractsByType),
             errorCount: 0,
             warningCount: 0,
             issueFields: [],
             ports,
             runtime: null,
+            waiting: null,
             traffic,
           },
         };
@@ -233,7 +241,7 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
     ],
   );
 
-  const displayedEdges: Edge[] = useMemo(
+  const displayedEdges: WireEdge[] = useMemo(
     () =>
       graph.connections.map((connection) => {
         const source = componentsByKey.get(connection.sourceKey);
@@ -244,14 +252,17 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
           connection.port,
           contractsByType,
         );
+        const reversed = readsFromTarget(source?.type, connection.port);
         return {
           id: connectionId(connection),
+          type: "wire",
           source: connection.sourceKey,
           sourceHandle: connection.port,
           target: connection.targetKey,
-          label,
+          targetHandle:
+            reversed && target?.type === "RABBITMQ" ? READERS_HANDLE : null,
+          data: { portLabel: label, reversed },
           ariaLabel: `${source?.name ?? connection.sourceKey} ${label} ${target?.name ?? connection.targetKey}`,
-          markerEnd: { type: MarkerType.ArrowClosed },
         };
       }),
     [graph.connections, componentsByKey, contractsByType],
@@ -278,10 +289,11 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
     const wasOpen = wasPanelOpenRef.current;
     wasPanelOpenRef.current = panelOpen;
     if (!panelOpen) {
+      // The first run can come after a press that already chose where the focus returns.
+      if (!wasOpen) return;
       if (
-        wasOpen &&
-        (restoreFocusOnCloseRef.current ||
-          document.activeElement === document.body)
+        restoreFocusOnCloseRef.current ||
+        document.activeElement === document.body
       ) {
         restoreFocusOnCloseRef.current = false;
         const target = returnFocusRef.current;
@@ -570,6 +582,7 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
             nodes={displayedNodes}
             edges={displayedEdges}
             nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
             onNodesChange={handleNodesChange}
             onPaneClick={() => setSelectedKey(null)}
             nodesDraggable={false}
@@ -601,18 +614,18 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
                 <MaximizeIcon style={{ fill: "none" }} />
               </ControlButton>
             </Controls>
-            <MiniMap
-              pannable
-              zoomable
-              position="bottom-right"
-              ariaLabel="Mini map"
-              style={{ width: 120, height: 80 }}
-              nodeBorderRadius={12}
-              nodeColor={() => "var(--accent)"}
-              className={`rounded-lg border max-sm:hidden ${
-                graph.components.length === 0 ? "hidden" : ""
-              }`}
-            />
+            {graph.components.length > MAP_FROM && (
+              <MiniMap
+                pannable
+                zoomable
+                position="bottom-right"
+                ariaLabel="Mini map"
+                style={{ width: 120, height: 80 }}
+                nodeBorderRadius={12}
+                nodeColor={() => "var(--connection)"}
+                className="rounded-lg border max-sm:hidden"
+              />
+            )}
           </ReactFlow>
 
           {graph.components.length === 0 && (

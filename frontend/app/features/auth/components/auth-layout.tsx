@@ -10,7 +10,7 @@ const PENDING_PULSE_MS = 420;
 type AuthLayoutProps = {
   title: string;
   // The answer to the last attempt, when it failed.
-  failure?: { error: string };
+  failure?: object;
   pending: boolean;
   children: ReactNode;
 };
@@ -26,7 +26,7 @@ export default function AuthLayout({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const contentRef = useRef<HTMLElement>(null);
   const valley = useRef<HeatValley>(null);
-  const [corrected, setCorrected] = useState<{ error: string }>();
+  const [corrected, setCorrected] = useState<object>();
   const broken = failure !== undefined && failure !== corrected && !pending;
 
   useEffect(() => {

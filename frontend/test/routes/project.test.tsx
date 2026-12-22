@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import {
   createMemoryRouter,
   RouterProvider,
@@ -6,6 +12,8 @@ import {
 } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { getExecutionHistory } from "~/features/execution-history/api/execution-history-service";
+import type { ExecutionSummaryDTO } from "~/features/execution-history/model/ExecutionSummaryDTO";
 import {
   changeProjectVisibility,
   deleteProject,
@@ -15,21 +23,24 @@ import {
 } from "~/features/projects/api/project-service";
 import {
   deleteScenario,
+  getAllScenarios,
   getScenarioDeletions,
-  getScenarios,
 } from "~/features/projects/api/scenario-service";
 import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
 import type { ScenarioDTO } from "~/features/projects/model/ScenarioDTO";
+import { getGraph } from "~/features/scenario-canvas/api/graph-service";
+import type { ScenarioGraphDTO } from "~/features/scenario-canvas/model/ScenarioGraphDTO";
 import ProjectRoute, {
   clientAction,
   clientLoader,
   ErrorBoundary,
 } from "~/routes/project";
 import { HttpError } from "~/shared/api/api-fetch";
-import type { PageDTO } from "~/shared/model/PageDTO";
 
 vi.mock("~/features/projects/api/project-service");
 vi.mock("~/features/projects/api/scenario-service");
+vi.mock("~/features/scenario-canvas/api/graph-service");
+vi.mock("~/features/execution-history/api/execution-history-service");
 
 const project: ProjectDTO = {
   id: 7,
@@ -44,26 +55,50 @@ const project: ProjectDTO = {
   updatedAt: "2026-10-20T10:00:00Z",
 };
 
-function scenarioPage(
-  ids: number[],
-  number: number,
-  totalElements: number,
-): PageDTO<ScenarioDTO> {
+// The API lists the newest first.
+function scenarios(...ids: number[]): ScenarioDTO[] {
+  return ids.map((id) => ({
+    id,
+    name: `Scenario ${id}`,
+    description: id === 1 ? "Empty Redis." : null,
+    revision: 1,
+    createdAt: "2026-10-20T10:00:00Z",
+    updatedAt: "2026-10-20T10:00:00Z",
+  }));
+}
+
+function graphOf(...types: string[]): ScenarioGraphDTO {
   return {
-    content: ids.map((id) => ({
-      id,
-      name: `Scenario ${id}`,
-      description: id === 1 ? "Empty Redis." : null,
-      revision: 1,
-      createdAt: "2026-10-20T10:00:00Z",
-      updatedAt: "2026-10-20T10:00:00Z",
+    revision: 1,
+    components: types.map((type, index) => ({
+      key: `node-${index}`,
+      templateKey: type.toLowerCase(),
+      type,
+      name: `node-${index}`,
+      position: { x: index * 300, y: 0 },
+      profile: "DEFAULT",
+      parameters: {},
     })),
-    page: {
-      size: 10,
-      number,
-      totalElements,
-      totalPages: Math.ceil(totalElements / 10),
-    },
+    connections: [],
+    workload: null,
+    issues: [],
+  };
+}
+
+function runsOf(...list: Partial<ExecutionSummaryDTO>[]) {
+  return {
+    content: list.map(
+      (run, index) =>
+        ({
+          id: index + 1,
+          phase: "RELEASED",
+          outcome: "COMPLETED",
+          createdAt: "2026-10-21T10:00:00Z",
+          durationSeconds: 60,
+          ...run,
+        }) as ExecutionSummaryDTO,
+    ),
+    page: { size: 10, number: 0, totalElements: list.length, totalPages: 1 },
   };
 }
 
@@ -99,16 +134,34 @@ function renderProject(id = "7") {
   render(<RouterProvider router={router} />);
 }
 
-function edit(name: string, description: string) {
-  fireEvent.click(screen.getByRole("button", { name: "Edit details" }));
-  fireEvent.change(screen.getByLabelText("Name"), { target: { value: name } });
+async function openMenu(name: string, item: string | RegExp) {
+  fireEvent.click(
+    await screen.findByRole("button", { name: `More options for ${name}` }),
+  );
+  fireEvent.click(await screen.findByRole("menuitem", { name: item }));
+}
+
+async function edit(name: string, description: string) {
+  await openMenu("Cache lab", "Edit name and description");
+  fireEvent.change(await screen.findByLabelText("Name"), {
+    target: { value: name },
+  });
   fireEvent.change(screen.getByLabelText("Description"), {
     target: { value: description },
   });
 }
 
+async function chooseVisibility(from: string, to: RegExp) {
+  fireEvent.click(
+    await screen.findByRole("button", { name: `Visibility: ${from}` }),
+  );
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: to }));
+}
+
 beforeEach(() => {
-  vi.mocked(getScenarios).mockResolvedValue(scenarioPage([], 0, 0));
+  vi.mocked(getAllScenarios).mockResolvedValue([]);
+  vi.mocked(getGraph).mockResolvedValue(graphOf());
+  vi.mocked(getExecutionHistory).mockResolvedValue(runsOf());
   vi.mocked(getScenarioDeletions).mockResolvedValue([]);
 });
 
@@ -128,13 +181,16 @@ describe("project route", () => {
     expect(
       screen.getByText("Redis in front of PostgreSQL."),
     ).toBeInTheDocument();
-    expect(screen.getByText("Created 18 Oct 2026")).toBeInTheDocument();
-    expect(screen.getByText(/^Last edited 20 Oct 2026/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Publish project" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /View public page/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/^Created 18 Oct 2026/)).toBeInTheDocument();
     expect(
-      screen.getByRole("navigation", { name: "Breadcrumb" }),
-    ).toHaveTextContent("Cache lab");
+      screen.getByRole("button", { name: "Visibility: Private" }),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("navigation", { name: "Breadcrumb" })).getByRole(
+        "link",
+        { name: "Projects" },
+      ),
+    ).toHaveAttribute("href", "/projects");
     expect(getProject).toHaveBeenCalledWith("7");
   });
 
@@ -151,15 +207,11 @@ describe("project route", () => {
     renderProject();
 
     await screen.findByRole("heading", { level: 1, name: "Cache lab" });
-    edit("Cache drill", "Without Redis.");
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      "Cache drill",
-    );
+    await edit("Cache drill", "Without Redis.");
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
-    expect(await screen.findByText("Changes saved")).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { level: 1, name: "Cache drill" }),
+      await screen.findByRole("heading", { level: 1, name: "Cache drill" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Without Redis.")).toBeInTheDocument();
     expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
@@ -180,7 +232,7 @@ describe("project route", () => {
     renderProject();
 
     await screen.findByRole("heading", { level: 1, name: "Cache lab" });
-    edit("Cache drill", "Too long");
+    await edit("Cache drill", "Too long");
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -195,7 +247,7 @@ describe("project route", () => {
     renderProject();
 
     await screen.findByRole("heading", { level: 1, name: "Cache lab" });
-    edit("", "Still here");
+    await edit("", "Still here");
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
     expect(
@@ -209,7 +261,7 @@ describe("project route", () => {
     renderProject();
 
     await screen.findByRole("heading", { level: 1, name: "Cache lab" });
-    edit("Cache drill", "Changed");
+    await edit("Cache drill", "Changed");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
     expect(
@@ -254,39 +306,44 @@ describe("project route", () => {
     ).toBeInTheDocument();
   });
 
-  it("lists the scenarios of the project and adds the next page", async () => {
-    const firstTen = Array.from({ length: 10 }, (_, index) => 11 - index);
+  it("lists the scenarios oldest first and says what changed in each one", async () => {
     vi.mocked(getProject).mockResolvedValue(project);
-    vi.mocked(getScenarios)
-      .mockResolvedValueOnce(scenarioPage(firstTen, 0, 11))
-      .mockResolvedValueOnce(scenarioPage([1], 1, 11));
+    vi.mocked(getAllScenarios).mockResolvedValue(scenarios(3, 2, 1));
+    vi.mocked(getGraph).mockImplementation(async (_, id) => {
+      if (id === "3") throw new HttpError(503, "Service Unavailable");
+      return id === "2"
+        ? graphOf("HTTP_SERVICE", "REDIS")
+        : graphOf("HTTP_SERVICE");
+    });
+    vi.mocked(getExecutionHistory).mockImplementation(async (filters) => {
+      if (filters?.scenarioId === 3) throw new HttpError(503, "no");
+      return filters?.scenarioId === 2
+        ? runsOf({ outcome: "FAILED" }, {})
+        : runsOf();
+    });
     renderProject();
 
-    const scenarios = await screen.findByRole("region", { name: "Scenarios" });
-    const cards = within(scenarios).getAllByRole("link", {
-      name: /^Scenario/,
-    });
-    expect(cards).toHaveLength(10);
-    expect(cards[0]).toHaveAttribute("href", "/projects/7/scenarios/11");
-    expect(within(scenarios).getByRole("status")).toHaveTextContent(
-      "Showing 10 of 11",
+    const rows = within(
+      await screen.findByRole("list", { name: "Scenarios" }),
+    ).getAllByRole("listitem");
+    const row = (name: string) =>
+      rows.find((item) => within(item).queryByRole("heading", { name }))!;
+    expect(
+      screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent),
+    ).toEqual(["Scenario 1", "Scenario 2", "Scenario 3"]);
+    expect(
+      within(row("Scenario 1")).getByRole("link", { name: "Scenario 1" }),
+    ).toHaveAttribute("href", "/projects/7/scenarios/1");
+    expect(row("Scenario 1")).toHaveTextContent("Empty Redis.");
+    expect(row("Scenario 1")).toHaveTextContent("Not run yet");
+    expect(row("Scenario 2")).toHaveTextContent("+ Redis");
+    expect(row("Scenario 2")).toHaveTextContent(/Failed 21 Oct 2026/);
+    expect(row("Scenario 3")).toHaveTextContent("Design unavailable");
+    expect(row("Scenario 3")).toHaveTextContent("Runs unavailable");
+    expect(screen.getByRole("link", { name: "New scenario" })).toHaveAttribute(
+      "href",
+      "/projects/7/scenarios/new",
     );
-    expect(
-      within(scenarios).getByRole("link", { name: "New scenario" }),
-    ).toHaveAttribute("href", "/projects/7/scenarios/new");
-    fireEvent.click(
-      within(scenarios).getByRole("button", { name: "More results" }),
-    );
-
-    expect(
-      await within(scenarios).findByRole("heading", { name: "Scenario 1" }),
-    ).toBeInTheDocument();
-    expect(within(scenarios).getByText("Empty Redis.")).toBeInTheDocument();
-    expect(
-      within(scenarios).queryByRole("button", { name: "More results" }),
-    ).not.toBeInTheDocument();
-    expect(getScenarios).toHaveBeenCalledWith("7");
-    expect(getScenarios).toHaveBeenLastCalledWith("7", 1);
   });
 
   it("invites the owner to create a first scenario when there are none", async () => {
@@ -318,21 +375,17 @@ describe("project route", () => {
       .mockResolvedValueOnce(project);
     renderProject();
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Publish project" }),
-    );
+    await chooseVisibility("Private", /^Public/);
 
-    expect(await screen.findByText("Project published")).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: /View public page/ }),
-    ).toHaveAttribute("href", "/discover/7");
+    expect(await screen.findByText("Now public")).toBeInTheDocument();
     expect(changeProjectVisibility).toHaveBeenCalledWith("7", "PUBLIC");
-
-    fireEvent.click(screen.getByRole("button", { name: "Make private" }));
-
+    fireEvent.click(screen.getByRole("button", { name: "Visibility: Public" }));
     expect(
-      await screen.findByText("Project is now private"),
-    ).toBeInTheDocument();
+      await screen.findByRole("menuitem", { name: "View public page" }),
+    ).toHaveAttribute("href", "/discover/7");
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /^Private/ }));
+
+    expect(await screen.findByText("Hidden from Discover")).toBeInTheDocument();
     expect(changeProjectVisibility).toHaveBeenLastCalledWith("7", "PRIVATE");
   });
 
@@ -343,140 +396,89 @@ describe("project route", () => {
     );
     renderProject();
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Publish project" }),
-    );
+    await chooseVisibility("Private", /^Public/);
 
     expect(
-      await screen.findByText("Could not change project visibility"),
+      await screen.findByText("Something went wrong. Try again in a moment."),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Something went wrong. Try again in a moment."),
+      screen.getByRole("button", { name: "Visibility: Private" }),
     ).toBeInTheDocument();
   });
 
-  it("shows the current cover scenario and switches to another with Use as cover", async () => {
-    const initial: ProjectDTO = {
-      ...project,
-      coverScenarioId: 1,
-      coverUrl: "/api/v1/projects/7/cover?v=1111",
-    };
-    const updated: ProjectDTO = {
-      ...project,
-      coverScenarioId: 2,
-      coverUrl: "/api/v1/projects/7/cover?v=2222",
-    };
-    vi.mocked(getProject)
-      .mockResolvedValueOnce(initial)
-      .mockResolvedValueOnce(updated);
-    vi.mocked(getScenarios).mockResolvedValue(scenarioPage([2, 1], 0, 2));
-    vi.mocked(selectProjectCoverScenario).mockResolvedValueOnce(updated);
-    renderProject();
-
-    const coverSection = await screen.findByRole("region", {
-      name: "Project cover",
-    });
-    expect(coverSection.querySelector("img")).toHaveAttribute(
-      "src",
-      "/api/v1/projects/7/cover?v=1111",
-    );
-
-    const scenarios = screen.getByRole("region", { name: "Scenarios" });
-    expect(within(scenarios).getByText("Cover")).toBeInTheDocument();
-    const useAsCover = within(scenarios).getByRole("button", {
-      name: "Use as cover",
-    });
-    fireEvent.click(useAsCover);
-
-    expect(await screen.findByText("Project cover updated")).toBeInTheDocument();
-    expect(selectProjectCoverScenario).toHaveBeenCalledWith("7", 2);
-    expect(coverSection.querySelector("img")).toHaveAttribute(
-      "src",
-      "/api/v1/projects/7/cover?v=2222",
-    );
-  });
-
-  it("explains logo fallback when switching cover to an empty scenario or when cover selection fails", async () => {
-    const initial: ProjectDTO = {
-      ...project,
-      coverScenarioId: 1,
-      coverUrl: "/api/v1/projects/7/cover?v=1111",
-    };
-    const emptySelected: ProjectDTO = {
-      ...project,
-      coverScenarioId: 2,
-      coverUrl: null,
-    };
-    vi.mocked(getProject)
-      .mockResolvedValueOnce(initial)
-      .mockResolvedValueOnce(emptySelected)
-      .mockResolvedValueOnce(emptySelected);
-    vi.mocked(getScenarios).mockResolvedValue(scenarioPage([2, 1], 0, 2));
+  it("chooses another scenario as the cover and says why when it cannot", async () => {
+    vi.mocked(getAllScenarios).mockResolvedValue(scenarios(2, 1));
     vi.mocked(selectProjectCoverScenario)
-      .mockResolvedValueOnce(emptySelected)
-      .mockRejectedValueOnce(new HttpError(400, "Cover scenario id is required"));
+      .mockRejectedValueOnce(
+        new HttpError(400, "Cover scenario id is required"),
+      )
+      .mockResolvedValueOnce({ ...project, coverScenarioId: 2 });
+    vi.mocked(getProject)
+      .mockResolvedValueOnce({ ...project, coverScenarioId: 1 })
+      .mockResolvedValueOnce({ ...project, coverScenarioId: 1 })
+      .mockResolvedValue({ ...project, coverScenarioId: 2 });
     renderProject();
 
     fireEvent.click(
-      await screen.findByRole("button", { name: "Use as cover" }),
+      await screen.findByRole("button", {
+        name: "More options for Scenario 2",
+      }),
     );
-
-    expect(await screen.findByText("Project cover updated")).toBeInTheDocument();
+    const option = await screen.findByRole("menuitemcheckbox", {
+      name: "Use as project cover",
+    });
+    fireEvent.click(option);
     expect(
-      screen.getByText(/Showing the Infracture logo until the selected scenario/i),
+      await screen.findByText("Cover scenario id is required"),
     ).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Use as cover" }));
+    fireEvent.click(option);
 
     expect(
-      await screen.findByText("Could not update project cover"),
+      await screen.findByRole("menuitemcheckbox", {
+        name: "This is the cover",
+        checked: true,
+      }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText("Cover scenario id is required"),
-    ).toBeInTheDocument();
+    expect(selectProjectCoverScenario).toHaveBeenLastCalledWith("7", 2);
   });
 
   it("explains what deleting a scenario loses and can be cancelled", async () => {
     vi.mocked(getProject).mockResolvedValue(project);
-    vi.mocked(getScenarios).mockResolvedValue(scenarioPage([2, 1], 0, 2));
+    vi.mocked(getAllScenarios).mockResolvedValue(scenarios(2, 1));
     renderProject();
 
-    const trigger = await screen.findByRole("button", {
-      name: "Delete Scenario 2",
+    await openMenu("Scenario 2", "Delete scenario…");
+    const dialog = await screen.findByRole("dialog", {
+      name: "Delete Scenario 2?",
     });
-    fireEvent.click(trigger);
-    const confirmation = screen.getByRole("group", {
-      name: "Confirm deletion of Scenario 2",
-    });
-    expect(confirmation).toHaveTextContent(
+    expect(dialog).toHaveTextContent(
       "Its design and its run history are lost for good",
     );
-    fireEvent.keyDown(confirmation, { key: "Escape" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
 
-    expect(confirmation).not.toBeInTheDocument();
-    expect(trigger).toHaveFocus();
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
     expect(deleteScenario).not.toHaveBeenCalled();
   });
 
-  it("deletes a scenario, removes its card and shows the progress", async () => {
+  it("deletes a scenario, removes its row and shows the progress", async () => {
     vi.mocked(getProject).mockResolvedValue(project);
-    vi.mocked(getScenarios)
-      .mockResolvedValueOnce(scenarioPage([2, 1], 0, 2))
-      .mockResolvedValue(scenarioPage([1], 0, 1));
+    vi.mocked(getAllScenarios)
+      .mockResolvedValueOnce(scenarios(2, 1))
+      .mockResolvedValue(scenarios(1));
     vi.mocked(getScenarioDeletions)
       .mockResolvedValueOnce([])
       .mockResolvedValue([{ id: 2, name: "Scenario 2", error: null }]);
     renderProject();
 
+    await openMenu("Scenario 2", "Delete scenario…");
     fireEvent.click(
-      await screen.findByRole("button", { name: "Delete Scenario 2" }),
+      await screen.findByRole("button", { name: "Confirm deletion" }),
     );
-    const confirm = screen.getByRole("button", { name: "Confirm deletion" });
-    confirm.focus();
-    fireEvent.click(confirm);
 
     expect(await screen.findByText("Deleting Scenario 2…")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Scenarios" })).toHaveFocus();
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Scenarios" })).toHaveFocus(),
+    );
     expect(deleteScenario).toHaveBeenCalledWith("7", "2");
     expect(
       screen.queryByRole("heading", { name: "Scenario 2" }),
@@ -488,20 +490,21 @@ describe("project route", () => {
 
   it("keeps the scenario and says why when the server rejects the deletion", async () => {
     vi.mocked(getProject).mockResolvedValue(project);
-    vi.mocked(getScenarios).mockResolvedValue(scenarioPage([1], 0, 1));
+    vi.mocked(getAllScenarios).mockResolvedValue(scenarios(1));
     vi.mocked(deleteScenario).mockRejectedValue(new HttpError(500, "boom"));
     renderProject();
 
+    await openMenu("Scenario 1", "Delete scenario…");
     fireEvent.click(
-      await screen.findByRole("button", { name: "Delete Scenario 1" }),
+      await screen.findByRole("button", { name: "Confirm deletion" }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Confirm deletion" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Something went wrong. Try again in a moment.",
     );
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(
-      screen.getByRole("heading", { name: "Scenario 1" }),
+      await screen.findByRole("heading", { name: "Scenario 1" }),
     ).toBeInTheDocument();
   });
 
@@ -509,11 +512,9 @@ describe("project route", () => {
     vi.mocked(getProject).mockResolvedValue(project);
     renderProject();
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Delete Cache lab" }),
-    );
+    await openMenu("Cache lab", "Delete project…");
     expect(
-      screen.getByRole("group", { name: "Confirm deletion of Cache lab" }),
+      await screen.findByRole("dialog", { name: "Delete Cache lab?" }),
     ).toHaveTextContent("All its scenarios and their run history are lost");
     fireEvent.click(screen.getByRole("button", { name: "Confirm deletion" }));
 

@@ -20,7 +20,12 @@ import es.codeurjc.infracture.project.persistence.ScenarioRepository;
 import es.codeurjc.infracture.shared.TestDatabase;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -212,10 +217,13 @@ class ProjectApiSystemTests {
                 .body("visibility", equalTo("PRIVATE"))
                 .body("publishedAt", nullValue())
                 .extract().jsonPath().getLong("id");
+        drawCover(alice, id, 5, "redis");
+        // Stays listed throughout, so an empty list never passes for a hidden project.
+        publish(alice, "Control lab", 5, "redis");
 
         given().port(port).get("/api/v1/public/projects/" + id).then().spec(problem(404, "Project not found"));
         given().port(port).get("/api/v1/public/projects").then().statusCode(200)
-                .body("content", hasSize(0));
+                .body("content.name", equalTo(List.of("Control lab")));
 
         alice.write().body("{\"visibility\":\"PUBLIC\"}")
                 .put("/api/v1/projects/" + id + "/visibility")
@@ -225,7 +233,7 @@ class ProjectApiSystemTests {
 
         given().port(port).get("/api/v1/public/projects")
                 .then().statusCode(200)
-                .body("content", hasSize(1))
+                .body("content", hasSize(2))
                 .body("content[0].id", equalTo((int) id))
                 .body("content[0].name", equalTo("Cache lab"))
                 .body("content[0].description", equalTo("Redis in front of PostgreSQL"))
@@ -256,26 +264,20 @@ class ProjectApiSystemTests {
 
         given().port(port).get("/api/v1/public/projects/" + id).then().spec(problem(404, "Project not found"));
         given().port(port).get("/api/v1/public/projects").then().statusCode(200)
-                .body("content", hasSize(0));
+                .body("content.name", equalTo(List.of("Control lab")));
     }
 
     @Test
     void pagesFiltersAndOrdersPublicProjectsAndRejectsInvalidParams() {
         ApiSession alice = signUp();
         for (int number = 1; number <= 11; number++) {
-            long id = alice.write()
-                    .body("{\"name\":\"Lab " + String.format("%02d", number) + "\",\"description\":\"Public setup\"}")
-                    .post("/api/v1/projects")
-                    .then().statusCode(201).extract().jsonPath().getLong("id");
-            alice.write().body("{\"visibility\":\"PUBLIC\"}")
-                    .put("/api/v1/projects/" + id + "/visibility").then().statusCode(200);
+            publish(alice, "Lab " + String.format("%02d", number), number, "redis");
         }
         alice.write().body("{\"name\":\"Hidden\",\"description\":\"Secret 100%_match\"}")
                 .post("/api/v1/projects").then().statusCode(201);
-        long specialId = alice.write().body("{\"name\":\"Alpha\",\"description\":\"Public 100%_match\"}")
-                .post("/api/v1/projects").then().statusCode(201).extract().jsonPath().getLong("id");
-        alice.write().body("{\"visibility\":\"PUBLIC\"}")
-                .put("/api/v1/projects/" + specialId + "/visibility").then().statusCode(200);
+        publish(alice, "Alpha", null, "http-service", "http-service", "redis");
+        long emptyId = create(alice, "Nothing here");
+        makePublic(alice, emptyId);
 
         given().port(port).get("/api/v1/public/projects")
                 .then().statusCode(200)
@@ -293,9 +295,37 @@ class ProjectApiSystemTests {
                 .body("content[0].name", equalTo("Alpha"))
                 .body("content[1].name", equalTo("Lab 01"));
 
+        given().port(port).queryParam("q", "Lab_01").get("/api/v1/public/projects")
+                .then().statusCode(200).body("content", hasSize(0));
+        String username = given().port(port).get("/api/v1/public/projects")
+                .then().extract().jsonPath().getString("content[0].author.username");
+        given().port(port).queryParam("author", " " + username.toUpperCase(Locale.ROOT) + " ")
+                .get("/api/v1/public/projects")
+                .then().statusCode(200).body("page.totalElements", equalTo(13));
         given().port(port).queryParam("q", "100%_match").get("/api/v1/public/projects")
+                .then().statusCode(200).body("content", hasSize(0));
+        given().port(port).queryParam("q", "Nothing").get("/api/v1/public/projects")
+                .then().statusCode(200)
+                .body("content.name", equalTo(List.of("Nothing here")));
+        given().port(port).get("/api/v1/public/projects/" + emptyId).then().statusCode(200);
+
+        given().port(port).queryParam("blocks", "HTTP_SERVICE", "HTTP_SERVICE").get("/api/v1/public/projects")
                 .then().statusCode(200)
                 .body("content.name", equalTo(List.of("Alpha")));
+
+        given().port(port).queryParam("sort", "load").queryParam("size", 12).get("/api/v1/public/projects")
+                .then().statusCode(200)
+                .body("content[0].name", equalTo("Lab 11"))
+                .body("content[2].name", equalTo("Lab 09"))
+                .body("content[11].name", equalTo("Alpha"));
+
+        given().port(port).queryParam("blocks", "MAINFRAME").get("/api/v1/public/projects")
+                .then().spec(problem(400, not(emptyOrNullString())));
+        given().port(port).queryParam("blocks", "REDIS", "").get("/api/v1/public/projects")
+                .then().spec(problem(400, not(emptyOrNullString())));
+        given().port(port).queryParam("blocks", "REDIS", "REDIS", "REDIS", "REDIS", "REDIS")
+                .get("/api/v1/public/projects")
+                .then().spec(problem(400, not(emptyOrNullString())));
 
         given().port(port).queryParam("size", 101).get("/api/v1/public/projects")
                 .then().spec(problem(400, not(emptyOrNullString())));
@@ -308,24 +338,23 @@ class ProjectApiSystemTests {
     @Test
     void hidesPublicProjectsOfDeactivatedAccountsAndRestoresOnReactivation() {
         ApiSession alice = signUp();
-        long id = alice.write().body("{\"name\":\"Active lab\"}")
-                .post("/api/v1/projects").then().statusCode(201).extract().jsonPath().getLong("id");
-        alice.write().body("{\"visibility\":\"PUBLIC\"}")
-                .put("/api/v1/projects/" + id + "/visibility").then().statusCode(200);
+        long id = publish(alice, "Active lab", 5, "redis");
+        publish(signUp(), "Control lab", 5, "redis");
 
         Project saved = repository.findById(id).orElseThrow();
         User owner = userRepository.findById(saved.getOwner().getId()).orElseThrow();
         owner.setActive(false);
         userRepository.saveAndFlush(owner);
 
-        given().port(port).get("/api/v1/public/projects").then().statusCode(200).body("content", hasSize(0));
+        given().port(port).get("/api/v1/public/projects").then().statusCode(200)
+                .body("content.name", equalTo(List.of("Control lab")));
         given().port(port).get("/api/v1/public/projects/" + id).then().spec(problem(404, "Project not found"));
 
         owner.setActive(true);
         userRepository.saveAndFlush(owner);
 
         given().port(port).get("/api/v1/public/projects").then().statusCode(200)
-                .body("content.name", equalTo(List.of("Active lab")));
+                .body("content.name", equalTo(List.of("Control lab", "Active lab")));
         given().port(port).get("/api/v1/public/projects/" + id).then().statusCode(200)
                 .body("name", equalTo("Active lab"));
     }
@@ -398,5 +427,40 @@ class ProjectApiSystemTests {
 
     private ApiSession signUp() {
         return ApiSession.signUp(port);
+    }
+
+    private long publish(ApiSession owner, String name, Integer requestsPerSecond, String... templates) {
+        long id = create(owner, name);
+        drawCover(owner, id, requestsPerSecond, templates);
+        makePublic(owner, id);
+        return id;
+    }
+
+    private long create(ApiSession owner, String name) {
+        return owner.write().body(Map.of("name", name)).post("/api/v1/projects")
+                .then().statusCode(201).extract().jsonPath().getLong("id");
+    }
+
+    private void makePublic(ApiSession owner, long projectId) {
+        owner.write().body(Map.of("visibility", "PUBLIC")).put("/api/v1/projects/" + projectId + "/visibility")
+                .then().statusCode(200);
+    }
+
+    private void drawCover(ApiSession owner, long projectId, Integer requestsPerSecond, String... templates) {
+        String scenarios = "/api/v1/projects/" + projectId + "/scenarios";
+        long scenarioId = owner.write().body(Map.of("name", "Baseline")).post(scenarios)
+                .then().statusCode(201).extract().jsonPath().getLong("id");
+        List<Map<String, Object>> components = Arrays.stream(templates)
+                .map(template -> Map.<String, Object>of("key", UUID.randomUUID().toString(), "templateKey", template,
+                        "name", template, "position", Map.of("x", 0, "y", 0), "profile",
+                        template.equals("http-service") ? "STATELESS" : "DEFAULT", "parameters", Map.of()))
+                .toList();
+        Map<String, Object> graph = new HashMap<>(
+                Map.of("revision", 1, "components", components, "connections", List.of()));
+        if (requestsPerSecond != null) {
+            graph.put("workload", Map.of("targetKey", components.getFirst().get("key"), "profile", "CONSTANT_HTTP",
+                    "parameters", Map.of("requestsPerSecond", requestsPerSecond), "seed", 1));
+        }
+        owner.write().body(graph).put(scenarios + "/" + scenarioId + "/graph").then().statusCode(200);
     }
 }

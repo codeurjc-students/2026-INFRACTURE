@@ -2878,6 +2878,22 @@ paths:
         required: false
         schema:
           type: string
+      - name: blocks
+        in: query
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - HTTP_SERVICE
+            - WORKER
+            - POSTGRESQL
+            - REDIS
+            - RABBITMQ
+            - LOAD_BALANCER
+          maxItems: 4
+          minItems: 0
       - name: sort
         in: query
         required: false

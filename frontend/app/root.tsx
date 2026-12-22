@@ -8,9 +8,7 @@ import {
 } from "react-router";
 
 import type { Route } from "./+types/root";
-import Logo from "~/components/logo";
-import RouteErrorView from "~/components/route-error-view";
-import { buttonVariants } from "~/components/ui/button";
+import ErrorPage from "~/features/error-page/error-page";
 import { HttpError } from "~/shared/api/api-fetch";
 import "./app.css";
 
@@ -83,49 +81,23 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
     stack = error.stack;
   }
 
-  // Plain links and reload: this boundary can render outside the router.
   return (
-    <main className="mx-auto flex min-h-svh max-w-5xl flex-col items-start justify-center gap-6 px-6 py-12">
-      <a href="/" aria-label="Infracture home" className="text-foreground">
-        <Logo className="h-6 w-auto" />
-      </a>
-      <RouteErrorView
-        status={status}
-        title={title}
-        description={details}
-        alert={alert}
-        onRetry={retryable ? () => window.location.reload() : undefined}
-        className="w-full max-w-3xl"
-        actions={
-          <>
-            <a
-              href="/"
-              className={buttonVariants({
-                variant: retryable ? "outline" : "default",
-                size: "lg",
-                className: "px-4",
-              })}
-            >
-              Go to home
-            </a>
-            <a
-              href="/discover"
-              className={buttonVariants({
-                variant: "outline",
-                size: "lg",
-                className: "px-4",
-              })}
-            >
-              Discover projects
-            </a>
-          </>
-        }
-      />
+    <ErrorPage
+      status={status}
+      title={title}
+      description={details}
+      alert={alert}
+      exit={
+        retryable
+          ? { label: "Try again", onClick: () => window.location.reload() }
+          : { label: "Go home", href: "/" }
+      }
+    >
       {stack && (
-        <pre className="w-full overflow-x-auto rounded-xl border bg-card p-4 font-mono type-small">
+        <pre className="overflow-x-auto border-t bg-card p-4 font-mono type-small">
           <code>{stack}</code>
         </pre>
       )}
-    </main>
+    </ErrorPage>
   );
 }
