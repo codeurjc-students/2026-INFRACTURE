@@ -38,6 +38,12 @@ import {
   type AdminUserStatusFilter,
 } from "~/features/admin/api/admin-user-service";
 import AdminAccountRow from "~/features/admin/components/admin-account-row";
+import {
+  adminAccountsPath,
+  parseAdminUserRole,
+  parseAdminUserSort,
+  parseAdminUserStatus,
+} from "~/features/admin/admin-queries";
 import AdminPage from "~/features/admin/components/admin-page";
 import { AdminForbidden } from "~/features/admin/components/admin-project-error";
 import PendingAccountDeletions, {
@@ -65,53 +71,6 @@ const STATUS_LABELS: Record<AdminUserStatusFilter, string> = {
 };
 
 const SEARCH_DEBOUNCE_MS = 220;
-
-export function parseAdminUserSort(value: string | null): AdminUserSort {
-  if (value === "name" || value === "username") {
-    return value;
-  }
-  return "recent";
-}
-
-export function parseAdminUserRole(value: string | null): AdminUserRoleFilter {
-  if (value === "USER" || value === "ADMIN") {
-    return value;
-  }
-  return "ALL";
-}
-
-export function parseAdminUserStatus(
-  value: string | null,
-): AdminUserStatusFilter {
-  if (value === "ACTIVE" || value === "INACTIVE") {
-    return value;
-  }
-  return "ALL";
-}
-
-export function adminAccountsPath(
-  q: string,
-  role: AdminUserRoleFilter,
-  status: AdminUserStatusFilter,
-  sort: AdminUserSort,
-) {
-  const params = new URLSearchParams();
-  const trimmed = q.trim();
-  if (trimmed) {
-    params.set("q", trimmed);
-  }
-  if (role !== "ALL") {
-    params.set("role", role);
-  }
-  if (status !== "ALL") {
-    params.set("status", status);
-  }
-  if (sort !== "recent") {
-    params.set("sort", sort);
-  }
-  const search = params.toString();
-  return search ? `/admin/accounts?${search}` : "/admin/accounts";
-}
 
 export function meta() {
   return [{ title: "Account administration | Infracture" }];

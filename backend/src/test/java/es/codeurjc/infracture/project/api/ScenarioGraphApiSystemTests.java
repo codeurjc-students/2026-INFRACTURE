@@ -349,6 +349,23 @@ class ScenarioGraphApiSystemTests {
     }
 
     @Test
+    void keepsWhereTheLoadStandsAndLeavesItWithoutAPositionWhenNoneIsSent() {
+        ApiSession alice = ApiSession.signUp(port);
+        String scenario = createScenario(alice);
+        List<String> orders = List.of(http(ORDERS, "orders-api", 0, 0, 0));
+        String load = load("\"" + ORDERS + "\"", 10, 42).strip();
+
+        alice.write().body(graphWithLoad(1, orders, load)).put(scenario + "/graph").then().statusCode(200);
+        alice.read().get(scenario + "/graph").then()
+                .body("workload.targetKey", equalTo(ORDERS)).body("workload.position", equalTo(null));
+
+        String moved = load.replaceFirst("\\}$", ",\"position\":{\"x\":-320.5,\"y\":640}}");
+        alice.write().body(graphWithLoad(2, orders, moved)).put(scenario + "/graph").then().statusCode(200);
+        alice.read().get(scenario + "/graph").then()
+                .body("workload.position.x", equalTo(-320.5f)).body("workload.position.y", equalTo(640.0f));
+    }
+
+    @Test
     void rejectsALoadOutsideTheGraphOrContractWithoutSaving() {
         ApiSession alice = ApiSession.signUp(port);
         String scenario = createScenario(alice);

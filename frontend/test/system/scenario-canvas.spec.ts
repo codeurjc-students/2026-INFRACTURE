@@ -495,27 +495,27 @@ test("places a Load Balancer behind Networking, wires two CACHE_ASIDE backends, 
   const pane = page.locator(".react-flow__pane");
   await page
     .getByRole("button", { name: "Add Load Balancer" })
-    .dragTo(pane, { targetPosition: { x: 80, y: 180 } });
+    .dragTo(pane, { targetPosition: { x: 80, y: 280 } });
   await inspector(page).getByLabel("Name").fill("edge-lb");
 
   await page
     .getByRole("button", { name: "Add HTTP Service" })
-    .dragTo(pane, { targetPosition: { x: 340, y: 80 } });
+    .dragTo(pane, { targetPosition: { x: 340, y: 180 } });
   await inspector(page).getByLabel("Name").fill("api-1");
   await chooseProfile(page, "CACHE_ASIDE");
 
   await page
     .getByRole("button", { name: "Add HTTP Service" })
-    .dragTo(pane, { targetPosition: { x: 340, y: 280 } });
+    .dragTo(pane, { targetPosition: { x: 340, y: 380 } });
   await inspector(page).getByLabel("Name").fill("api-2");
   await chooseProfile(page, "CACHE_ASIDE");
 
   await page
     .getByRole("button", { name: "Add PostgreSQL" })
-    .dragTo(pane, { targetPosition: { x: 600, y: 80 } });
+    .dragTo(pane, { targetPosition: { x: 600, y: 180 } });
   await page
     .getByRole("button", { name: "Add Redis" })
-    .dragTo(pane, { targetPosition: { x: 600, y: 280 } });
+    .dragTo(pane, { targetPosition: { x: 600, y: 380 } });
 
   await page.getByRole("button", { name: "Fit view" }).click();
   await page.waitForTimeout(300);
@@ -529,7 +529,6 @@ test("places a Load Balancer behind Networking, wires two CACHE_ASIDE backends, 
 
   // Because both backends offer RESOURCE_READ, edge-lb is selectable for REPEATED_READ.
   await page.getByRole("button", { name: "Load", exact: true }).click();
-  await inspector(page).getByRole("button", { name: "Add load" }).click();
   await inspector(page).getByLabel("Profile").click();
   await page.getByRole("option", { name: "REPEATED_READ" }).click();
   await inspector(page).getByLabel("Target").click();
@@ -540,4 +539,95 @@ test("places a Load Balancer behind Networking, wires two CACHE_ASIDE backends, 
     page.getByRole("button", { name: "Saved", exact: true }),
   ).toBeDisabled();
   await expect(page.getByRole("button", { name: "Run" })).toBeEnabled();
+
+  // Everything drawn opens with a press: the load and then its target.
+  await inspector(page)
+    .getByRole("button", { name: /^Close/ })
+    .click();
+  await page.getByRole("button", { name: "Fit view" }).click();
+  const load = page.locator(".react-flow__node-load");
+  await load.click();
+  await expect(
+    inspector(page).getByRole("heading", { name: "Load", exact: true }),
+  ).toBeVisible();
+  await node(page, "edge-lb").click();
+  await expect(
+    inspector(page).getByRole("heading", { name: "edge-lb", exact: true }),
+  ).toBeVisible();
+
+  // The load moves like a component and stays where it was left.
+  const saved = async () =>
+    (
+      await (
+        await page.request.get(
+          `/api/v1/projects/${project.id}/scenarios/${scenario.id}/graph`,
+        )
+      ).json()
+    ).workload.position;
+  const start = await saved();
+  // Where the load stands from the balancer, whatever the zoom.
+  const place = async () => {
+    const from = (await node(page, "edge-lb").boundingBox())!;
+    const own = (await load.boundingBox())!;
+    return [
+      (own.x - from.x) / from.width,
+      (own.y - from.y) / from.width,
+    ] as const;
+  };
+  const box = (await load.boundingBox())!;
+  const grip = { x: box.x + box.width / 2, y: box.y + box.height / 3 };
+  await page.mouse.move(grip.x, grip.y);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 60, grip.y + 100, { steps: 8 });
+  await page.mouse.up();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Saved", exact: true }),
+  ).toBeDisabled();
+  const moved = await saved();
+  expect(moved.x).toBeGreaterThan(start.x);
+  expect(moved.y).toBeGreaterThan(start.y);
+  const [across, down] = await place();
+  await page.reload();
+  await expect(load).toBeVisible();
+  expect(await saved()).toEqual(moved);
+  await expect.poll(async () => (await place())[0]).toBeCloseTo(across, 1);
+  await expect.poll(async () => (await place())[1]).toBeCloseTo(down, 1);
+
+  // It is deleted with the keyboard, added again in sight from the list and connected by dragging its cable.
+  await load.click();
+  await page.keyboard.press("Backspace");
+  await expect(load).toHaveCount(0);
+  await page.getByRole("button", { name: "Load", exact: true }).click();
+  await expect(load).toContainText("Target");
+  await expect(load).toBeInViewport({ ratio: 0.99 });
+  await page.getByRole("button", { name: "Fit view" }).click();
+  const drawCable = async () => {
+    const port = (await load.locator(".react-flow__handle").boundingBox())!;
+    const lb = (await node(page, "edge-lb").boundingBox())!;
+    await page.mouse.move(port.x + port.width / 2, port.y + port.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(lb.x + lb.width / 2, lb.y + lb.height / 3, {
+      steps: 10,
+    });
+    await page.mouse.up();
+    await expect(load).not.toContainText("Target");
+  };
+  await drawCable();
+  await expect(inspector(page).getByLabel("Target")).toContainText("edge-lb");
+
+  // A cable drawn after deleting the selected one starts unselected.
+  const cable = page.locator('.react-flow__edge[data-id="load"]');
+  await cable.focus();
+  await page.keyboard.press("Enter");
+  await expect(cable).toHaveClass(/selected/);
+  await page.keyboard.press("Backspace");
+  await expect(load).toContainText("Target");
+  await drawCable();
+  await expect(cable).not.toHaveClass(/selected/);
+
+  // The map holds the whole board: pressing its far corner leaves the components behind.
+  const map = page.getByRole("img", { name: "Mini map" });
+  await map.click({ position: { x: 150, y: 110 } });
+  await expect(node(page, "edge-lb")).not.toBeInViewport();
 });

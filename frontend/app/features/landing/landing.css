@@ -95,21 +95,6 @@ html:has(.landing) {
     line-height: 1.35;
   }
 
-  /* buttons: flat, ink, 6px (DESIGN.md controls) */
-  .link {
-    color: var(--ink);
-    text-decoration: underline;
-    text-decoration-color: color-mix(in oklch, var(--ink) 35%, transparent);
-    text-underline-offset: 0.22em;
-    text-decoration-thickness: 0.07em;
-    transition: text-decoration-color var(--t-hover) ease;
-  }
-  @media (hover: hover) and (pointer: fine) {
-    .link:hover {
-      text-decoration-color: currentColor;
-    }
-  }
-
   /* ===================== App bar: components/app-header.css draws it; here it floats over the landing ===================== */
   .app-bar {
     position: absolute;
@@ -708,9 +693,6 @@ html:has(.landing) {
     max-inline-size: 44ch;
     margin-block-start: 20px;
     color: var(--ink-muted);
-  }
-  .chapter-intro .link {
-    white-space: nowrap;
   }
 
   .parts {

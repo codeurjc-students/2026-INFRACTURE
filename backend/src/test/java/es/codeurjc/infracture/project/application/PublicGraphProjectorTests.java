@@ -73,7 +73,9 @@ class PublicGraphProjectorTests {
                                 "virtualUsers", 4,
                                 "durationSeconds", 60,
                                 "token", 888),
-                        17),
+                        17,
+                        -160.0,
+                        300.0),
                 catalogue());
 
         PublicScenarioGraph projected = projector.project(scenario);
@@ -101,6 +103,8 @@ class PublicGraphProjectorTests {
                         Map.entry("virtualUsers", 4),
                         Map.entry("durationSeconds", 60));
         assertThat(projected.workload().seed()).isEqualTo(17);
+        assertThat(projected.workload().positionX()).isEqualTo(-160.0);
+        assertThat(projected.workload().positionY()).isEqualTo(300.0);
     }
 
     @Test

@@ -46,9 +46,9 @@ describe("useExecutionEvents and expired retention handling", () => {
     vi.unstubAllGlobals();
   });
 
-  it("explains unavailable updates on reset and stops reconnecting when released events expired", () => {
+  it("reads the execution again on reset and stops reconnecting when released events expired", () => {
     const onChange = vi.fn();
-    const { result } = renderHook(() =>
+    renderHook(() =>
       useExecutionEvents("1", "2", 42, onChange),
     );
 
@@ -68,14 +68,12 @@ describe("useExecutionEvents and expired retention handling", () => {
     });
 
     expect(onChange).toHaveBeenCalledTimes(1);
-    expect(result.current.resetNotice).toContain("Earlier updates are no longer kept");
-    expect(result.current.state).toBe("closed");
     expect(source.closed).toBe(true);
   });
 
   it("also closes the stream on reset when a released execution only had its logs expire", () => {
     const onChange = vi.fn();
-    const { result } = renderHook(() =>
+    renderHook(() =>
       useExecutionEvents("1", "2", 43, onChange),
     );
 
@@ -93,8 +91,6 @@ describe("useExecutionEvents and expired retention handling", () => {
     });
 
     expect(onChange).toHaveBeenCalledTimes(1);
-    expect(result.current.resetNotice).toContain("Earlier updates are no longer kept");
-    expect(result.current.state).toBe("closed");
     expect(source.closed).toBe(true);
   });
 
@@ -125,11 +121,10 @@ describe("useExecutionEvents and expired retention handling", () => {
       },
     };
 
-    const { result } = renderHook(() =>
+    renderHook(() =>
       useExecution("1", "2", expiredExecution),
     );
 
     expect(FakeEventSource.instances).toHaveLength(0);
-    expect(result.current.stream).toBe("closed");
   });
 });

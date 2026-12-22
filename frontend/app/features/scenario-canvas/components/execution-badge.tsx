@@ -17,7 +17,7 @@ export function ExecutionBadge({
           execution.failureReason ?? `Revision ${execution.scenarioRevision}`
         }
         className={cn(
-          "flex shrink-0 items-center gap-1.5 text-sm font-[520] max-sm:sr-only",
+          "flex shrink-0 items-center gap-1.5 text-sm font-[520]",
           toneText[view.tone],
         )}
       >
@@ -48,7 +48,7 @@ function TimeLeft({ seconds }: Readonly<{ seconds: number }>) {
     <span
       role="timer"
       aria-label="Time left"
-      className="shrink-0 font-mono text-sm text-muted-foreground tabular-nums max-sm:sr-only"
+      className="shrink-0 font-mono text-sm text-muted-foreground tabular-nums"
     >
       {timeLeftLabel(left)}
     </span>

@@ -2,9 +2,6 @@ import "@xyflow/react/dist/style.css";
 import {
   Background,
   BackgroundVariant,
-  ControlButton,
-  Controls,
-  MiniMap,
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
@@ -16,7 +13,6 @@ import {
   InfoIcon,
   LayersIcon,
   LockIcon,
-  MaximizeIcon,
   UserIcon,
   XIcon,
 } from "lucide-react";
@@ -43,20 +39,26 @@ import {
   configurationOf,
   CRUMB_LINK,
   FLOW_THEME,
-  MAP_FROM,
   nodePorts,
   portLabelOf,
   READERS_HANDLE,
-  toTraffic,
+  LOAD_ID,
+  loadLabel,
+  toLoadEdge,
+  toLoadNode,
+  type CanvasNode,
   useBoardViewport,
 } from "../canvas-view";
 import { connectionId } from "../connections";
 import type { PublicScenarioGraphDTO } from "../model/PublicScenarioGraphDTO";
+import BoardMap, { BoardEdge } from "./board-map";
+import CanvasZoom from "./canvas-zoom";
 import ComponentIcon, { formatComponentType } from "./component-icon";
+import LoadNodeView from "./load-node";
 import ComponentNode, { type DisplayedNode } from "./component-node";
 import WireEdgeView, { type WireEdge } from "./wire-edge";
 
-const nodeTypes = { component: ComponentNode };
+const nodeTypes = { component: ComponentNode, load: LoadNodeView };
 const edgeTypes = { wire: WireEdgeView };
 const PAN_STEP = 80;
 
@@ -160,7 +162,7 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
           "This public scenario is read-only. Private account details, editing controls and execution history are never exposed.",
       };
   const { getViewport, setViewport, zoomIn, zoomOut } = useReactFlow();
-  const { minZoom, clampViewport, fitToBoard } = useBoardViewport();
+  const { minZoom, clampViewport, centreOn, fitToBoard } = useBoardViewport();
   const inspectorRef = useRef<HTMLElement>(null);
 
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -197,10 +199,10 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
           outgoingPorts,
           contractsByType,
         );
-        const traffic =
-          graph.workload && graph.workload.targetKey === component.key
-            ? toTraffic(graph.workload, false)
-            : null;
+        const load =
+          graph.workload?.targetKey === component.key
+            ? `, receives the load at ${loadLabel(graph.workload)}`
+            : "";
         return {
           id: component.key,
           type: "component",
@@ -210,9 +212,7 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
           connectable: false,
           // This graph never changes, so React Flow does not report sizes here and the map needs them.
           measured: { width: NODE_WIDTH, height: NODE_HEIGHT },
-          ariaLabel: `${component.name}, ${templateName}${
-            traffic ? `, receives the load at ${traffic.label}` : ""
-          }`,
+          ariaLabel: `${component.name}, ${templateName}${load}`,
           data: {
             templateKey: component.templateKey,
             type: component.type,
@@ -225,9 +225,6 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
             warningCount: 0,
             issueFields: [],
             ports,
-            runtime: null,
-            waiting: null,
-            traffic,
           },
         };
       }),
@@ -266,6 +263,30 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
         };
       }),
     [graph.connections, componentsByKey, contractsByType],
+  );
+
+  const loadOpen = panel === "load" && !selectedKey;
+  const drawnNodes: CanvasNode[] = useMemo(
+    () =>
+      graph.workload
+        ? [
+            ...displayedNodes,
+            {
+              ...toLoadNode(graph.workload, displayedNodes),
+              selected: loadOpen,
+              draggable: false,
+              connectable: false,
+            },
+          ]
+        : displayedNodes,
+    [graph.workload, displayedNodes, loadOpen],
+  );
+  const drawnEdges = useMemo(
+    () =>
+      graph.workload
+        ? [...displayedEdges, ...toLoadEdge(graph.workload, displayedNodes)]
+        : displayedEdges,
+    [graph.workload, displayedEdges, displayedNodes],
   );
 
   const selectedComponent = selectedKey
@@ -385,11 +406,15 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
   }
 
   function closeInspector() {
-    if (selectedComponent) {
-      const nodeEl = canvasAreaRef.current?.querySelector<HTMLElement>(
-        `.react-flow__node[data-id="${CSS.escape(selectedComponent.key)}"]`,
-      );
-      returnFocusRef.current = nodeEl ?? null;
+    // The load opens from its piece or from a button of the header, which is where the focus goes back.
+    const pressed =
+      selectedComponent?.key ??
+      (loadOpen && !returnFocusRef.current ? LOAD_ID : null);
+    if (pressed) {
+      returnFocusRef.current =
+        canvasAreaRef.current?.querySelector<HTMLElement>(
+          `.react-flow__node[data-id="${CSS.escape(pressed)}"]`,
+        ) ?? null;
     }
     restoreFocusOnCloseRef.current = true;
     focusInspectorOnOpenRef.current = false;
@@ -397,10 +422,18 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
     setPanel(null);
   }
 
-  function handleNodesChange(changes: NodeChange<DisplayedNode>[]) {
+  function handleNodesChange(changes: NodeChange<CanvasNode>[]) {
     for (const change of changes) {
       if (change.type === "select") {
-        if (change.selected) {
+        if (change.id === LOAD_ID) {
+          if (change.selected) {
+            setSelectedKey(null);
+            returnFocusRef.current = null;
+          }
+          setPanel((open) =>
+            change.selected ? "load" : open === "load" ? null : open,
+          );
+        } else if (change.selected) {
           setSelectedKey(change.id);
           setPanel(null);
         } else if (change.id === selectedKey) {
@@ -475,10 +508,7 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
         >
           <Logo part="mark" className="h-[18px] w-auto" />
         </Link>
-        <nav
-          aria-label="Breadcrumb"
-          className="min-w-0 flex-1 max-sm:basis-40"
-        >
+        <nav aria-label="Breadcrumb" className="min-w-0 flex-1 max-sm:basis-40">
           <ol className="flex min-w-0 items-center gap-1.5 text-sm max-sm:flex-col max-sm:items-start max-sm:gap-0">
             <li className="shrink-0 text-muted-foreground max-sm:hidden">
               <Link to={viewerContext.rootTo} className={CRUMB_LINK}>
@@ -579,8 +609,8 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
           className="relative min-h-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-lg:h-[60svh]"
         >
           <ReactFlow
-            nodes={displayedNodes}
-            edges={displayedEdges}
+            nodes={drawnNodes}
+            edges={drawnEdges}
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
             onNodesChange={handleNodesChange}
@@ -600,35 +630,13 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
             style={FLOW_THEME}
             aria-label="Read-only scenario graph"
           >
-            <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} />
-            <Controls
-              showInteractive={false}
-              showFitView={false}
-              position="bottom-left"
-            >
-              <ControlButton
-                onClick={() => fitToBoard()}
-                title="Fit view"
-                aria-label="Fit view"
-              >
-                <MaximizeIcon style={{ fill: "none" }} />
-              </ControlButton>
-            </Controls>
-            {graph.components.length > MAP_FROM && (
-              <MiniMap
-                pannable
-                zoomable
-                position="bottom-right"
-                ariaLabel="Mini map"
-                style={{ width: 120, height: 80 }}
-                nodeBorderRadius={12}
-                nodeColor={() => "var(--connection)"}
-                className="rounded-lg border max-sm:hidden"
-              />
-            )}
+            <Background variant={BackgroundVariant.Dots} gap={32} size={1.5} />
+            <CanvasZoom onFit={() => void fitToBoard()} />
+            <BoardEdge />
+            <BoardMap nodes={drawnNodes} onMove={centreOn} className="mb-16!" />
           </ReactFlow>
 
-          {graph.components.length === 0 && (
+          {drawnNodes.length === 0 && (
             <div className="pointer-events-none absolute inset-0 grid place-items-center p-6">
               <div className="flex max-w-80 flex-col items-center gap-1.5 rounded-xl border border-dashed border-input bg-background/80 px-6 py-5 text-center">
                 <h2 className="text-sm font-semibold">No components yet</h2>
@@ -679,7 +687,10 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
                   aria-labelledby="public-config-heading"
                   className="flex flex-col gap-2"
                 >
-                  <h3 id="public-config-heading" className="text-sm font-medium">
+                  <h3
+                    id="public-config-heading"
+                    className="text-sm font-medium"
+                  >
                     Configuration
                   </h3>
                   <dl
@@ -899,7 +910,10 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
                       </div>
                       {Object.entries(graph.workload.parameters).map(
                         ([name, value]) => (
-                          <div key={name} className="flex justify-between gap-3">
+                          <div
+                            key={name}
+                            className="flex justify-between gap-3"
+                          >
                             <dt className="truncate text-muted-foreground">
                               {name}
                             </dt>

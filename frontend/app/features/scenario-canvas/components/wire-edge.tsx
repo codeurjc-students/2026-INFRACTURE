@@ -8,7 +8,6 @@ import { useState } from "react";
 import { cn } from "cn";
 import { wirePath } from "../canvas-pieces";
 import { Cable } from "./cable";
-import { TrafficDots } from "./traffic-dots";
 
 export type WireEdge = Edge<
   {
@@ -16,10 +15,8 @@ export type WireEdge = Edge<
     portLabel: string;
     // The messages travel from the target to the source: a worker reading its queue.
     reversed: boolean;
-    // The connection is not allowed, or one of its ends has failed.
-    broken?: "issue" | "failed";
-    // Requests per second measured on this wire, or null without a reading.
-    rate?: number | null;
+    // The connection is not allowed.
+    broken?: boolean;
   },
   "wire"
 >;
@@ -47,7 +44,7 @@ export default function WireEdgeView({
   const { d, middle } = data?.reversed
     ? wirePath(end, start)
     : wirePath(start, end);
-  const broken = data?.broken;
+  const broken = Boolean(data?.broken);
   const active = selected || near || pointed;
 
   return (
@@ -55,10 +52,7 @@ export default function WireEdgeView({
       onPointerEnter={() => setPointed(true)}
       onPointerLeave={() => setPointed(false)}
     >
-      <Cable d={d} lit={active} broken={Boolean(broken)} />
-      {!broken && data?.rate ? (
-        <TrafficDots d={d} rate={data.rate} lit={active} />
-      ) : null}
+      <Cable d={d} lit={active} broken={broken} />
       {/* A wide invisible line, so the cable is easy to point at. */}
       <path
         d={d}
@@ -67,12 +61,12 @@ export default function WireEdgeView({
         strokeWidth={22}
         className="react-flow__edge-interaction"
       />
-      {(active || broken === "issue") && data?.portLabel && (
+      {(active || broken) && data?.portLabel && (
         <EdgeLabelRenderer>
           <span
             className={cn(
               "enter-soft pointer-events-none absolute rounded-md bg-background px-1.5 py-0.5 type-small whitespace-nowrap",
-              broken === "issue" ? "text-destructive" : "text-foreground",
+              broken ? "text-destructive" : "text-foreground",
             )}
             style={{
               transform: `translate(-50%, -50%) translate(${middle.x}px, ${middle.y}px)`,

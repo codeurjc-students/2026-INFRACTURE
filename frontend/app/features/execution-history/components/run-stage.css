@@ -1,0 +1,752 @@
+/* From top to bottom: what stands out, the design at work, one chart to go along the run, and every component
+   in a table. On a wide screen the design takes the height that is left. */
+.run-stage {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  background: var(--ground);
+
+  &.is-full {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    overflow-y: auto;
+  }
+  .is-failed {
+    color: var(--failed-text);
+  }
+}
+.run-stage-main {
+  container: run-stage / inline-size;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-inline-size: 0;
+  padding: 0.75rem 1.25rem 1.25rem;
+
+  & > header {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    align-items: center;
+    margin-inline-start: -0.375rem;
+  }
+}
+.run-headline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.75rem;
+
+  dt {
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--ink-muted);
+  }
+  dd {
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 640;
+    line-height: 24px;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.run-list {
+  max-block-size: 40svh;
+  padding: 0.75rem;
+  overflow-y: auto;
+  border-block-end: 1px solid var(--border);
+
+  h2 {
+    padding: 0.75rem 0.5rem 0.25rem;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--ink-muted);
+  }
+  a {
+    display: grid;
+    grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+    gap: 0.5rem;
+    align-items: center;
+    min-block-size: 2.5rem;
+    padding-inline: 0.5rem;
+    border-radius: 6px;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--ink-muted);
+    text-decoration: none;
+    font-variant-numeric: tabular-nums;
+
+    &:hover {
+      background: var(--surface);
+    }
+    &[aria-current="page"] {
+      background: var(--surface-selected);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--ring);
+    }
+  }
+}
+.run-list-result {
+  display: flex;
+  gap: 0.375rem;
+  align-items: center;
+  min-inline-size: 0;
+}
+
+.run-findings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  min-block-size: 1.25rem;
+  font-size: 14px;
+  line-height: 20px;
+
+  li {
+    display: flex;
+    gap: 0.375rem;
+    align-items: baseline;
+  }
+  svg {
+    translate: 0 2px;
+  }
+  button {
+    text-align: start;
+    text-decoration: underline;
+    text-decoration-color: color-mix(in oklch, currentColor 35%, transparent);
+    text-underline-offset: 3px;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--ring);
+      outline-offset: 2px;
+    }
+  }
+}
+.run-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+
+  button {
+    padding: 0.375rem 0.75rem;
+    border-radius: 6px;
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--ink-muted);
+    cursor: pointer;
+
+    &:hover,
+    &[aria-pressed="true"] {
+      color: var(--ink);
+    }
+    &[aria-pressed="true"] {
+      background: var(--surface-selected);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--ring);
+    }
+  }
+}
+
+.run-board-fit {
+  padding-block-end: 1rem;
+  overflow: auto;
+}
+/* Never so small that the names under the pieces run into each other. The second line of each text leaves
+   first: it is also in the components and in the load. */
+.run-board {
+  --least: calc(var(--width) * 0.34px);
+
+  position: relative;
+  container-type: inline-size;
+  inline-size: max(var(--least), 100%);
+  max-inline-size: max(var(--least), calc(var(--width) * 1.25px));
+  margin: auto;
+  aspect-ratio: var(--width) / var(--height);
+
+  & > svg {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+}
+@container run-stage (width >= 60rem) {
+  .run-board-fit {
+    display: flex;
+    flex: 1 0 18.5rem;
+    container: run-board / size;
+    padding: 0;
+  }
+  .run-board {
+    flex: none;
+    inline-size: max(
+      var(--least),
+      min(100cqi, 100cqb * var(--width) / var(--height))
+    );
+  }
+}
+
+.run-board-node {
+  position: absolute;
+  border-radius: 12px;
+  cursor: pointer;
+
+  & > span {
+    position: absolute;
+    inset: calc(100% - 2.5rem) auto auto 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--ink-muted);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    translate: -50% 0;
+  }
+  &:hover {
+    background: color-mix(in oklch, var(--ink) 4%, transparent);
+  }
+  &[aria-pressed="true"] {
+    outline: 1.5px solid var(--ink-muted);
+    outline-offset: -1.5px;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+}
+.run-board-flow {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.125rem 0.375rem;
+  border-radius: 6px;
+  background: var(--ground);
+  font-size: 12px;
+  line-height: 14px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+  translate: -50% -50%;
+}
+.run-board-extra {
+  --room: calc((100cqi - var(--width) * 0.6px) * 999);
+
+  max-inline-size: clamp(0px, var(--room), 16rem);
+  max-block-size: clamp(0px, var(--room), 1rem);
+  overflow: hidden;
+}
+.run-board :is(strong) {
+  max-inline-size: calc(100cqi * 280 / var(--width));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  font-weight: 620;
+  line-height: 18px;
+  color: var(--ink);
+}
+.run-board .is-failed :is(strong, span) {
+  color: var(--failed-text);
+}
+
+.run-timeline-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.75rem;
+  align-items: center;
+  min-block-size: 2rem;
+  margin-block-end: 0.5rem;
+}
+.run-clock {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+
+  strong {
+    font-weight: 620;
+    color: var(--ink);
+  }
+}
+.run-timeline-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.625rem;
+  margin-inline-start: auto;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink-muted);
+
+  strong {
+    font-weight: 620;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+
+    &:not(.is-failed) {
+      color: var(--ink);
+    }
+  }
+}
+.run-chart {
+  position: relative;
+
+  input {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: ew-resize;
+    touch-action: pan-y;
+  }
+  &:has(:focus-visible) {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+/* The top line is the scale. */
+.run-chart-plot {
+  position: relative;
+  block-size: 4.75rem;
+  border-block: 1px solid var(--border);
+  border-block-start-style: dashed;
+
+  /* Only the moments of the run. */
+  &.is-empty {
+    block-size: 1.5rem;
+    border-block-start-color: transparent;
+  }
+  svg {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+  .is-area {
+    fill: var(--ink);
+    fill-opacity: 0.1;
+  }
+  .is-line {
+    fill: none;
+    stroke: var(--ink);
+    stroke-linejoin: round;
+    stroke-width: 1.75;
+    vector-effect: non-scaling-stroke;
+  }
+  .is-failed {
+    fill: var(--failed-fill);
+  }
+}
+.run-chart-top {
+  position: absolute;
+  inset-block-start: 1px;
+  inset-inline-start: 0;
+  z-index: 1;
+  padding-inline-end: 0.25rem;
+  font-size: 12px;
+  line-height: 14px;
+  color: var(--ink-muted);
+  background: color-mix(in oklch, var(--ground) 75%, transparent);
+}
+.run-chart-cursor,
+.run-chart-failure {
+  position: absolute;
+  inset-block: 0;
+  inline-size: 1.5px;
+  background: var(--ink);
+}
+.run-chart-failure {
+  background: var(--failed-text);
+}
+.run-chart-cursor::after {
+  position: absolute;
+  inset: auto auto -5px 50%;
+  inline-size: 11px;
+  block-size: 11px;
+  border-radius: 50%;
+  background: var(--ink);
+  content: "";
+  translate: -50% 0;
+}
+.run-chart-times {
+  position: relative;
+  block-size: 1rem;
+  margin-block-start: 0.125rem;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+
+  span {
+    position: absolute;
+    translate: -50% 0;
+  }
+  .is-first {
+    translate: 0;
+  }
+  .is-last {
+    translate: -100% 0;
+  }
+}
+/* What failed has a line of its own: it often comes right after the first errors. */
+.run-marks {
+  position: relative;
+  block-size: 1.125rem;
+  margin-block-start: 0.25rem;
+  font-size: 12px;
+  line-height: 16px;
+
+  &:has(.is-failed) {
+    block-size: 2.25rem;
+  }
+  li {
+    position: absolute;
+    padding-inline-start: 0.375rem;
+    border-inline-start: 1.5px solid currentColor;
+    white-space: nowrap;
+  }
+  .is-late {
+    padding-inline: 0 0.375rem;
+    border-inline: 0 solid;
+    border-inline-end-width: 1.5px;
+  }
+  .is-failed {
+    inset-block-start: 1.125rem;
+  }
+}
+@container run-stage (width < 34rem) {
+  .run-chart-times span:nth-child(even) {
+    display: none;
+  }
+}
+
+.run-below-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  align-items: center;
+  margin-block-end: 0.25rem;
+}
+.run-table {
+  inline-size: 100%;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: start;
+  font-variant-numeric: tabular-nums;
+
+  th {
+    font-weight: 400;
+    text-align: start;
+  }
+  thead th {
+    padding: 0.25rem 0.5rem;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--ink-muted);
+    white-space: nowrap;
+  }
+  tbody tr {
+    border-block-start: 1px solid var(--border);
+  }
+  tbody :is(td, th) {
+    padding-block: 0.1875rem;
+    vertical-align: middle;
+  }
+}
+.run-open {
+  display: flex;
+  gap: 0.625rem;
+  align-items: center;
+  max-inline-size: 100%;
+  padding: 0.125rem 0.5rem 0.125rem 0.25rem;
+  border-radius: 6px;
+  font-weight: 620;
+  text-align: start;
+  cursor: pointer;
+
+  & > :first-child {
+    inline-size: 1.75rem;
+    block-size: 1.75rem;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+}
+.run-open-arrow {
+  flex: none;
+  inline-size: 1rem;
+  color: var(--ink-muted);
+}
+.run-status {
+  display: flex;
+  flex: none;
+  gap: 0.25rem;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 400;
+}
+/* A value and what it counts. Pressing it draws it in the chart. */
+.run-figure {
+  display: inline-block;
+  padding: 0.25rem 0.5rem;
+  border-radius: 6px;
+  text-align: start;
+  white-space: nowrap;
+  color: var(--ink-muted);
+
+  strong {
+    font-weight: 520;
+    color: var(--ink);
+  }
+  &.is-main strong {
+    font-weight: 680;
+  }
+  &[aria-pressed="true"] {
+    background: var(--surface-selected);
+    box-shadow: inset 0 0 0 1px var(--connection);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+}
+button.run-figure {
+  cursor: pointer;
+}
+.is-failed :is(strong, span),
+.run-figure.is-failed :is(strong, span) {
+  color: var(--failed-text);
+}
+.run-table td > .text-muted-foreground {
+  display: inline-block;
+  padding: 0.25rem 0.5rem;
+}
+/* The full bar is the limit of the component. */
+.run-meter {
+  display: inline-block;
+  inline-size: clamp(2.25rem, 4cqi, 4rem);
+  block-size: 6px;
+  margin-inline-end: 0.5rem;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--surface-selected);
+  vertical-align: middle;
+
+  & > span {
+    display: block;
+    block-size: 100%;
+    background: var(--ink-muted);
+    transform-origin: left;
+  }
+  &.is-near > span {
+    background: var(--degraded-fill);
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  :is(.run-open, button.run-figure):hover {
+    background: var(--surface-selected);
+  }
+}
+/* The columns stay still while the figures change. */
+@container run-stage (width >= 60rem) {
+  .run-table {
+    table-layout: fixed;
+
+    th:nth-child(1) {
+      inline-size: 19%;
+    }
+    th:nth-child(2) {
+      inline-size: 12%;
+    }
+    th:nth-child(3) {
+      inline-size: 15%;
+    }
+    th:nth-child(4) {
+      inline-size: 10%;
+    }
+    th:nth-child(5) {
+      inline-size: 12%;
+    }
+  }
+}
+/* Without room for the columns, each component is a block with the same answers. */
+@container run-stage (width < 60rem) {
+  .run-table {
+    &,
+    tbody {
+      display: block;
+    }
+    thead {
+      display: none;
+    }
+    tbody tr {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      padding-block: 0.625rem;
+    }
+    tbody th,
+    .is-own {
+      grid-column: 1 / -1;
+    }
+    td[data-label]::before {
+      display: block;
+      padding-inline: 0.5rem;
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--ink-muted);
+      content: attr(data-label);
+    }
+    td:empty {
+      display: none;
+    }
+  }
+}
+
+.run-piece {
+  display: grid;
+  gap: 1.5rem 2.5rem;
+}
+@container run-stage (width >= 60rem) {
+  .run-piece {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) minmax(0, 6fr);
+  }
+  .run-piece .run-events {
+    max-block-size: 22rem;
+    overflow-y: auto;
+  }
+}
+.run-measures button {
+  display: flex;
+  gap: 1.5rem;
+  justify-content: space-between;
+  inline-size: 100%;
+  padding: 0.375rem 0.5rem;
+  border-block-start: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 18px;
+  text-align: start;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+
+  & > span {
+    color: var(--ink-muted);
+  }
+  strong {
+    font-weight: 620;
+    white-space: nowrap;
+  }
+  .is-quiet {
+    font-weight: 400;
+    color: var(--ink-muted);
+  }
+  &:is(:hover, [aria-pressed="true"]) {
+    background: var(--surface-selected);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+}
+.run-operations {
+  inline-size: 100%;
+  font-size: 13px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+
+  th {
+    font-weight: 400;
+    text-align: start;
+    color: var(--ink-muted);
+  }
+  tbody :is(th, td) {
+    padding-block-start: 0.25rem;
+  }
+  td {
+    font-weight: 620;
+  }
+  .is-quiet {
+    font-weight: 400;
+    color: var(--ink-muted);
+  }
+  .is-failed {
+    color: var(--failed-text);
+  }
+}
+
+.run-figures {
+  font-size: 13px;
+  line-height: 18px;
+
+  div {
+    display: flex;
+    gap: 1.5rem;
+    justify-content: space-between;
+    padding-block: 0.375rem;
+    border-block-start: 1px solid var(--border);
+  }
+  dt {
+    flex: none;
+    color: var(--ink-muted);
+  }
+  dd {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+}
+.run-events {
+  margin-inline: -0.5rem;
+
+  button {
+    display: grid;
+    grid-template-columns: 2.75rem minmax(0, 1fr);
+    inline-size: 100%;
+    padding: 0.25rem 0.5rem;
+    border-radius: 6px;
+    font-size: 13px;
+    line-height: 20px;
+    overflow-wrap: anywhere;
+    text-align: start;
+    cursor: pointer;
+
+    &:hover,
+    &[aria-current] {
+      background: var(--surface-selected);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--ring);
+      outline-offset: -2px;
+    }
+  }
+  time {
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Beside the run when there is room, and over it when there is not. */
+@media (width >= 64rem) {
+  .run-stage {
+    flex: 1;
+    flex-direction: row;
+  }
+  .run-stage-main {
+    overflow-y: auto;
+  }
+  .run-list {
+    flex: none;
+    inline-size: 18rem;
+    max-block-size: none;
+    border-block-end: 0;
+    border-inline-end: 1px solid var(--border);
+  }
+}

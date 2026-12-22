@@ -35,9 +35,26 @@ public interface ScenarioMapper {
     @Mapping(target = "position.y", source = "positionY")
     ComponentDTO toDTO(PublicComponent component);
 
-    WorkloadDTO toDTO(Workload workload);
+    // Written by hand: MapStruct would turn a missing position into 0,0.
+    default WorkloadDTO toDTO(Workload workload) {
+        if (workload == null) {
+            return null;
+        }
+        PositionDTO position = workload.positionX() == null
+                ? null
+                : new PositionDTO(workload.positionX(), workload.positionY());
+        return new WorkloadDTO(workload.targetKey(), workload.profile(), workload.parameters(), workload.seed(),
+                position);
+    }
 
-    Workload toWorkload(WorkloadDTO workload);
+    default Workload toWorkload(WorkloadDTO workload) {
+        if (workload == null) {
+            return null;
+        }
+        PositionDTO position = workload.position();
+        return new Workload(workload.targetKey(), workload.profile(), workload.parameters(), workload.seed(),
+                position == null ? null : position.x(), position == null ? null : position.y());
+    }
 
     @Mapping(target = "position.x", source = "positionX")
     @Mapping(target = "position.y", source = "positionY")

@@ -253,38 +253,12 @@
   display: inline-block;
 }
 
-/* The length of a run in history: rows of dots like the globe's, in the colour of its result. */
-.run-track {
-  background: radial-gradient(
-      circle,
-      color-mix(in oklch, var(--foreground) 16%, transparent) 2.6px,
-      transparent 3.1px
-    )
-    0 0 / 8px 8px;
-}
-.run-dots {
-  display: block;
-  block-size: 24px;
-  inline-size: round(up, var(--share), 8px);
-  max-inline-size: 100%;
-  background: radial-gradient(circle, currentColor 2.6px, transparent 3.1px) 0
-    0 / 8px 8px;
-}
-
 /* Requests along a wire of the canvas. They only move while they are being measured, so the motion explains
    the execution (DESIGN.md). */
 @media (prefers-reduced-motion: no-preference) {
   .wire-traffic {
     animation: wire-traffic linear infinite;
   }
-
-  .machine-starting {
-    animation: machine-starting 1.6s ease-in-out infinite;
-  }
-}
-
-.machine-starting {
-  opacity: 0.55;
 }
 
 @keyframes wire-traffic {
@@ -327,5 +301,25 @@
   pre,
   .font-mono {
     font-feature-settings: "zero";
+  }
+}
+
+/* A run is going on. */
+.live-dot {
+  display: inline-block;
+  inline-size: 7px;
+  block-size: 7px;
+  margin-inline-end: 0.4rem;
+  border-radius: 50%;
+  background: var(--healthy-text);
+  vertical-align: 1px;
+
+  @media (prefers-reduced-motion: no-preference) {
+    animation: live-dot 2s ease-in-out infinite;
+  }
+}
+@keyframes live-dot {
+  50% {
+    opacity: 0.35;
   }
 }

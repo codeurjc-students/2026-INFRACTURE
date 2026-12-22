@@ -128,6 +128,22 @@ export function offeredCapabilitiesMap(
   return cache;
 }
 
+// Whether a component offers every capability the load's profile needs, such as HTTP. One whose offer is unknown
+// can still be chosen, as in the backend.
+export function receivesLoad(
+  node: ComponentNode,
+  requires: string[],
+  contractsByType: Map<string, ComponentTypeContractDTO>,
+  capabilitiesByNode?: Map<string, string[] | null>,
+) {
+  const profile = profileOf(node, contractsByType);
+  const offered = capabilitiesByNode?.has(node.id)
+    ? capabilitiesByNode.get(node.id)
+    : (profile?.capabilities ?? []);
+  if (!offered) return profile !== undefined;
+  return requires.every((capability) => offered.includes(capability));
+}
+
 // Why a connection breaks the source's contract, with the backend's wording, or null when it fits.
 // A node whose profile is unknown already has its own issue, so its connections are not judged.
 export function connectionIssue(

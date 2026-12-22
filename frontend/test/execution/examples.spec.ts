@@ -3,12 +3,14 @@ import {
   canvasNode,
   docker,
   experimentResources,
-  inspector,
+  openPiece,
   PASSWORD,
   platformSql,
   post,
   register,
-  status,
+  row,
+  runUntilHealthy,
+  stop,
   suffix,
   test,
 } from "./support";
@@ -110,16 +112,14 @@ test("browses the examples, keeps them and own data through two restarts and run
     await shot("3-own-projects");
     await example("Complete platform").click();
     await example("Balanced task platform").click();
-    await page.getByRole("button", { name: "Run" }).click();
-    await expect(status(page)).toHaveText("Running", { timeout: 240_000 });
+    await runUntilHealthy(page, 240_000);
+    await expect(row(page, "balancer")).toContainText("Healthy");
+    await openPiece(page, "Load");
     await expect(
-      canvasNode(page, "balancer").getByText("Healthy", { exact: true }),
+      page.getByText("Sending traffic", { exact: true }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Load", exact: true }).click();
-    await expect(inspector(page).getByText("Sending traffic")).toBeVisible();
     await shot("4-running");
-    await page.getByRole("button", { name: "Stop" }).click();
-    await expect(status(page)).toHaveText("Completed", { timeout: 120_000 });
+    await stop(page);
     expect(experimentResources()).toEqual([]);
   });
 });

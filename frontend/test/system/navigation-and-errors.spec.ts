@@ -63,9 +63,6 @@ test("connects actor navigation, recovers from 404, 403 and 500 errors, and pres
       page.getByRole("link", { name: "Open your projects" }),
     ).toHaveAttribute("href", "/projects");
     await expect(
-      page.getByRole("link", { name: "Execution history" }),
-    ).toHaveAttribute("href", "/history");
-    await expect(
       page.getByRole("link", { name: "Discover projects" }),
     ).toHaveAttribute("href", "/discover");
     await expect(
@@ -166,11 +163,7 @@ test("supports narrow mobile widths and keyboard navigation across header and sc
     for (const width of [360, 390, 640]) {
       await page.setViewportSize({ width, height: 844 });
       await expectNoHorizontalOverflow(page);
-      for (const name of [
-        "Discover",
-        "Projects",
-        "History",
-      ]) {
+      for (const name of ["Discover", "Projects"]) {
         const link = mainNav.getByRole("link", { name, exact: true });
         await expect(link).toBeVisible();
         await expectInsideViewport(page, link);
@@ -342,30 +335,15 @@ test("supports narrow mobile widths and keyboard navigation across header and sc
       page.getByRole("heading", { level: 1, name: "Mobile Canvas" }),
     ).toBeVisible();
 
-    // 3. Execution history (keyboard select filter updates URL and trigger)
-    await page.goto("/history");
+    // 3. Runs of the scenario
+    const runsLink = page.getByRole("link", { name: "Runs", exact: true });
+    await runsLink.focus();
+    await page.keyboard.press("Enter");
     await expect(
-      page.getByRole("heading", { level: 1, name: "Execution history" }),
+      page.getByRole("heading", { name: "This scenario has not run yet" }),
     ).toBeVisible();
     await expectNoHorizontalOverflow(page);
-    const resultFilter = page.getByRole("combobox", { name: "Result" });
-    await resultFilter.focus();
-    await page.keyboard.press("Enter");
-    const failedOption = page.getByRole("option", { name: "Failed" });
-    await expect(failedOption).toBeVisible();
-    for (let step = 0; step < 5; step++) {
-      const active = await failedOption.evaluate(
-        (el) =>
-          el.hasAttribute("data-highlighted") || document.activeElement === el,
-      );
-      if (active) break;
-      await page.keyboard.press("ArrowDown");
-    }
-    await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/result=FAILED/);
-    await expect(resultFilter).toContainText("Failed");
-    await expectNoHorizontalOverflow(page);
-    await testInfo.attach("mobile-history-390.png", {
+    await testInfo.attach("mobile-runs-390.png", {
       body: await page.screenshot({ fullPage: true }),
       contentType: "image/png",
     });

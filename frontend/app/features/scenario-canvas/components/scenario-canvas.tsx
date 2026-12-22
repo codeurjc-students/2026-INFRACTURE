@@ -2,25 +2,20 @@ import "@xyflow/react/dist/style.css";
 import {
   Background,
   BackgroundVariant,
-  ControlButton,
-  Controls,
-  MiniMap,
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
   type Connection,
   type Edge,
+  type EdgeChange,
   type NodeChange,
 } from "@xyflow/react";
 import {
-  ActivityIcon,
   CheckIcon,
   CircleXIcon,
   HistoryIcon,
-  GaugeIcon,
   InfoIcon,
   LockIcon,
-  MaximizeIcon,
   SaveIcon,
   TriangleAlertIcon,
 } from "lucide-react";
@@ -34,9 +29,8 @@ import {
   type DragEvent,
   type ReactNode,
 } from "react";
-import { Link, useLocation } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { cn } from "cn";
-import Logo from "~/components/logo";
 import Notice, { noticeAction, NoticeAction } from "~/components/notice";
 import { Button, buttonVariants } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
@@ -49,43 +43,34 @@ import type { ScenarioDTO } from "~/features/projects/model/ScenarioDTO";
 import { HttpError } from "~/shared/api/api-fetch";
 import { getGraph, saveGraph } from "../api/graph-service";
 import type { ExecutionDTO } from "../model/ExecutionDTO";
-import { backendReadings, counterReadings } from "../execution-counters";
-import { NODE_WIDTH, readsFromTarget, STAGE_HEIGHT } from "../canvas-pieces";
 import {
-  isSendingTraffic,
-  nodeView,
-  type StatusView,
-} from "../execution-status";
+  NODE_HEIGHT,
+  NODE_WIDTH,
+  readsFromTarget,
+  STAGE_HEIGHT,
+} from "../canvas-pieces";
 import { useExecution } from "../use-execution";
-import {
-  useExecutionMetrics,
-  type ExecutionMetricsSeries,
-} from "../use-execution-metrics";
-import { messagesWaiting, wireRate } from "../wire-traffic";
-import ExecutionActivity from "./execution-activity";
-import ExecutionMetrics, {
-  readPanelOpen,
-  writePanelOpen,
-} from "./execution-metrics";
-import { ExecutionBadge } from "./execution-badge";
 import { RunButton } from "./run-button";
 import {
   BOARD_EXTENT,
   VIEW_EXTENT,
   configurationOf,
-  CRUMB_LINK,
   FLOW_THEME,
-  MAP_FROM,
+  LOAD_ID,
+  loadLabel,
   nodePorts,
   portLabelOf,
   READERS_HANDLE,
-  toTraffic,
+  toLoadEdge,
+  toLoadNode,
+  type CanvasNode,
   useBoardViewport,
 } from "../canvas-view";
 import {
   connectionId,
   connectionIssue,
   offeredCapabilitiesMap,
+  receivesLoad,
 } from "../connections";
 import {
   draftKey,
@@ -106,13 +91,17 @@ import type { ValidationIssueDTO } from "../model/ValidationIssueDTO";
 import type { WorkloadDTO } from "../model/WorkloadDTO";
 import { formatComponentType } from "./component-icon";
 import { DraggedCable } from "./cable";
+import BoardMap, { BoardEdge } from "./board-map";
+import CanvasZoom from "./canvas-zoom";
 import ComponentNode, { type DisplayedNode } from "./component-node";
 import ComponentPalette, { TEMPLATE_MIME } from "./component-palette";
 import IssueList, { type LocatedIssue } from "./issue-list";
+import LoadNodeView from "./load-node";
 import NodeInspector, { type NodeConnection } from "./node-inspector";
+import ScenarioBar from "./scenario-bar";
 import ScenarioDetails from "./scenario-details";
 import WireEdgeView, { type WireEdge } from "./wire-edge";
-import WorkloadInspector from "./workload-inspector";
+import WorkloadInspector, { randomSeed } from "./workload-inspector";
 
 // Only to show "⌘S" or "Ctrl S" in the save button tooltip.
 const isMac =
@@ -131,10 +120,27 @@ const interruptedDoing: Record<
   RUNNING: "running",
   STOPPING: "stopping",
 };
-// Tells React Flow to draw nodes of type "component" with ComponentNode.
+// Tells React Flow what draws each type of node.
 // Defined outside the component so React Flow does not get a new object on every render.
-const nodeTypes = { component: ComponentNode };
+const nodeTypes = { component: ComponentNode, load: LoadNodeView };
 const edgeTypes = { wire: WireEdgeView };
+
+// From this width the inspector floats over the canvas; below it, it goes under it.
+const isWide = () =>
+  window.matchMedia?.("(min-width: 1024px)").matches ?? false;
+const INSPECTOR_ROOM = 356;
+
+// The room to leave around the scenario when framing it, clear of what floats over the canvas.
+const FRAME = { top: 112, right: 48, bottom: 72, left: 48 };
+function framePadding(panelOpen: boolean) {
+  const right = panelOpen && isWide() ? INSPECTOR_ROOM : FRAME.right;
+  return {
+    top: `${FRAME.top}px`,
+    right: `${right}px`,
+    bottom: `${FRAME.bottom}px`,
+    left: `${FRAME.left}px`,
+  } as const;
+}
 
 // Everything the route loaded.
 interface ScenarioCanvasProps {
@@ -265,16 +271,13 @@ function edgeIssue(
   );
 }
 
-// The arrows as they are drawn: in the direction their messages travel, dashed red when they have an error
-// or one of their ends failed, and moving at the rate measured while an experiment runs.
+// The arrows as they are drawn: in the direction their messages travel, and dashed red when they have an error.
 function toDisplayedEdges(
   edges: Edge[],
   nodes: ComponentNodeModel[],
   issues: ValidationIssueDTO[],
   contractsByType: Map<string, ComponentTypeContractDTO>,
   capabilitiesByNode: Map<string, string[] | null>,
-  runtime: Runtime,
-  metrics: ExecutionMetricsSeries | null,
 ): WireEdge[] {
   const byKey = new Map(nodes.map((node) => [node.id, node]));
   return edges.map((edge) => {
@@ -290,12 +293,6 @@ function toDisplayedEdges(
       contractsByType,
       capabilitiesByNode,
     );
-    const failed = [edge.source, edge.target].some(
-      (key) => runtime.get(key)?.view?.tone === "failed",
-    );
-    let broken: "issue" | "failed" | undefined;
-    if (issue) broken = "issue";
-    else if (failed) broken = "failed";
     const reversed = readsFromTarget(source?.data.type, port);
     return {
       ...edge,
@@ -306,10 +303,7 @@ function toDisplayedEdges(
       data: {
         portLabel: label,
         reversed,
-        broken,
-        rate: metrics
-          ? wireRate(edge.source, port, edge.target, metrics)
-          : null,
+        broken: issue !== null,
       },
     };
   });
@@ -351,22 +345,13 @@ function nodeConnections(
 
 // The nodes as they are drawn: each one gets its template name, its issues and its ports.
 // Only for drawing; the state keeps the data as the backend sends it.
-// What the running experiment shows of each node, by node key.
-type Runtime = Map<
-  string,
-  { view: StatusView | null; response: string | null }
->;
-
 function toDisplayed(
   nodes: ComponentNodeModel[],
   edges: Edge[],
   issues: ValidationIssueDTO[],
   templatesByKey: Map<string, ComponentTemplateDTO>,
   contractsByType: Map<string, ComponentTypeContractDTO>,
-  runtime: Runtime,
   workload: WorkloadDTO | null,
-  sending: boolean,
-  metrics: ExecutionMetricsSeries | null,
 ): DisplayedNode[] {
   const byNode = new Map<string, ValidationIssueDTO[]>();
   for (const issue of issues) {
@@ -391,15 +376,13 @@ function toDisplayed(
       outgoingPorts,
       contractsByType,
     );
-    const traffic =
-      workload && workload.targetKey === node.id
-        ? toTraffic(workload, sending)
-        : null;
+    const load =
+      workload?.targetKey === node.id
+        ? `, receives the load at ${loadLabel(workload)}`
+        : "";
     return {
       ...node,
-      ariaLabel: `${node.data.name}, ${templateName}${
-        traffic ? `, receives the load at ${traffic.label}` : ""
-      }`,
+      ariaLabel: `${node.data.name}, ${templateName}${load}`,
       data: {
         ...node.data,
         ...configurationOf(node.data, contractsByType),
@@ -412,12 +395,6 @@ function toDisplayed(
           issue.severity === "ERROR" && issue.field ? [issue.field] : [],
         ),
         ports,
-        runtime: runtime.get(node.id)?.view ?? null,
-        waiting:
-          metrics && node.data.type === "RABBITMQ"
-            ? messagesWaiting(node.id, metrics)
-            : null,
-        traffic,
       },
     };
   });
@@ -469,8 +446,12 @@ function Editor({
   // The graph state lives in the reducer; every change goes through dispatch.
   const [state, dispatch] = useReducer(graphReducer, graph, toCanvasState);
   // React Flow helpers: screen-to-board coordinates and viewport clamping/framing.
-  const { screenToFlowPosition } = useReactFlow();
-  const { minZoom, fitToBoard } = useBoardViewport();
+  const {
+    screenToFlowPosition,
+    flowToScreenPosition,
+    getViewport,
+    setViewport,
+  } = useReactFlow();
   // Screen state that is not part of the graph.
   const area = useRef<HTMLDivElement>(null);
   const inspectorRef = useRef<HTMLElement>(null);
@@ -480,16 +461,13 @@ function Editor({
   const wasPanelOpenRef = useRef(false);
   const [resolving, setResolving] = useState(false);
   const [dragging, setDragging] = useState(false);
-  // What the side panel shows when no node is selected.
-  const [panel, setPanel] = useState<
-    "details" | "issues" | "load" | "activity" | null
-  >(null);
-  // The CPU and memory panel under the canvas: Run opens it and it stays as the person leaves it.
-  const [metricsOpen, setMetricsOpen] = useState(readPanelOpen);
-  function showMetrics(open: boolean) {
-    setMetricsOpen(open);
-    writePanelOpen(open);
-  }
+  // Whether the load and its cable are selected. They are drawn from the scenario's load, so the graph does not
+  // hold it.
+  const [picked, setPicked] = useState({ node: false, cable: false });
+  // What the side panel shows when nothing is selected.
+  const [panel, setPanel] = useState<"details" | "issues" | "load" | null>(
+    null,
+  );
   // Templates by key for palette/display, and contracts by type so disabled templates still work.
   const templatesByKey = useMemo(
     () => new Map(templates.map((template) => [template.key, template])),
@@ -504,6 +482,7 @@ function Editor({
   const projectId = String(project.id);
   const scenarioId = String(scenario.id);
   const location = useLocation();
+  const navigate = useNavigate();
 
   // Unsaved work kept in this browser, per account and scenario.
   const draft = useGraphDraft(
@@ -519,53 +498,18 @@ function Editor({
   }
 
   const experiment = useExecution(projectId, scenarioId, initialExecution);
-  const metricsSeries = useExecutionMetrics(
-    projectId,
-    scenarioId,
-    experiment.execution?.id ?? null,
-    experiment.active,
-  );
   // An experiment holds the scenario from the reservation until its cleanup ends (#86).
   const readOnly = experiment.active;
-  const [dismissedFailure, setDismissedFailure] = useState<number | null>(null);
-  const failure =
-    experiment.execution?.stopCause === "FAILURE" &&
-    experiment.execution.id !== dismissedFailure
-      ? experiment.execution
-      : null;
-  // What each component is doing while the experiment runs. After a failure, the ones that went down keep
-  // saying so until the notice is dismissed.
-  const runtime: Runtime = useMemo(() => {
-    const byKey: Runtime = new Map();
-    if (!experiment.active && !failure) return byKey;
-    for (const component of experiment.execution?.components ?? []) {
-      const view = component.status ? nodeView(component.status) : null;
-      if (experiment.active || view?.tone === "failed") {
-        byKey.set(component.key, { view, response: component.response });
-      }
-    }
-    return byKey;
-  }, [experiment.active, experiment.execution, failure]);
-
-  // A backend restart ended the experiment (#90). Shown while its containers go, then until dismissed.
-  const [dismissedInterruption, setDismissedInterruption] = useState<
-    number | null
-  >(null);
+  // Why the scenario is still held after a backend restart, or while the cleanup does not succeed.
   const interrupted =
-    experiment.execution?.interruptedPhase &&
-    experiment.execution.id !== dismissedInterruption
-      ? experiment.execution
+    experiment.active && experiment.execution?.interruptedPhase
+      ? experiment.execution.interruptedPhase
       : null;
-
-  // Shown until the cleanup succeeds; a new Stop clears the count while the backend tries again.
   const failedCleanup =
     experiment.active && (experiment.execution?.cleanupFailures ?? 0) > 0
       ? experiment.execution
       : null;
 
-  const sending = isSendingTraffic(experiment.execution);
-  // Readings only move the canvas while the experiment that takes them is alive.
-  const liveMetrics = experiment.active ? metricsSeries : null;
   const displayed = useMemo(
     () =>
       toDisplayed(
@@ -574,10 +518,7 @@ function Editor({
         state.issues,
         templatesByKey,
         contractsByType,
-        runtime,
         state.workload,
-        sending,
-        liveMetrics,
       ),
     [
       state.nodes,
@@ -585,10 +526,7 @@ function Editor({
       state.issues,
       templatesByKey,
       contractsByType,
-      runtime,
       state.workload,
-      sending,
-      liveMetrics?.samples,
     ],
   );
   const capabilitiesByNode = useMemo(
@@ -603,8 +541,6 @@ function Editor({
         state.issues,
         contractsByType,
         capabilitiesByNode,
-        runtime,
-        liveMetrics,
       ),
     [
       state.edges,
@@ -612,9 +548,34 @@ function Editor({
       state.issues,
       contractsByType,
       capabilitiesByNode,
-      runtime,
-      liveMetrics?.samples,
     ],
+  );
+
+  const drawnNodes: CanvasNode[] = useMemo(
+    () =>
+      state.workload
+        ? [
+            ...displayed,
+            {
+              ...toLoadNode(state.workload, displayed, state.issues),
+              selected: picked.node,
+            },
+          ]
+        : displayed,
+    [state.workload, displayed, state.issues, picked.node],
+  );
+  const drawnEdges = useMemo(
+    () =>
+      state.workload
+        ? [
+            ...displayedEdges,
+            ...toLoadEdge(state.workload, displayed).map((edge) => ({
+              ...edge,
+              selected: picked.cable,
+            })),
+          ]
+        : displayedEdges,
+    [state.workload, displayedEdges, displayed, picked.cable],
   );
 
   // Where an arrow may be dropped: on another node that offers what the port accepts,
@@ -622,6 +583,21 @@ function Editor({
   function canConnect(connection: Connection | Edge) {
     const source = state.nodes.find((node) => node.id === connection.source);
     const target = state.nodes.find((node) => node.id === connection.target);
+    if (connection.source === LOAD_ID) {
+      const profile = workloadProfiles.find(
+        ({ name }) => name === state.workload?.profile,
+      );
+      return (
+        target !== undefined &&
+        target.id !== state.workload?.targetKey &&
+        receivesLoad(
+          target,
+          profile?.requires ?? [],
+          contractsByType,
+          capabilitiesByNode,
+        )
+      );
+    }
     const port = connection.sourceHandle;
     if (!source || !target || !port || source === target) return false;
     const id = connectionId({
@@ -643,25 +619,12 @@ function Editor({
 
   // The side panel shows the selected node, the scenario details, the issues or the load.
   const selected = state.nodes.find((node) => node.selected);
-  const selectedId = selected?.id ?? null;
-  const selectedMetricComponent = useMemo(
-    () =>
-      selectedId
-        ? metricsSeries.metrics?.components.find(
-            (component) => component.key === selectedId,
-          )
-        : undefined,
-    [selectedId, metricsSeries.metrics],
-  );
-  const selectedCounters = useMemo(
-    () => counterReadings(selectedMetricComponent, metricsSeries.samples),
-    [selectedMetricComponent, metricsSeries.samples],
-  );
-  const selectedBackends = useMemo(
-    () => backendReadings(selectedMetricComponent, metricsSeries.samples),
-    [selectedMetricComponent, metricsSeries.samples],
-  );
-  const panelOpen = Boolean(selected) || panel !== null;
+  const loadSelected = !selected && picked.node && state.workload !== null;
+  // Without a load, its panel explains what it is for.
+  const loadOpen = loadSelected || (!selected && panel === "load");
+  const panelOpen = Boolean(selected) || loadSelected || panel !== null;
+  const padding = useMemo(() => framePadding(panelOpen), [panelOpen]);
+  const { minZoom, centreOn, fitToBoard } = useBoardViewport(padding);
   const errorCount = state.issues.filter(
     (issue) => issue.severity === "ERROR",
   ).length;
@@ -673,6 +636,9 @@ function Editor({
       returnFocusRef.current = null;
     }
   }, [selected]);
+  useEffect(() => {
+    if (loadSelected) setPanel(null);
+  }, [loadSelected]);
 
   // Move focus into the side panel only when opened from a header button and without stealing
   // focus from an auto-focused field (such as ScenarioDetails). On close or node deletion,
@@ -714,14 +680,15 @@ function Editor({
         aside?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
       }
     }
-  }, [panelOpen, panel]);
+  }, [panelOpen, panel, loadOpen]);
 
   // Opens the details or the issues in the side panel, or closes them when already open.
   function togglePanel(
-    next: "details" | "issues" | "load" | "activity",
+    next: "details" | "issues" | "load",
     trigger?: HTMLElement | null,
   ) {
-    const closing = panel === next && !selected;
+    const closing =
+      next === "load" ? loadOpen : panel === next && !selected && !loadSelected;
     if (closing) {
       closeInspector();
       return;
@@ -732,35 +699,44 @@ function Editor({
       returnFocusRef.current = document.activeElement;
     }
     focusInspectorOnOpenRef.current = true;
-    if (selected) select(null);
+    if (next === "load" && state.workload) {
+      select(LOAD_ID);
+      return;
+    }
+    select(null);
     setPanel(next);
   }
 
   // Closes any open inspector panel (via Escape or Close button) and restores focus safely.
   function closeInspector() {
-    if (selected) {
+    const pressed = selected?.id ?? (loadSelected ? LOAD_ID : null);
+    if (pressed) {
       const nodeEl = area.current?.querySelector<HTMLElement>(
-        `.react-flow__node[data-id="${CSS.escape(selected.id)}"]`,
+        `.react-flow__node[data-id="${CSS.escape(pressed)}"]`,
       );
       returnFocusRef.current = nodeEl ?? null;
     }
     restoreFocusOnCloseRef.current = true;
     focusInspectorOnOpenRef.current = false;
-    if (selected) select(null);
+    select(null);
     setPanel(null);
   }
 
   // Ensures deleting the inspected component restores focus to the canvas rather than document.body.
   function dispatchFromInspector(action: Parameters<typeof dispatch>[0]) {
-    if (action.type === "removed") {
+    if (action.type === "removed" || action.type === "workloadRemoved") {
       returnFocusRef.current = null;
       restoreFocusOnCloseRef.current = true;
+    }
+    if (action.type === "workloadRemoved") {
+      setPicked({ node: false, cable: false });
     }
     dispatch(action);
   }
 
   // Selects one node, or none with null, the same way a click on the canvas does.
   function select(key: string | null) {
+    setPicked({ node: key === LOAD_ID, cable: false });
     dispatch({
       type: "nodesChanged",
       changes: state.nodes.map((node) => ({
@@ -774,35 +750,166 @@ function Editor({
   // Picking an issue selects its node and centres the view on it.
   function locate(key: string) {
     select(key);
-    void fitToBoard({ nodes: [{ id: key }], padding: "24px" });
+    void fitToBoard({ nodes: [{ id: key }], padding: framePadding(true) });
   }
 
-  // Adds a node from a template: in the middle of the canvas, or where it was dropped.
-  function add(
-    template: ComponentTemplateDTO,
-    point?: { x: number; y: number },
-  ) {
+  // Moves the view until a piece is clear of the edges and of the inspector, which floats over the canvas.
+  function uncover({ x, y }: { x: number; y: number }) {
+    const stage = area.current?.getBoundingClientRect();
+    if (!stage) return;
+    const start = flowToScreenPosition({ x, y });
+    const end = flowToScreenPosition({
+      x: x + NODE_WIDTH,
+      y: y + NODE_HEIGHT,
+    });
+    const right = stage.right - (isWide() ? INSPECTOR_ROOM : 0);
+    const hidden = {
+      x: Math.max(0, end.x - right) || Math.min(0, start.x - stage.left),
+      y:
+        Math.max(0, end.y - stage.bottom + FRAME.left) ||
+        Math.min(0, start.y - stage.top - FRAME.top),
+    };
+    if (!hidden.x && !hidden.y) return;
+    const viewport = getViewport();
+    void setViewport(
+      {
+        ...viewport,
+        x: viewport.x - hidden.x,
+        y: viewport.y - hidden.y,
+      },
+      {
+        duration: window.matchMedia?.("(prefers-reduced-motion: reduce)")
+          .matches
+          ? 0
+          : 200,
+      },
+    );
+  }
+
+  // A new piece takes the nearest free place, which can be out of sight.
+  const addedKey = useRef<string | null>(null);
+  const addedPlace =
+    addedKey.current === LOAD_ID
+      ? state.workload?.position
+      : state.nodes.find(({ id }) => id === addedKey.current)?.position;
+  useEffect(() => {
+    if (!addedKey.current || !addedPlace) return;
+    addedKey.current = null;
+    uncover(addedPlace);
+  });
+
+  // React Flow reports what happens to every piece. The load is not a component, so its changes go to the
+  // scenario's load. While read-only only selecting and measuring go through, so a piece can still be inspected.
+  function changeNodes(changes: NodeChange<CanvasNode>[]) {
+    const allowed = readOnly
+      ? changes.filter(({ type }) => type === "select" || type === "dimensions")
+      : changes;
+    const ofLoad = (change: NodeChange<CanvasNode>) =>
+      "id" in change && change.id === LOAD_ID;
+    for (const change of allowed.filter(ofLoad)) {
+      if (change.type === "select") {
+        setPicked((current) => ({ ...current, node: change.selected }));
+      } else if (change.type === "position" && change.position) {
+        dispatch({ type: "workloadMoved", position: change.position });
+      } else if (change.type === "remove") {
+        setPicked({ node: false, cable: false });
+        dispatch({ type: "workloadRemoved" });
+      }
+    }
+    const rest = allowed.filter((change) => !ofLoad(change));
+    if (rest.length > 0) {
+      dispatch({
+        type: "nodesChanged",
+        changes: rest as NodeChange<ComponentNodeModel>[],
+      });
+    }
+  }
+
+  // The same for the cables: removing the load's leaves it without a target.
+  function changeEdges(changes: EdgeChange<WireEdge>[]) {
+    const allowed = readOnly
+      ? changes.filter(({ type }) => type === "select")
+      : changes;
+    const ofLoad = (change: EdgeChange<WireEdge>) =>
+      "id" in change && change.id === LOAD_ID;
+    for (const change of allowed.filter(ofLoad)) {
+      if (change.type === "select") {
+        setPicked((current) => ({ ...current, cable: change.selected }));
+      } else if (change.type === "remove") {
+        setPicked((current) => ({ ...current, cable: false }));
+        dispatch({ type: "workloadTargetChanged", targetKey: null });
+      }
+    }
+    const rest = allowed.filter((change) => !ofLoad(change));
+    if (rest.length > 0) dispatch({ type: "edgesChanged", changes: rest });
+  }
+
+  function connect({ source, sourceHandle, target }: Connection) {
+    if (readOnly) return;
+    if (source === LOAD_ID) {
+      dispatch({ type: "workloadTargetChanged", targetKey: target });
+      return;
+    }
+    dispatch({
+      type: "connected",
+      connection: {
+        sourceKey: source,
+        port: sourceHandle ?? "",
+        targetKey: target,
+      },
+    });
+  }
+
+  // Where a new piece goes: in the middle of the canvas, or where it was dropped.
+  function boardPoint(point?: { x: number; y: number }) {
     const rect = area.current!.getBoundingClientRect();
-    const position = screenToFlowPosition(
+    const { x, y } = screenToFlowPosition(
       point ?? {
         x: rect.left + rect.width / 2 - NODE_WIDTH / 2,
         y: rect.top + rect.height / 2 - STAGE_HEIGHT / 2,
       },
     );
+    return { x: Math.round(x), y: Math.round(y) };
+  }
+
+  function add(
+    template: ComponentTemplateDTO,
+    point?: { x: number; y: number },
+  ) {
+    setPicked({ node: false, cable: false });
+    addedKey.current = crypto.randomUUID();
     dispatch({
       type: "added",
-      key: crypto.randomUUID(),
+      key: addedKey.current,
       template,
-      position: { x: Math.round(position.x), y: Math.round(position.y) },
+      position: boardPoint(point),
     });
+  }
+
+  // The load is added like a component: it starts selected, so its panel opens to choose who receives it.
+  function addLoad(point?: { x: number; y: number }) {
+    const [profile] = workloadProfiles;
+    if (!profile || readOnly || state.workload) return;
+    addedKey.current = LOAD_ID;
+    dispatch({
+      type: "workloadAdded",
+      profile,
+      seed: randomSeed(profile.seed.max),
+      position: boardPoint(point),
+    });
+    select(LOAD_ID);
   }
 
   // A template dropped from the component list: the list put its key in the drag data.
   function drop(event: DragEvent) {
-    const template = templatesByKey.get(
-      event.dataTransfer.getData(TEMPLATE_MIME),
-    );
+    const key = event.dataTransfer.getData(TEMPLATE_MIME);
+    const template = templatesByKey.get(key);
     setDragging(false);
+    if (key === LOAD_ID) {
+      event.preventDefault();
+      addLoad({ x: event.clientX, y: event.clientY });
+      return;
+    }
     if (!template || full || readOnly) return;
     event.preventDefault();
     add(template, { x: event.clientX, y: event.clientY });
@@ -874,7 +981,8 @@ function Editor({
       revision = saved.revision;
     }
     const error = await experiment.run(revision);
-    if (!error) showMetrics(true);
+    if (!error)
+      void navigate(`/projects/${projectId}/scenarios/${scenarioId}/live`);
     if (!(error instanceof HttpError) || error.status !== 409) return;
     if (await reservedElsewhere()) return;
     // Another tab saved a newer revision. This tab shows it and never runs it without a new click.
@@ -947,44 +1055,14 @@ function Editor({
   return (
     <div className="flex min-h-svh flex-col bg-background lg:h-svh">
       {/* Top bar: logo, breadcrumb, issues, details and save. */}
-      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-2 py-2 sm:h-14 sm:flex-nowrap sm:gap-3 sm:px-3 sm:py-0">
-        <Link
-          to="/"
-          aria-label="Infracture home"
-          className="grid size-9 shrink-0 place-items-center rounded-md text-foreground active:scale-[0.96] pointer-fine:hover:bg-accent motion-safe:transition-[background-color,scale] motion-safe:duration-150"
-        >
-          <Logo part="mark" className="h-[18px] w-auto" />
-        </Link>
-        <nav
-          aria-label="Breadcrumb"
-          className="flex min-w-0 flex-1 items-center gap-3 max-sm:basis-40"
-        >
-          <ol className="flex min-w-0 items-center gap-1.5 text-sm max-sm:flex-col max-sm:items-start max-sm:gap-0">
-            <li className="max-w-full min-w-12 truncate text-muted-foreground max-sm:text-xs">
-              <Link to={`/projects/${project.id}`} className={CRUMB_LINK}>
-                {project.name}
-              </Link>
-            </li>
-            <li
-              aria-hidden="true"
-              className="text-muted-foreground/60 max-sm:hidden"
-            >
-              /
-            </li>
-            <li
-              aria-current="page"
-              className="flex max-w-full min-w-0 shrink-[0.1] items-center gap-0.5"
-            >
-              <h1
-                title={scenario.name}
-                className="truncate font-display text-[15px] leading-5 font-semibold"
-              >
-                {scenario.name}
-              </h1>
-              {switcher}
-            </li>
-          </ol>
-          {readOnly && (
+      <ScenarioBar
+        project={project}
+        scenario={scenario}
+        switcher={switcher}
+        view="design"
+        live={experiment.active}
+        note={
+          readOnly && (
             <p
               title="Stop the experiment to edit the scenario"
               className="enter-soft flex shrink-0 items-center gap-1.5 type-small text-muted-foreground"
@@ -992,8 +1070,9 @@ function Editor({
               <LockIcon aria-hidden="true" className="size-3.5" />
               Read-only
             </p>
-          )}
-        </nav>
+          )
+        }
+      >
         <div className="ml-auto flex flex-wrap items-center gap-1.5 sm:flex-nowrap sm:gap-2">
           {state.issues.length > 0 && (
             <Button
@@ -1028,18 +1107,6 @@ function Editor({
           <Button
             type="button"
             variant="ghost"
-            aria-pressed={panel === "load" && !selected}
-            onClick={(event) => togglePanel("load", event.currentTarget)}
-            aria-label="Load"
-            title="Scenario load"
-            size="icon"
-            className="text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground dark:aria-pressed:bg-accent"
-          >
-            <GaugeIcon />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
             aria-pressed={panel === "details" && !selected}
             onClick={(event) => togglePanel("details", event.currentTarget)}
             aria-label="Details"
@@ -1049,26 +1116,10 @@ function Editor({
           >
             <InfoIcon />
           </Button>
-          {experiment.execution && (
-            <Button
-              type="button"
-              variant="ghost"
-              aria-pressed={panel === "activity" && !selected}
-              onClick={(event) => togglePanel("activity", event.currentTarget)}
-              aria-label="Activity"
-              title="What happened in the experiment"
-              size="icon"
-              className="text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground dark:aria-pressed:bg-accent"
-            >
-              <ActivityIcon />
-            </Button>
-          )}
-          {experiment.execution && (
-            <ExecutionBadge execution={experiment.execution} />
-          )}
           <SaveStatus state={state} />
           <Button
             type="button"
+            variant={state.dirty ? "default" : "ghost"}
             onClick={() => save()}
             disabled={!canSave}
             aria-keyshortcuts="Meta+S Control+S"
@@ -1088,285 +1139,215 @@ function Editor({
             onStop={experiment.stop}
           />
         </div>
-      </header>
+      </ScenarioBar>
 
-      <div
-        className={`grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] max-lg:content-start lg:grid-rows-[auto_minmax(0,1fr)_auto] ${
-          panelOpen
-            ? "lg:grid-cols-[15rem_minmax(0,1fr)_20rem]"
-            : "lg:grid-cols-[15rem_minmax(0,1fr)]"
-        }`}
-      >
-        {/* Under the top bar: what needs attention. It pushes the canvas down instead of covering it. */}
-        <div className="min-w-0 lg:col-start-2 lg:row-start-1">
-          {pendingDraft && (
-            <CanvasNotice
-              icon={HistoryIcon}
-              tone="quiet"
-              title="You have unsaved changes from earlier"
-              detail={draftDescription(pendingDraft, state.revision)}
-              actions={
-                <>
-                  <NoticeAction onClick={restoreDraft} disabled={readOnly}>
-                    Restore
-                  </NoticeAction>
-                  <NoticeAction onClick={draft.discard}>Discard</NoticeAction>
-                </>
-              }
-            />
-          )}
-          {state.status === "expired" && (
-            <CanvasNotice
-              title="Your session has expired"
-              detail="Your changes are kept in this browser."
-              actions={
-                <Link
-                  to={`/login?${new URLSearchParams({ redirectTo: location.pathname })}`}
-                  className={cn(
-                    buttonVariants({ variant: "link" }),
-                    noticeAction,
-                  )}
+      {/* Under the top bar: what needs attention. It pushes the canvas down instead of covering it. */}
+      <div className="shrink-0">
+        {pendingDraft && (
+          <CanvasNotice
+            icon={HistoryIcon}
+            tone="quiet"
+            title="You have unsaved changes from earlier"
+            detail={draftDescription(pendingDraft, state.revision)}
+            actions={
+              <>
+                <NoticeAction onClick={restoreDraft} disabled={readOnly}>
+                  Restore
+                </NoticeAction>
+                <NoticeAction onClick={draft.discard}>Discard</NoticeAction>
+              </>
+            }
+          />
+        )}
+        {state.status === "expired" && (
+          <CanvasNotice
+            title="Your session has expired"
+            detail="Your changes are kept in this browser."
+            actions={
+              <Link
+                to={`/login?${new URLSearchParams({ redirectTo: location.pathname })}`}
+                className={cn(
+                  buttonVariants({ variant: "link" }),
+                  noticeAction,
+                )}
+              >
+                Sign in again
+              </Link>
+            }
+          />
+        )}
+        {interrupted && (
+          <CanvasNotice
+            tone="quiet"
+            title={`The backend restarted while this experiment was ${interruptedDoing[interrupted]}`}
+            detail="Its containers are being removed. Run unlocks when that ends."
+          />
+        )}
+        {failedCleanup && (
+          <CanvasNotice
+            icon={CircleXIcon}
+            title={
+              failedCleanup.cleanupRetryNeeded
+                ? "The cleanup could not finish"
+                : "The cleanup failed, trying again"
+            }
+            detail={
+              <>
+                {failedCleanup.cleanupError}{" "}
+                {failedCleanup.cleanupRetryNeeded &&
+                  "Fix the cause in Docker and press Retry cleanup."}
+              </>
+            }
+          />
+        )}
+        {experiment.error && (
+          <CanvasNotice
+            title={
+              experiment.active
+                ? "Could not stop the experiment"
+                : "Could not run the scenario"
+            }
+            detail={experiment.error}
+            onDismiss={experiment.dismissError}
+          />
+        )}
+        {state.status === "failed" && (
+          <CanvasNotice
+            title="Could not save the graph"
+            detail={`${state.error} Your changes are still here.`}
+          />
+        )}
+        {state.status === "conflict" && (
+          <CanvasNotice
+            title="This scenario was saved somewhere else"
+            detail="Your changes are still here."
+            actions={
+              <>
+                <NoticeAction
+                  disabled={resolving}
+                  onClick={() => resolve(false)}
                 >
-                  Sign in again
-                </Link>
-              }
-            />
-          )}
-          {failure && (
-            <CanvasNotice
-              icon={CircleXIcon}
-              title="The experiment failed"
-              detail={failure.failureReason ?? "The backend did not say why."}
-              onDismiss={() => setDismissedFailure(failure.id)}
-            />
-          )}
-          {interrupted?.interruptedPhase && (
-            <CanvasNotice
-              tone="quiet"
-              title={`The backend restarted while this experiment was ${interruptedDoing[interrupted.interruptedPhase]}`}
-              detail={
-                experiment.active
-                  ? "Its containers are being removed. Run unlocks when that ends."
-                  : "It was not resumed. Run starts a new experiment."
-              }
-              onDismiss={
-                experiment.active
-                  ? undefined
-                  : () => setDismissedInterruption(interrupted.id)
-              }
-            />
-          )}
-          {failedCleanup && (
-            <CanvasNotice
-              icon={CircleXIcon}
-              title={
-                failedCleanup.cleanupRetryNeeded
-                  ? "The cleanup could not finish"
-                  : "The cleanup failed, trying again"
-              }
-              detail={
-                <>
-                  {failedCleanup.cleanupError}{" "}
-                  {failedCleanup.cleanupRetryNeeded &&
-                    "Fix the cause in Docker and press Retry cleanup."}
-                </>
-              }
-            />
-          )}
-          {experiment.error && (
-            <CanvasNotice
-              title={
-                experiment.active
-                  ? "Could not stop the experiment"
-                  : "Could not run the scenario"
-              }
-              detail={experiment.error}
-              onDismiss={experiment.dismissError}
-            />
-          )}
-          {state.status === "failed" && (
-            <CanvasNotice
-              title="Could not save the graph"
-              detail={`${state.error} Your changes are still here.`}
-            />
-          )}
-          {state.status === "conflict" && (
-            <CanvasNotice
-              title="This scenario was saved somewhere else"
-              detail="Your changes are still here."
-              actions={
-                <>
-                  <NoticeAction
-                    disabled={resolving}
-                    onClick={() => resolve(false)}
-                  >
-                    Load that version
-                  </NoticeAction>
-                  <NoticeAction
-                    disabled={resolving}
-                    onClick={() => resolve(true)}
-                  >
-                    Save mine over it
-                  </NoticeAction>
-                </>
-              }
-            />
-          )}
-        </div>
+                  Load that version
+                </NoticeAction>
+                <NoticeAction
+                  disabled={resolving}
+                  onClick={() => resolve(true)}
+                >
+                  Save mine over it
+                </NoticeAction>
+              </>
+            }
+          />
+        )}
+      </div>
 
-        {/* Left: the component list. */}
-        <aside className="flex min-h-0 flex-col border-b lg:col-start-1 lg:row-span-3 lg:row-start-1 lg:border-r lg:border-b-0">
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div className="relative flex min-h-0 flex-col max-lg:h-[70svh] lg:flex-1">
+          {/* The canvas takes all the room. The wrapper receives templates dragged from the list. */}
+          <div
+            ref={area}
+            tabIndex={-1}
+            onDragOver={(event) => {
+              if (
+                !readOnly &&
+                event.dataTransfer.types.includes(TEMPLATE_MIME)
+              ) {
+                event.preventDefault();
+                event.dataTransfer.dropEffect = "copy";
+                if (!dragging) setDragging(true);
+              }
+            }}
+            onDragLeave={(event) => {
+              if (
+                !event.currentTarget.contains(
+                  event.relatedTarget as Node | null,
+                )
+              ) {
+                setDragging(false);
+              }
+            }}
+            onDrop={drop}
+            className="relative min-h-0 flex-1 outline-none"
+          >
+            {/* Controlled React Flow: it reports moves, selections and deletions through onNodesChange,
+              and the reducer decides. The extents and zoom limits keep everything on the board. */}
+            <ReactFlow
+              nodes={drawnNodes}
+              edges={drawnEdges}
+              nodeTypes={nodeTypes}
+              edgeTypes={edgeTypes}
+              onNodeClick={(_, node) => uncover(node.position)}
+              onNodesChange={changeNodes}
+              onEdgesChange={changeEdges}
+              nodesDraggable={!readOnly}
+              nodesConnectable={!readOnly}
+              onConnect={connect}
+              isValidConnection={canConnect}
+              connectionLineComponent={DraggedCable}
+              deleteKeyCode={readOnly ? null : ["Backspace", "Delete"]}
+              nodeExtent={BOARD_EXTENT}
+              translateExtent={VIEW_EXTENT}
+              minZoom={minZoom}
+              maxZoom={1.5}
+              attributionPosition="bottom-right"
+              onInit={() => fitToBoard()}
+              style={FLOW_THEME}
+              aria-label="Scenario graph"
+            >
+              <Background
+                variant={BackgroundVariant.Dots}
+                gap={32}
+                size={1.5}
+              />
+              <CanvasZoom onFit={() => void fitToBoard()} />
+              <BoardEdge />
+              <BoardMap
+                nodes={drawnNodes}
+                onMove={centreOn}
+                className="mb-16!"
+              />
+            </ReactFlow>
+
+            {/* Overlays: drop zone and empty state. */}
+            {dragging && (
+              <div className="pointer-events-none absolute inset-2 grid place-items-center rounded-xl border-2 border-dashed border-foreground/35 bg-foreground/[0.03]">
+                <p className="rounded-md bg-card px-3 py-1.5 text-sm font-medium">
+                  Drop to add it here
+                </p>
+              </div>
+            )}
+
+            {drawnNodes.length === 0 && !dragging && (
+              <div className="pointer-events-none absolute inset-0 grid place-items-center p-6">
+                <div className="flex max-w-80 flex-col items-center gap-1.5 rounded-xl border border-dashed border-input bg-background/80 px-6 py-5 text-center">
+                  <h2 className="text-sm font-semibold">No components yet</h2>
+                  <p className="type-small text-muted-foreground">
+                    Click a piece above, or drag it here.
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+
           <ComponentPalette
             templates={templates}
             count={state.nodes.length}
             readOnly={readOnly}
+            loadAdded={state.workload !== null}
+            loadOpen={loadOpen}
             onAdd={(template) => add(template)}
+            onLoad={(trigger) =>
+              state.workload || readOnly || workloadProfiles.length === 0
+                ? togglePanel("load", trigger)
+                : addLoad()
+            }
+            className={
+              panelOpen ? "lg:max-[1360px]:right-[21.5rem]" : undefined
+            }
           />
-        </aside>
-
-        {/* Centre: the canvas. The wrapper receives templates dragged from the list. */}
-        <div
-          ref={area}
-          tabIndex={-1}
-          onDragOver={(event) => {
-            if (!readOnly && event.dataTransfer.types.includes(TEMPLATE_MIME)) {
-              event.preventDefault();
-              event.dataTransfer.dropEffect = "copy";
-              if (!dragging) setDragging(true);
-            }
-          }}
-          onDragLeave={(event) => {
-            if (
-              !event.currentTarget.contains(event.relatedTarget as Node | null)
-            ) {
-              setDragging(false);
-            }
-          }}
-          onDrop={drop}
-          className="relative min-h-0 outline-none max-lg:h-[60svh] lg:col-start-2 lg:row-start-2"
-        >
-          {/* Controlled React Flow: it reports moves, selections and deletions through onNodesChange,
-              and the reducer decides. The extents and zoom limits keep everything on the board. */}
-          <ReactFlow
-            nodes={displayed}
-            edges={displayedEdges}
-            nodeTypes={nodeTypes}
-            edgeTypes={edgeTypes}
-            // While read-only only selecting and measuring go through, so a node can still be inspected.
-            onNodesChange={(changes) =>
-              dispatch({
-                type: "nodesChanged",
-                changes: (readOnly
-                  ? changes.filter(
-                      (change) =>
-                        change.type === "select" ||
-                        change.type === "dimensions",
-                    )
-                  : changes) as NodeChange<ComponentNodeModel>[],
-              })
-            }
-            onEdgesChange={(changes) =>
-              dispatch({
-                type: "edgesChanged",
-                changes: readOnly
-                  ? changes.filter((change) => change.type === "select")
-                  : changes,
-              })
-            }
-            nodesDraggable={!readOnly}
-            nodesConnectable={!readOnly}
-            onConnect={(connection) =>
-              !readOnly &&
-              dispatch({
-                type: "connected",
-                connection: {
-                  sourceKey: connection.source,
-                  port: connection.sourceHandle ?? "",
-                  targetKey: connection.target,
-                },
-              })
-            }
-            isValidConnection={canConnect}
-            connectionLineComponent={DraggedCable}
-            deleteKeyCode={readOnly ? null : ["Backspace", "Delete"]}
-            nodeExtent={BOARD_EXTENT}
-            translateExtent={VIEW_EXTENT}
-            minZoom={minZoom}
-            maxZoom={1.5}
-            attributionPosition="top-right"
-            onInit={() => fitToBoard()}
-            style={FLOW_THEME}
-            aria-label="Scenario graph"
-          >
-            <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} />
-            <Controls
-              showInteractive={false}
-              showFitView={false}
-              position="bottom-left"
-            >
-              <ControlButton
-                onClick={() => fitToBoard()}
-                title="Fit view"
-                aria-label="Fit view"
-              >
-                <MaximizeIcon style={{ fill: "none" }} />
-              </ControlButton>
-            </Controls>
-            {state.nodes.length > MAP_FROM && (
-              <MiniMap
-                pannable
-                zoomable
-                position="bottom-right"
-                ariaLabel="Mini map"
-                style={{ width: 120, height: 80 }}
-                nodeBorderRadius={12}
-                nodeColor={(node) => {
-                  const { errorCount, warningCount } = (node as DisplayedNode)
-                    .data;
-                  if (errorCount > 0) return "var(--failed-fill)";
-                  return warningCount > 0
-                    ? "var(--degraded-fill)"
-                    : "var(--connection)";
-                }}
-                className="rounded-lg border max-sm:hidden"
-              />
-            )}
-          </ReactFlow>
-
-          {/* Overlays: drop zone and empty state. */}
-          {dragging && (
-            <div className="pointer-events-none absolute inset-2 grid place-items-center rounded-xl border-2 border-dashed border-foreground/35 bg-foreground/[0.03]">
-              <p className="rounded-md bg-card px-3 py-1.5 text-sm font-medium">
-                Drop to add it here
-              </p>
-            </div>
-          )}
-
-          {state.nodes.length === 0 && !dragging && (
-            <div className="pointer-events-none absolute inset-0 grid place-items-center p-6">
-              <div className="flex max-w-80 flex-col items-center gap-1.5 rounded-xl border border-dashed border-input bg-background/80 px-6 py-5 text-center">
-                <h2 className="text-sm font-semibold">No components yet</h2>
-                <p className="type-small text-muted-foreground">
-                  Click a component in the list, or drag it here.
-                </p>
-              </div>
-            </div>
-          )}
         </div>
 
-        {/* Under the canvas: the CPU and memory of the latest execution, in view while it runs. */}
-        {experiment.execution && (
-          <div className="min-w-0 lg:col-start-2 lg:row-start-3">
-            <ExecutionMetrics
-              execution={experiment.execution}
-              series={metricsSeries}
-              open={metricsOpen}
-              onOpenChange={showMetrics}
-            />
-          </div>
-        )}
-
-        {/* Right: the selected node's configuration, the issues, the scenario details or the load. */}
+        {/* Floating on the right: the selected node's configuration, the issues, the details or the load. */}
         {panelOpen && (
           <aside
             ref={inspectorRef}
@@ -1383,7 +1364,7 @@ function Editor({
               event.preventDefault();
               closeInspector();
             }}
-            className="min-h-0 overflow-y-auto border-t p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 lg:col-start-3 lg:row-span-3 lg:row-start-1 lg:border-t-0 lg:border-l lg:p-5"
+            className="nokey min-h-0 overflow-y-auto border-t p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 lg:absolute lg:top-3 lg:right-3 lg:max-h-[calc(100%-2.25rem)] lg:w-80 lg:rounded-xl lg:border lg:bg-card lg:shadow-lg lg:shadow-black/25"
           >
             {selected && (
               <NodeInspector
@@ -1404,25 +1385,23 @@ function Editor({
                   contractsByType,
                   capabilitiesByNode,
                 )}
-                runtime={runtime.get(selected.id)?.view ?? null}
-                response={runtime.get(selected.id)?.response ?? null}
-                counters={selectedCounters}
-                backends={selectedBackends}
                 readOnly={readOnly}
                 dispatch={dispatchFromInspector}
                 onClose={closeInspector}
               />
             )}
-            {!selected && panel === "issues" && (
+            {!selected && !loadSelected && panel === "issues" && (
               <IssueList
                 issues={locateIssues(state.issues, state.nodes, state.edges)}
                 stale={state.dirty}
                 onLocate={locate}
-                onLocateLoad={() => setPanel("load")}
+                onLocateLoad={() =>
+                  state.workload ? locate(LOAD_ID) : setPanel("load")
+                }
                 onClose={closeInspector}
               />
             )}
-            {!selected && panel === "load" && (
+            {loadOpen && (
               <WorkloadInspector
                 workload={state.workload}
                 profiles={workloadProfiles}
@@ -1432,22 +1411,13 @@ function Editor({
                 issues={state.issues.filter(
                   (issue) => issue.target.kind === "WORKLOAD",
                 )}
-                execution={experiment.execution}
                 readOnly={readOnly}
                 dispatch={dispatchFromInspector}
+                onAdd={() => addLoad()}
                 onClose={closeInspector}
               />
             )}
-            {!selected && panel === "activity" && experiment.execution && (
-              <ExecutionActivity
-                execution={experiment.execution}
-                events={experiment.events}
-                stream={experiment.stream}
-                resetNotice={experiment.resetNotice}
-                onClose={closeInspector}
-              />
-            )}
-            {!selected && panel === "details" && (
+            {!selected && !loadSelected && panel === "details" && (
               <ScenarioDetails
                 scenario={scenario}
                 revision={state.revision}

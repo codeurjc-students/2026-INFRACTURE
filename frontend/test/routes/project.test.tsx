@@ -306,14 +306,14 @@ describe("project route", () => {
     ).toBeInTheDocument();
   });
 
-  it("lists the scenarios oldest first and says what changed in each one", async () => {
+  it("lists the scenarios oldest first and says what each one is made of", async () => {
     vi.mocked(getProject).mockResolvedValue(project);
     vi.mocked(getAllScenarios).mockResolvedValue(scenarios(3, 2, 1));
     vi.mocked(getGraph).mockImplementation(async (_, id) => {
       if (id === "3") throw new HttpError(503, "Service Unavailable");
       return id === "2"
-        ? graphOf("HTTP_SERVICE", "REDIS")
-        : graphOf("HTTP_SERVICE");
+        ? graphOf("HTTP_SERVICE", "HTTP_SERVICE", "REDIS")
+        : graphOf();
     });
     vi.mocked(getExecutionHistory).mockImplementation(async (filters) => {
       if (filters?.scenarioId === 3) throw new HttpError(503, "no");
@@ -335,9 +335,14 @@ describe("project route", () => {
       within(row("Scenario 1")).getByRole("link", { name: "Scenario 1" }),
     ).toHaveAttribute("href", "/projects/7/scenarios/1");
     expect(row("Scenario 1")).toHaveTextContent("Empty Redis.");
+    expect(row("Scenario 1")).toHaveTextContent("Empty canvas");
     expect(row("Scenario 1")).toHaveTextContent("Not run yet");
-    expect(row("Scenario 2")).toHaveTextContent("+ Redis");
-    expect(row("Scenario 2")).toHaveTextContent(/Failed 21 Oct 2026/);
+    expect(row("Scenario 2")).toHaveTextContent("2 × HTTP Service, Redis");
+    expect(
+      within(row("Scenario 2")).getByRole("link", {
+        name: /Failed 21 Oct 2026/,
+      }),
+    ).toHaveAttribute("href", expect.stringMatching(/\/executions\/1$/));
     expect(row("Scenario 3")).toHaveTextContent("Design unavailable");
     expect(row("Scenario 3")).toHaveTextContent("Runs unavailable");
     expect(screen.getByRole("link", { name: "New scenario" })).toHaveAttribute(

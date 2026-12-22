@@ -177,8 +177,13 @@ export default function ProjectList({
               {chosen.project.description ??
                 chosen.scenarios.map(({ scenario }) => scenario.name).join(", ")}
             </p>
+            {chosen.scenarios.length > MOST_BUILDINGS && (
+              <p className="project-note">
+                {`The ${MOST_BUILDINGS} scenarios used last, of ${chosen.scenarios.length}`}
+              </p>
+            )}
             {failed.length > 0 && (
-              <p className="project-failed">
+              <p className="project-note project-failed">
                 {failed.length === 1
                   ? `The last run of ${failed[0].scenario.name} failed`
                   : `The last run of ${failed.length} scenarios failed`}

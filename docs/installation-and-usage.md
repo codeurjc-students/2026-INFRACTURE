@@ -282,6 +282,22 @@ docker compose -p infracture --project-directory . \
 
 El inventario completo de las 28 variables de entorno soportadas por los ficheros de distribución está en [`docker/README.md`](../docker/README.md#inventario-de-variables-de-entorno).
 
+### Abrir la consola de RustFS (opcional)
+
+La instalación no publica el almacenamiento de imágenes fuera de Docker ni enciende su consola web, porque Infracture no la necesita. Para ver los ficheros guardados, crea `compose.storage.yml` en tu carpeta:
+
+```yaml
+services:
+  platform-storage:
+    environment:
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9002:9001"
+```
+
+Arranca añadiéndolo con otro `-f`, como el fichero del certificado, y abre `http://localhost:9002/rustfs/console/` con la clave y el secreto de la tabla anterior. Solo se puede entrar desde tu equipo. Borrar ficheros a mano deja avatares o portadas sin imagen.
+
 ### Activar, desactivar o eliminar los ejemplos sin tocar tus datos
 
 Los ejemplos incluyen 2 cuentas (`marta` e `iker`), 16 proyectos (12 públicos) y 26 escenarios que cubren los 6 tipos de componente, sus 10 perfiles y las 4 cargas. Cargarlos **no lanza ningún experimento automáticamente**.
@@ -350,7 +366,7 @@ INFRACTURE_INSTANCE_ID=alt
 ## Ejecución, observación, parada y recuperación
 
 1. **Lanzar un experimento (`Run`):** desde el lienzo de un escenario válido, pulsa **Run**. El backend guarda los cambios pendientes, reserva el turno único de ejecución de la instancia ([ADR 0015](adr/0015-una-ejecucion-por-instancia-en-local.md)) y crea los contenedores en una red aislada sin acceso al socket Docker ni a las credenciales de plataforma.
-2. **Observar en vivo:** el panel **Activity** recibe eventos y logs en tiempo real mediante Server-Sent Events (ocultando contraseñas y tokens), el panel inferior dibuja CPU y memoria reales (`DOCKER_STATS`) cada 5 segundos y, al seleccionar un nodo activo (`HTTP Service`, `Load Balancer`, `Worker` o `RabbitMQ`), el inspector muestra sus métricas Prometheus en vivo.
+2. **Observar en vivo:** al pulsar **Run** se abre **Live**, con el diseño en funcionamiento, una gráfica y una tabla con todas las medidas de cada componente: CPU y memoria reales (`DOCKER_STATS`) y métricas Prometheus, leídas cada 5 segundos. **What happened** enseña los eventos y, si se marcan, los logs, sin contraseñas ni tokens. Al terminar, la ejecución queda en **Runs**.
 3. **Parar (`Stop`) o límite de tiempo:** pulsar **Stop** detiene primero el generador de carga y limpia todos los contenedores y la red del experimento. Si no pulsas Stop, el servidor detiene el experimento automáticamente al cumplirse `INFRACTURE_EXECUTION_MAX_DURATION` (`30m` por defecto) marcándolo como `TIME_LIMIT`.
 4. **Recuperación tras caída o reinicio del equipo:** si el contenedor `infracture-app` se detiene bruscamente durante un experimento, al volver a arrancar el backend **no reanuda** el experimento ([ADR 0005](adr/0005-recuperacion-sin-reanudacion-automatica.md)): lo marca como `INTERRUPTED`, conserva las evidencias recogidas hasta ese momento, limpia los contenedores huérfanos del experimento y libera la reserva global.
    - Si algún recurso de Docker no pudo borrarse por un fallo transitorio, la interfaz mantiene bloqueado `Run` y muestra el botón **Retry cleanup** tras los reintentos automáticos.

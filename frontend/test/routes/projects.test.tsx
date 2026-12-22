@@ -215,7 +215,7 @@ describe("projects route", () => {
     vi.mocked(getAllScenarios).mockImplementation(async (id) =>
       id === "12"
         ? [scenario(1, "Loaded"), scenario(2, "Empty"), scenario(3, "Lost")]
-        : Array.from({ length: 20 }, (_, i) =>
+        : Array.from({ length: 40 }, (_, i) =>
             scenario(100 + i, `Variant ${i}`, 10),
           ),
     );
@@ -229,12 +229,13 @@ describe("projects route", () => {
     renderProjects();
 
     await row("Project 12");
-    expect(drawn("g")).toBe(3);
+    expect(drawn(".building")).toBe(3);
     expect(drawn(".failed")).toBe(1);
     expect(
       screen.getByText("The last run of Loaded failed"),
     ).toBeInTheDocument();
     expect(screen.getByText("Two designs")).toBeInTheDocument();
+    expect(screen.queryByText(/used last, of/)).not.toBeInTheDocument();
     expect(getGraph).toHaveBeenCalledTimes(3);
 
     // The arrows go through the list, and the block follows.
@@ -243,7 +244,10 @@ describe("projects route", () => {
     fireEvent.keyDown(first, { key: "ArrowDown" });
     expect(screen.getByRole("link", { name: "Project 11" })).toHaveFocus();
     expect(await screen.findByText("Many designs")).toBeInTheDocument();
-    await waitFor(() => expect(drawn("g")).toBe(16));
+    await waitFor(() => expect(drawn(".building")).toBe(36));
+    expect(
+      screen.getByText("The 36 scenarios used last, of 40"),
+    ).toBeInTheDocument();
     expect(document.querySelector(".project-block")).toHaveAttribute(
       "href",
       "/projects/11",

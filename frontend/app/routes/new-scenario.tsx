@@ -68,9 +68,7 @@ export default function NewScenarioRoute({
       submitLabel="Create scenario"
       pendingLabel="Creating…"
       pending={navigation.state === "submitting"}
-      barStart={
-        <span className="composer-bar-note">In {project.name}</span>
-      }
+      barStart={<span className="composer-bar-note">In {project.name}</span>}
       cancel={
         <Link
           to={`/projects/${project.id}`}

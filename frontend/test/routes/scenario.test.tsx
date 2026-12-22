@@ -45,6 +45,7 @@ import {
   readDraft,
   writeDraft,
 } from "~/features/scenario-canvas/draft-storage";
+import { loadPosition } from "~/features/scenario-canvas/graph-reducer";
 import type { ScenarioGraphDTO } from "~/features/scenario-canvas/model/ScenarioGraphDTO";
 import ScenarioRoute, {
   clientAction,
@@ -250,6 +251,10 @@ function renderScenario(id = "3", userId?: number) {
     [
       ...routes,
       { path: "/catalogue", Component: () => <p>Catalogue page</p> },
+      {
+        path: "/projects/:projectId/scenarios/:scenarioId/live",
+        Component: () => <p>Live page</p>,
+      },
       { path: "/login", Component: () => <p>Login page</p> },
     ],
     { initialEntries: [`/projects/7/scenarios/${id}`] },
@@ -305,6 +310,10 @@ describe("scenario route", () => {
     expect(
       within(breadcrumb).getByRole("link", { name: "Cache lab" }),
     ).toHaveAttribute("href", "/projects/7");
+    expect(screen.getByRole("link", { name: "Runs" })).toHaveAttribute(
+      "href",
+      "/projects/7/scenarios/3/executions",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Details" }));
     expect(await screen.findByLabelText("Description")).toHaveValue(
       "Empty Redis.",
@@ -481,12 +490,6 @@ describe("scenario route", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Load" }));
     const inspector = screen.getByRole("complementary", { name: "Inspector" });
-    expect(
-      within(inspector).getByText(/The scenario has no load/),
-    ).toBeInTheDocument();
-    fireEvent.click(
-      within(inspector).getByRole("button", { name: "Add load" }),
-    );
     expect(within(inspector).getByLabelText("Requests per second")).toHaveValue(
       5,
     );
@@ -515,9 +518,10 @@ describe("scenario route", () => {
       within(inspector).getByRole("button", { name: "Remove load" }),
     );
     expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Load, /)).toBeNull();
     expect(
-      within(inspector).getByRole("button", { name: "Add load" }),
-    ).toBeInTheDocument();
+      screen.queryByRole("complementary", { name: "Inspector" }),
+    ).toBeNull();
   });
 
   it("offers as target only the components that accept the load", async () => {
@@ -531,9 +535,6 @@ describe("scenario route", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Load" }));
     const inspector = screen.getByRole("complementary", { name: "Inspector" });
-    fireEvent.click(
-      within(inspector).getByRole("button", { name: "Add load" }),
-    );
     expect(
       within(inspector).getByText(
         "Components that offer HTTP can receive this load.",
@@ -590,10 +591,10 @@ describe("scenario route", () => {
     ).toBeInTheDocument();
   });
 
-  it("draws the load as traffic entering its target, not as a connection", async () => {
+  it("draws the load as one more piece: it opens, moves with the keyboard and is saved apart from the components", async () => {
     vi.mocked(getProject).mockResolvedValue(project);
     vi.mocked(getScenario).mockResolvedValue({ ...scenario, revision: 2 });
-    vi.mocked(getGraph).mockResolvedValue({
+    const loaded = {
       ...runnableGraph,
       workload: {
         targetKey: "11111111-1111-4111-8111-111111111111",
@@ -605,73 +606,54 @@ describe("scenario route", () => {
         },
         seed: 7,
       },
-    });
-    renderScenario();
-
-    const node = await screen.findByLabelText(
-      "Orders API, HTTP Service, receives the load at 5 req/s",
-    );
-    expect(within(node).getByTestId("traffic")).toHaveTextContent("5 req/s");
-    expect(within(node).getByTestId("traffic")).not.toHaveAttribute(
-      "data-sending",
-    );
-    expect(document.querySelectorAll(".react-flow__edge")).toHaveLength(0);
-  });
-
-  it("shows what the load did in the last experiment, without turning missing values into 0", async () => {
-    vi.mocked(getProject).mockResolvedValue(project);
-    vi.mocked(getScenario).mockResolvedValue({ ...scenario, revision: 2 });
-    vi.mocked(getGraph).mockResolvedValue(runnableGraph);
-    vi.mocked(getCurrentExecution).mockResolvedValue(
-      execution({
-        phase: "RELEASED",
-        stopCause: "STOP_REQUESTED",
-        outcome: "COMPLETED",
-        releasedAt: "2026-11-09T10:01:00Z",
-        workload: {
-          targetKey: "11111111-1111-4111-8111-111111111111",
-          profile: "CONSTANT_HTTP",
-          contractVersion: 1,
-          parameters: {
-            requestsPerSecond: 5,
-            virtualUsers: 2,
-            durationSeconds: 60,
-          },
-          seed: 7,
-          summaryCollectedAt: "2026-11-09T10:00:50Z",
-          completed: false,
-          summary: {
-            requests: 42,
-            failedRequests: 0,
-            droppedIterations: 0,
-            averageLatencyMs: 28.36,
-            p95LatencyMs: null,
-            operations: null,
-          },
-        },
+    };
+    vi.mocked(getGraph).mockResolvedValue(loaded);
+    vi.mocked(saveGraph).mockImplementation(
+      async (_project, _scenario, graph) => ({
+        ...loaded,
+        revision: 3,
+        workload: graph.workload,
       }),
     );
     renderScenario();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Load" }));
-    const inspector = screen.getByRole("complementary", { name: "Inspector" });
-    expect(within(inspector).getByText("Last experiment")).toBeInTheDocument();
-    expect(within(inspector).getByText("Stopped early")).toBeInTheDocument();
-    const executed = within(inspector).getByLabelText("Executed load");
-    expect(executed).toHaveTextContent("profileCONSTANT_HTTP");
-    expect(executed).toHaveTextContent("requestsPerSecond5");
-    expect(executed).toHaveTextContent("seed7");
-    const summary = within(inspector).getByLabelText("Load summary");
-    expect(summary).toHaveTextContent("requests42");
-    expect(summary).toHaveTextContent("failed0");
-    expect(summary).toHaveTextContent("average28.4 ms");
-    expect(summary).toHaveTextContent("p95—");
     expect(
-      within(inspector).getByRole("button", { name: "Add load" }),
+      await screen.findByLabelText(
+        "Orders API, HTTP Service, receives the load at 5 req/s",
+      ),
     ).toBeInTheDocument();
+    const load = screen.getByLabelText("Load, 5 req/s");
+    fireEvent.click(load);
+    expect(
+      within(
+        screen.getByRole("complementary", { name: "Inspector" }),
+      ).getByRole("heading", { name: "Load" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Saved" })).toBeDisabled();
+
+    // React Flow moves the selected piece five steps with an arrow key.
+    fireEvent.keyDown(screen.getByLabelText("Load, 5 req/s"), {
+      key: "ArrowDown",
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(saveGraph).toHaveBeenCalled());
+    const [before, sent] = [
+      loadPosition(loaded.workload, [
+        {
+          id: loaded.components[0].key,
+          position: loaded.components[0].position,
+        },
+      ]),
+      vi.mocked(saveGraph).mock.calls[0][2],
+    ];
+    expect(sent.workload?.position?.x).toBe(before.x);
+    expect(sent.workload?.position?.y).toBeGreaterThan(before.y);
+    // Neither the load nor its cable is saved as part of the architecture.
+    expect(sent.components).toHaveLength(1);
+    expect(sent.connections).toHaveLength(0);
   });
 
-  it("shows REPEATED_READ fields, keeps an incompatible target disabled with its error, and shows its executed summary", async () => {
+  it("shows REPEATED_READ fields and keeps an incompatible target disabled with its error", async () => {
     vi.mocked(getProject).mockResolvedValue(project);
     vi.mocked(getScenario).mockResolvedValue({ ...scenario, revision: 2 });
     vi.mocked(getGraph).mockResolvedValue({
@@ -698,36 +680,6 @@ describe("scenario route", () => {
         },
       ],
     });
-    vi.mocked(getCurrentExecution).mockResolvedValue(
-      execution({
-        phase: "RELEASED",
-        stopCause: "STOP_REQUESTED",
-        outcome: "COMPLETED",
-        releasedAt: "2026-11-09T10:01:00Z",
-        workload: {
-          targetKey: "11111111-1111-4111-8111-111111111111",
-          profile: "REPEATED_READ",
-          contractVersion: 1,
-          parameters: {
-            requestsPerSecond: 5,
-            virtualUsers: 2,
-            durationSeconds: 60,
-            datasetSize: 10,
-          },
-          seed: 42,
-          summaryCollectedAt: "2026-11-09T10:00:50Z",
-          completed: true,
-          summary: {
-            requests: 150,
-            failedRequests: 0,
-            droppedIterations: 0,
-            averageLatencyMs: 9.2,
-            p95LatencyMs: 18.5,
-            operations: null,
-          },
-        },
-      }),
-    );
     renderScenario();
 
     fireEvent.click(await screen.findByRole("button", { name: "Load" }));
@@ -738,19 +690,13 @@ describe("scenario route", () => {
         "The load REPEATED_READ needs HTTP and RESOURCE_READ, which Orders API does not offer",
       ),
     ).toBeInTheDocument();
-    const executed = within(inspector).getByLabelText("Executed load");
-    expect(executed).toHaveTextContent("profileREPEATED_READ");
-    expect(executed).toHaveTextContent("datasetSize10");
-    expect(executed).toHaveTextContent("seed42");
-    const summary = within(inspector).getByLabelText("Load summary");
-    expect(summary).toHaveTextContent("requests150");
     fireEvent.click(within(inspector).getByLabelText("Target"));
     expect(
       await screen.findByRole("option", { name: "Orders API" }),
     ).toHaveAttribute("aria-disabled", "true");
   });
 
-  it("shows live WEIGHTED_CRUD weight sum, server sum error, and sorted per-operation summary", async () => {
+  it("shows live WEIGHTED_CRUD weight sum and the server sum error", async () => {
     vi.mocked(getProject).mockResolvedValue(project);
     vi.mocked(getScenario).mockResolvedValue({ ...scenario, revision: 2 });
     vi.mocked(getGraph).mockResolvedValue({
@@ -780,58 +726,6 @@ describe("scenario route", () => {
         },
       ],
     });
-    vi.mocked(getCurrentExecution).mockResolvedValue(
-      execution({
-        phase: "RELEASED",
-        stopCause: "STOP_REQUESTED",
-        outcome: "COMPLETED",
-        releasedAt: "2026-11-09T10:01:00Z",
-        workload: {
-          targetKey: "11111111-1111-4111-8111-111111111111",
-          profile: "WEIGHTED_CRUD",
-          contractVersion: 1,
-          parameters: {
-            requestsPerSecond: 5,
-            virtualUsers: 2,
-            durationSeconds: 60,
-            datasetSize: 10,
-            readWeight: 60,
-            createWeight: 20,
-            updateWeight: 20,
-          },
-          seed: 42,
-          summaryCollectedAt: "2026-11-09T10:00:50Z",
-          completed: true,
-          summary: {
-            requests: 100,
-            failedRequests: 1,
-            droppedIterations: 0,
-            averageLatencyMs: 8.5,
-            p95LatencyMs: 17.0,
-            operations: {
-              update: {
-                requests: 0,
-                failedRequests: 0,
-                averageLatencyMs: null,
-                p95LatencyMs: null,
-              },
-              read: {
-                requests: 70,
-                failedRequests: 0,
-                averageLatencyMs: 6.2,
-                p95LatencyMs: 12.1,
-              },
-              create: {
-                requests: 30,
-                failedRequests: 1,
-                averageLatencyMs: 11.4,
-                p95LatencyMs: 21.0,
-              },
-            },
-          },
-        },
-      }),
-    );
     renderScenario();
 
     fireEvent.click(await screen.findByRole("button", { name: "Load" }));
@@ -847,20 +741,9 @@ describe("scenario route", () => {
       target: { value: "50" },
     });
     expect(within(inspector).getByText("Total: 90 / 100")).toBeInTheDocument();
-
-    const table = within(inspector).getByRole("table", {
-      name: "Operations summary",
-    });
-    const rows = within(table).getAllByRole("row").slice(1);
-    expect(
-      rows.map((row) => within(row).getAllByRole("cell")[0].textContent),
-    ).toEqual(["create", "read", "update"]);
-    expect(rows[0]).toHaveTextContent("create30111.4 ms21 ms");
-    expect(rows[1]).toHaveTextContent("read7006.2 ms12.1 ms");
-    expect(rows[2]).toHaveTextContent("update00——");
   });
 
-  it("shows TASK_PRODUCER permitted fields, flags incompatible targets without deleting them, and displays publication failures", async () => {
+  it("shows TASK_PRODUCER permitted fields and flags incompatible targets without deleting them", async () => {
     vi.mocked(getProject).mockResolvedValue(project);
     vi.mocked(getScenario).mockResolvedValue({ ...scenario, revision: 2 });
     vi.mocked(getComponentTemplates).mockResolvedValue({
@@ -917,35 +800,6 @@ describe("scenario route", () => {
         },
       ],
     });
-    vi.mocked(getCurrentExecution).mockResolvedValue(
-      execution({
-        phase: "RELEASED",
-        stopCause: "STOP_REQUESTED",
-        outcome: "COMPLETED",
-        releasedAt: "2026-11-09T10:01:00Z",
-        workload: {
-          targetKey: "11111111-1111-4111-8111-111111111111",
-          profile: "TASK_PRODUCER",
-          contractVersion: 1,
-          parameters: {
-            requestsPerSecond: 5,
-            virtualUsers: 2,
-            durationSeconds: 30,
-          },
-          seed: 42,
-          summaryCollectedAt: "2026-11-09T10:00:50Z",
-          completed: false,
-          summary: {
-            requests: 40,
-            failedRequests: 3,
-            droppedIterations: 0,
-            averageLatencyMs: 11.5,
-            p95LatencyMs: 24.0,
-            operations: null,
-          },
-        },
-      }),
-    );
     renderScenario();
 
     fireEvent.click(await screen.findByRole("button", { name: "Load" }));
@@ -964,16 +818,6 @@ describe("scenario route", () => {
         "The load TASK_PRODUCER needs HTTP and TASK_CREATE, which Tasks Broker does not offer",
       ),
     ).toBeInTheDocument();
-
-    const executed = within(inspector).getByLabelText("Executed load");
-    expect(executed).toHaveTextContent("profileTASK_PRODUCER");
-    expect(executed).toHaveTextContent("seed42");
-    const summary = within(inspector).getByLabelText("Load summary");
-    expect(summary).toHaveTextContent("requests40");
-    expect(summary).toHaveTextContent("failed3");
-    expect(
-      within(inspector).queryByRole("table", { name: "Operations summary" }),
-    ).not.toBeInTheDocument();
 
     // Incompatible saved target stays listed as disabled while QUEUE_PRODUCER is selectable.
     fireEvent.click(within(inspector).getByLabelText("Target"));
@@ -1030,11 +874,6 @@ describe("scenario route", () => {
     expect(
       within(inspector).getByRole("button", { name: "Remove load" }),
     ).toBeDisabled();
-    expect(within(inspector).getByText("Sending traffic")).toBeInTheDocument();
-    expect(screen.getByTestId("traffic")).toHaveAttribute(
-      "data-sending",
-      "true",
-    );
   });
 
   it("shows saved nodes with their contract issues", async () => {
@@ -1350,10 +1189,6 @@ describe("scenario route", () => {
     renderScenario("3", 5);
 
     fireEvent.click(await screen.findByRole("button", { name: "Load" }));
-    const inspector = screen.getByRole("complementary", { name: "Inspector" });
-    fireEvent.click(
-      within(inspector).getByRole("button", { name: "Add load" }),
-    );
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     vi.mocked(getGraph).mockResolvedValueOnce(savedGraph);
     fireEvent.click(
@@ -1595,7 +1430,7 @@ describe("running the scenario", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Add Redis" }));
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
 
-    expect(await screen.findByRole("button", { name: "Stop" })).toBeEnabled();
+    expect(await screen.findByText("Live page")).toBeInTheDocument();
     expect(vi.mocked(saveGraph).mock.calls[0][2].revision).toBe(2);
     expect(runScenario).toHaveBeenCalledExactlyOnceWith("7", "3", 3);
   });
@@ -1764,7 +1599,6 @@ describe("running the scenario", () => {
       "docker volume rm failed: volume is in use",
     );
     expect(message).toHaveTextContent("press Retry cleanup");
-    expect(screen.getByText("Cleanup failed")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Run" }),
     ).not.toBeInTheDocument();
@@ -1798,43 +1632,8 @@ describe("running the scenario", () => {
     expect(title.closest('[role="status"]')).toHaveTextContent(
       "Its containers are being removed. Run unlocks when that ends.",
     );
-    expect(screen.getByText("Interrupted, cleaning up")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Run" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("explains an experiment interrupted while starting was not resumed, until dismissed", async () => {
-    vi.mocked(getGraph).mockResolvedValue(runnableGraph);
-    vi.mocked(getCurrentExecution).mockResolvedValue(
-      execution({
-        phase: "RELEASED",
-        stopCause: "INTERRUPTION",
-        outcome: "INTERRUPTED",
-        interruptedAt: "2026-11-07T10:05:00Z",
-        interruptedPhase: "STARTING",
-        releasedAt: "2026-11-07T10:05:04Z",
-      }),
-    );
-    renderScenario();
-
-    const title = await screen.findByText(
-      "The backend restarted while this experiment was starting",
-    );
-    const notice = title.closest('[role="status"]')!;
-    expect(notice).toHaveTextContent(
-      "It was not resumed. Run starts a new experiment.",
-    );
-    expect(screen.getByRole("button", { name: "Run" })).toBeEnabled();
-
-    fireEvent.click(
-      within(notice as HTMLElement).getByRole("button", { name: "Dismiss" }),
-    );
-
-    expect(
-      screen.queryByText(
-        "The backend restarted while this experiment was starting",
-      ),
     ).not.toBeInTheDocument();
   });
 
@@ -1851,17 +1650,9 @@ describe("running the scenario", () => {
     );
     renderScenario();
 
-    const alerts = await screen.findAllByRole("alert");
-    const cleanupAlert = alerts.find((alert) =>
-      alert.textContent?.includes("The cleanup failed, trying again"),
-    )!;
-    expect(cleanupAlert).toHaveTextContent("network has active endpoints");
-    expect(
-      alerts.some((alert) =>
-        alert.textContent?.includes("Orders API is unhealthy"),
-      ),
-    ).toBe(true);
-    expect(screen.getByText("Cleanup failed, retrying")).toBeInTheDocument();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The cleanup failed, trying again");
+    expect(alert).toHaveTextContent("network has active endpoints");
     expect(screen.getByRole("button", { name: "Stopping…" })).toBeDisabled();
   });
 
@@ -1892,7 +1683,7 @@ describe("running the scenario", () => {
       );
     renderScenario();
 
-    expect(await screen.findByText("Starting")).toBeInTheDocument();
+    expect(await screen.findByText("Read-only")).toBeInTheDocument();
     await waitFor(() => expect(FakeEventSource.latest()).toBeDefined());
     const stream = FakeEventSource.latest();
     expect(stream.url).toBe(
@@ -1900,19 +1691,9 @@ describe("running the scenario", () => {
     );
     stream.open();
     stream.emit("event", phase(1, "RUNNING"));
-    expect(await screen.findByText("Running")).toBeInTheDocument();
-    const node = screen.getByRole("group", { name: /Orders API/ });
-    // React Flow copies the nodes into its store in an effect, so a node can show its state one
-    // render after the header.
-    expect(await within(node).findByText("Healthy")).toBeInTheDocument();
-    fireEvent.click(within(node).getByText("Orders API"));
-    expect(
-      within(
-        screen.getByRole("complementary", { name: "Inspector" }),
-      ).getByRole("figure", { name: "Response" }),
-    ).toHaveTextContent('{"component":"orders-api"}');
+    await waitFor(() => expect(getCurrentExecution).toHaveBeenCalledTimes(2));
 
-    // A log line only joins the activity; it does not read the execution again.
+    // A log line does not read the execution again.
     stream.emit("log", {
       id: 2,
       executionId: 12,
@@ -1924,78 +1705,16 @@ describe("running the scenario", () => {
     expect(getCurrentExecution).toHaveBeenCalledTimes(2);
     stream.emit("event", phase(3, "RELEASED"));
 
-    expect(await screen.findByText("Completed")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Run" })).toBeEnabled();
-    // The node also clears its state one render after the header.
-    await waitFor(() =>
-      expect(screen.queryByText("Healthy")).not.toBeInTheDocument(),
-    );
+    expect(await screen.findByRole("button", { name: "Run" })).toBeEnabled();
+    expect(screen.queryByText("Read-only")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Live" }),
+    ).not.toBeInTheDocument();
     expect(stream.readyState).toBe(FakeEventSource.CLOSED);
     expect(FakeEventSource.instances).toHaveLength(1);
   });
 
-  it("lists what happened in the experiment, newest last, with its source", async () => {
-    vi.mocked(getGraph).mockResolvedValue(runnableGraph);
-    const key = runnableGraph.components[0].key;
-    vi.mocked(getCurrentExecution).mockResolvedValue(
-      execution({
-        phase: "RUNNING",
-        components: [
-          {
-            key,
-            name: "Orders API",
-            type: "HTTP_SERVICE",
-            status: "HEALTHY",
-            response: null,
-          },
-        ],
-      }),
-    );
-    renderScenario();
-
-    fireEvent.click(await screen.findByRole("button", { name: "Activity" }));
-    const panel = screen.getByRole("region", { name: "Activity" });
-    expect(within(panel).getByRole("status")).toHaveTextContent("Connecting…");
-    const stream = FakeEventSource.latest();
-    stream.open();
-    stream.emit("event", phase(1, "RUNNING"));
-    stream.emit("state", {
-      id: 2,
-      executionId: 12,
-      componentKey: key,
-      kind: "STATE",
-      at: "2026-11-07T10:00:02Z",
-      status: "HEALTHY",
-    });
-    stream.emit("log", {
-      id: 3,
-      executionId: 12,
-      componentKey: null,
-      kind: "LOG",
-      at: "2026-11-07T10:00:03Z",
-      line: "running (00m05s), 2/2 VUs",
-    });
-    stream.emit("state", {
-      id: 2,
-      executionId: 12,
-      componentKey: key,
-      kind: "STATE",
-      at: "2026-11-07T10:00:02Z",
-      status: "HEALTHY",
-    });
-
-    const items = within(
-      await within(panel).findByRole("list", { name: "Events" }),
-    ).getAllByRole("listitem");
-    expect(items.map((item) => item.textContent)).toEqual([
-      expect.stringContaining("ExperimentEvery component is healthy"),
-      expect.stringContaining("Orders APIHealthy"),
-      expect.stringContaining("Loadrunning (00m05s), 2/2 VUs"),
-    ]);
-    expect(within(panel).getByRole("status")).toHaveTextContent("Live");
-  });
-
-  it("renews the session and resumes the stream after the last event without showing a reconnection", async () => {
+  it("renews the session and resumes the stream after the last event", async () => {
     vi.mocked(getGraph).mockResolvedValue(runnableGraph);
     vi.mocked(getCurrentExecution).mockResolvedValue(
       execution({ phase: "RUNNING" }),
@@ -2003,7 +1722,7 @@ describe("running the scenario", () => {
     vi.mocked(renewSession).mockResolvedValue(true);
     renderScenario();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Activity" }));
+    await waitFor(() => expect(FakeEventSource.latest()).toBeDefined());
     const first = FakeEventSource.latest();
     first.open();
     first.emit("event", phase(4, "RUNNING"));
@@ -2015,10 +1734,9 @@ describe("running the scenario", () => {
       "/api/v1/projects/7/scenarios/3/executions/12/events?after=4",
     );
     expect(renewSession).toHaveBeenCalledTimes(1);
-    expect(screen.queryByText("Reconnecting…")).not.toBeInTheDocument();
   });
 
-  it("says when the stream is cut and when it cannot be resumed", async () => {
+  it("stops following the experiment when the session cannot be renewed", async () => {
     vi.mocked(getGraph).mockResolvedValue(runnableGraph);
     vi.mocked(getCurrentExecution).mockResolvedValue(
       execution({ phase: "RUNNING" }),
@@ -2026,69 +1744,14 @@ describe("running the scenario", () => {
     vi.mocked(renewSession).mockResolvedValue(false);
     renderScenario();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Activity" }));
-    const panel = screen.getByRole("region", { name: "Activity" });
+    await waitFor(() => expect(FakeEventSource.latest()).toBeDefined());
     const stream = FakeEventSource.latest();
     stream.open();
-    stream.fail(false);
-    expect(await within(panel).findByRole("status")).toHaveTextContent(
-      "Reconnecting…",
-    );
     stream.fail(true);
 
-    expect(await within(panel).findByRole("status")).toHaveTextContent(
-      "Not receiving updates. Reload the page to try again.",
-    );
+    await waitFor(() => expect(renewSession).toHaveBeenCalledTimes(1));
     expect(FakeEventSource.instances).toHaveLength(1);
-    expect(screen.getByText("Running")).toBeInTheDocument();
-  });
-
-  // Reopening the canvas recovers the server's countdown instead of starting a new one.
-  it("counts down from the time the server gives and takes its figure again on each event", async () => {
-    vi.mocked(getGraph).mockResolvedValue(runnableGraph);
-    vi.mocked(getCurrentExecution)
-      .mockResolvedValueOnce(
-        execution({
-          phase: "RUNNING",
-          deadlineAt: "2026-11-07T10:40:00Z",
-          secondsLeft: 600,
-        }),
-      )
-      .mockResolvedValue(
-        execution({
-          phase: "RUNNING",
-          deadlineAt: "2026-11-07T10:40:00Z",
-          secondsLeft: 300,
-        }),
-      );
-    renderScenario();
-
-    const timer = await screen.findByRole("timer", { name: "Time left" });
-    expect(timer).toHaveTextContent("10:00 left");
-    await waitFor(() => expect(FakeEventSource.latest()).toBeDefined());
-    FakeEventSource.latest().emit("event", phase(1, "RUNNING"));
-    await waitFor(() =>
-      expect(
-        screen.getByRole("timer", { name: "Time left" }),
-      ).toHaveTextContent("5:00 left"),
-    );
-  });
-
-  it("says the experiment ended at its time limit", async () => {
-    vi.mocked(getGraph).mockResolvedValue(runnableGraph);
-    vi.mocked(getCurrentExecution).mockResolvedValue(
-      execution({
-        phase: "RELEASED",
-        stopCause: "TIME_LIMIT",
-        outcome: "COMPLETED",
-        deadlineAt: "2026-11-07T10:40:00Z",
-      }),
-    );
-    renderScenario();
-
-    expect(await screen.findByText("Time limit reached")).toBeInTheDocument();
-    expect(screen.queryByRole("timer")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Run" })).toBeEnabled();
+    expect(screen.getByText("Read-only")).toBeInTheDocument();
   });
 
   it("keeps the scenario read-only while the experiment holds it", async () => {
@@ -2102,9 +1765,6 @@ describe("running the scenario", () => {
     expect(
       screen.getByRole("button", { name: "Add HTTP Service" }),
     ).toBeDisabled();
-    expect(
-      screen.getByText("Stop the experiment to add components."),
-    ).toBeInTheDocument();
     fireEvent.click(await screen.findByText("Orders API"));
     const inspector = screen.getByRole("complementary", { name: "Inspector" });
     expect(within(inspector).getByLabelText("Name")).toBeDisabled();
@@ -2115,7 +1775,7 @@ describe("running the scenario", () => {
     expect(screen.getByLabelText("Name")).toBeDisabled();
   });
 
-  it("explains why the experiment failed until the message is dismissed", async () => {
+  it("leaves what happened in a run to its own views", async () => {
     vi.mocked(getGraph).mockResolvedValue(runnableGraph);
     vi.mocked(getCurrentExecution).mockResolvedValue(
       execution({
@@ -2136,15 +1796,14 @@ describe("running the scenario", () => {
     );
     renderScenario();
 
-    const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("The experiment failed");
-    expect(screen.getByText("Unhealthy")).toBeInTheDocument();
-    expect(alert).toHaveTextContent("Orders API is unhealthy");
-    expect(screen.getByText("Failed")).toBeInTheDocument();
-    fireEvent.click(within(alert).getByRole("button", { name: "Dismiss" }));
+    expect(await screen.findByRole("button", { name: "Run" })).toBeEnabled();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(screen.queryByText("Unhealthy")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Run" })).toBeEnabled();
+    for (const text of ["Failed", "Unhealthy", /CPU/])
+      expect(screen.queryByText(text)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Activity" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Runs" })).toBeInTheDocument();
   });
 
   it("explains why Run was rejected and lets the message go", async () => {
@@ -2167,214 +1826,7 @@ describe("running the scenario", () => {
     expect(screen.getByRole("button", { name: "Run" })).toBeEnabled();
   });
 
-  it("shows the counters the selected service published, with their rate and missing readings", async () => {
-    vi.mocked(getGraph).mockResolvedValue(runnableGraph);
-    const key = runnableGraph.components[0].key;
-    vi.mocked(getCurrentExecution).mockResolvedValue(
-      execution({
-        phase: "RUNNING",
-        components: [
-          {
-            key,
-            name: "Orders API",
-            type: "HTTP_SERVICE",
-            status: "HEALTHY",
-            response: '{"component":"orders-api"}',
-          },
-        ],
-      }),
-    );
-    vi.mocked(getExecutionMetrics).mockResolvedValue({
-      source: "DOCKER_STATS",
-      cpuUnit: "PERCENT_OF_ONE_CORE",
-      memoryUnit: "BYTES",
-      intervalSeconds: 5,
-      capturing: true,
-      hasMore: false,
-      nextAfter: 2,
-      components: [
-        {
-          key,
-          name: "Orders API",
-          cpuLimitPercent: 50,
-          memoryLimitBytes: 384 * 1024 * 1024,
-          counters: [
-            { name: "requests", kind: "COUNTER", unit: null },
-            { name: "errors", kind: "COUNTER", unit: null },
-            { name: "database_queries", kind: "COUNTER", unit: null },
-          ],
-        },
-      ],
-      samples: [
-        {
-          id: 1,
-          componentKey: key,
-          at: "2026-11-07T10:00:00Z",
-          cpuPercent: 5,
-          memoryBytes: 1024,
-          counters: { requests: 100, errors: 0 },
-        },
-        {
-          id: 2,
-          componentKey: key,
-          at: "2026-11-07T10:00:05Z",
-          cpuPercent: 6,
-          memoryBytes: 1024,
-          counters: { requests: 150, errors: 0 },
-        },
-      ],
-    });
-    renderScenario();
-
-    const node = await screen.findByRole("group", { name: /Orders API/ });
-    fireEvent.click(within(node).getByText("Orders API"));
-    const inspector = screen.getByRole("complementary", { name: "Inspector" });
-    const counters = await within(inspector).findByRole("figure", {
-      name: "Counters",
-    });
-
-    expect(counters).toHaveTextContent("Requests150 · 10/s");
-    expect(counters).toHaveTextContent("Errors0 · 0/s");
-    expect(counters).toHaveTextContent("Database queriesNo reading");
-  });
-
-  it("shows cache-aside counters on the HTTP node and no fabricated counters on Redis", async () => {
-    const httpKey = "3f0c8a1e-5b7d-4c2a-9f1e-2d6b8a4c7e10";
-    const redisKey = "0b9c8d7e-6f5a-4b3c-8d2e-1f0a9b8c7d6e";
-    vi.mocked(getGraph).mockResolvedValue({
-      revision: 2,
-      components: [
-        {
-          key: httpKey,
-          templateKey: "http-service",
-          type: "HTTP_SERVICE",
-          name: "Orders API",
-          position: { x: 100, y: 100 },
-          profile: "CACHE_ASIDE",
-          parameters: { responseDelayMs: 0 },
-        },
-        {
-          key: redisKey,
-          templateKey: "redis",
-          type: "REDIS",
-          name: "Orders Cache",
-          position: { x: 350, y: 100 },
-          profile: "DEFAULT",
-          parameters: {},
-        },
-      ],
-      connections: [{ sourceKey: httpKey, port: "cache", targetKey: redisKey }],
-      workload: null,
-      issues: [],
-    });
-    vi.mocked(getCurrentExecution).mockResolvedValue(
-      execution({
-        phase: "RUNNING",
-        components: [
-          {
-            key: httpKey,
-            name: "Orders API",
-            type: "HTTP_SERVICE",
-            status: "HEALTHY",
-            response:
-              '{"component":"orders-api","mode":"CACHE_ASIDE","items":100}',
-          },
-          {
-            key: redisKey,
-            name: "Orders Cache",
-            type: "REDIS",
-            status: "HEALTHY",
-            response: null,
-          },
-        ],
-      }),
-    );
-    vi.mocked(getExecutionMetrics).mockResolvedValue({
-      source: "DOCKER_STATS",
-      cpuUnit: "PERCENT_OF_ONE_CORE",
-      memoryUnit: "BYTES",
-      intervalSeconds: 5,
-      capturing: true,
-      hasMore: false,
-      nextAfter: 2,
-      components: [
-        {
-          key: httpKey,
-          name: "Orders API",
-          cpuLimitPercent: 50,
-          memoryLimitBytes: 384 * 1024 * 1024,
-          counters: [
-            { name: "requests", kind: "COUNTER", unit: null },
-            { name: "errors", kind: "COUNTER", unit: null },
-            { name: "cache_hits", kind: "COUNTER", unit: null },
-            { name: "cache_misses", kind: "COUNTER", unit: null },
-            { name: "cache_errors", kind: "COUNTER", unit: null },
-            { name: "database_queries", kind: "COUNTER", unit: null },
-          ],
-        },
-        {
-          key: redisKey,
-          name: "Orders Cache",
-          cpuLimitPercent: 50,
-          memoryLimitBytes: 384 * 1024 * 1024,
-          counters: [],
-        },
-      ],
-      samples: [
-        {
-          id: 1,
-          componentKey: httpKey,
-          at: "2026-11-07T10:00:00Z",
-          cpuPercent: 5,
-          memoryBytes: 1024,
-          counters: {
-            requests: 20,
-            errors: 0,
-            cache_hits: 15,
-            cache_misses: 5,
-            cache_errors: 0,
-            database_queries: 6,
-          },
-        },
-        {
-          id: 2,
-          componentKey: httpKey,
-          at: "2026-11-07T10:00:05Z",
-          cpuPercent: 6,
-          memoryBytes: 1024,
-          counters: {
-            requests: 40,
-            errors: 0,
-            cache_hits: 35,
-            cache_misses: 5,
-            cache_errors: 0,
-            database_queries: 6,
-          },
-        },
-      ],
-    });
-    renderScenario();
-
-    const httpNode = await screen.findByText("Orders API");
-    fireEvent.click(httpNode);
-    const inspector = screen.getByRole("complementary", { name: "Inspector" });
-    const counters = await within(inspector).findByRole("figure", {
-      name: "Counters",
-    });
-
-    expect(counters).toHaveTextContent("Cache hits35 · 4/s");
-    expect(counters).toHaveTextContent("Cache misses5 · 0/s");
-    expect(counters).toHaveTextContent("Cache errors0 · 0/s");
-    expect(counters).toHaveTextContent("Database queries6 · 0/s");
-
-    const redisNode = screen.getByRole("group", { name: /^Orders Cache/ });
-    fireEvent.click(within(redisNode).getByText("Orders Cache"));
-    expect(
-      within(inspector).queryByRole("figure", { name: "Counters" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("shows Publishes to dependency, NO_CONSUMER warning, and RabbitMQ gauges with unit and timestamp", async () => {
+  it("shows Publishes to dependency and the NO_CONSUMER warning", async () => {
     vi.mocked(getComponentTemplates).mockResolvedValue({
       content: [httpService, redis, rabbitmq],
       page: { size: 100, number: 0, totalElements: 3, totalPages: 1 },
@@ -2418,155 +1870,20 @@ describe("running the scenario", () => {
         },
       ],
     });
-    vi.mocked(getCurrentExecution).mockResolvedValue(
-      execution({
-        phase: "RUNNING",
-        components: [
-          {
-            key: producerKey,
-            name: "Orders Producer",
-            type: "HTTP_SERVICE",
-            status: "HEALTHY",
-            response:
-              '{"component":"Orders Producer","mode":"QUEUE_PRODUCER","queue":"infracture.tasks"}',
-          },
-          {
-            key: brokerKey,
-            name: "Tasks Broker",
-            type: "RABBITMQ",
-            status: "HEALTHY",
-            response: null,
-          },
-        ],
-      }),
-    );
-    vi.mocked(getExecutionMetrics).mockResolvedValue({
-      source: "DOCKER_STATS",
-      cpuUnit: "PERCENT_OF_ONE_CORE",
-      memoryUnit: "BYTES",
-      intervalSeconds: 5,
-      capturing: true,
-      hasMore: false,
-      nextAfter: 2,
-      components: [
-        {
-          key: producerKey,
-          name: "Orders Producer",
-          cpuLimitPercent: 50,
-          memoryLimitBytes: 384 * 1024 * 1024,
-          counters: [
-            { name: "requests", kind: "COUNTER", unit: null },
-            { name: "errors", kind: "COUNTER", unit: null },
-            { name: "tasks_published", kind: "COUNTER", unit: "tasks" },
-            { name: "tasks_publish_failed", kind: "COUNTER", unit: "tasks" },
-          ],
-        },
-        {
-          key: brokerKey,
-          name: "Tasks Broker",
-          cpuLimitPercent: 50,
-          memoryLimitBytes: 384 * 1024 * 1024,
-          counters: [
-            { name: "messages_ready", kind: "GAUGE", unit: "messages" },
-            { name: "messages_unacked", kind: "GAUGE", unit: "messages" },
-            { name: "messages_published", kind: "COUNTER", unit: "messages" },
-            { name: "messages_delivered", kind: "COUNTER", unit: "messages" },
-          ],
-        },
-      ],
-      samples: [
-        {
-          id: 1,
-          componentKey: producerKey,
-          at: "2026-11-29T18:00:00Z",
-          cpuPercent: 4,
-          memoryBytes: 1024,
-          counters: {
-            requests: 2,
-            errors: 0,
-            tasks_published: 2,
-            tasks_publish_failed: 0,
-          },
-        },
-        {
-          id: 2,
-          componentKey: producerKey,
-          at: "2026-11-29T18:00:05Z",
-          cpuPercent: 5,
-          memoryBytes: 1024,
-          counters: {
-            requests: 5,
-            errors: 0,
-            tasks_published: 5,
-            tasks_publish_failed: 0,
-          },
-        },
-        {
-          id: 3,
-          componentKey: brokerKey,
-          at: "2026-11-29T18:00:00Z",
-          cpuPercent: 2,
-          memoryBytes: 145_000_000,
-          counters: {
-            messages_ready: 2,
-            messages_unacked: 0,
-            messages_published: 2,
-            messages_delivered: 0,
-          },
-        },
-        {
-          id: 4,
-          componentKey: brokerKey,
-          at: "2026-11-29T18:00:05Z",
-          cpuPercent: 2,
-          memoryBytes: 145_000_000,
-          counters: {
-            messages_ready: 5,
-            messages_unacked: 0,
-            messages_published: 5,
-            messages_delivered: 0,
-          },
-        },
-      ],
-    });
     renderScenario();
 
     const producerNode = await screen.findByText("Orders Producer");
     fireEvent.click(producerNode);
     const inspector = screen.getByRole("complementary", { name: "Inspector" });
     expect(inspector).toHaveTextContent("Publishes to → Tasks Broker");
-    const producerCounters = await within(inspector).findByRole("figure", {
-      name: "Counters",
-    });
-    expect(producerCounters).toHaveTextContent(
-      "Tasks published5 tasks · 0.6/s",
-    );
-    expect(producerCounters).toHaveTextContent("Publish failures0 tasks · 0/s");
-
     const brokerNode = screen.getByRole("group", { name: /^Tasks Broker/ });
     fireEvent.click(within(brokerNode).getByText("Tasks Broker"));
     expect(inspector).toHaveTextContent(
       "Tasks published to Tasks Broker accumulate because no Worker consumes them",
     );
-    expect(inspector).not.toHaveTextContent("No response yet");
-    const brokerCounters = await within(inspector).findByRole("figure", {
-      name: "Counters",
-    });
-    expect(brokerCounters.querySelector("time")?.getAttribute("datetime")).toBe(
-      "2026-11-29T18:00:05Z",
-    );
-    expect(brokerCounters).toHaveTextContent("Messages ready5 messages");
-    expect(brokerCounters).not.toHaveTextContent(/Messages ready5 messages ·/);
-    expect(brokerCounters).toHaveTextContent("Messages unacked0 messages");
-    expect(brokerCounters).toHaveTextContent(
-      "Messages published5 messages · 0.6/s",
-    );
-    expect(brokerCounters).toHaveTextContent(
-      "Messages delivered0 messages · 0/s",
-    );
   });
 
-  it("renders Worker consumer parameters, Consumes from dependency, and task outcome counters without HTTP response or individual worker controls", async () => {
+  it("renders Worker consumer parameters and Consumes from dependency without individual worker controls", async () => {
     const brokerKey = "22222222-2222-4222-8222-222222222222";
     const workerKey = "33333333-3333-4333-8333-333333333333";
     vi.mocked(getProject).mockResolvedValue(project);
@@ -2607,85 +1924,12 @@ describe("running the scenario", () => {
       workload: null,
       issues: [],
     });
-    vi.mocked(getCurrentExecution).mockResolvedValue(
-      execution({
-        phase: "RUNNING",
-        components: [
-          {
-            key: brokerKey,
-            type: "RABBITMQ",
-            name: "Tasks Broker",
-            status: "HEALTHY",
-            response: null,
-          },
-          {
-            key: workerKey,
-            type: "WORKER",
-            name: "Orders Worker",
-            status: "HEALTHY",
-            response: null,
-          },
-        ],
-      }),
-    );
-    vi.mocked(getExecutionMetrics).mockResolvedValue({
-      source: "DOCKER_STATS",
-      cpuUnit: "PERCENT_OF_ONE_CORE",
-      memoryUnit: "BYTES",
-      intervalSeconds: 5,
-      capturing: true,
-      hasMore: false,
-      nextAfter: 2,
-      components: [
-        {
-          key: workerKey,
-          name: "Orders Worker",
-          cpuLimitPercent: 50,
-          memoryLimitBytes: 384 * 1024 * 1024,
-          counters: [
-            { name: "tasks_completed", kind: "COUNTER", unit: "tasks" },
-            { name: "tasks_retried", kind: "COUNTER", unit: "tasks" },
-            { name: "tasks_failed", kind: "COUNTER", unit: "tasks" },
-            { name: "processing_time_avg_ms", kind: "GAUGE", unit: "ms" },
-          ],
-        },
-      ],
-      samples: [
-        {
-          id: 1,
-          componentKey: workerKey,
-          at: "2026-12-06T10:00:00Z",
-          cpuPercent: 3,
-          memoryBytes: 120_000_000,
-          counters: {
-            tasks_completed: 4,
-            tasks_retried: 2,
-            tasks_failed: 1,
-            processing_time_avg_ms: 152.4,
-          },
-        },
-        {
-          id: 2,
-          componentKey: workerKey,
-          at: "2026-12-06T10:00:05Z",
-          cpuPercent: 4,
-          memoryBytes: 121_000_000,
-          counters: {
-            tasks_completed: 9,
-            tasks_retried: 4,
-            tasks_failed: 2,
-            processing_time_avg_ms: 151.8,
-          },
-        },
-      ],
-    });
     renderScenario();
 
     const workerNode = await screen.findByText("Orders Worker");
     fireEvent.click(workerNode);
     const inspector = screen.getByRole("complementary", { name: "Inspector" });
     expect(inspector).toHaveTextContent("Consumes from → Tasks Broker");
-    expect(inspector).not.toHaveTextContent("No response yet");
     expect(within(inspector).getByLabelText("Processing time")).toHaveValue(
       150,
     );
@@ -2694,17 +1938,6 @@ describe("running the scenario", () => {
     expect(
       within(inspector).queryByRole("button", { name: /stop|restart|pause/i }),
     ).toBeNull();
-
-    const workerCounters = await within(inspector).findByRole("figure", {
-      name: "Counters",
-    });
-    expect(workerCounters).toHaveTextContent("Tasks completed9 tasks · 1/s");
-    expect(workerCounters).toHaveTextContent("Tasks retried4 tasks · 0.4/s");
-    expect(workerCounters).toHaveTextContent("Tasks failed2 tasks · 0.2/s");
-    expect(workerCounters).toHaveTextContent("Avg processing time151.8 ms");
-    expect(workerCounters).not.toHaveTextContent(
-      /Avg processing time151\.8 ms ·/,
-    );
   });
 
   it("keeps existing disabled-template nodes editable, connected, and workload-eligible using type contracts", async () => {
@@ -2737,13 +1970,12 @@ describe("running the scenario", () => {
 
     // Disabled-template HTTP node still qualifies as a load target via its type contract.
     fireEvent.click(screen.getByRole("button", { name: "Load" }));
-    fireEvent.click(screen.getByRole("button", { name: "Add load" }));
     expect(
       screen.getByText("Components that offer HTTP can receive this load."),
     ).toBeInTheDocument();
   });
 
-  it("places Load Balancer under Networking, enables REPEATED_READ via backend intersection, and renders per-backend evidence", async () => {
+  it("offers the components from what receives requests to what keeps data, and configures a Load Balancer", async () => {
     const lbKey = "11111111-1111-4111-8111-111111111111";
     const api1Key = "22222222-2222-4222-8222-222222222222";
     const api2Key = "33333333-3333-4333-8333-333333333333";
@@ -2829,153 +2061,18 @@ describe("running the scenario", () => {
       },
       issues: [],
     });
-    vi.mocked(getCurrentExecution).mockResolvedValue({
-      id: 42,
-      scenarioId: 10,
-      scenarioRevision: 3,
-      phase: "RUNNING",
-      stopCause: null,
-      outcome: null,
-      failureReason: null,
-      cleanupFailures: 0,
-      cleanupError: null,
-      cleanupRetryNeeded: false,
-      createdAt: "2026-12-08T10:00:00Z",
-      deadlineAt: "2026-12-08T10:30:00Z",
-      secondsLeft: 1700,
-      interruptedAt: null,
-      interruptedPhase: null,
-      releasedAt: null,
-      components: [
-        {
-          key: lbKey,
-          name: "edge-lb",
-          type: "LOAD_BALANCER",
-          status: "HEALTHY",
-          response: '{"component":"api-2"}',
-        },
-        {
-          key: api1Key,
-          name: "api-1",
-          type: "HTTP_SERVICE",
-          status: "EXITED",
-          response: null,
-        },
-        {
-          key: api2Key,
-          name: "api-2",
-          type: "HTTP_SERVICE",
-          status: "HEALTHY",
-          response: '{"component":"api-2"}',
-        },
-      ],
-      workload: {
-        targetKey: lbKey,
-        profile: "REPEATED_READ",
-        contractVersion: 1,
-        parameters: {
-          requestsPerSecond: 5,
-          virtualUsers: 2,
-          durationSeconds: 30,
-          datasetSize: 10,
-        },
-        seed: 7,
-        completed: null,
-        summary: null,
-        summaryCollectedAt: null,
-      },
-    });
-    vi.mocked(getExecutionMetrics).mockResolvedValue({
-      source: "DOCKER_STATS",
-      cpuUnit: "PERCENT_OF_ONE_CORE",
-      memoryUnit: "BYTES",
-      intervalSeconds: 5,
-      capturing: true,
-      hasMore: false,
-      nextAfter: 2,
-      components: [
-        {
-          key: lbKey,
-          name: "edge-lb",
-          cpuLimitPercent: 50,
-          memoryLimitBytes: 384 * 1024 * 1024,
-          counters: [
-            { name: "requests", kind: "COUNTER", unit: null },
-            { name: "active_backends", kind: "GAUGE", unit: null },
-            {
-              name: `backend:${api1Key}:requests`,
-              kind: "COUNTER",
-              unit: null,
-              subject: api1Key,
-              subjectLabel: "api-1",
-            },
-            {
-              name: `backend:${api1Key}:up`,
-              kind: "GAUGE",
-              unit: "state",
-              subject: api1Key,
-              subjectLabel: "api-1",
-            },
-            {
-              name: `backend:${api2Key}:requests`,
-              kind: "COUNTER",
-              unit: null,
-              subject: api2Key,
-              subjectLabel: "api-2",
-            },
-            {
-              name: `backend:${api2Key}:up`,
-              kind: "GAUGE",
-              unit: "state",
-              subject: api2Key,
-              subjectLabel: "api-2",
-            },
-          ],
-        },
-      ],
-      samples: [
-        {
-          id: 1,
-          componentKey: lbKey,
-          at: "2026-12-08T10:00:00Z",
-          cpuPercent: 1,
-          memoryBytes: 24_000_000,
-          counters: {
-            requests: 20,
-            active_backends: 2,
-            [`backend:${api1Key}:requests`]: 10,
-            [`backend:${api1Key}:up`]: 1,
-            [`backend:${api2Key}:requests`]: 10,
-            [`backend:${api2Key}:up`]: 1,
-          },
-        },
-        {
-          id: 2,
-          componentKey: lbKey,
-          at: "2026-12-08T10:00:05Z",
-          cpuPercent: 1,
-          memoryBytes: 24_000_000,
-          counters: {
-            requests: 45,
-            active_backends: 1,
-            [`backend:${api1Key}:requests`]: 10,
-            [`backend:${api1Key}:up`]: 0,
-            [`backend:${api2Key}:requests`]: 35,
-            [`backend:${api2Key}:up`]: 1,
-          },
-        },
-      ],
-    });
     renderScenario();
 
-    const networkingGroup = await screen.findByRole("region", {
-      name: "Networking",
-    });
     expect(
-      within(networkingGroup).getByRole("button", {
-        name: "Add Load Balancer",
-      }),
-    ).toBeInTheDocument();
+      (await screen.findAllByRole("button", { name: /^Add / })).map((button) =>
+        button.getAttribute("aria-label"),
+      ),
+    ).toEqual([
+      "Add Load Balancer",
+      "Add HTTP Service",
+      "Add Redis",
+      "Add PostgreSQL",
+    ]);
 
     fireEvent.click(screen.getByText("edge-lb"));
     const inspector = screen.getByRole("complementary", { name: "Inspector" });
@@ -2984,37 +2081,28 @@ describe("running the scenario", () => {
     expect(
       within(inspector).getByLabelText("Health check interval"),
     ).toHaveValue(2000);
-
-    const lbCounters = await within(inspector).findByRole("figure", {
-      name: "Counters",
-    });
-    expect(lbCounters).toHaveTextContent("Requests45 · 5/s");
-    expect(lbCounters).toHaveTextContent("Active backends1");
-
-    const lbBackends = await within(inspector).findByRole("figure", {
-      name: "Backends",
-    });
-    expect(lbBackends).toHaveTextContent("api-1DOWN10 · 0/s");
-    expect(lbBackends).toHaveTextContent("api-2UP35 · 5/s");
   });
 
   it("manages inspector keyboard focus, preserves typed details on Escape, and respects open Select popups", async () => {
     renderScenario();
     const loadButton = await screen.findByRole("button", { name: "Load" });
+    // The first press adds the load, as with any component, and from then on the button shows it.
+    fireEvent.click(loadButton);
+    fireEvent.click(screen.getByRole("button", { name: "Close load" }));
     loadButton.focus();
     fireEvent.click(loadButton);
 
     const inspector = screen.getByRole("complementary", { name: "Inspector" });
     await waitFor(() => expect(inspector).toHaveFocus());
 
-    // Pressing Escape inside the inspector closes it and returns focus to the triggering button.
+    // Pressing Escape inside the inspector closes it and leaves the focus on the piece it was showing.
     fireEvent.keyDown(inspector, { key: "Escape" });
     await waitFor(() =>
       expect(
         screen.queryByRole("complementary", { name: "Inspector" }),
       ).not.toBeInTheDocument(),
     );
-    await waitFor(() => expect(loadButton).toHaveFocus());
+    await waitFor(() => expect(screen.getByLabelText(/^Load, /)).toHaveFocus());
 
     // Opening Details keeps focus on the auto-focused Name input and Escape inside textarea preserves typed text.
     const detailsButton = screen.getByRole("button", { name: "Details" });

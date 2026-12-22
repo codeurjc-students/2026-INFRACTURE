@@ -48,6 +48,46 @@ export function getExecutionHistory(
   );
 }
 
+export interface FinishedRuns {
+  page: PageDTO<ExecutionSummaryDTO>;
+  // The run that is going on is not history yet.
+  live: ExecutionSummaryDTO | null;
+}
+
+// The runs that have ended, newest first. The one going on is always the last one created, so the list
+// starts right before it.
+export async function getFinishedRuns(
+  filters: Pick<ExecutionHistoryFilters, "scenarioId"> = {},
+  size = 10,
+): Promise<FinishedRuns> {
+  const page = await getExecutionHistory(filters, 0, size);
+  const live = page.content.find(({ phase }) => phase !== "RELEASED") ?? null;
+  return {
+    page: live
+      ? await getExecutionHistory({ ...filters, to: live.createdAt }, 0, size)
+      : page,
+    live,
+  };
+}
+
+// The runs of the same scenario right before and right after one, if there are any.
+export async function getNeighbourRuns(
+  scenarioId: number,
+  { id, createdAt }: Pick<ExecutionSummaryDTO, "id" | "createdAt">,
+) {
+  const [before, since] = await Promise.all([
+    getExecutionHistory({ scenarioId, to: createdAt }, 0, 1),
+    // "from" includes the run itself.
+    getExecutionHistory({ scenarioId, from: createdAt, sort: "oldest" }, 0, 2),
+  ]);
+  return {
+    older: before.content.at(0),
+    newer: since.content.find(
+      (run) => run.id !== id && run.phase === "RELEASED",
+    ),
+  };
+}
+
 export function getExecutionDetail(
   projectId: string | number,
   scenarioId: string | number,

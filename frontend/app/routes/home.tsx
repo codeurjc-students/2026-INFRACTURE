@@ -131,14 +131,6 @@ export default function Home() {
           <p className="chapter-intro" data-reveal style={step(1)}>
             The same twenty requests, with the catalog down both times. Every
             run is kept, so you can compare yours too.
-            {user && (
-              <>
-                {" "}
-                <Link className="link" to="/history">
-                  Execution history
-                </Link>
-              </>
-            )}
           </p>
           <SpareComparison />
         </section>

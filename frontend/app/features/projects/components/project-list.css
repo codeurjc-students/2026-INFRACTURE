@@ -84,13 +84,16 @@
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
-.project-failed {
+.project-note {
   margin-block-start: -0.75rem;
-  color: var(--failed-text);
+  color: var(--ink-muted);
   font-size: 13px;
   line-height: 18px;
   text-align: center;
   overflow-wrap: anywhere;
+}
+.project-failed {
+  color: var(--failed-text);
 }
 .project-city {
   --p-top: #1d1d2b;

@@ -75,49 +75,27 @@ export function formatTimestamp(iso: string | null | undefined): string {
   });
 }
 
-// Turns YYYY-MM-DD local date inputs into an exclusive [from, to) UTC ISO window covering full local days.
-export function localDateRangeToIso(
-  fromDate: string,
-  toDate: string,
-): { from?: string; to?: string; invalid?: boolean } {
-  const parseLocalDay = (value: string) => {
-    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
-    if (!match) return null;
-    const year = Number(match[1]);
-    const month = Number(match[2]) - 1;
-    const day = Number(match[3]);
-    const date = new Date(year, month, day, 0, 0, 0, 0);
-    if (
-      date.getFullYear() !== year ||
-      date.getMonth() !== month ||
-      date.getDate() !== day
-    ) {
-      return null;
-    }
-    return date;
-  };
+const startOfDay = (at: Date) =>
+  new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime();
 
-  const start = fromDate ? parseLocalDay(fromDate) : null;
-  const endDay = toDate ? parseLocalDay(toDate) : null;
-  if ((fromDate && !start) || (toDate && !endDay)) {
-    return { invalid: true };
-  }
-  const endExclusive = endDay
-    ? new Date(
-        endDay.getFullYear(),
-        endDay.getMonth(),
-        endDay.getDate() + 1,
-        0,
-        0,
-        0,
-        0,
-      )
-    : null;
-  if (start && endExclusive && start >= endExclusive) {
-    return { invalid: true };
-  }
-  return {
-    from: start?.toISOString(),
-    to: endExclusive?.toISOString(),
-  };
+// "Today", "Yesterday" or "Monday 14 December", by the browser's clock.
+export function dayLabel(iso: string) {
+  const at = new Date(iso);
+  const now = new Date();
+  const days = Math.round((startOfDay(now) - startOfDay(at)) / 86_400_000);
+  if (days === 0) return "Today";
+  if (days === 1) return "Yesterday";
+  return at.toLocaleDateString("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: at.getFullYear() === now.getFullYear() ? undefined : "numeric",
+  });
+}
+
+export function timeLabel(iso: string) {
+  return new Date(iso).toLocaleTimeString("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }

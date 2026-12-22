@@ -200,9 +200,57 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  execution-images:
+    name: Experiment images
+    # Built once for the eight machines: Maven Central refuses the downloads of some of them (HTTP 429).
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      # The cache keeps the Maven dependencies until a pom.xml changes.
+      - name: Build the backend image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/Dockerfile
+          load: true
+          tags: infracture/backend:0.1.0
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max,ignore-error=true
+
+      - name: Build the demo-app image
+        uses: docker/build-push-action@v7
+        with:
+          context: demo-app
+          load: true
+          tags: infracture/demo-app:0.1.0
+          cache-from: type=gha,scope=demo-app
+          cache-to: type=gha,scope=demo-app,mode=max,ignore-error=true
+
+      - name: Save the images
+        run: |
+          set -o pipefail
+          docker save infracture/backend:0.1.0 infracture/demo-app:0.1.0 | zstd -T0 -o experiment-images.tar.zst
+
+      - name: Upload the images
+        uses: actions/upload-artifact@v7
+        with:
+          name: experiment-images
+          path: experiment-images.tar.zst
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
   execution:
     name: Experiment tests (${{ matrix.shard }}/8)
     if: github.event_name == 'pull_request'
+    needs: execution-images
     runs-on: ubuntu-latest
     # One platform runs one experiment at a time, so each machine starts its own and takes some of the tests.
     strategy:
@@ -219,9 +267,22 @@ jobs:
         with:
           chromium: "true"
 
-      # Builds the backend and demo images and runs a real experiment through docker-proxy.
+      - name: Download the images
+        uses: actions/download-artifact@v8
+        with:
+          name: experiment-images
+
+      - name: Load the images
+        run: |
+          set -o pipefail
+          zstd -dc experiment-images.tar.zst | docker load
+          rm experiment-images.tar.zst
+
+      # Runs a real experiment through docker-proxy.
       - name: Run the experiment browser tests
         working-directory: frontend
+        env:
+          INFRACTURE_E2E_IMAGES: prebuilt
         run: npm run test:execution -- --shard=${{ matrix.shard }}/8
 
       - name: Upload experiment test reports

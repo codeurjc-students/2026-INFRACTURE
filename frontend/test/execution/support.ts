@@ -56,6 +56,30 @@ export async function register(page: Page, user = "runner") {
   await expect(page).toHaveURL("/");
 }
 
+// Run leads to the live view, where the experiment is followed until it ends.
+export async function run(page: Page) {
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(page).toHaveURL(/\/live$/);
+}
+
+export async function runUntilHealthy(page: Page, timeout = 180_000) {
+  await run(page);
+  await expect(status(page)).toHaveText("Running", { timeout });
+}
+
+// What an experiment does to the design it holds is seen in Design.
+export async function runAndOpenDesign(page: Page) {
+  await run(page);
+  await page.getByRole("link", { name: "Design", exact: true }).click();
+}
+
+// The live view goes to the finished run by itself, once nothing is left of the experiment.
+export async function stop(page: Page) {
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(page).toHaveURL(/\/executions\/\d+$/, { timeout: 120_000 });
+  await expect(page.getByText("Stopped by you").first()).toBeVisible();
+}
+
 export async function post(page: Page, path: string, name: string) {
   const response = await page.request.post(path, {
     data: { name, description: "" },
@@ -71,19 +95,42 @@ export const inspector = (page: Page) =>
 export const canvasNode = (page: Page, name: string) =>
   page.locator(".react-flow__node").filter({ hasText: name });
 
-// Opens a component in the inspector. Run opens the metrics panel over the lower part of the canvas. A click on
-// a node under it can land on the empty canvas, because React Flow undoes the scroll that uncovers the node.
+// Opens a component in the inspector.
 export async function select(page: Page, name: string) {
-  const openMetrics = page.getByRole("button", {
-    name: "CPU and memory",
-    expanded: true,
-  });
-  if (await openMetrics.isVisible()) await openMetrics.click();
   await canvasNode(page, name).click();
   await expect(
     inspector(page).getByRole("heading", { name, level: 2, exact: true }),
   ).toBeVisible();
 }
+
+// Opens a component, or the load, in the live view or in a finished run, with its figures since the start.
+export async function openPiece(page: Page, name: string) {
+  await page.locator(".run-board-node").filter({ hasText: name }).click();
+  await expect(
+    page.getByRole("heading", { name, level: 2, exact: true }),
+  ).toBeVisible();
+  // The choice comes with the first reading, a few seconds after every component is healthy.
+  if (page.url().endsWith("/live"))
+    await page.getByRole("button", { name: "Since the start" }).click();
+}
+
+// One measure of the open component, such as "Requests 12".
+export const measure = (page: Page, text: RegExp) =>
+  page.locator(".run-measures").getByRole("button", { name: text });
+
+// One line of the summary or of the setup of the open component or load.
+export const line = (page: Page, label: string) =>
+  page
+    .locator(".run-figures > div")
+    .filter({ has: page.getByText(label, { exact: true }) })
+    .locator("dd");
+
+// The row of a component in the table of the live view or of a finished run.
+export const row = (page: Page, name: string) =>
+  page
+    .getByRole("table", { name: "Components" })
+    .getByRole("row")
+    .filter({ has: page.getByRole("rowheader", { name }) });
 
 // Frames every node and waits until the canvas stops moving, so positions read afterwards stay valid.
 export async function fitView(page: Page) {
@@ -94,9 +141,7 @@ export async function fitView(page: Page) {
     .poll(
       async () => {
         positions.push(await viewport.getAttribute("style"));
-        return (
-          positions.length > 2 && new Set(positions.slice(-3)).size === 1
-        );
+        return positions.length > 2 && new Set(positions.slice(-3)).size === 1;
       },
       { intervals: [50] },
     )
@@ -135,6 +180,24 @@ export function docker(...args: string[]) {
   return execFileSync("docker", args, { encoding: "utf8" }).trim();
 }
 
+// A container of someone else, which does nothing. It has no network because Docker adds an interface to the
+// computer for each one, and Chromium then cancels the page it is loading (ERR_NETWORK_CHANGED).
+export function startIdleContainer(name: string, ...options: string[]) {
+  docker(
+    "container",
+    "run",
+    "-d",
+    "--network",
+    "none",
+    "--name",
+    name,
+    ...options,
+    "busybox:1.37",
+    "sleep",
+    "600",
+  );
+}
+
 export function removeQuietly(kind: string, id: string) {
   try {
     execFileSync("docker", [kind, "rm", "-f", id], { stdio: "ignore" });
@@ -151,13 +214,9 @@ export function containers(image: string) {
     .split("\n")
     .filter(Boolean)
     .filter((id) =>
-      docker(
-        "container",
-        "inspect",
-        "-f",
-        "{{.Config.Image}}",
-        id,
-      ).startsWith(image),
+      docker("container", "inspect", "-f", "{{.Config.Image}}", id).startsWith(
+        image,
+      ),
     );
 }
 

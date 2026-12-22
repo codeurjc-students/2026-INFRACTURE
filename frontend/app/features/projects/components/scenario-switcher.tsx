@@ -6,13 +6,16 @@ import { Spinner } from "~/components/ui/spinner";
 import { getAllScenarios } from "../api/scenario-service";
 import type { ScenarioDTO } from "../model/ScenarioDTO";
 
-// Goes from one scenario to another of the same project without leaving the canvas.
+// Goes from one scenario to another of the same project without leaving the page.
 export default function ScenarioSwitcher({
   projectId,
   scenarioId,
+  view,
 }: {
   projectId: number;
   scenarioId: number;
+  // The page of a scenario to stay in; its design unless said.
+  view?: "executions";
 }) {
   const [scenarios, setScenarios] = useState<ScenarioDTO[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -52,7 +55,11 @@ export default function ScenarioSwitcher({
           <Menu.LinkItem
             key={id}
             closeOnClick
-            render={<Link to={`/projects/${projectId}/scenarios/${id}`} />}
+            render={
+              <Link
+                to={`/projects/${projectId}/scenarios/${id}${view ? `/${view}` : ""}`}
+              />
+            }
             aria-current={id === scenarioId ? "page" : undefined}
             className={menuItem}
           >

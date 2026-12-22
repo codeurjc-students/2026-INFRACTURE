@@ -104,8 +104,14 @@ public class ProjectCoverRenderer {
     public record CoverEdge(UUID sourceKey, String port, UUID targetKey) {
     }
 
-    // The load as the cover draws it. The rate is null when its profile has none.
-    public record CoverLoad(UUID targetKey, Integer requestsPerSecond) {
+    // The load as the cover draws it. The rate is null when its profile has none, and the position when it stands
+    // beside its target.
+    public record CoverLoad(UUID targetKey, Integer requestsPerSecond, Double x, Double y) {
+
+        CoverLoad placedBeside(CoverNode target) {
+            return x != null ? this
+                    : new CoverLoad(targetKey, requestsPerSecond, target.x() - WORKLOAD_LEAD, target.y());
+        }
     }
 
     public record Graph(List<CoverNode> nodes, List<CoverEdge> edges, CoverLoad load) {
@@ -125,7 +131,8 @@ public class ProjectCoverRenderer {
             nodesByKey.put(node.key(), node);
         }
         CoverNode loadTarget = graph.load() == null ? null : nodesByKey.get(graph.load().targetKey());
-        Viewport viewport = fitViewport(graph.nodes(), loadTarget);
+        CoverLoad load = loadTarget == null ? null : graph.load().placedBeside(loadTarget);
+        Viewport viewport = fitViewport(graph.nodes(), load);
 
         StringBuilder svg = new StringBuilder(2048);
         svg.append("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ")
@@ -154,8 +161,8 @@ public class ProjectCoverRenderer {
                 .append(fmt(viewport.offsetY)).append(") scale(").append(fmtScale(viewport.scale)).append(")\">\n");
 
         appendEdges(svg, graph.edges(), nodesByKey);
-        if (loadTarget != null) {
-            appendLoad(svg, graph.load(), loadTarget, viewport.scale);
+        if (load != null) {
+            appendLoad(svg, load, loadTarget, viewport.scale);
         }
         for (CoverNode node : graph.nodes()) {
             appendNode(svg, node, viewport.scale);
@@ -172,11 +179,11 @@ public class ProjectCoverRenderer {
 
     // Fits and centers the entire graph inside the 800x400 frame (like the canvas Fit View control),
     // with no lower scale clamp so even widely scattered nodes never clip off the edges.
-    private static Viewport fitViewport(List<CoverNode> nodes, CoverNode loadTarget) {
-        double minX = loadTarget == null ? Double.POSITIVE_INFINITY : loadTarget.x() - WORKLOAD_LEAD;
-        double minY = Double.POSITIVE_INFINITY;
-        double maxX = Double.NEGATIVE_INFINITY;
-        double maxY = Double.NEGATIVE_INFINITY;
+    private static Viewport fitViewport(List<CoverNode> nodes, CoverLoad load) {
+        double minX = load == null ? Double.POSITIVE_INFINITY : load.x();
+        double minY = load == null ? Double.POSITIVE_INFINITY : load.y() - PIECE_TOP;
+        double maxX = load == null ? Double.NEGATIVE_INFINITY : load.x() + NODE_WIDTH;
+        double maxY = load == null ? Double.NEGATIVE_INFINITY : load.y() + PIECE_BOTTOM + NAME_ROOM;
         for (CoverNode node : nodes) {
             minX = Math.min(minX, node.x());
             minY = Math.min(minY, node.y() - PIECE_TOP);
@@ -227,13 +234,15 @@ public class ProjectCoverRenderer {
     }
 
     private static void appendWire(StringBuilder svg, CoverNode from, CoverNode to, double shift) {
-        double x1 = side(from.x(), piece(from.type()).right());
-        double y1 = from.y() + AXIS + shift;
+        appendCurve(svg, "wire", side(from.x(), piece(from.type()).right()), from.y() + AXIS + shift, to);
+    }
+
+    private static void appendCurve(StringBuilder svg, String style, double x1, double y1, CoverNode to) {
         double x2 = side(to.x(), piece(to.type()).left());
         double y2 = to.y() + AXIS;
         double distance = x2 - x1;
         double bend = distance > 0 ? Math.max(24, distance / 2) : 60 + Math.min(120, -distance / 4);
-        svg.append("<path class=\"wire\" d=\"M").append(fmt(x1)).append(' ').append(fmt(y1))
+        svg.append("<path class=\"").append(style).append("\" d=\"M").append(fmt(x1)).append(' ').append(fmt(y1))
                 .append('C').append(fmt(x1 + bend)).append(' ').append(fmt(y1))
                 .append(' ').append(fmt(x2 - bend)).append(' ').append(fmt(y2))
                 .append(' ').append(fmt(x2)).append(' ').append(fmt(y2)).append("\"/>\n");
@@ -241,13 +250,10 @@ public class ProjectCoverRenderer {
 
     private static void appendLoad(StringBuilder svg, CoverLoad load, CoverNode target, double scale) {
         Piece people = PIECES.get(LOAD);
-        double x = target.x() - WORKLOAD_LEAD;
-        double y = target.y() + AXIS;
-        svg.append("<path class=\"wire load\" d=\"M").append(fmt(side(x, people.right()))).append(' ').append(fmt(y))
-                .append('H').append(fmt(side(target.x(), piece(target.type()).left()))).append("\"/>\n");
-        appendPiece(svg, people, x, target.y());
+        appendCurve(svg, "wire load", side(load.x(), people.right()), load.y() + AXIS, target);
+        appendPiece(svg, people, load.x(), load.y());
         if (load.requestsPerSecond() != null) {
-            appendName(svg, load.requestsPerSecond() + " req/s", x, target.y(), scale);
+            appendName(svg, load.requestsPerSecond() + " req/s", load.x(), load.y(), scale);
         }
     }
 

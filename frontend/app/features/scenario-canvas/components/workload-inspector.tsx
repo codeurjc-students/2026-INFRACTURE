@@ -9,164 +9,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
+import { cn } from "cn";
 import type { ComponentTypeContractDTO } from "~/features/component-catalogue/model/ComponentTypeContractDTO";
 import type { WorkloadProfileDTO } from "~/features/component-catalogue/model/WorkloadProfileDTO";
-import { cn } from "cn";
-import { profileOf } from "../connections";
-import { loadView, toneText } from "../execution-status";
-import type { ExecutionDTO } from "../model/ExecutionDTO";
+import { receivesLoad } from "../connections";
 import type { CanvasAction, ComponentNode } from "../graph-reducer";
 import type { ValidationIssueDTO } from "../model/ValidationIssueDTO";
 import type { WorkloadDTO } from "../model/WorkloadDTO";
 import IssueNote from "./issue-note";
 import ParameterField from "./parameter-field";
-import { StatusIcon } from "./status-icon";
-
-// A summary value, or "—" when k6 did not report it: missing is never shown as 0.
-function measure(value: number | null | undefined, unit = "") {
-  if (value === null || value === undefined) return "—";
-  return `${Number.isInteger(value) ? value : value.toFixed(1)}${unit}`;
-}
-
-// What the load did in the latest experiment: its frozen configuration, state and, once it ended, k6's summary.
-function LoadInExperiment({
-  execution,
-  profiles,
-}: Readonly<{ execution: ExecutionDTO; profiles: WorkloadProfileDTO[] }>) {
-  const view = loadView(execution);
-  const load = execution.workload;
-  if (!view || !load) return null;
-  const contract = profiles.find((candidate) => candidate.name === load.profile);
-  const orderedNames = contract
-    ? [
-        ...contract.parameters
-          .map((parameter) => parameter.name)
-          .filter((name) => name in load.parameters),
-        ...Object.keys(load.parameters)
-          .filter(
-            (name) =>
-              !contract.parameters.some((parameter) => parameter.name === name),
-          )
-          .sort((a, b) => a.localeCompare(b)),
-      ]
-    : Object.keys(load.parameters).sort((a, b) => a.localeCompare(b));
-  const configRows: [string, string][] = [
-    ["profile", load.profile],
-    ...orderedNames.map(
-      (name): [string, string] => [name, String(load.parameters[name])],
-    ),
-    ["seed", String(load.seed)],
-  ];
-  const summary = load.summary;
-  const summaryRows: [string, string][] = [
-    ["requests", measure(summary?.requests)],
-    ["failed", measure(summary?.failedRequests)],
-    ["dropped", measure(summary?.droppedIterations)],
-    ["average", measure(summary?.averageLatencyMs, " ms")],
-    ["p95", measure(summary?.p95LatencyMs, " ms")],
-  ];
-  const operations = summary?.operations
-    ? Object.entries(summary.operations).sort(([a], [b]) => a.localeCompare(b))
-    : [];
-
-  return (
-    <section aria-labelledby="load-run-heading" className="flex flex-col gap-2">
-      <h3 id="load-run-heading" className="text-sm font-medium">
-        {execution.phase === "RELEASED"
-          ? "Last experiment"
-          : "In the experiment"}
-      </h3>
-      <p
-        className={cn(
-          "flex items-center gap-1.5 text-sm font-[520]",
-          toneText[view.tone],
-        )}
-      >
-        <StatusIcon tone={view.tone} />
-        {view.label}
-      </p>
-      <dl
-        aria-label="Executed load"
-        className="flex flex-col gap-1 rounded-lg bg-background px-2.5 py-2 font-mono text-xs leading-4"
-      >
-        {configRows.map(([name, value]) => (
-          <div key={name} className="flex justify-between gap-3">
-            <dt className="text-muted-foreground">{name}</dt>
-            <dd className="tabular-nums">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      {load.summaryCollectedAt !== null ? (
-        <>
-          <dl
-            aria-label="Load summary"
-            className="flex flex-col gap-1 rounded-lg bg-background px-2.5 py-2 font-mono text-xs leading-4"
-          >
-            {summaryRows.map(([name, value]) => (
-              <div key={name} className="flex justify-between gap-3">
-                <dt className="text-muted-foreground">{name}</dt>
-                <dd className="tabular-nums">{value}</dd>
-              </div>
-            ))}
-          </dl>
-          {operations.length > 0 && (
-            <table
-              aria-label="Operations summary"
-              className="w-full rounded-lg bg-background font-mono text-xs leading-4 tabular-nums"
-            >
-              <thead>
-                <tr className="text-left text-muted-foreground">
-                  <th className="px-2.5 pt-2 pb-1 font-normal">op</th>
-                  <th className="px-1 pt-2 pb-1 text-right font-normal">req</th>
-                  <th className="px-1 pt-2 pb-1 text-right font-normal">
-                    fail
-                  </th>
-                  <th className="px-1 pt-2 pb-1 text-right font-normal">avg</th>
-                  <th className="px-2.5 pt-2 pb-1 text-right font-normal">
-                    p95
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {operations.map(([name, stats]) => (
-                  <tr key={name}>
-                    <td className="px-2.5 py-1 text-muted-foreground">
-                      {name}
-                    </td>
-                    <td className="px-1 py-1 text-right">
-                      {measure(stats.requests)}
-                    </td>
-                    <td className="px-1 py-1 text-right">
-                      {measure(stats.failedRequests)}
-                    </td>
-                    <td className="px-1 py-1 text-right">
-                      {measure(stats.averageLatencyMs, " ms")}
-                    </td>
-                    <td className="px-2.5 py-1 text-right">
-                      {measure(stats.p95LatencyMs, " ms")}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </>
-      ) : (
-        <p className="type-small text-muted-foreground">
-          {execution.phase === "RELEASED"
-            ? "k6 did not report a summary, for example because it never started."
-            : "k6 reports its summary when the load ends or Stop halts it."}
-        </p>
-      )}
-      {load.completed === false && (
-        <p className="type-small text-muted-foreground">
-          Stop or a failure cut the load short, so the summary covers only the
-          time it ran.
-        </p>
-      )}
-    </section>
-  );
-}
 
 // A random seed in the range every load profile accepts.
 export function randomSeed(max: number) {
@@ -175,7 +26,7 @@ export function randomSeed(max: number) {
 }
 
 // The scenario load in the side panel (ADR 0012): the component that receives the traffic, the
-// profile and its numbers. It is a setting of the scenario, not a node, so it has its own panel.
+// profile and its numbers. It is a setting of the scenario, not a component, so it has its own panel.
 export default function WorkloadInspector({
   workload,
   profiles,
@@ -183,9 +34,9 @@ export default function WorkloadInspector({
   contractsByType,
   capabilitiesByNode,
   issues,
-  execution,
   readOnly,
   dispatch,
+  onAdd,
   onClose,
 }: Readonly<{
   workload: WorkloadDTO | null;
@@ -195,11 +46,10 @@ export default function WorkloadInspector({
   capabilitiesByNode?: Map<string, string[] | null>;
   // The issues on the load from the last save.
   issues: ValidationIssueDTO[];
-  // The scenario's latest execution, to show what its load did.
-  execution: ExecutionDTO | null;
   // An experiment holds the scenario: the form shows the values but changes nothing.
   readOnly: boolean;
   dispatch: Dispatch<CanvasAction>;
+  onAdd: () => void;
   onClose: () => void;
 }>) {
   const targetId = useId();
@@ -223,21 +73,13 @@ export default function WorkloadInspector({
   // A target must offer every capability the profile needs, such as HTTP (and for a Load Balancer,
   // the capabilities shared by all its connected backends; a balancer whose backend profile is unknown
   // stays selectable, matching ScenarioValidator's null-skip rule).
-  const accepts = (node: ComponentNode) => {
-    if (capabilitiesByNode?.has(node.id)) {
-      const offered = capabilitiesByNode.get(node.id);
-      if (offered == null) {
-        return profileOf(node, contractsByType) !== undefined;
-      }
-      return (profile?.requires ?? []).every((capability) =>
-        offered.includes(capability),
-      );
-    }
-    const offered = profileOf(node, contractsByType)?.capabilities ?? [];
-    return (profile?.requires ?? []).every((capability) =>
-      offered.includes(capability),
+  const accepts = (node: ComponentNode) =>
+    receivesLoad(
+      node,
+      profile?.requires ?? [],
+      contractsByType,
+      capabilitiesByNode,
     );
-  };
   // Only the components that can receive the load. A saved target that no longer fits (its profile
   // changed) stays listed so the field still names it, next to its error.
   const targets = nodes.filter(
@@ -277,10 +119,6 @@ export default function WorkloadInspector({
         </Button>
       </div>
 
-      {execution && (
-        <LoadInExperiment execution={execution} profiles={profiles} />
-      )}
-
       {workload === null ? (
         <div className="flex flex-col gap-3">
           <p className="type-small text-muted-foreground">
@@ -292,13 +130,7 @@ export default function WorkloadInspector({
             type="button"
             variant="outline"
             disabled={readOnly || profiles.length === 0}
-            onClick={() =>
-              dispatch({
-                type: "workloadAdded",
-                profile: profiles[0],
-                seed: randomSeed(profiles[0].seed.max),
-              })
-            }
+            onClick={onAdd}
             className="self-start"
           >
             <GaugeIcon data-icon="inline-start" />
@@ -327,7 +159,11 @@ export default function WorkloadInspector({
                 <SelectTrigger id={targetId} className="w-full">
                   <SelectValue placeholder="Choose a component" />
                 </SelectTrigger>
-                <SelectContent alignItemWithTrigger={false} align="start">
+                <SelectContent
+                  alignItemWithTrigger={false}
+                  align="start"
+                  className="nokey"
+                >
                   {targets.map((node) => (
                     <SelectItem
                       key={node.id}
@@ -367,7 +203,11 @@ export default function WorkloadInspector({
                 <SelectTrigger id={profileId} className="w-full font-mono">
                   <SelectValue placeholder="Choose a profile" />
                 </SelectTrigger>
-                <SelectContent alignItemWithTrigger={false} align="start">
+                <SelectContent
+                  alignItemWithTrigger={false}
+                  align="start"
+                  className="nokey"
+                >
                   {profiles.map((candidate) => (
                     <SelectItem
                       key={candidate.name}

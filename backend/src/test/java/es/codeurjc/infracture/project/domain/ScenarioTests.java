@@ -274,6 +274,12 @@ class ScenarioTests {
     }
 
     @Test
+    void rejectsALoadPositionWithOnlyOneCoordinate() {
+        assertThatThrownBy(() -> new Workload(FIRST, "CONSTANT_HTTP", Map.of(), 42, 120.0, null))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void keepsALoadWithoutTargetAsADraft() {
         Workload load = new Workload(null, "CONSTANT_HTTP", Map.of("requestsPerSecond", 99), -5);
 

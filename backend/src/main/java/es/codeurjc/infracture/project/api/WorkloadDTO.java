@@ -5,9 +5,9 @@ import jakarta.validation.constraints.NotNull;
 import java.util.Map;
 import java.util.UUID;
 
-// The scenario load
+// The scenario load. A null position means beside its target.
 public record WorkloadDTO(UUID targetKey, String profile, @NotNull Map<String, @NotNull Integer> parameters,
-        @NotNull Integer seed) {
+        @NotNull Integer seed, PositionDTO position) {
 
     @JsonAnySetter
     public void rejectUnknownField(String name, Object value) {

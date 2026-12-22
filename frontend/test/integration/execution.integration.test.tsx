@@ -366,6 +366,7 @@ describe("execution client against the real API", () => {
         datasetSize: 10,
       },
       seed: 42,
+      position: null,
     });
 
     current = await runScenario(projectId, scenarioId, savedCrud.revision);

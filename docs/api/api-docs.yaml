@@ -6120,6 +6120,8 @@ components:
         seed:
           type: integer
           format: int32
+        position:
+          $ref: "#/components/schemas/PositionDTO"
       required:
       - parameters
       - seed
