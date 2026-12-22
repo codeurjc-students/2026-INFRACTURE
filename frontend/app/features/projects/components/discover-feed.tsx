@@ -81,12 +81,13 @@ function useScenarios(projectId: number, wanted: boolean) {
   useEffect(() => {
     if (!wanted || !missing) return;
     let live = true;
-    getPublicScenarios(String(projectId))
-      .then((page) => page.content)
-      .catch(() => [])
-      .then((list) => {
-        if (live) setScenarios(list);
-      });
+    const show = (list: ScenarioDTO[]) => {
+      if (live) setScenarios(list);
+    };
+    getPublicScenarios(String(projectId)).then(
+      (page) => show(page.content),
+      () => show([]),
+    );
     return () => {
       live = false;
     };

@@ -20,11 +20,12 @@ export function usePublicGraph(
   useEffect(() => {
     if (!wanted || !missing) return;
     let live = true;
-    getPublicGraph(String(projectId), String(scenarioId))
-      .catch(() => null)
-      .then((graph) => {
-        if (live) setLoaded({ scenarioId, graph });
-      });
+    const show = (graph: PublicScenarioGraphDTO | null) => {
+      if (live) setLoaded({ scenarioId, graph });
+    };
+    getPublicGraph(String(projectId), String(scenarioId)).then(show, () =>
+      show(null),
+    );
     return () => {
       live = false;
     };

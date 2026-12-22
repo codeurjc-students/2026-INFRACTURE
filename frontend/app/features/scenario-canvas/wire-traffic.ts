@@ -32,7 +32,7 @@ export function wireRate(
       ? [reading.ratePerSecond]
       : [],
   );
-  return rates.length > 0 ? rates.reduce((sum, rate) => sum + rate) : null;
+  return rates.length > 0 ? rates.reduce((sum, rate) => sum + rate, 0) : null;
 }
 
 // Messages waiting in a queue in its latest reading, or null when it has none.
