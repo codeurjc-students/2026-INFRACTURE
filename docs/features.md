@@ -32,7 +32,7 @@ Cualquier persona que abre Infracture sin iniciar sesión puede conocer el produ
 - Muestra únicamente los proyectos publicados voluntariamente por cuentas activas. Un proyecto cuyo escenario de portada no tiene componentes no aparece, salvo que se busque por texto; en el perfil de su autor sí se lista.
 - **For you** enseña los diseños de uno en uno, del más reciente al más antiguo, y pide más al acercarse al final. **Search** es la lista: búsqueda por nombre y descripción, orden por fecha, nombre o carga, y botón **More results** (10 elementos por página).
 - En las dos vistas, la bandeja de bloques limita los resultados a los diseños que usan los componentes elegidos (hasta cuatro; repetir uno pide esa cantidad). El filtro queda en la dirección, así que se puede compartir.
-- Al abrir un proyecto (`/discover/:id`) se consultan su nombre, descripción, enlace al autor y la tabla de escenarios con lo que cambia de uno a otro, sin exponer correo electrónico ni datos privados.
+- Al abrir un proyecto (`/discover/:id`) se consultan su nombre, descripción, enlace al autor y la tabla de escenarios con los componentes de cada uno, sin exponer correo electrónico ni datos privados.
 - *Captura real (`0.1.0`): pendiente de captura tras el pulido final del frontend.*
 
 ### 1.3 Visor público de escenarios en solo lectura (`/discover/:projectId/scenarios/:scenarioId`)
@@ -54,7 +54,7 @@ Al registrarse (`/register`, con inicio de sesión automático) o iniciar sesió
 
 ### 2.1 Perfil, avatar y ajustes de cuenta (`/account` y `/account/settings`)
 
-- En `/account` se consultan el perfil propio, el número de proyectos y de ejecuciones, la actividad del último año y las ejecuciones recientes, y se editan el nombre visible, el nombre de usuario, una biografía de hasta 160 caracteres y la foto de perfil (PNG, JPEG o WebP recortada en círculo y almacenada en RustFS; también se puede retirar).
+- En `/account` se consultan el perfil propio, el número de proyectos y de ejecuciones, y la actividad del último año, y se editan el nombre visible, el nombre de usuario, una biografía de hasta 160 caracteres y la foto de perfil (PNG, JPEG o WebP recortada en círculo y almacenada en RustFS; también se puede retirar).
 - El mapa de actividad suma cada proyecto creado, cada escenario creado y cada ejecución lanzada, día a día y en la zona horaria del navegador. Borrar un proyecto o un escenario borra también su actividad.
 - Se fijan hasta tres proyectos públicos, en el orden en que se eligen, y todo el mundo los ve los primeros. Al hacer privado un proyecto deja de estar fijado.
 - En `/account/settings` se cambian el correo o la contraseña (revocando las sesiones en otros dispositivos), se cierra sesión y se permite la autoeliminación definitiva de la cuenta confirmando la contraseña actual (`202 Accepted`, deteniendo antes cualquier experimento activo y protegiendo al único administrador).
@@ -63,8 +63,8 @@ Al registrarse (`/register`, con inicio de sesión automático) o iniciar sesió
 ### 2.2 Gestión de proyectos, portadas y publicación (`/projects`)
 
 - Cada cuenta crea, edita y organiza sus propios proyectos (privados por defecto) y sus escenarios.
-- `/projects` lista los proyectos por último uso, con su número de escenarios. Al lado se dibuja el proyecto señalado como una manzana de edificios: uno por escenario, más alto cuantos más componentes tiene, y rojo si su última ejecución falló (se miran las 100 ejecuciones más recientes de la cuenta). Dibuja los 16 usados más recientemente. Con siete proyectos o más aparece un buscador por proyecto o escenario.
-- La página de un proyecto lista sus escenarios por orden de creación, con lo que cambia respecto al anterior y el resultado de sus últimas ejecuciones. Desde el canvas se pasa a otro escenario del mismo proyecto sin volver atrás.
+- `/projects` lista los proyectos por último uso, con su número de escenarios. Al lado se dibuja el proyecto señalado como una manzana de edificios: uno por escenario, más alto cuantos más componentes tiene, y rojo si su última ejecución falló (se miran las 100 ejecuciones más recientes de la cuenta). Dibuja los 36 usados más recientemente y, si hay más, lo dice debajo. Con siete proyectos o más aparece un buscador por proyecto o escenario.
+- La página de un proyecto lista sus escenarios por orden de creación, con los componentes de cada uno y el resultado de sus últimas ejecuciones. Desde el canvas se pasa a otro escenario del mismo proyecto sin volver atrás.
 - La portada SVG se genera automáticamente a partir del escenario representativo al guardar, y el propietario puede elegir qué escenario actúa como portada (`PUT /api/v1/projects/{id}/cover-scenario`).
 - El propietario puede publicar o retirar voluntariamente un proyecto en `/discover`, así como eliminar definitivamente proyectos o escenarios (si hay una ejecución activa, el servidor devuelve `202 Accepted`, la detiene y limpia primero y elimina después el proyecto, su historial y su portada).
 - *Captura real (`0.1.0`): pendiente de captura tras el pulido final del frontend.*
@@ -77,25 +77,33 @@ Al registrarse (`/register`, con inicio de sesión automático) o iniciar sesió
   - `Worker` (`CONSUMER`, con reintentos acotados y almacenamiento opcional de resultados en PostgreSQL o Redis)
   - `PostgreSQL`, `Redis` y `RabbitMQ` (temporales en memoria por ejecución).
 - Conecta puertos compatibles según las capacidades ofrecidas y propagadas, permite configurar hasta 50 componentes en borrador (cuota ejecutable de 12 componentes), conserva un borrador local en navegador por cuenta y escenario y gestiona conflictos de guardado entre pestañas sin sobrescribir cambios (`409`).
-- El panel **Load** configura una carga reproducible con Grafana k6 (`CONSTANT_HTTP`, `REPEATED_READ`, `WEIGHTED_CRUD` o `TASK_PRODUCER`) dibujada como una máquina más, con su frecuencia, conectada al nodo destino.
+- Las piezas flotan sobre el canvas y la configuración aparece al lado del componente elegido. El panel **Load** configura una carga reproducible con Grafana k6 (`CONSTANT_HTTP`, `REPEATED_READ`, `WEIGHTED_CRUD` o `TASK_PRODUCER`) dibujada como una pieza más, con su frecuencia: se añade, se mueve, se conecta a su destino y se borra como un componente, y su sitio se guarda con el diseño. El borde del tablero está marcado, nada puede salir de él y el minimapa lo enseña entero.
 - El panel de incidencias señala errores bloqueantes (conexiones faltantes, ciclos, límites superados) y avisos informativos (`NO_CONSUMER`, `SINGLE_BACKEND`) que llevan directamente al componente afectado.
 - *Captura real (`0.1.0`): pendiente de captura tras el pulido final del frontend.*
 
 ### 2.4 Ejecución real en Docker, observación en vivo y parada (`Run` → `Stop`)
 
 - Pulsar **Run** guarda los cambios pendientes, valida la revisión exacta, reserva el turno único de ejecución de la instancia local (`409` si ya hay otra en curso) y arranca los contenedores del experimento en una red Docker aislada a través de `docker-proxy`, sin acceso al socket Docker ni a secretos de plataforma.
-- Durante la ejecución el editor pasa a solo lectura y muestra:
-  - El estado de la ejecución, la salud de cada nodo y la cuenta atrás hasta el límite automático de duración (30 minutos por defecto, configurable con `INFRACTURE_EXECUTION_MAX_DURATION`).
-  - El panel **Activity** en vivo por Server-Sent Events (SSE) con fases, transiciones y logs resumidos sin contraseñas ni tokens, con reconexión por cursor.
-  - La gráfica temporal inferior (Recharts) con **CPU y memoria reales** de cada componente cada 5 segundos (`DOCKER_STATS`).
-  - Las **métricas Prometheus en vivo** en el inspector al seleccionar un `HTTP Service`, `Load Balancer` (incluyendo estado `UP`/`DOWN` y tráfico por backend), `Worker` o `RabbitMQ`, junto con el resumen de carga de k6.
+- Después se abre **Live**, la vista de lo que está corriendo. Arriba, el diseño en funcionamiento con el tráfico de cada conexión; en medio, una gráfica; debajo, una tabla con todas las medidas de cada componente. Se actualiza sola con cada lectura, cada cinco segundos, y puede enseñar la última o el total desde el inicio. Desde ahí se para. La pestaña **Live** solo existe mientras hay una ejecución en marcha; al terminar, la página pasa sola a la ejecución guardada en **Runs**.
+- Desde **Live** se consultan también los eventos y los logs, sin contraseñas ni tokens, y la cuenta atrás hasta el límite automático de duración (30 minutos por defecto, configurable con `INFRACTURE_EXECUTION_MAX_DURATION`). Pulsar un componente abre sus medidas, su configuración y lo que le ha pasado.
+- **Design** se queda solo con el diseño: mientras hay una ejecución en marcha pasa a solo lectura, con un aviso y el botón **Stop**, y las medidas se ven en **Live** y **Runs**.
 - Pulsar **Stop** detiene primero el generador de carga y elimina los contenedores y la red del experimento sin afectar a los datos de plataforma ni a contenedores ajenos; si el backend se reinicia durante una ejecución, reconcilia el experimento como `INTERRUPTED` sin reanudarlo y limpia los recursos huérfanos.
 - *Captura real (`0.1.0`): pendiente de captura tras el pulido final del frontend.*
 
-### 2.5 Historial de ejecuciones (`/history` y detalle de ejecución)
+### 2.5 Ejecuciones de un escenario (`Runs`)
 
-- Muestra el historial paginado, filtrable y ordenable de las ejecuciones propias con la identidad congelada del proyecto y el escenario, su revisión, resultado real (sin falsos éxitos cuando termina por interrupción o fallo) y duración.
-- El detalle conserva el snapshot inmutable del grafo y la carga ejecutada, los resúmenes de k6 y las evidencias retenidas (logs durante 7 días; eventos y métricas durante 30 días por defecto), distinguiendo caducidad por retención, cero real y ausencia de datos.
+- **Runs** enseña solo las ejecuciones terminadas del escenario y abre la última. La que está en marcha no aparece hasta que termina. Dos flechas llevan a la anterior y a la siguiente, y una lista desplegable enseña todas por días, con su resultado real (sin falsos éxitos cuando termina por interrupción o fallo) y su duración. La lista carga diez y ofrece «More results»; también puede enseñar solo las que fallaron. Aquí no hay Run ni Stop.
+- Una ejecución se lee de arriba abajo, igual que en **Live**: lo que hay que saber en una frase (qué falló, qué se acercó a su límite, dónde se acumuló trabajo), el diseño que se ejecutó con lo que pasó por cada conexión, una sola gráfica y una tabla con una fila por componente. La página puede ocupar toda la pantalla.
+- La tabla responde lo mismo de cada componente: tráfico, problemas, CPU, memoria y sus medidas propias. Al pulsar una cifra, la gráfica pasa a enseñarla. Al pulsar un componente se abren todas sus medidas, también las que quedaron a cero, su configuración, sus eventos y sus logs. Medidas propias:
+  - `HTTP Service`: errores, peticiones rechazadas, consultas a la base de datos, aciertos y fallos de caché, tareas publicadas y llamadas al servicio siguiente, según su perfil.
+  - `Redis`: porcentaje de consultas que respondió la caché, con sus aciertos, fallos y errores. Los cuentan los servicios que la usan.
+  - `PostgreSQL`: consultas recibidas y, si la comparten varios, cuántas hizo cada uno.
+  - `RabbitMQ`: mensajes en espera, en curso, publicados y entregados.
+  - `Worker`: tiempo medio por tarea, tareas completadas, reintentadas y fallidas, y resultados guardados.
+  - `Load Balancer`: servicios activos y peticiones enviadas a cada uno.
+  - Carga: lo pedido, lo que no llegó a enviarse a tiempo y, por operación, peticiones, fallos, media y percentil 95.
+- Una ejecución terminada se recorre como un vídeo: **Play**, pausa, velocidades de 1× a 60× según su duración y un botón que lleva a donde empezó el fallo. Recorre las lecturas guardadas de toda la ejecución, sin volver a ejecutar nada. Al mover el ratón por la gráfica, toda la página enseña ese momento; al pulsar, se queda en él.
+- Se conservan el diseño y la carga ejecutados y el resumen de k6. Los logs se guardan 7 días y los eventos y las métricas, 30 por defecto; la página distingue lo caducado, el cero real y lo que nunca se recogió. La latencia solo se conoce como media y percentil 95 de toda la carga.
 - *Captura real (`0.1.0`): pendiente de captura tras el pulido final del frontend.*
 
 ---
@@ -132,7 +140,7 @@ Guion previsto para grabar la demostración con voz en off una vez finalizado el
 | Tramo | Actor | Qué se muestra en pantalla | Idea principal de la locución |
 | --- | --- | --- | --- |
 | `0:00–0:15` | **Visitante** | Landing (`/`) → `/discover` → proyecto publicado → visor solo lectura de un escenario y perfil `/users/marta`. | Qué es Infracture `0.1.0`: explorar arquitecturas distribuidas publicadas y sus grafos sin crear cuenta. |
-| `0:15–0:48` | **Usuario registrado** | Inicio de sesión → `/projects` → abrir un proyecto y un escenario en el canvas (componentes, puertos, panel Load) → **Run** → panel **Activity** en vivo (SSE) + gráfica CPU/memoria + métricas en el inspector → **Stop** → `/history` con snapshot y evidencias. | Diseñar una arquitectura controlada, ejecutarla localmente en contenedores Docker aislados, observar tráfico, eventos y métricas reales, detener con limpieza automática y conservar el historial. |
+| `0:15–0:48` | **Usuario registrado** | Inicio de sesión → `/projects` → abrir un proyecto y un escenario en el canvas (componentes, puertos, panel Load) → **Run** → vista **Live** con el diseño en funcionamiento y todas las métricas → **Stop** → **Runs** con el diseño ejecutado, su reproducción y sus evidencias. | Diseñar una arquitectura controlada, ejecutarla localmente en contenedores Docker aislados, observar tráfico, eventos y métricas reales, detener con limpieza automática y conservar el historial. |
 | `0:48–1:00` | **Administrador** | `/admin/accounts` → `/admin/projects` → `/admin/catalogue` (renombrar/desactivar plantilla). | Gestión acotada de cuentas, moderación de proyectos y control de disponibilidad del catálogo del sistema. |
 
 ---
