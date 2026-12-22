@@ -141,6 +141,7 @@ test("runs an HTTP DATABASE_CRUD service on its own temporary PostgreSQL and rem
     await inspector(page).getByLabel("Profile").click();
     await page.getByRole("option", { name: "DATABASE_CRUD" }).click();
     await page.getByRole("button", { name: "Add PostgreSQL" }).click();
+    await fitView(page);
     await connect(page, "orders-api", "database", "Database", "PostgreSQL");
     await page.getByRole("button", { name: "Load", exact: true }).click();
     await inspector(page).getByRole("button", { name: "Add load" }).click();
@@ -1119,6 +1120,7 @@ test("runs WEIGHTED_CRUD against DATABASE_CRUD, rejects invalid weights, and sho
     await inspector(page).getByLabel("Profile").click();
     await page.getByRole("option", { name: "DATABASE_CRUD" }).click();
     await page.getByRole("button", { name: "Add PostgreSQL" }).click();
+    await fitView(page);
     await connect(page, "orders-api", "database", "Database", "PostgreSQL");
     await page.getByRole("button", { name: "Load", exact: true }).click();
     await inspector(page).getByRole("button", { name: "Add load" }).click();
