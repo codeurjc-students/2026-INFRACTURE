@@ -5,6 +5,8 @@ export default defineConfig({
     tsconfigPaths: true,
   },
   test: {
+    // Every file talks to the same backend, and one of them disables a component for a moment.
+    fileParallelism: false,
     environment: "jsdom",
     environmentOptions: {
       jsdom: {
