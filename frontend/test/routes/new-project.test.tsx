@@ -6,7 +6,10 @@ import {
 } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createProject } from "~/features/projects/api/project-service";
+import {
+  changeProjectVisibility,
+  createProject,
+} from "~/features/projects/api/project-service";
 import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
 import NewProjectRoute, { clientAction } from "~/routes/new-project";
 import { HttpError } from "~/shared/api/api-fetch";
@@ -78,6 +81,43 @@ describe("new project route", () => {
       name: "Cache lab",
       description: "What happens without the cache?",
     });
+    expect(changeProjectVisibility).not.toHaveBeenCalled();
+  });
+
+  it("publishes the project right away when Public is selected", async () => {
+    vi.mocked(createProject).mockResolvedValue({ id: 42 } as ProjectDTO);
+    vi.mocked(changeProjectVisibility).mockResolvedValue({
+      id: 42,
+      visibility: "PUBLIC",
+    } as ProjectDTO);
+    const router = renderNewProject();
+
+    fill("Cache lab", "Public benchmark");
+    fireEvent.click(screen.getByRole("radio", { name: /Public/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Create project" }));
+
+    expect(await screen.findByText("Project page")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/projects/42");
+    expect(createProject).toHaveBeenCalledWith({
+      name: "Cache lab",
+      description: "Public benchmark",
+    });
+    expect(changeProjectVisibility).toHaveBeenCalledWith("42", "PUBLIC");
+  });
+
+  it("still opens the created project if immediate publishing fails", async () => {
+    vi.mocked(createProject).mockResolvedValue({ id: 42 } as ProjectDTO);
+    vi.mocked(changeProjectVisibility).mockRejectedValue(
+      new HttpError(500, "Internal Server Error"),
+    );
+    const router = renderNewProject();
+
+    fill("Cache lab");
+    fireEvent.click(screen.getByRole("radio", { name: /Public/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Create project" }));
+
+    expect(await screen.findByText("Project page")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/projects/42");
   });
 
   it("asks for a name without calling the backend", async () => {

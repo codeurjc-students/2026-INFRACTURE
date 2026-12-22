@@ -15,10 +15,10 @@ import {
   selectProjectCoverScenario,
 } from "~/features/projects/api/project-service";
 import {
+  getAllScenarios,
   getPublicScenario,
   getPublicScenarios,
   getScenarioDeletions,
-  getScenarios,
 } from "~/features/projects/api/scenario-service";
 import {
   getGraph,
@@ -228,8 +228,8 @@ describe("projects client against the real API", () => {
     await expect(
       scenarioLoader({ params: { projectId, scenarioId: otherId } } as never),
     ).resolves.toMatchObject({ scenario: { name: "Warm cache" } });
-    const scenarios = await getScenarios(projectId);
-    expect(scenarios.content.map((scenario) => scenario.name)).toEqual([
+    const scenarios = await getAllScenarios(projectId);
+    expect(scenarios.map((scenario) => scenario.name)).toEqual([
       "Warm cache",
       "Cold start",
     ]);
@@ -489,9 +489,9 @@ describe("projects client against the real API", () => {
     const publicProjectData = await publicProjectLoader({
       params: { projectId },
     } as never);
-    expect(publicProjectData.scenarios.content.map((s) => s.name)).toEqual([
-      "Warm cache",
+    expect(publicProjectData.scenarios.map(({ scenario }) => scenario.name)).toEqual([
       "Cold start",
+      "Warm cache",
     ]);
 
     const publicScenarioData = await publicScenarioLoader({
@@ -641,8 +641,8 @@ describe("projects client against the real API", () => {
 
     // Switch cover to the second (empty) scenario -> coverUrl becomes null (logo fallback).
     await login(owner.email, owner.password);
-    const scenarios = await getScenarios(projectId);
-    const warmScenario = scenarios.content.find(
+    const scenarios = await getAllScenarios(projectId);
+    const warmScenario = scenarios.find(
       (scenario) => scenario.name === "Warm cache",
     )!;
     const switchedToEmpty = await selectProjectCoverScenario(
@@ -683,12 +683,12 @@ describe("projects client against the real API", () => {
     await expect(
       scenarioLoader({ params: { projectId, scenarioId } } as never),
     ).rejects.toMatchObject({ init: { status: 404 } });
-    const left = await getScenarios(projectId);
-    expect(left.content.map((scenario) => scenario.name)).toEqual([
+    const left = await getAllScenarios(projectId);
+    expect(left.map((scenario) => scenario.name)).toEqual([
       "Warm cache",
     ]);
     expect((await getProject(projectId)).coverScenarioId).toBe(
-      left.content[0].id,
+      left[0].id,
     );
     await vi.waitFor(
       async () => expect(await getScenarioDeletions(projectId)).toEqual([]),

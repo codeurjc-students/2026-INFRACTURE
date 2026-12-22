@@ -14,7 +14,7 @@ import {
 import {
   deleteScenario,
   getScenarioDeletions,
-  getScenarios,
+  getAllScenarios,
   updateScenario,
 } from "~/features/projects/api/scenario-service";
 import {
@@ -1340,8 +1340,8 @@ describe("execution client against the real API", () => {
     await expect(
       getExecutionDetail(projectId, scenarioId, runId),
     ).rejects.toMatchObject({ status: 404 });
-    const left = await getScenarios(projectId);
-    expect(left.content.map((scenario) => scenario.id)).toEqual([
+    const left = await getAllScenarios(projectId);
+    expect(left.map((scenario) => scenario.id)).toEqual([
       Number(keptId),
     ]);
   });

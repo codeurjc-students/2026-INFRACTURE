@@ -1,12 +1,13 @@
 import type { Route } from "./+types/admin-catalogue";
-import { useRevalidator, useRouteError } from "react-router";
-import RouteErrorView, {
+import { useRouteError } from "react-router";
+import RouteErrorView from "~/components/route-error-view";
+import {
   isUnauthorizedError,
-  SessionExpiredView,
-} from "~/components/route-error-view";
+  SessionExpiredPage,
+} from "~/features/error-page/route-error-page";
 import { getAdminComponentTemplates } from "~/features/admin/api/admin-catalogue-service";
 import AdminPage from "~/features/admin/components/admin-page";
-import { AdminForbiddenSection } from "~/features/admin/components/admin-project-error";
+import { AdminForbidden } from "~/features/admin/components/admin-project-error";
 import AdminTemplateRow from "~/features/admin/components/admin-template-row";
 import { requireUser } from "~/features/auth/session";
 import { HttpError } from "~/shared/api/api-fetch";
@@ -47,22 +48,14 @@ function AdminCataloguePage({ children }: { children: React.ReactNode }) {
 
 export function ErrorBoundary() {
   const error = useRouteError();
-  const revalidator = useRevalidator();
+
+  if (isUnauthorizedError(error)) {
+    return <SessionExpiredPage />;
+  }
 
   return (
     <AdminCataloguePage>
-      {isUnauthorizedError(error) ? (
-        <SessionExpiredView headingLevel="h2" />
-      ) : (
-        <RouteErrorView
-          title="Catalogue unavailable"
-          description="Catalogue administration could not be loaded. Try again in a moment."
-          alert
-          headingLevel="h2"
-          onRetry={() => revalidator.revalidate()}
-          retrying={revalidator.state === "loading"}
-        />
-      )}
+      <RouteErrorView title="The catalogue could not be loaded" />
     </AdminCataloguePage>
   );
 }
@@ -72,11 +65,7 @@ export default function AdminCatalogueRoute({
 }: Pick<Route.ComponentProps, "loaderData">) {
   if (loaderData.forbidden) {
     return (
-      <AdminForbiddenSection
-        title="Catalogue administration"
-        description="Manage the system component catalogue. Rename templates or disable them to block new nodes and Run while preserving existing saved scenarios and history."
-        message="You do not have permission to access catalogue administration."
-      />
+      <AdminForbidden description="You do not have permission to access catalogue administration." />
     );
   }
 

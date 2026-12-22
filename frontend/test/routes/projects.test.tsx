@@ -8,49 +8,68 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { UserDTO } from "~/features/auth/model/UserDTO";
+import { getExecutionHistory } from "~/features/execution-history/api/execution-history-service";
+import type { ExecutionSummaryDTO } from "~/features/execution-history/model/ExecutionSummaryDTO";
 import {
+  getAllProjects,
   getProjectDeletions,
-  getProjects,
 } from "~/features/projects/api/project-service";
+import { getAllScenarios } from "~/features/projects/api/scenario-service";
 import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
+import type { ScenarioDTO } from "~/features/projects/model/ScenarioDTO";
 import ProjectsRoute, { clientLoader, ErrorBoundary } from "~/routes/projects";
 import { HttpError } from "~/shared/api/api-fetch";
 import type { PageDTO } from "~/shared/model/PageDTO";
 
 vi.mock("~/features/projects/api/project-service");
+vi.mock("~/features/projects/api/scenario-service");
+vi.mock("~/features/execution-history/api/execution-history-service");
 
-function project(id: number): ProjectDTO {
+function project(id: number, fields: Partial<ProjectDTO> = {}): ProjectDTO {
   return {
     id,
     name: `Project ${id}`,
-    description: id === 1 ? "Redis in front of PostgreSQL." : null,
-    visibility: id === 11 ? "PUBLIC" : "PRIVATE",
-    publishedAt: id === 11 ? "2026-10-20T10:00:00Z" : null,
-    coverScenarioId: id === 12 ? 100 : null,
-    coverUrl: id === 12 ? "/api/v1/projects/12/cover?v=abc" : null,
+    description: null,
+    visibility: "PRIVATE",
+    publishedAt: null,
+    coverScenarioId: null,
+    coverUrl: null,
     author: { username: "alice", displayName: "Alice Smith" },
     createdAt: "2026-10-20T10:00:00Z",
     updatedAt: "2026-10-20T10:00:00Z",
+    ...fields,
   };
 }
 
-function pageOf(
-  ids: number[],
-  number: number,
-  totalElements: number,
-): PageDTO<ProjectDTO> {
+function scenario(id: number, name: string, day = 20): ScenarioDTO {
   return {
-    content: ids.map(project),
-    page: {
-      size: 10,
-      number,
-      totalElements,
-      totalPages: Math.ceil(totalElements / 10),
-    },
+    id,
+    name,
+    description: null,
+    revision: 1,
+    createdAt: "2026-10-18T10:00:00Z",
+    updatedAt: `2026-10-${day}T10:00:00Z`,
   };
 }
 
-const firstTen = Array.from({ length: 10 }, (_, index) => 12 - index);
+function runs(
+  ...list: Partial<ExecutionSummaryDTO>[]
+): PageDTO<ExecutionSummaryDTO> {
+  return {
+    content: list.map(
+      (run, index) =>
+        ({
+          id: index + 1,
+          phase: "RELEASED",
+          outcome: "COMPLETED",
+          createdAt: "2026-10-21T10:00:00Z",
+          durationSeconds: 60,
+          ...run,
+        }) as ExecutionSummaryDTO,
+    ),
+    page: { size: 100, number: 0, totalElements: list.length, totalPages: 1 },
+  };
+}
 
 const activeRouters: ReturnType<typeof createMemoryRouter>[] = [];
 
@@ -62,7 +81,7 @@ function ProjectsTestRoute() {
   return <ProjectsRoute loaderData={loaderData} />;
 }
 
-function renderProjects() {
+function renderProjects(projectAction = vi.fn()) {
   const router = createMemoryRouter(
     [
       {
@@ -77,6 +96,12 @@ function renderProjects() {
             ErrorBoundary,
           },
           { path: "/projects/new", Component: () => <p>New project page</p> },
+          {
+            path: "/projects/:projectId",
+            action: async ({ request }) =>
+              projectAction(Object.fromEntries(await request.formData())),
+            Component: () => <p>Project page</p>,
+          },
         ],
       },
     ],
@@ -84,10 +109,15 @@ function renderProjects() {
   );
   activeRouters.push(router);
   render(<RouterProvider router={router} />);
+  return projectAction;
 }
+
+const stack = (name: string) => screen.findByRole("article", { name });
 
 beforeEach(() => {
   vi.mocked(getProjectDeletions).mockResolvedValue([]);
+  vi.mocked(getAllScenarios).mockResolvedValue([]);
+  vi.mocked(getExecutionHistory).mockResolvedValue(runs());
 });
 
 afterEach(() => {
@@ -96,87 +126,152 @@ afterEach(() => {
 });
 
 describe("projects route", () => {
-  it("shows the first ten projects with their details", async () => {
-    vi.mocked(getProjects).mockResolvedValue(pageOf(firstTen, 0, 12));
+  it("shows each project with its scenarios count and visibility", async () => {
+    vi.mocked(getAllProjects).mockResolvedValue([
+      project(12, { visibility: "PUBLIC" }),
+      project(11),
+    ]);
+    vi.mocked(getAllScenarios).mockImplementation(async (id) =>
+      id === "12" ? [scenario(1, "Cold cache"), scenario(2, "Warm cache")] : [],
+    );
     renderProjects();
 
+    const first = await stack("Project 12");
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Projects" }),
+      screen.getByRole("heading", { level: 1, name: "Projects" }),
     ).toBeInTheDocument();
-    const cards = within(screen.getByRole("list")).getAllByRole("link");
-    expect(cards).toHaveLength(10);
-    expect(cards[0]).toHaveAttribute("href", "/projects/12");
     expect(
-      within(cards[0]).getByRole("heading", { name: "Project 12" }),
-    ).toBeInTheDocument();
-    expect(cards[0]).toHaveTextContent("Updated");
-    expect(cards[0]).toHaveTextContent("Private");
-    expect(cards[1]).toHaveTextContent("Public");
-    expect(screen.getByText("12 projects")).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Showing 10 of 12");
+      within(first).getByRole("link", { name: "Project 12" }),
+    ).toHaveAttribute("href", "/projects/12");
+    expect(first).toHaveTextContent("2 scenarios");
+    expect(first).toHaveTextContent("Public");
+    const second = await stack("Project 11");
+    expect(second).toHaveTextContent("No scenarios yet");
+    expect(second).not.toHaveTextContent("Public");
     expect(screen.getByRole("link", { name: "New project" })).toHaveAttribute(
       "href",
       "/projects/new",
     );
-    expect(
-      screen.getByRole("link", { name: "Your account" }),
-    ).toHaveTextContent("AS");
-    expect(getProjects).toHaveBeenCalledWith();
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
   });
 
-  it("adds the next page after the projects already shown", async () => {
-    vi.mocked(getProjects)
-      .mockResolvedValueOnce(pageOf(firstTen, 0, 12))
-      .mockResolvedValueOnce(pageOf([3, 2, 1], 1, 13));
+  it("links straight to the three scenarios used last, by change or by run", async () => {
+    vi.mocked(getAllProjects).mockResolvedValue([project(12)]);
+    vi.mocked(getAllScenarios).mockResolvedValue([
+      scenario(1, "Oldest", 10),
+      scenario(2, "Just run", 11),
+      scenario(3, "Edited", 19),
+      scenario(4, "Edited before", 18),
+    ]);
+    vi.mocked(getExecutionHistory).mockResolvedValue(
+      runs({ scenarioId: 2, outcome: "FAILED" }),
+    );
     renderProjects();
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "More results" }),
-    );
+    const links = within(await stack("Project 12")).getAllByRole("link");
 
-    expect(
-      await screen.findByRole("heading", { name: "Project 1" }),
-    ).toBeInTheDocument();
-    expect(within(screen.getByRole("list")).getAllByRole("link")).toHaveLength(
-      12,
-    );
-    expect(
-      screen.getByText("Redis in front of PostgreSQL."),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Showing 12 of 13");
-    expect(
-      screen.queryByRole("button", { name: "More results" }),
-    ).not.toBeInTheDocument();
-    expect(getProjects).toHaveBeenLastCalledWith(1);
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "/projects/12",
+      "/projects/12/scenarios/2",
+      "/projects/12/scenarios/3",
+      "/projects/12/scenarios/4",
+    ]);
+    expect(links[1]).toHaveTextContent("Just runFailed");
   });
 
-  it("keeps the shown projects when the next page fails and lets the user retry", async () => {
-    vi.mocked(getProjects)
-      .mockResolvedValueOnce(pageOf(firstTen, 0, 12))
-      .mockRejectedValueOnce(new HttpError(503, "Service Unavailable"))
-      .mockResolvedValueOnce(pageOf([2, 1], 1, 12));
+  it("does not mention the last run when it went well", async () => {
+    vi.mocked(getAllProjects).mockResolvedValue([project(12)]);
+    vi.mocked(getAllScenarios).mockResolvedValue([scenario(1, "Cold cache")]);
+    vi.mocked(getExecutionHistory).mockResolvedValue(
+      runs({ scenarioId: 1 }, { scenarioId: 1, outcome: "FAILED" }),
+    );
     renderProjects();
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "More results" }),
+    expect(await stack("Project 12")).not.toHaveTextContent("Failed");
+  });
+
+  it("finds a project by the name of one of its scenarios", async () => {
+    vi.mocked(getAllProjects).mockResolvedValue(
+      [7, 6, 5, 4, 3, 2, 1].map((id) => project(id)),
+    );
+    vi.mocked(getAllScenarios).mockImplementation(async (id) =>
+      id === "3"
+        ? [scenario(30, "Plain"), scenario(31, "Cache in front", 11)]
+        : [],
+    );
+    renderProjects();
+
+    fireEvent.change(await screen.findByRole("searchbox"), {
+      target: { value: "cache" },
+    });
+
+    const found = screen.getAllByRole("article");
+    expect(found).toHaveLength(1);
+    expect(found[0]).toHaveAttribute("data-open", "true");
+    expect(within(found[0]).getAllByRole("link")[1]).toHaveTextContent(
+      "Cache in front",
     );
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Could not load more projects",
-    );
-    expect(within(screen.getByRole("list")).getAllByRole("link")).toHaveLength(
-      10,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-
+    fireEvent.change(screen.getByRole("searchbox"), {
+      target: { value: "nothing like this" },
+    });
     expect(
-      await screen.findByRole("heading", { name: "Project 1" }),
+      screen.getByText(/No project or scenario matches/),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("renames a project from the list", async () => {
+    vi.mocked(getAllProjects)
+      .mockResolvedValueOnce([project(12)])
+      .mockResolvedValue([project(12, { name: "Cache drill" })]);
+    const action = renderProjects(vi.fn().mockResolvedValue({ saved: true }));
+
+    await stack("Project 12");
+    fireEvent.click(
+      screen.getByRole("button", { name: "More options for Project 12" }),
+    );
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Edit name/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit project" });
+    fireEvent.change(within(dialog).getByLabelText("Name"), {
+      target: { value: "Cache drill" },
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
+
+    expect(await stack("Cache drill")).toBeInTheDocument();
+    expect(action).toHaveBeenCalledWith({
+      name: "Cache drill",
+      description: "",
+    });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("keeps the list when the runs or a project just deleted cannot be read", async () => {
+    vi.mocked(getAllProjects).mockResolvedValue([project(12), project(11)]);
+    vi.mocked(getExecutionHistory).mockRejectedValue(new HttpError(503, "no"));
+    vi.mocked(getAllScenarios).mockImplementation(async (id) => {
+      if (id === "11") throw new HttpError(404, "Project not found");
+      return [scenario(1, "Cold cache")];
+    });
+    renderProjects();
+
+    expect(await stack("Project 12")).toHaveTextContent("1 scenario");
+    expect(await stack("Project 11")).toHaveTextContent("No scenarios yet");
+  });
+
+  it("shows the projects that are still being deleted", async () => {
+    vi.mocked(getAllProjects).mockResolvedValue([project(12)]);
+    vi.mocked(getProjectDeletions).mockResolvedValue([
+      { id: 9, name: "Old lab", error: null },
+    ]);
+    renderProjects();
+
+    expect(await screen.findByText("Deleting Old lab…")).toBeInTheDocument();
   });
 
   it("invites the user to create a first project when there are none", async () => {
-    vi.mocked(getProjects).mockResolvedValue(pageOf([], 0, 0));
+    vi.mocked(getAllProjects).mockResolvedValue([]);
     renderProjects();
 
     expect(
@@ -190,19 +285,16 @@ describe("projects route", () => {
   });
 
   it("shows an error when the projects cannot be loaded and retries", async () => {
-    vi.mocked(getProjects)
+    vi.mocked(getAllProjects)
       .mockRejectedValueOnce(new HttpError(500, "Internal Server Error"))
-      .mockResolvedValueOnce(pageOf([1], 0, 1));
+      .mockResolvedValueOnce([project(1)]);
     renderProjects();
 
     expect(
-      await screen.findByRole("heading", { name: "Projects unavailable" }),
+      await screen.findByText("Your projects could not be loaded"),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
 
-    expect(
-      await screen.findByRole("heading", { name: "Project 1" }),
-    ).toBeInTheDocument();
-    expect(screen.getByText("1 project")).toBeInTheDocument();
+    expect(await stack("Project 1")).toBeInTheDocument();
   });
 });

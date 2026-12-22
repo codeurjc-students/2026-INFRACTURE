@@ -1,6 +1,5 @@
-import { CircleAlertIcon } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
-import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
+import Notice from "~/components/notice";
 import { Button } from "~/components/ui/button";
 import { Field, FieldLabel } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
@@ -55,18 +54,9 @@ export default function DetailsForm({
   return (
     <div
       className={
-        compact
-          ? "flex flex-col gap-4"
-          : "flex flex-col gap-6 border-t pt-7"
+        compact ? "flex flex-col gap-4" : "flex flex-col gap-6 border-t pt-7"
       }
     >
-      {error && (
-        <Alert variant="destructive" className="enter-soft">
-          <CircleAlertIcon />
-          <AlertTitle>{errorTitle}</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
       <Field data-invalid={Boolean(nameError)}>
         <FieldLabel htmlFor={`${id}-name`} className="font-semibold">
           Name
@@ -136,6 +126,9 @@ export default function DetailsForm({
         </div>
       </Field>
       <div className="flex flex-wrap gap-3">
+        {error && (
+          <Notice title={errorTitle} detail={error} className="basis-full" />
+        )}
         <Button
           type="submit"
           size={compact ? "default" : "lg"}

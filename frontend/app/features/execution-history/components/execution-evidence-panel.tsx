@@ -1,6 +1,5 @@
-import { CircleAlertIcon, InfoIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
+import Notice, { NoticeAction } from "~/components/notice";
 import { Button } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
 import { describe } from "~/features/scenario-canvas/components/execution-activity";
@@ -29,6 +28,11 @@ interface FeedState {
   loading: boolean;
   error: boolean;
   loadedOnce: boolean;
+}
+
+// Losing old evidence is expected, so it reads as plain text and not as an error.
+function expiredText(title: string, expiredAt: string) {
+  return `${title} expired on ${formatTimestamp(expiredAt)}. The summary and the design are still here.`;
 }
 
 function EventCategoryFeed({
@@ -130,32 +134,22 @@ function EventCategoryFeed({
       </div>
 
       {feed.expiredAt && (
-        <Alert>
-          <InfoIcon />
-          <AlertTitle>{`${title} expired`}</AlertTitle>
-          <AlertDescription>
-            {`${title} were purged on ${formatTimestamp(feed.expiredAt)} under the ${feed.retentionDays}-day retention policy. The execution summary and design snapshot are preserved.`}
-          </AlertDescription>
-        </Alert>
+        <p className="type-small text-muted-foreground">
+          {expiredText(title, feed.expiredAt)}
+        </p>
       )}
 
       {feed.error && (
-        <Alert variant="destructive">
-          <CircleAlertIcon />
-          <AlertTitle>{`Could not load ${title.toLowerCase()}`}</AlertTitle>
-          <AlertDescription className="flex flex-wrap items-center gap-3">
-            <span>The previously loaded items are still here.</span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
+        <Notice
+          title={`Could not load ${title.toLowerCase()}`}
+          actions={
+            <NoticeAction
               onClick={() => void load(feed.nextAfter, feed.loadedOnce)}
-              disabled={feed.loading}
             >
               Try again
-            </Button>
-          </AlertDescription>
-        </Alert>
+            </NoticeAction>
+          }
+        />
       )}
 
       {feed.loading && !feed.loadedOnce && (
@@ -255,16 +249,10 @@ function RetainedMetricsBody({
   return (
     <>
       {metricsSeries.failed && (
-        <Alert variant="destructive">
-          <CircleAlertIcon />
-          <AlertTitle>Could not load metrics</AlertTitle>
-          <AlertDescription className="flex flex-wrap items-center gap-3">
-            <span>Metric readings could not be retrieved.</span>
-            <Button type="button" variant="outline" size="sm" onClick={onRetry}>
-              Try again
-            </Button>
-          </AlertDescription>
-        </Alert>
+        <Notice
+          title="Could not load metrics"
+          actions={<NoticeAction onClick={onRetry}>Try again</NoticeAction>}
+        />
       )}
 
       <div className="overflow-hidden rounded-lg border">
@@ -360,13 +348,9 @@ export default function ExecutionEvidencePanel({
         </div>
 
         {metricsExpiredAt ? (
-          <Alert>
-            <InfoIcon />
-            <AlertTitle>Metrics expired</AlertTitle>
-            <AlertDescription>
-              {`Metric samples were purged on ${formatTimestamp(metricsExpiredAt)} under the ${metricsRetentionDays}-day retention policy. The execution summary and design snapshot are preserved.`}
-            </AlertDescription>
-          </Alert>
+          <p className="type-small text-muted-foreground">
+            {expiredText("Metrics", metricsExpiredAt)}
+          </p>
         ) : (
           <RetainedMetricsBody
             key={metricsAttempt}

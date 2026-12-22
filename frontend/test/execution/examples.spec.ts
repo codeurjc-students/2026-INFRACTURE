@@ -97,13 +97,13 @@ test("browses the examples, keeps them and own data through two restarts and run
     await signIn(page, `visitor.${suffix}@example.test`, PASSWORD);
     await page.goto("/projects");
     await expect(example("My own lab")).toBeVisible();
-    await expect(page.getByText("Showing 1 of 1")).toBeVisible();
+    await expect(page.getByRole("main").getByRole("article")).toHaveCount(1);
   });
 
   await test.step("Marta runs the example with the six component types and stops it", async () => {
     await signIn(page, "marta@example.com", EXAMPLES_PASSWORD);
     await page.goto("/projects");
-    await expect(page.getByText("Showing 10 of 11")).toBeVisible();
+    await expect(page.getByRole("main").getByRole("article")).toHaveCount(11);
     await shot("3-own-projects");
     await example("Complete platform").click();
     await example("Balanced task platform").click();

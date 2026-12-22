@@ -1,21 +1,12 @@
 import type { Route } from "./+types/public-scenario";
-import {
-  isRouteErrorResponse,
-  Link,
-  useRevalidator,
-  useRouteError,
-} from "react-router";
-import RouteErrorView from "~/components/route-error-view";
-import { buttonVariants } from "~/components/ui/button";
+import RouteErrorPage from "~/features/error-page/route-error-page";
 import {
   getComponentContracts,
   getComponentTemplates,
 } from "~/features/component-catalogue/api/component-template-service";
 import { getPublicProject } from "~/features/projects/api/project-service";
 import { getPublicScenario } from "~/features/projects/api/scenario-service";
-import DetailsPage, {
-  loadOrNotFound,
-} from "~/features/projects/components/details-page";
+import { loadOrNotFound } from "~/features/projects/components/details-page";
 import { getPublicGraph } from "~/features/scenario-canvas/api/graph-service";
 import PublicScenarioViewer from "~/features/scenario-canvas/components/public-scenario-viewer";
 
@@ -47,51 +38,17 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs) {
 }
 
 export function ErrorBoundary() {
-  const error = useRouteError();
-  const revalidator = useRevalidator();
-
-  if (isRouteErrorResponse(error) && error.status === 404) {
-    return (
-      <DetailsPage>
-        <RouteErrorView
-          status="404"
-          title="Scenario not found"
-          description="It does not exist, was made private, or its author account is no longer active."
-          actions={
-            <Link
-              to="/discover"
-              className={buttonVariants({ size: "lg", className: "px-4" })}
-            >
-              Back to Discover
-            </Link>
-          }
-        />
-      </DetailsPage>
-    );
-  }
-
   return (
-    <DetailsPage>
-      <RouteErrorView
-        title="Scenario unavailable"
-        description="This public scenario could not be loaded. Try again in a moment."
-        alert
-        onRetry={() => revalidator.revalidate()}
-        retrying={revalidator.state === "loading"}
-        actions={
-          <Link
-            to="/discover"
-            className={buttonVariants({
-              variant: "outline",
-              size: "lg",
-              className: "px-4",
-            })}
-          >
-            Back to Discover
-          </Link>
-        }
-      />
-    </DetailsPage>
+    <RouteErrorPage
+      title="Scenario unavailable"
+      description="This public scenario could not be loaded. Try again in a moment."
+      notFound={{
+        title: "Scenario not found",
+        description:
+          "It does not exist, was made private, or its author account is no longer active.",
+        exit: { label: "Back to Discover", href: "/discover" },
+      }}
+    />
   );
 }
 

@@ -174,7 +174,10 @@ describe("admin accounts route", () => {
     ).toBeInTheDocument();
     expect(getAdminUsers).not.toHaveBeenCalled();
     expect(
-      screen.queryByRole("link", { name: "Admin" }),
+      screen.queryByRole("navigation", { name: "Administration sections" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /admin/i }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Edit display name" }),
@@ -193,7 +196,12 @@ describe("admin accounts route", () => {
     expect(
       await screen.findByRole("heading", { name: "Account administration" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Admin" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("navigation", { name: "Administration sections" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Admin" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByText("Showing 10 of 12")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "More results" }));
@@ -408,7 +416,7 @@ describe("admin accounts route", () => {
     });
 
     expect(
-      await screen.findByRole("heading", { name: "Accounts unavailable" }),
+      await screen.findByText("The accounts could not be loaded"),
     ).toBeInTheDocument();
     expect(getAdminUsers).toHaveBeenLastCalledWith({
       page: 0,

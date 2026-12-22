@@ -235,7 +235,7 @@ describe("admin projects route", () => {
 
     const { unmount } = renderAdminProjects({ user: adminUser });
     expect(
-      await screen.findByRole("heading", { name: "Projects unavailable" }),
+      await screen.findByText("The projects could not be loaded"),
     ).toBeInTheDocument();
     unmount();
 

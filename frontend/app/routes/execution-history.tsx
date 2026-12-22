@@ -1,12 +1,9 @@
 import type { Route } from "./+types/execution-history";
 import { ArrowUpDownIcon, XIcon } from "lucide-react";
-import { Link, useNavigate, useRevalidator, useRouteError } from "react-router";
+import { Link, useNavigate, useRouteError } from "react-router";
 import AppHeader from "~/components/app-header";
 import PagedList from "~/components/paged-list";
-import RouteErrorView, {
-  isUnauthorizedError,
-  SessionExpiredView,
-} from "~/components/route-error-view";
+import RouteErrorView from "~/components/route-error-view";
 import { buttonVariants } from "~/components/ui/button";
 import {
   Select,
@@ -15,6 +12,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
+import {
+  isUnauthorizedError,
+  SessionExpiredPage,
+} from "~/features/error-page/route-error-page";
 import {
   getExecutionHistory,
   type ExecutionHistoryFilters,
@@ -167,34 +168,14 @@ function HistoryPage({
 
 export function ErrorBoundary() {
   const error = useRouteError();
-  const revalidator = useRevalidator();
+
+  if (isUnauthorizedError(error)) {
+    return <SessionExpiredPage />;
+  }
 
   return (
     <HistoryPage>
-      {isUnauthorizedError(error) ? (
-        <SessionExpiredView headingLevel="h2" />
-      ) : (
-        <RouteErrorView
-          title="History unavailable"
-          description="Your execution history could not be loaded. Try again in a moment."
-          alert
-          headingLevel="h2"
-          onRetry={() => revalidator.revalidate()}
-          retrying={revalidator.state === "loading"}
-          actions={
-            <Link
-              to="/projects"
-              className={buttonVariants({
-                variant: "outline",
-                size: "lg",
-                className: "px-4",
-              })}
-            >
-              Go to your projects
-            </Link>
-          }
-        />
-      )}
+      <RouteErrorView title="Your history could not be loaded" />
     </HistoryPage>
   );
 }
@@ -210,10 +191,10 @@ export default function ExecutionHistoryRoute({
   const resultOption: ResultOption = filters.result ?? "ALL";
   const hasFilters = Boolean(
     filters.scenarioId !== undefined ||
-      filters.result ||
-      fromDate ||
-      toDate ||
-      sort !== "recent",
+    filters.result ||
+    fromDate ||
+    toDate ||
+    sort !== "recent",
   );
 
   function updateQuery(
@@ -226,8 +207,7 @@ export default function ExecutionHistoryRoute({
     }>,
   ) {
     const nextPath = historyPath({
-      scenarioId:
-        "scenarioId" in patch ? patch.scenarioId : filters.scenarioId,
+      scenarioId: "scenarioId" in patch ? patch.scenarioId : filters.scenarioId,
       result: "result" in patch ? patch.result : filters.result,
       fromDate: patch.fromDate ?? fromDate,
       toDate: patch.toDate ?? toDate,

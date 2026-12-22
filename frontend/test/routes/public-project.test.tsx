@@ -1,25 +1,27 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import {
   createMemoryRouter,
   Outlet,
   RouterProvider,
   useLoaderData,
 } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getPublicProject } from "~/features/projects/api/project-service";
-import { getPublicScenarios } from "~/features/projects/api/scenario-service";
+import { getAllPublicScenarios } from "~/features/projects/api/scenario-service";
 import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
 import type { ScenarioDTO } from "~/features/projects/model/ScenarioDTO";
+import { getPublicGraph } from "~/features/scenario-canvas/api/graph-service";
+import type { PublicScenarioGraphDTO } from "~/features/scenario-canvas/model/PublicScenarioGraphDTO";
 import PublicProjectRoute, {
   clientLoader,
   ErrorBoundary,
 } from "~/routes/public-project";
 import { HttpError } from "~/shared/api/api-fetch";
-import type { PageDTO } from "~/shared/model/PageDTO";
 
 vi.mock("~/features/projects/api/project-service");
 vi.mock("~/features/projects/api/scenario-service");
+vi.mock("~/features/scenario-canvas/api/graph-service");
 
 const publicProject: ProjectDTO = {
   id: 7,
@@ -48,15 +50,20 @@ function scenario(id: number, name: string): ScenarioDTO {
   };
 }
 
-function scenarioPage(
-  content: ScenarioDTO[],
-  number = 0,
-  totalElements = content.length,
-  totalPages = totalElements === 0 ? 0 : Math.ceil(totalElements / 10),
-): PageDTO<ScenarioDTO> {
+function graphOf(...types: string[]): PublicScenarioGraphDTO {
   return {
-    content,
-    page: { size: 10, totalElements, totalPages, number },
+    revision: 1,
+    components: types.map((type, index) => ({
+      key: `node-${index}`,
+      templateKey: type.toLowerCase(),
+      type,
+      name: `node-${index}`,
+      position: { x: index * 300, y: 0 },
+      profile: "DEFAULT",
+      parameters: {},
+    })),
+    connections: [],
+    workload: null,
   };
 }
 
@@ -94,6 +101,10 @@ function renderPublicProject(id = "7") {
   render(<RouterProvider router={router} />);
 }
 
+beforeEach(() => {
+  vi.mocked(getPublicGraph).mockResolvedValue(graphOf());
+});
+
 afterEach(() => {
   activeRouters.splice(0).forEach((router) => router.dispose());
   vi.resetAllMocks();
@@ -102,9 +113,10 @@ afterEach(() => {
 describe("public project route", () => {
   it("shows public project details and links to every public scenario without owner controls", async () => {
     vi.mocked(getPublicProject).mockResolvedValue(publicProject);
-    vi.mocked(getPublicScenarios).mockResolvedValue(
-      scenarioPage([scenario(11, "Warm cache"), scenario(10, "Cold cache")]),
-    );
+    vi.mocked(getAllPublicScenarios).mockResolvedValue([
+      scenario(11, "Warm cache"),
+      scenario(10, "Cold cache"),
+    ]);
     renderPublicProject();
 
     expect(
@@ -118,12 +130,14 @@ describe("public project route", () => {
       screen.getByRole("link", { name: "Alice (@alice)" }),
     ).toHaveAttribute("href", "/users/alice");
     expect(screen.getByText("Published 21 Oct 2026")).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: /Warm cache/ }),
-    ).toHaveAttribute("href", "/discover/7/scenarios/11");
-    expect(
-      screen.getByRole("link", { name: /Cold cache/ }),
-    ).toHaveAttribute("href", "/discover/7/scenarios/10");
+    expect(screen.getByRole("link", { name: /Warm cache/ })).toHaveAttribute(
+      "href",
+      "/discover/7/scenarios/11",
+    );
+    expect(screen.getByRole("link", { name: /Cold cache/ })).toHaveAttribute(
+      "href",
+      "/discover/7/scenarios/10",
+    );
     expect(
       screen.queryByRole("button", { name: "Edit details" }),
     ).not.toBeInTheDocument();
@@ -140,7 +154,7 @@ describe("public project route", () => {
 
   it("shows an empty scenario notice when the public project has no scenarios", async () => {
     vi.mocked(getPublicProject).mockResolvedValue(publicProject);
-    vi.mocked(getPublicScenarios).mockResolvedValue(scenarioPage([]));
+    vi.mocked(getAllPublicScenarios).mockResolvedValue([]);
     renderPublicProject();
 
     expect(
@@ -148,37 +162,38 @@ describe("public project route", () => {
     ).toBeInTheDocument();
   });
 
-  it("loads additional pages of scenarios and switches to not found if withdrawn while paging", async () => {
-    const firstTen = Array.from({ length: 10 }, (_, index) =>
-      scenario(20 - index, `Scenario ${20 - index}`),
-    );
-    vi.mocked(getPublicProject)
-      .mockResolvedValueOnce(publicProject)
-      .mockRejectedValueOnce(new HttpError(404, "Project not found"));
-    vi.mocked(getPublicScenarios)
-      .mockResolvedValueOnce(scenarioPage(firstTen, 0, 12, 2))
-      .mockResolvedValueOnce(
-        scenarioPage([scenario(10, "Scenario 10")], 1, 12, 3),
-      )
-      .mockRejectedValueOnce(new HttpError(404, "Project not found"));
+  it("says what changed from one scenario to the next, without anything about its runs", async () => {
+    vi.mocked(getPublicProject).mockResolvedValue(publicProject);
+    vi.mocked(getAllPublicScenarios).mockResolvedValue([
+      scenario(12, "Broken"),
+      scenario(11, "Warm cache"),
+      scenario(10, "Cold cache"),
+    ]);
+    vi.mocked(getPublicGraph).mockImplementation(async (_, id) => {
+      if (id === "12") throw new HttpError(503, "Service Unavailable");
+      return id === "11"
+        ? graphOf("HTTP_SERVICE", "REDIS")
+        : graphOf("HTTP_SERVICE");
+    });
     renderPublicProject();
 
-    expect(await screen.findByText("Scenario 20")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "More results" }));
-    expect(await screen.findByText("Scenario 10")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "More results" }));
+    const table = await screen.findByRole("list", { name: "Scenarios" });
     expect(
-      await screen.findByRole("heading", { name: "Project not found" }),
-    ).toBeInTheDocument();
-    expect(screen.queryByText("Scenario 20")).not.toBeInTheDocument();
+      within(table)
+        .getAllByRole("heading", { level: 3 })
+        .map((heading) => heading.textContent),
+    ).toEqual(["Cold cache", "Warm cache", "Broken"]);
+    expect(table).toHaveTextContent("+ Redis");
+    expect(table).toHaveTextContent("Design unavailable");
+    expect(screen.queryByText(/run yet|Last runs/)).not.toBeInTheDocument();
+    expect(within(table).queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("shows not found for missing, private or malformed project ids", async () => {
     vi.mocked(getPublicProject).mockRejectedValue(
       new HttpError(404, "Project not found"),
     );
-    vi.mocked(getPublicScenarios).mockRejectedValue(
+    vi.mocked(getAllPublicScenarios).mockRejectedValue(
       new HttpError(404, "Project not found"),
     );
     renderPublicProject("99");
@@ -195,7 +210,7 @@ describe("public project route", () => {
     vi.mocked(getPublicProject).mockRejectedValue(
       new HttpError(400, "Invalid id"),
     );
-    vi.mocked(getPublicScenarios).mockRejectedValue(
+    vi.mocked(getAllPublicScenarios).mockRejectedValue(
       new HttpError(400, "Invalid id"),
     );
     renderPublicProject("not-a-number");
@@ -209,9 +224,9 @@ describe("public project route", () => {
     vi.mocked(getPublicProject)
       .mockRejectedValueOnce(new HttpError(500, "Server error"))
       .mockResolvedValueOnce(publicProject);
-    vi.mocked(getPublicScenarios)
+    vi.mocked(getAllPublicScenarios)
       .mockRejectedValueOnce(new HttpError(500, "Server error"))
-      .mockResolvedValueOnce(scenarioPage([]));
+      .mockResolvedValueOnce([]);
     renderPublicProject();
 
     expect(

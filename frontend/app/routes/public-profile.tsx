@@ -1,14 +1,8 @@
 import type { Route } from "./+types/public-profile";
 import { ChevronRightIcon, GlobeIcon } from "lucide-react";
-import {
-  isRouteErrorResponse,
-  Link,
-  useRevalidator,
-  useRouteError,
-} from "react-router";
+import { Link } from "react-router";
 import AppHeader from "~/components/app-header";
-import RouteErrorView from "~/components/route-error-view";
-import { buttonVariants } from "~/components/ui/button";
+import RouteErrorPage from "~/features/error-page/route-error-page";
 import { getPublicProfile } from "~/features/auth/api/public-profile-service";
 import ProfileHeader from "~/features/auth/components/profile-header";
 import { getPublicProjects } from "~/features/projects/api/project-service";
@@ -51,51 +45,17 @@ function PublicProfileShell({ children }: { children: React.ReactNode }) {
 }
 
 export function ErrorBoundary() {
-  const error = useRouteError();
-  const revalidator = useRevalidator();
-
-  if (isRouteErrorResponse(error) && error.status === 404) {
-    return (
-      <PublicProfileShell>
-        <RouteErrorView
-          status="404"
-          title="Profile not found"
-          description="This profile does not exist or its account is no longer active."
-          actions={
-            <Link
-              to="/discover"
-              className={buttonVariants({ size: "lg", className: "px-4" })}
-            >
-              Back to Discover
-            </Link>
-          }
-        />
-      </PublicProfileShell>
-    );
-  }
-
   return (
-    <PublicProfileShell>
-      <RouteErrorView
-        title="Profile unavailable"
-        description="This public profile could not be loaded. Try again in a moment."
-        alert
-        onRetry={() => revalidator.revalidate()}
-        retrying={revalidator.state === "loading"}
-        actions={
-          <Link
-            to="/discover"
-            className={buttonVariants({
-              variant: "outline",
-              size: "lg",
-              className: "px-4",
-            })}
-          >
-            Back to Discover
-          </Link>
-        }
-      />
-    </PublicProfileShell>
+    <RouteErrorPage
+      title="Profile unavailable"
+      description="This public profile could not be loaded. Try again in a moment."
+      notFound={{
+        title: "Profile not found",
+        description:
+          "This profile does not exist or its account is no longer active.",
+        exit: { label: "Back to Discover", href: "/discover" },
+      }}
+    />
   );
 }
 

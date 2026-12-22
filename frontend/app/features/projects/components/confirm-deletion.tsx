@@ -51,10 +51,7 @@ export default function ConfirmDeletion({
             if (event.key === "Escape" && !deleting) cancel();
           }}
         >
-          <p
-            id={warningId}
-            className="max-w-[60ch] type-small text-foreground"
-          >
+          <p id={warningId} className="max-w-[60ch] type-small text-foreground">
             {warning}
           </p>
           <div className="flex items-center gap-1.5">

@@ -6,14 +6,10 @@ import {
   Link,
   useNavigate,
   useNavigation,
-  useRevalidator,
   useRouteError,
 } from "react-router";
 import PagedList from "~/components/paged-list";
-import RouteErrorView, {
-  isUnauthorizedError,
-  SessionExpiredView,
-} from "~/components/route-error-view";
+import RouteErrorView from "~/components/route-error-view";
 import { useCancelPendingSearch } from "~/shared/use-cancel-pending-search";
 import { buttonVariants } from "~/components/ui/button";
 import {
@@ -31,6 +27,10 @@ import {
 } from "~/components/ui/select";
 import { Spinner } from "~/components/ui/spinner";
 import {
+  isUnauthorizedError,
+  SessionExpiredPage,
+} from "~/features/error-page/route-error-page";
+import {
   getAdminUserDeletions,
   getAdminUsers,
   type AdminUserRoleFilter,
@@ -39,7 +39,7 @@ import {
 } from "~/features/admin/api/admin-user-service";
 import AdminAccountRow from "~/features/admin/components/admin-account-row";
 import AdminPage from "~/features/admin/components/admin-page";
-import { AdminForbiddenSection } from "~/features/admin/components/admin-project-error";
+import { AdminForbidden } from "~/features/admin/components/admin-project-error";
 import PendingAccountDeletions, {
   type RequestedAccountDeletion,
 } from "~/features/admin/components/pending-account-deletions";
@@ -163,22 +163,14 @@ function AdminAccountsPage({ children }: { children: React.ReactNode }) {
 
 export function ErrorBoundary() {
   const error = useRouteError();
-  const revalidator = useRevalidator();
+
+  if (isUnauthorizedError(error)) {
+    return <SessionExpiredPage />;
+  }
 
   return (
     <AdminAccountsPage>
-      {isUnauthorizedError(error) ? (
-        <SessionExpiredView headingLevel="h2" />
-      ) : (
-        <RouteErrorView
-          title="Accounts unavailable"
-          description="Account administration could not be loaded. Try again in a moment."
-          alert
-          headingLevel="h2"
-          onRetry={() => revalidator.revalidate()}
-          retrying={revalidator.state === "loading"}
-        />
-      )}
+      <RouteErrorView title="The accounts could not be loaded" />
     </AdminAccountsPage>
   );
 }
@@ -212,11 +204,7 @@ export default function AdminAccountsRoute({
 
   if (loaderData.forbidden) {
     return (
-      <AdminForbiddenSection
-        title="Account administration"
-        description="Review registered accounts. Edit display names, remove profile photos, deactivate and reactivate accounts, or permanently delete ordinary accounts. Email, username, password and role remain protected."
-        message="You do not have permission to access account administration."
-      />
+      <AdminForbidden description="You do not have permission to access account administration." />
     );
   }
 
@@ -410,9 +398,7 @@ export default function AdminAccountsRoute({
           <PagedList
             key={`${q}|${role}|${status}|${sort}|${total}|${firstPageIds}`}
             initialPage={accounts}
-            loadPage={(page) =>
-              getAdminUsers({ page, q, role, status, sort })
-            }
+            loadPage={(page) => getAdminUsers({ page, q, role, status, sort })}
             noun="accounts"
             listClassName="divide-y overflow-hidden rounded-xl border bg-card md:rounded-t-none"
             renderItem={(account) => (

@@ -305,7 +305,7 @@ describe("admin catalogue route", () => {
 
     const { unmount } = renderAdminCatalogue({ user: adminUser });
     expect(
-      await screen.findByRole("heading", { name: "Catalogue unavailable" }),
+      await screen.findByText("The catalogue could not be loaded"),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Try again" }),

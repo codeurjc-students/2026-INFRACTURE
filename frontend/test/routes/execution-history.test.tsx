@@ -263,7 +263,9 @@ describe("ExecutionHistoryRoute", () => {
 
     getExecutionHistory.mockRejectedValueOnce(new Error("boom"));
     renderHistory(["/history"]);
-    expect(await screen.findByText("History unavailable")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Your history could not be loaded"),
+    ).toBeInTheDocument();
   });
 
   it("resets filter controls when navigating back to unfiltered history", async () => {
@@ -380,7 +382,9 @@ describe("ExecutionHistoryRoute", () => {
         page: { size: 10, number: 0, totalElements: 0, totalPages: 0 },
       });
     renderHistory(["/history"]);
-    expect(await screen.findByText("History unavailable")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Your history could not be loaded"),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("No executions yet")).toBeInTheDocument();
   });

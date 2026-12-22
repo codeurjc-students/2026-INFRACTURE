@@ -1,14 +1,14 @@
 import type { Route } from "./+types/new-scenario";
-import { useState } from "react";
-import { Form, Link, redirect, useNavigation } from "react-router";
+import { Link, redirect, useNavigation } from "react-router";
 import { buttonVariants } from "~/components/ui/button";
 import { getProject } from "~/features/projects/api/project-service";
 import { createScenario } from "~/features/projects/api/scenario-service";
-import DetailsForm from "~/features/projects/components/details-form";
-import DetailsPage, {
+import { ComposerSheet } from "~/features/projects/components/composer-sheet";
+import {
   DetailsError,
   loadOrNotFound,
 } from "~/features/projects/components/details-page";
+import EmptyCanvas from "~/features/projects/components/empty-canvas";
 import ProjectsBreadcrumb from "~/features/projects/components/projects-breadcrumb";
 import {
   detailsErrorMessage,
@@ -52,46 +52,36 @@ export default function NewScenarioRoute({
 }: Pick<Route.ComponentProps, "loaderData" | "actionData">) {
   const { project } = loaderData;
   const navigation = useNavigation();
-  const [name, setName] = useState("");
-  const title = name.trim();
 
   return (
-    <DetailsPage
+    <ComposerSheet
+      {...actionData}
       breadcrumb={
         <ProjectsBreadcrumb project={project} current="New scenario" />
       }
-    >
-      <div className="flex max-w-3xl flex-col gap-4">
-        <h1 className={`type-headline ${title ? "" : "text-muted-foreground"}`}>
-          {title || "New scenario"}
-        </h1>
-        <p className="type-title text-muted-foreground">
-          It starts empty. You design its graph next.
-        </p>
-      </div>
-      <Form method="post" noValidate className="max-w-3xl">
-        <DetailsForm
-          {...actionData}
-          namePlaceholder="Cold cache"
-          errorTitle="Could not create the scenario"
-          submitLabel="Create scenario"
-          pendingLabel="Creating…"
-          pending={navigation.state === "submitting"}
-          onNameChange={setName}
-          cancel={
-            <Link
-              to={`/projects/${project.id}`}
-              className={buttonVariants({
-                variant: "ghost",
-                size: "lg",
-                className: "px-4 text-muted-foreground",
-              })}
-            >
-              Cancel
-            </Link>
-          }
-        />
-      </Form>
-    </DetailsPage>
+      placeholderTitle="New scenario"
+      subtitle="It starts empty. You design its graph next."
+      headMark={<EmptyCanvas className="composer-head-mark" />}
+      namePlaceholder="Cold cache"
+      descriptionPlaceholder="Start with an empty Redis instance and measure latency as traffic warms it up."
+      errorTitle="Could not create the scenario"
+      submitLabel="Create scenario"
+      pendingLabel="Creating…"
+      pending={navigation.state === "submitting"}
+      barStart={
+        <span className="composer-bar-note">In {project.name}</span>
+      }
+      cancel={
+        <Link
+          to={`/projects/${project.id}`}
+          className={buttonVariants({
+            variant: "ghost",
+            className: "composer-cancel px-3 text-muted-foreground",
+          })}
+        >
+          Cancel
+        </Link>
+      }
+    />
   );
 }

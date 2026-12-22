@@ -23,6 +23,7 @@ import { getWorkloadProfiles } from "~/features/component-catalogue/api/workload
 
 import { getProject } from "~/features/projects/api/project-service";
 import {
+  getAllScenarios,
   getScenario,
   updateScenario,
 } from "~/features/projects/api/scenario-service";
@@ -319,6 +320,41 @@ describe("scenario route", () => {
     expect(getComponentTemplates).toHaveBeenCalledWith(0, 100);
     expect(getComponentContracts).toHaveBeenCalled();
     expect(getWorkloadProfiles).toHaveBeenCalled();
+  });
+
+  it("changes to another scenario of the project without leaving the canvas", async () => {
+    vi.mocked(getProject).mockResolvedValue(project);
+    vi.mocked(getScenario).mockImplementation(async (_, id) =>
+      id === "4" ? { ...scenario, id: 4, name: "Warm cache" } : scenario,
+    );
+    vi.mocked(getAllScenarios)
+      .mockRejectedValueOnce(new HttpError(503, "Service Unavailable"))
+      .mockResolvedValue([
+        { ...scenario, id: 4, name: "Warm cache" },
+        scenario,
+      ]);
+    renderScenario();
+
+    const trigger = await screen.findByRole("button", {
+      name: "Switch scenario",
+    });
+    fireEvent.click(trigger);
+    expect(
+      await screen.findByText("The scenarios could not be loaded."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitem", { name: "New scenario" }),
+    ).toHaveAttribute("href", "/projects/7/scenarios/new");
+    fireEvent.click(trigger);
+    fireEvent.click(trigger);
+    expect(
+      await screen.findByRole("menuitem", { name: "Cold cache" }),
+    ).toHaveAttribute("aria-current", "page");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Warm cache" }));
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Warm cache" }),
+    ).toBeInTheDocument();
   });
 
   it("adds a node from the palette, edits it and saves the graph", async () => {
@@ -914,7 +950,9 @@ describe("scenario route", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Load" }));
     const inspector = screen.getByRole("complementary", { name: "Inspector" });
-    expect(within(inspector).getByLabelText("Requests per second")).toHaveValue(5);
+    expect(within(inspector).getByLabelText("Requests per second")).toHaveValue(
+      5,
+    );
     expect(within(inspector).getByLabelText("Virtual users")).toHaveValue(2);
     expect(within(inspector).getByLabelText("Duration")).toHaveValue(30);
     expect(
@@ -1221,7 +1259,7 @@ describe("scenario route", () => {
       await screen.findByText("You have unsaved changes from earlier"),
     ).toBeInTheDocument();
     expect(screen.queryByText("Redis", { selector: "p" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Restore my changes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Restore" }));
 
     expect(
       await screen.findByText("Redis", { selector: "p[title]" }),
@@ -1250,9 +1288,7 @@ describe("scenario route", () => {
     activeRouters.splice(0).forEach((router) => router.dispose());
     cleanup();
     renderScenario("3", 5);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Discard them" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Discard" }));
     expect(
       screen.queryByText("You have unsaved changes from earlier"),
     ).toBeNull();
@@ -1293,7 +1329,7 @@ describe("scenario route", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     vi.mocked(getGraph).mockResolvedValueOnce(savedGraph);
     fireEvent.click(
-      await screen.findByRole("button", { name: "Discard mine and reload" }),
+      await screen.findByRole("button", { name: "Load that version" }),
     );
 
     expect(
@@ -1321,11 +1357,9 @@ describe("scenario route", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     vi.mocked(getGraph).mockResolvedValueOnce(savedGraph);
     fireEvent.click(
-      await screen.findByRole("button", { name: "Discard mine and reload" }),
+      await screen.findByRole("button", { name: "Load that version" }),
     );
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Restore my changes" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Restore" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(saveGraph).toHaveBeenCalledTimes(2));
@@ -1397,7 +1431,7 @@ describe("scenario route", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     vi.mocked(getGraph).mockResolvedValueOnce(savedGraph);
     fireEvent.click(
-      await screen.findByRole("button", { name: "Discard mine and reload" }),
+      await screen.findByRole("button", { name: "Load that version" }),
     );
 
     expect(await screen.findByText("Orders API")).toBeInTheDocument();
@@ -1633,17 +1667,11 @@ describe("running the scenario", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
-    expect(
-      await screen.findByText(
-        "The scenario is read-only while the experiment runs",
-      ),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Read-only")).toBeInTheDocument();
     expect(
       await screen.findByText("You have unsaved changes from earlier"),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Restore my changes" }),
-    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Restore" })).toBeDisabled();
     expect(
       screen.queryByText("This scenario was saved somewhere else"),
     ).toBeNull();
@@ -1661,11 +1689,7 @@ describe("running the scenario", () => {
     );
     fireEvent.focus(window);
 
-    expect(
-      await screen.findByText(
-        "The scenario is read-only while the experiment runs",
-      ),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Read-only")).toBeInTheDocument();
     expect(
       await screen.findByText("You have unsaved changes from earlier"),
     ).toBeInTheDocument();
@@ -1831,9 +1855,7 @@ describe("running the scenario", () => {
     const cleanupAlert = alerts.find((alert) =>
       alert.textContent?.includes("The cleanup failed, trying again"),
     )!;
-    expect(cleanupAlert).toHaveTextContent(
-      "The backend tries again on its own.",
-    );
+    expect(cleanupAlert).toHaveTextContent("network has active endpoints");
     expect(
       alerts.some((alert) =>
         alert.textContent?.includes("Orders API is unhealthy"),
@@ -2076,11 +2098,7 @@ describe("running the scenario", () => {
     );
     renderScenario();
 
-    expect(
-      await screen.findByText(
-        "The scenario is read-only while the experiment runs",
-      ),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Read-only")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Add HTTP Service" }),
     ).toBeDisabled();
@@ -2105,16 +2123,27 @@ describe("running the scenario", () => {
         stopCause: "FAILURE",
         outcome: "FAILED",
         failureReason: "Orders API is unhealthy",
+        components: [
+          {
+            key: runnableGraph.components[0].key,
+            name: "Orders API",
+            type: "HTTP_SERVICE",
+            status: "UNHEALTHY",
+            response: null,
+          },
+        ],
       }),
     );
     renderScenario();
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("The experiment failed");
+    expect(screen.getByText("Unhealthy")).toBeInTheDocument();
     expect(alert).toHaveTextContent("Orders API is unhealthy");
     expect(screen.getByText("Failed")).toBeInTheDocument();
     fireEvent.click(within(alert).getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText("Unhealthy")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Run" })).toBeEnabled();
   });
 
@@ -2509,7 +2538,9 @@ describe("running the scenario", () => {
     const producerCounters = await within(inspector).findByRole("figure", {
       name: "Counters",
     });
-    expect(producerCounters).toHaveTextContent("Tasks published5 tasks · 0.6/s");
+    expect(producerCounters).toHaveTextContent(
+      "Tasks published5 tasks · 0.6/s",
+    );
     expect(producerCounters).toHaveTextContent("Publish failures0 tasks · 0/s");
 
     const brokerNode = screen.getByRole("group", { name: /^Tasks Broker/ });
@@ -2655,7 +2686,9 @@ describe("running the scenario", () => {
     const inspector = screen.getByRole("complementary", { name: "Inspector" });
     expect(inspector).toHaveTextContent("Consumes from → Tasks Broker");
     expect(inspector).not.toHaveTextContent("No response yet");
-    expect(within(inspector).getByLabelText("Processing time")).toHaveValue(150);
+    expect(within(inspector).getByLabelText("Processing time")).toHaveValue(
+      150,
+    );
     expect(within(inspector).getByLabelText("Failure rate")).toHaveValue(25);
     expect(within(inspector).getByLabelText("Max attempts")).toHaveValue(3);
     expect(
@@ -2669,7 +2702,9 @@ describe("running the scenario", () => {
     expect(workerCounters).toHaveTextContent("Tasks retried4 tasks · 0.4/s");
     expect(workerCounters).toHaveTextContent("Tasks failed2 tasks · 0.2/s");
     expect(workerCounters).toHaveTextContent("Avg processing time151.8 ms");
-    expect(workerCounters).not.toHaveTextContent(/Avg processing time151\.8 ms ·/);
+    expect(workerCounters).not.toHaveTextContent(
+      /Avg processing time151\.8 ms ·/,
+    );
   });
 
   it("keeps existing disabled-template nodes editable, connected, and workload-eligible using type contracts", async () => {
@@ -2937,16 +2972,18 @@ describe("running the scenario", () => {
       name: "Networking",
     });
     expect(
-      within(networkingGroup).getByRole("button", { name: "Add Load Balancer" }),
+      within(networkingGroup).getByRole("button", {
+        name: "Add Load Balancer",
+      }),
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("edge-lb"));
     const inspector = screen.getByRole("complementary", { name: "Inspector" });
     expect(inspector).toHaveTextContent("Backends → api-1");
     expect(inspector).toHaveTextContent("Backends → api-2");
-    expect(within(inspector).getByLabelText("Health check interval")).toHaveValue(
-      2000,
-    );
+    expect(
+      within(inspector).getByLabelText("Health check interval"),
+    ).toHaveValue(2000);
 
     const lbCounters = await within(inspector).findByRole("figure", {
       name: "Counters",
@@ -2986,7 +3023,8 @@ describe("running the scenario", () => {
     const detailsInspector = screen.getByRole("complementary", {
       name: "Inspector",
     });
-    const descriptionField = within(detailsInspector).getByLabelText("Description");
+    const descriptionField =
+      within(detailsInspector).getByLabelText("Description");
     fireEvent.change(descriptionField, {
       target: { value: "Unsaved note kept on Escape" },
     });

@@ -19,11 +19,10 @@ import type { UserDTO } from "~/features/auth/model/UserDTO";
 import { getExecutionHistory } from "~/features/execution-history/api/execution-history-service";
 import type { ExecutionSummaryDTO } from "~/features/execution-history/model/ExecutionSummaryDTO";
 import { getProjects } from "~/features/projects/api/project-service";
+import { getAllScenarios } from "~/features/projects/api/scenario-service";
 import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
-import AccountRoute, {
-  clientAction as accountAction,
-  clientLoader as accountLoader,
-} from "~/routes/account";
+import type { ScenarioDTO } from "~/features/projects/model/ScenarioDTO";
+import AccountRoute, { clientAction as accountAction, clientLoader as accountLoader } from "~/routes/account";
 import AccountSettingsRoute, { clientAction as settingsAction } from "~/routes/account-settings";
 import { clientAction as logoutAction } from "~/routes/logout";
 import PrivateLayout, { clientLoader } from "~/routes/private-layout";
@@ -32,6 +31,7 @@ import { HttpError } from "~/shared/api/api-fetch";
 vi.mock("~/features/auth/api/auth-service");
 vi.mock("~/features/auth/crop-image");
 vi.mock("~/features/projects/api/project-service");
+vi.mock("~/features/projects/api/scenario-service");
 vi.mock("~/features/execution-history/api/execution-history-service");
 
 // jsdom loads no images, so the cropper never measures one. This stand-in reports a crop at once.
@@ -103,6 +103,7 @@ function renderAccount(path = "/account") {
 
 beforeEach(() => {
   vi.mocked(getProjects).mockResolvedValue(pageOf<ProjectDTO>([]));
+  vi.mocked(getAllScenarios).mockResolvedValue([]);
   vi.mocked(getExecutionHistory).mockResolvedValue(pageOf<ExecutionSummaryDTO>([]));
   vi.stubGlobal("URL", Object.assign(URL, {
     createObjectURL: vi.fn(() => "blob:photo"),
@@ -172,7 +173,23 @@ describe("your profile", () => {
 
   it("shows who you are, your projects and your latest runs without any open form", async () => {
     vi.mocked(getCurrentUser).mockResolvedValue(account);
-    vi.mocked(getProjects).mockResolvedValue(pageOf(Array.from({ length: 10 }, (_, i) => project(i + 1)), 11));
+    vi.mocked(getProjects).mockResolvedValue(
+      pageOf(
+        Array.from({ length: 10 }, (_, i) => project(i + 1)),
+        11,
+      ),
+    );
+    vi.mocked(getAllScenarios).mockImplementation(async (id) =>
+      id === "1"
+        ? [
+            {
+              id: 8,
+              name: "Cold cache",
+              updatedAt: "2026-12-20T10:00:00Z",
+            } as ScenarioDTO,
+          ]
+        : [],
+    );
     vi.mocked(getExecutionHistory).mockResolvedValue(pageOf([run], 27));
     renderAccount();
 
@@ -184,6 +201,7 @@ describe("your profile", () => {
 
     const projects = await section("Projects");
     expect(projects.getAllByRole("listitem")).toHaveLength(6);
+    expect(projects.getByRole("link", { name: "Cold cache" })).toHaveAttribute("href", "/projects/1/scenarios/8");
     expect(projects.getByRole("link", { name: "See all 11" })).toHaveAttribute("href", "/projects");
     const runs = await section("Latest runs");
     expect(runs.getByRole("link", { name: "Redis goes away" })).toHaveAttribute(
@@ -195,7 +213,17 @@ describe("your profile", () => {
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(screen.queryByText("alice@example.com")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/account/settings");
+    expect(screen.queryByRole("link", { name: "Admin panel" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Your account" })).toHaveTextContent("A");
+  });
+
+  it("shows the admin panel link in the profile for administrators, not in the main navigation", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue({ ...account, role: "ADMIN" });
+    renderAccount();
+
+    expect(await screen.findByRole("link", { name: "Admin panel" })).toHaveAttribute("href", "/admin/accounts");
+    const mainNav = within(screen.getByRole("navigation", { name: "Main" }));
+    expect(mainNav.queryByRole("link", { name: /admin/i })).not.toBeInTheDocument();
   });
 
   it("invites a new account to create its first project", async () => {

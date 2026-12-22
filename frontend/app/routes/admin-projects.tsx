@@ -6,14 +6,10 @@ import {
   Link,
   useNavigate,
   useNavigation,
-  useRevalidator,
   useRouteError,
 } from "react-router";
 import PagedList from "~/components/paged-list";
-import RouteErrorView, {
-  isUnauthorizedError,
-  SessionExpiredView,
-} from "~/components/route-error-view";
+import RouteErrorView from "~/components/route-error-view";
 import { useCancelPendingSearch } from "~/shared/use-cancel-pending-search";
 import { buttonVariants } from "~/components/ui/button";
 import {
@@ -30,6 +26,10 @@ import {
   SelectValue,
 } from "~/components/ui/select";
 import { Spinner } from "~/components/ui/spinner";
+import {
+  isUnauthorizedError,
+  SessionExpiredPage,
+} from "~/features/error-page/route-error-page";
 import { loadAsAdmin } from "~/features/admin/admin-loader";
 import {
   deleteAdminProject,
@@ -39,7 +39,7 @@ import {
   type AdminProjectVisibilityFilter,
 } from "~/features/admin/api/admin-project-service";
 import AdminPage from "~/features/admin/components/admin-page";
-import { AdminForbiddenSection } from "~/features/admin/components/admin-project-error";
+import { AdminForbidden } from "~/features/admin/components/admin-project-error";
 import AdminProjectRow from "~/features/admin/components/admin-project-row";
 import PendingDeletions from "~/features/projects/components/pending-deletions";
 import { detailsErrorMessage } from "~/features/projects/details-form-data";
@@ -140,22 +140,14 @@ function AdminProjectsPage({ children }: { children: React.ReactNode }) {
 
 export function ErrorBoundary() {
   const error = useRouteError();
-  const revalidator = useRevalidator();
+
+  if (isUnauthorizedError(error)) {
+    return <SessionExpiredPage />;
+  }
 
   return (
     <AdminProjectsPage>
-      {isUnauthorizedError(error) ? (
-        <SessionExpiredView headingLevel="h2" />
-      ) : (
-        <RouteErrorView
-          title="Projects unavailable"
-          description="Project administration could not be loaded. Try again in a moment."
-          alert
-          headingLevel="h2"
-          onRetry={() => revalidator.revalidate()}
-          retrying={revalidator.state === "loading"}
-        />
-      )}
+      <RouteErrorView title="The projects could not be loaded" />
     </AdminProjectsPage>
   );
 }
@@ -186,11 +178,7 @@ export default function AdminProjectsRoute({
 
   if (loaderData.forbidden) {
     return (
-      <AdminForbiddenSection
-        title="Project administration"
-        description="Inspect public and private projects across accounts."
-        message="You do not have permission to access project administration."
-      />
+      <AdminForbidden description="You do not have permission to access project administration." />
     );
   }
 
@@ -371,9 +359,7 @@ export default function AdminProjectsRoute({
           <PagedList
             key={`${q}|${visibility}|${sort}|${total}|${firstPageIds}`}
             initialPage={projects}
-            loadPage={(page) =>
-              getAdminProjects({ page, q, visibility, sort })
-            }
+            loadPage={(page) => getAdminProjects({ page, q, visibility, sort })}
             noun="projects"
             listClassName="divide-y overflow-hidden rounded-xl border bg-card md:rounded-t-none"
             renderItem={(project) => (

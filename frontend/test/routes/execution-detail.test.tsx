@@ -226,7 +226,7 @@ describe("ExecutionDetailRoute", () => {
     expect(screen.getByText("database")).toBeInTheDocument();
 
     // Logs expired banner is shown while events remain available.
-    expect(await screen.findByText("Logs expired")).toBeInTheDocument();
+    expect(await screen.findByText(/^Logs expired on/)).toBeInTheDocument();
     expect(
       await screen.findByText("Run reserved the scenario"),
     ).toBeInTheDocument();
@@ -273,8 +273,8 @@ describe("ExecutionDetailRoute", () => {
 
     renderDetail();
 
-    expect(await screen.findByText("Events expired")).toBeInTheDocument();
-    expect(screen.getByText("Metrics expired")).toBeInTheDocument();
+    expect(await screen.findByText(/^Events expired on/)).toBeInTheDocument();
+    expect(screen.getByText(/^Metrics expired on/)).toBeInTheDocument();
     expect(
       await screen.findByText("No logs were collected for this execution."),
     ).toBeInTheDocument();

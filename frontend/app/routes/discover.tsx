@@ -1,8 +1,6 @@
 import type { Route } from "./+types/discover";
-import { Link, useRevalidator } from "react-router";
 import AppHeader from "~/components/app-header";
-import RouteErrorView from "~/components/route-error-view";
-import { buttonVariants } from "~/components/ui/button";
+import RouteErrorPage from "~/features/error-page/route-error-page";
 import { getPublicProjects } from "~/features/projects/api/project-service";
 import PublicProjectBrowser, {
   parsePublicProjectSort,
@@ -48,31 +46,11 @@ function DiscoverPage({ children }: { children: React.ReactNode }) {
 }
 
 export function ErrorBoundary() {
-  const revalidator = useRevalidator();
-
   return (
-    <DiscoverPage>
-      <RouteErrorView
-        title="Public projects unavailable"
-        description="Published projects could not be loaded. Try again in a moment."
-        alert
-        headingLevel="h2"
-        onRetry={() => revalidator.revalidate()}
-        retrying={revalidator.state === "loading"}
-        actions={
-          <Link
-            to="/"
-            className={buttonVariants({
-              variant: "outline",
-              size: "lg",
-              className: "px-4",
-            })}
-          >
-            Go to home
-          </Link>
-        }
-      />
-    </DiscoverPage>
+    <RouteErrorPage
+      title="Public projects unavailable"
+      description="Published projects could not be loaded. Try again in a moment."
+    />
   );
 }
 
