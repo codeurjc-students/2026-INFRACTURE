@@ -82,7 +82,7 @@ export async function loadProjectOverviews(): Promise<ProjectOverview[]> {
   return overviews.sort((a, b) => b.lastUsed.localeCompare(a.lastUsed));
 }
 
-// Oldest first, so each scenario can be compared with the one it came after.
+// Oldest first.
 const byCreation = (scenarios: ScenarioDTO[]) =>
   [...scenarios].sort((a, b) => a.id - b.id);
 

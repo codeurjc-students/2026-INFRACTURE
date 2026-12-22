@@ -2,14 +2,18 @@
 // last run of the scenario is a failed one.
 import { useMemo } from "react";
 import "~/features/scenario-canvas/components/piece.css";
-import { isometric } from "~/features/scenario-canvas/isometric";
+import { isometric, type Point } from "~/features/scenario-canvas/isometric";
 import type { PublicScenarioGraphDTO } from "~/features/scenario-canvas/model/PublicScenarioGraphDTO";
 import type { ScenarioOverview } from "../project-overview";
 
-// With more, the buildings are too small to tell one block from another.
-export const MOST_BUILDINGS = 16;
+// With more, the buildings are too small to see their floors.
+export const MOST_BUILDINGS = 36;
 const MOST_FLOORS = 8;
 const FLOOR = 19;
+const WINDOWS = 3;
+// The ledge around the roof, and the room where the stairs end.
+const LEDGE = 4;
+const ROOM = 8;
 // A scenario with nothing on its canvas yet, or whose design is still loading.
 const FOUNDATION = 7;
 const SIDE = 44;
@@ -21,24 +25,27 @@ const WIDTH = 400;
 const HEIGHT = 330;
 const BIGGEST = 1.3;
 
+const mix = (color: string, percent: number, into: string) =>
+  `color-mix(in oklab, ${color} ${Math.round(percent)}%, ${into})`;
+
 // From the ground to the roof. The tallest buildings get further along the colours of the brand.
 const TONES = {
   low: ["var(--heat-1)", "var(--heat-2)"],
   middle: [
     "var(--heat-1)",
     "var(--heat-2)",
-    "color-mix(in oklab, var(--heat-2) 55%, var(--heat-3))",
+    mix("var(--heat-2)", 55, "var(--heat-3)"),
   ],
   high: ["var(--heat-1)", "var(--heat-2)", "var(--heat-3)"],
   failed: [
-    "color-mix(in oklab, var(--failed-fill) 22%, var(--ground))",
+    mix("var(--failed-fill)", 22, "var(--ground)"),
     "var(--failed-fill)",
   ],
 };
-const shade = (color: string, amount: string, into: string) =>
-  `color-mix(in oklab, ${color} ${amount}, ${into})`;
+const DARK = "#07070d";
 
 type Design = PublicScenarioGraphDTO | null;
+type Solid = ReturnType<typeof isometric>;
 
 interface Building {
   floors: number;
@@ -54,6 +61,127 @@ function toneOf({ floors, failed }: Building): keyof typeof TONES {
   return floors < 6 ? "middle" : "high";
 }
 
+// The colour at a height, from 0 on the ground to 1 on the roof.
+function colorAt(colors: string[], height: number) {
+  const place = height * (colors.length - 1);
+  const below = Math.min(colors.length - 2, Math.floor(place));
+  return mix(colors[below + 1], (place - below) * 100, colors[below]);
+}
+
+const paint = (
+  markup: string,
+  top: string,
+  left: string,
+  right: string,
+  line: string,
+) =>
+  `<g style="--p-top:${top};--p-left:${left};--p-right:${right};--p-line:${line}">${markup}</g>`;
+
+const wall = (color: string, markup: string) =>
+  paint(
+    markup,
+    mix(color, 78, "#fff"),
+    mix(color, 96, "var(--ground)"),
+    mix(color, 62, "var(--ground)"),
+    mix(color, 62, "#fff"),
+  );
+// Below the wall: the windows and the floor of the roof.
+const hole = (color: string, markup: string) =>
+  paint(
+    markup,
+    mix(color, 74, DARK),
+    mix(color, 48, DARK),
+    mix(color, 30, DARK),
+    mix(color, 48, DARK),
+  );
+const glass = (color: string, markup: string) =>
+  paint(
+    markup,
+    color,
+    mix(color, 48, "#fff"),
+    mix(color, 72, "#fff"),
+    "transparent",
+  );
+
+// The windows of a floor on the two walls that can be seen, "margin" away from the corners.
+function windows(
+  iso: Solid,
+  x: number,
+  y: number,
+  z: number,
+  { height, margin, gap }: { height: number; margin: number; gap: number },
+) {
+  const size = (SIDE - margin * 2 - gap * (WINDOWS - 1)) / WINDOWS;
+  const face = (className: string, at: (along: number, z: number) => Point) =>
+    iso.path(
+      className,
+      Array.from({ length: WINDOWS }, (_, i) => {
+        const from = margin + i * (size + gap);
+        const to = from + size;
+        const top = z + height;
+        return `${iso.line(at(from, z), at(to, z), at(to, top), at(from, top))}z`;
+      }).join(""),
+    );
+  return (
+    face("y", (along, z) => [x + along, y + SIDE, z]) +
+    face("x", (along, z) => [x + SIDE, y + along, z])
+  );
+}
+
+function drawBuilding(iso: Solid, x: number, y: number, building: Building) {
+  const colors = TONES[toneOf(building)];
+  const storey = (z: number, h: number, out = 0) =>
+    iso.box({
+      x: x - out,
+      y: y - out,
+      z,
+      w: SIDE + out * 2,
+      d: SIDE + out * 2,
+      h,
+      r: 3,
+    });
+  if (building.floors === 0) return wall(colors[1], storey(0, FOUNDATION));
+
+  const top = building.floors * FLOOR;
+  const color = (z: number) => colorAt(colors, z / top);
+  const floors = Array.from({ length: building.floors }, (_, i) => {
+    const z = i * FLOOR;
+    const sill = z + 4;
+    return (
+      wall(color(z + FLOOR / 2), storey(z, FLOOR)) +
+      hole(
+        color(z),
+        windows(iso, x, y, sill, { height: 11, margin: 6, gap: 4 }),
+      ) +
+      // Smaller than its hole, so the wall looks thick.
+      glass(
+        color(z + FLOOR),
+        windows(iso, x, y, sill, { height: 8, margin: 7.5, gap: 7 }),
+      )
+    );
+  });
+  const roof = top + LEDGE;
+  const [near, far] = [2, SIDE - 2];
+  return (
+    floors.join("") +
+    wall(color(top), storey(top, LEDGE, 2)) +
+    hole(
+      color(top),
+      iso.shape(
+        "z",
+        [x + near, y + near, roof],
+        [x + far, y + near, roof],
+        [x + far, y + far, roof],
+        [x + near, y + far, roof],
+      ),
+    ) +
+    wall(
+      color(top),
+      iso.box({ x: x + 6, y: y + 6, z: roof, w: 15, d: 15, h: ROOM, r: 1 }),
+    )
+  );
+}
+
 function draw(all: Building[]) {
   const count = all.length;
   const columns = Math.max(1, Math.ceil(Math.sqrt(count)));
@@ -64,7 +192,7 @@ function draw(all: Building[]) {
   const scale = Math.min(
     BIGGEST,
     WIDTH / (width + depth),
-    HEIGHT / (ground + MOST_FLOORS * FLOOR - STREET),
+    HEIGHT / (ground + MOST_FLOORS * FLOOR + LEDGE + ROOM - STREET),
   );
   const iso = isometric((depth - width) / 2, -ground);
   // The tallest stand at the back, so none hides another.
@@ -76,16 +204,10 @@ function draw(all: Building[]) {
     .sort((a, b) => a.column + a.row - (b.column + b.row) || a.row - b.row)
     .slice(0, count)
     .map(({ column, row }, i) => {
-      const x = STREET + column * STEP;
-      const y = STREET + row * STEP;
       const building = tallestFirst[i];
-      const tone = toneOf(building);
-      const h = building.floors * FLOOR || FOUNDATION;
-      const roof = shade(TONES[tone].at(-1)!, "88%", "#fff");
       return (
-        `<g class="${tone}" style="--p-top:${roof};--p-line:${shade(roof, "72%", "#fff")};` +
-        `--p-left:url(#block-left-${tone});--p-right:url(#block-right-${tone})">` +
-        `${iso.box({ x, y, z: 0, w: SIDE, d: SIDE, h, r: 3 })}</g>`
+        `<g class="${building.failed ? "building failed" : "building"}">` +
+        `${drawBuilding(iso, STREET + column * STEP, STREET + row * STEP, building)}</g>`
       );
     });
   const slab = iso.box({
@@ -98,20 +220,6 @@ function draw(all: Building[]) {
     r: 8,
   });
   return { markup: slab + buildings.join(""), scale };
-}
-
-function Tones({ id, light }: { id: string; light: string }) {
-  return Object.entries(TONES).map(([tone, colors]) => (
-    <linearGradient key={tone} id={`${id}-${tone}`} x2="0" y1="1" y2="0">
-      {colors.map((color, i) => (
-        <stop
-          key={color}
-          offset={i / (colors.length - 1)}
-          style={{ stopColor: shade(color, light, "var(--ground)") }}
-        />
-      ))}
-    </linearGradient>
-  ));
 }
 
 export default function ProjectBlock({
@@ -137,10 +245,6 @@ export default function ProjectBlock({
   );
   return (
     <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} aria-hidden="true">
-      <defs>
-        <Tones id="block-left" light="96%" />
-        <Tones id="block-right" light="62%" />
-      </defs>
       <g
         className="piece project-city"
         transform={`translate(${WIDTH / 2} ${HEIGHT}) scale(${scale})`}
