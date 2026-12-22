@@ -674,7 +674,9 @@ test("deletes a running scenario and its project through a failed cleanup and a 
       await shot("2-failed");
     });
 
-    const projects = page.getByRole("main").getByRole("article");
+    const projects = page
+      .getByRole("list", { name: "Your projects" })
+      .getByRole("listitem");
     await test.step("Delete the project too: it leaves the list and the cleanup starts again", async () => {
       await page
         .getByRole("button", { name: "More options for Recovery lab" })

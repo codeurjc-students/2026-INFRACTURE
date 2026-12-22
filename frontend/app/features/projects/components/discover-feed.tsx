@@ -16,7 +16,7 @@ import { formatDate } from "../details-form-data";
 import { blocksOf } from "../discover-params";
 import type { ProjectDTO } from "../model/ProjectDTO";
 import type { ScenarioDTO } from "../model/ScenarioDTO";
-import { usePublicGraph } from "../use-public-graph";
+import { useGraph } from "../use-graph";
 import { LoadMeter } from "./architecture-sketch";
 import ArchitectureStage from "./architecture-stage";
 import "./discover.css";
@@ -110,7 +110,7 @@ function Reel({
 }) {
   const scenarios = useScenarios(project.id, active);
   const [scenarioId, setScenarioId] = useState(project.coverScenarioId);
-  const graph = usePublicGraph(project.id, scenarioId, near);
+  const graph = useGraph(project.id, scenarioId, near);
   const scenario = scenarios?.find((s) => s.id === scenarioId);
 
   return (

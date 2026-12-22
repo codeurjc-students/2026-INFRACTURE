@@ -1,15 +1,25 @@
 import type { Route } from "./+types/public-profile";
-import { ChevronRightIcon, GlobeIcon } from "lucide-react";
+import { ChevronRightIcon } from "lucide-react";
 import { Link } from "react-router";
-import AppHeader from "~/components/app-header";
 import RouteErrorPage from "~/features/error-page/route-error-page";
 import { getPublicProfile } from "~/features/auth/api/public-profile-service";
-import ProfileHeader from "~/features/auth/components/profile-header";
-import { getPublicProjects } from "~/features/projects/api/project-service";
+import { getPublicActivity } from "~/features/profile/api/activity-service";
+import ActivityMap from "~/features/profile/components/activity-map";
+import PinnedProjects from "~/features/profile/components/pinned-projects";
+import ProfilePage, {
+  ProfileSection,
+  Unavailable,
+} from "~/features/profile/components/profile-page";
+import {
+  getPublicPinnedProjects,
+  getPublicProjects,
+} from "~/features/projects/api/project-service";
 import { loadOrNotFound } from "~/features/projects/components/details-page";
 import PublicProjectBrowser, {
   parsePublicProjectSort,
 } from "~/features/projects/components/public-project-browser";
+import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
+import type { PageDTO } from "~/shared/model/PageDTO";
 
 export function meta({ loaderData }: Route.MetaArgs) {
   return [
@@ -26,22 +36,27 @@ export async function clientLoader({
   const url = new URL(request.url);
   const q = url.searchParams.get("q")?.trim() ?? "";
   const sort = parsePublicProjectSort(url.searchParams.get("sort"));
-  const [profile, projects] = await Promise.all([
-    loadOrNotFound(getPublicProfile(params.username)),
-    getPublicProjects({ author: params.username, page: 0, q, sort }),
+  const author = params.username;
+  const [profile, projects, everything, pinned, activity] = await Promise.all([
+    loadOrNotFound(getPublicProfile(author)),
+    getPublicProjects({ author, page: 0, q, sort }),
+    // A search only finds some of them, and the profile says how many there are.
+    q ? getPublicProjects({ author, page: 0 }) : null,
+    getPublicPinnedProjects(author).catch(() => null),
+    getPublicActivity(author).catch(() => null),
   ]);
-  return { profile, projects, q, sort };
+  const published = (everything ?? projects).page.totalElements;
+  return { profile, projects, published, pinned, activity, q, sort };
 }
 
-function PublicProfileShell({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="min-h-svh">
-      <AppHeader />
-      <div className="mx-auto max-w-7xl px-4 pb-20 sm:px-6">
-        <main className="pt-8 sm:pt-12">{children}</main>
-      </div>
-    </div>
-  );
+function without(
+  { content, page }: PageDTO<ProjectDTO>,
+  pinned: ProjectDTO[],
+): PageDTO<ProjectDTO> {
+  return {
+    content: content.filter(({ id }) => !pinned.some((own) => own.id === id)),
+    page: { ...page, totalElements: page.totalElements - pinned.length },
+  };
 }
 
 export function ErrorBoundary() {
@@ -62,61 +77,84 @@ export function ErrorBoundary() {
 export default function PublicProfileRoute({
   loaderData,
 }: Pick<Route.ComponentProps, "loaderData">) {
-  const { profile, projects, q, sort } = loaderData;
+  const { profile, projects, published, pinned, activity, q, sort } =
+    loaderData;
   const basePath = `/users/${encodeURIComponent(profile.username)}`;
+  // The list does not repeat the projects pinned above, but a search finds them too.
+  const above = q ? [] : (pinned ?? []);
+  const listed = without(projects, above);
 
   return (
-    <PublicProfileShell>
-      <nav
-        aria-label="Breadcrumb"
-        className="mb-6 flex flex-wrap items-center gap-1.5 type-small text-muted-foreground"
-      >
-        <Link
-          to="/discover"
-          className="text-muted-foreground no-underline hover:text-foreground"
+    <ProfilePage
+      user={profile}
+      breadcrumb={
+        <nav
+          aria-label="Breadcrumb"
+          className="flex flex-wrap items-center gap-1.5 type-small text-muted-foreground"
         >
-          Discover
-        </Link>
-        <ChevronRightIcon aria-hidden="true" className="size-3.5" />
-        <span aria-current="page" className="text-foreground">
-          @{profile.username}
-        </span>
-      </nav>
-
-      <ProfileHeader
-        user={profile}
-        facts={
-          <span className="inline-flex items-center gap-1.5">
-            <GlobeIcon aria-hidden="true" className="size-4" />
-            Public profile
+          <Link
+            to="/discover"
+            className="text-muted-foreground no-underline hover:text-foreground"
+          >
+            Discover
+          </Link>
+          <ChevronRightIcon aria-hidden="true" className="size-3.5" />
+          <span aria-current="page" className="text-foreground">
+            @{profile.username}
           </span>
-        }
-      />
+        </nav>
+      }
+      facts={
+        <span>
+          <strong className="font-semibold text-foreground tabular-nums">
+            {published}
+          </strong>{" "}
+          public {published === 1 ? "project" : "projects"}
+        </span>
+      }
+    >
+      {!!pinned?.length && (
+        <ProfileSection id="profile-pinned" title="Pinned projects">
+          <PinnedProjects projects={pinned} />
+        </ProfileSection>
+      )}
 
-      <section
-        aria-labelledby="published-projects-heading"
-        className="pt-14 sm:pt-20"
-      >
-        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="published-projects-heading" className="type-page-title">
-            Published projects
-          </h2>
-        </div>
+      <ProfileSection id="profile-activity" title="Activity">
+        {activity ? (
+          <ActivityMap activity={activity} />
+        ) : (
+          <Unavailable what="This activity" />
+        )}
+      </ProfileSection>
 
-        <PublicProjectBrowser
-          basePath={basePath}
-          q={q}
-          sort={sort}
-          projects={projects}
-          loadPage={(page) =>
-            getPublicProjects({ author: profile.username, page, q, sort })
-          }
-          searchId="profile-projects-search"
-          searchLabel="Search published projects"
-          emptyDescription="This account has not published any projects yet."
-          emptyHeadingLevel="h3"
-        />
-      </section>
-    </PublicProfileShell>
+      {(above.length === 0 || listed.page.totalElements > 0) && (
+        <ProfileSection
+          id="published-projects-heading"
+          title={above.length > 0 ? "More projects" : "Published projects"}
+        >
+          <PublicProjectBrowser
+            basePath={basePath}
+            q={q}
+            sort={sort}
+            projects={listed}
+            loadPage={async (page) =>
+              without(
+                await getPublicProjects({
+                  author: profile.username,
+                  page,
+                  q,
+                  sort,
+                }),
+                above,
+              )
+            }
+            searchId="profile-projects-search"
+            searchLabel="Search published projects"
+            emptyDescription="This account has not published any projects yet."
+            emptyHeadingLevel="h3"
+          />
+        </ProfileSection>
+      )}
+    </ProfilePage>
   );
 }

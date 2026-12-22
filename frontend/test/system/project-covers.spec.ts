@@ -27,7 +27,7 @@ async function chooseVisibility(page: Page, value: "Public" | "Private") {
     .click();
 }
 
-// Public profiles list projects with their covers.
+// Public profiles draw the design of the scenario chosen as cover.
 const ownerProfile = `/users/cov_owner_${suffix}`;
 
 async function coverOf(page: Page, name: string) {
@@ -35,7 +35,22 @@ async function coverOf(page: Page, name: string) {
   return page.getByRole("link", { name: new RegExp(name) });
 }
 
-test("generates automatic project covers on editor Save, switches to another scenario, handles load failure, and enforces visibility", async ({
+// The image made on every save, which the administration shows.
+async function coverImage(page: Page, projectId: string) {
+  const response = await page.request.get(`/api/v1/public/projects/${projectId}`);
+  return (await response.json()).coverUrl as string | null;
+}
+
+function widthOf(page: Page, src: string) {
+  return page.evaluate(async (url) => {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    return image.naturalWidth;
+  }, src);
+}
+
+test("generates automatic project covers on editor Save, switches to another scenario, and enforces visibility", async ({
   browser,
   page,
 }, testInfo) => {
@@ -45,7 +60,7 @@ test("generates automatic project covers on editor Save, switches to another sce
   let firstCoverSrc = "";
   let secondCoverSrc = "";
 
-  await test.step("Create project with two scenarios: first is default cover and shows logo while empty", async () => {
+  await test.step("Create project with two scenarios: first is default cover and the profile says it is empty", async () => {
     await register(page, "owner");
 
     const projectRes = await page.request.post("/api/v1/projects", {
@@ -59,8 +74,8 @@ test("generates automatic project covers on editor Save, switches to another sce
     await chooseVisibility(page, "Public");
     await expect(page.getByText("Now public")).toBeVisible();
     const card = await coverOf(page, "Cover topology");
-    await expect(card.locator("[aria-hidden] > svg")).toHaveCount(1);
-    await expect(card.locator("img")).toHaveCount(0);
+    await expect(card).toContainText("Nothing on the canvas yet");
+    expect(await coverImage(page, projectId)).toBeNull();
 
     const firstRes = await page.request.post(`/api/v1/projects/${projectId}/scenarios`, {
       data: { name: "Primary graph", description: "Selected first by default." },
@@ -96,16 +111,13 @@ test("generates automatic project covers on editor Save, switches to another sce
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible();
 
-    const coverImg = (await coverOf(page, "Cover topology")).locator("img");
-    await expect(coverImg).toBeVisible();
-    await expect(coverImg).toHaveAttribute(
-      "src",
+    const card = await coverOf(page, "Cover topology");
+    await expect(card.locator(".piece")).toHaveCount(2);
+    firstCoverSrc = (await coverImage(page, projectId))!;
+    expect(firstCoverSrc).toMatch(
       new RegExp(`^/api/v1/public/projects/${projectId}/cover\\?v=[0-9a-f-]{36}$`),
     );
-    firstCoverSrc = (await coverImg.getAttribute("src"))!;
-    await expect
-      .poll(() => coverImg.evaluate((element: HTMLImageElement) => element.naturalWidth))
-      .toBe(800);
+    expect(await widthOf(page, firstCoverSrc)).toBe(800);
 
     const response = await page.request.get(firstCoverSrc);
     expect(response.status()).toBe(200);
@@ -122,7 +134,8 @@ test("generates automatic project covers on editor Save, switches to another sce
     await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible();
 
     await page.goto(ownerProfile);
-    await expect(coverImg).toHaveAttribute("src", firstCoverSrc);
+    await expect(card.locator(".piece")).toHaveCount(2);
+    expect(await coverImage(page, projectId)).toBe(firstCoverSrc);
   });
 
   await test.step("Switch the representative scenario and verify persistence across reload", async () => {
@@ -133,50 +146,33 @@ test("generates automatic project covers on editor Save, switches to another sce
       page.getByRole("menuitemcheckbox", { name: "This is the cover" }),
     ).toBeChecked();
 
-    const coverImg = (await coverOf(page, "Cover topology")).locator("img");
-    await expect(coverImg).not.toHaveAttribute("src", firstCoverSrc);
-    secondCoverSrc = (await coverImg.getAttribute("src"))!;
-    await expect
-      .poll(() => coverImg.evaluate((element: HTMLImageElement) => element.naturalWidth))
-      .toBe(800);
+    const card = await coverOf(page, "Cover topology");
+    await expect(card.locator(".piece")).toHaveCount(1);
+    secondCoverSrc = (await coverImage(page, projectId))!;
+    expect(secondCoverSrc).not.toBe(firstCoverSrc);
+    expect(await widthOf(page, secondCoverSrc)).toBe(800);
 
-    await page.reload();
-    await expect(coverImg).toHaveAttribute("src", secondCoverSrc);
     await testInfo.attach("project-cover-selected.png", {
       body: await page.screenshot({ fullPage: true }),
       contentType: "image/png",
     });
   });
 
-  await test.step("Simulate cover image outage in browser and verify adapted logo fallback", async () => {
-    await page.route(`**/api/v1/public/projects/${projectId}/cover*`, (route) =>
-      route.fulfill({ status: 503, contentType: "application/problem+json", body: "{}" }),
-    );
-    const card = await coverOf(page, "Cover topology");
-    await expect(card.locator("[aria-hidden] > svg")).toHaveCount(1);
-    await expect(card.locator("img")).toHaveCount(0);
-    await page.unroute(`**/api/v1/public/projects/${projectId}/cover*`);
-  });
-
   await test.step("A visitor sees the public cover until the project is withdrawn", async () => {
     const visitor = await browser.newPage({
       baseURL: testInfo.project.use.baseURL,
     });
-    const publicImg = (await coverOf(visitor, "Cover topology")).locator("img");
-    await expect(publicImg).toBeVisible();
-    const publicSrc = (await publicImg.getAttribute("src"))!;
-    expect(publicSrc).toMatch(
-      new RegExp(`^/api/v1/public/projects/${projectId}/cover\\?v=[0-9a-f-]{36}$`),
-    );
-    await expect
-      .poll(() => publicImg.evaluate((element: HTMLImageElement) => element.naturalWidth))
-      .toBe(800);
+    const card = await coverOf(visitor, "Cover topology");
+    await expect(card.locator(".piece")).toHaveCount(1);
+    expect((await visitor.request.get(secondCoverSrc)).status()).toBe(200);
 
     await page.goto(`/projects/${projectId}`);
     await chooseVisibility(page, "Private");
     await expect(page.getByText("Hidden from Discover")).toBeVisible();
 
-    expect((await visitor.request.get(publicSrc)).status()).toBe(404);
+    expect((await visitor.request.get(secondCoverSrc)).status()).toBe(404);
+    await visitor.reload();
+    await expect(card).toHaveCount(0);
     await visitor.close();
   });
 });

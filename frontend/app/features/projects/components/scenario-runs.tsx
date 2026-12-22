@@ -8,9 +8,6 @@ const STEP = 6;
 
 const isActive = (run: ExecutionSummaryDTO) => run.phase !== "RELEASED";
 
-export const wentWrong = (run: ExecutionSummaryDTO | undefined) =>
-  run?.outcome === "FAILED" || run?.outcome === "INTERRUPTED";
-
 // One more dot from ten seconds, thirty, a minute and a half, and five minutes.
 function runDots(seconds: number | null) {
   return (
@@ -71,14 +68,8 @@ function lastRunView(run: ExecutionSummaryDTO) {
   return { word: "Ran", tone: "text-muted-foreground", Icon: null };
 }
 
-// How the last run ended. The compact one leaves out when.
-export function LastRun({
-  run,
-  compact = false,
-}: {
-  run: ExecutionSummaryDTO;
-  compact?: boolean;
-}) {
+// How the last run ended, and when.
+export function LastRun({ run }: { run: ExecutionSummaryDTO }) {
   const { word, tone, Icon } = lastRunView(run);
   return (
     <span
@@ -88,7 +79,7 @@ export function LastRun({
       )}
     >
       {Icon && <Icon aria-hidden="true" className="size-3.5 shrink-0" />}
-      {compact || isActive(run)
+      {isActive(run)
         ? word
         : `${word} ${formatUpdated(run.createdAt)}`}
     </span>

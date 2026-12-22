@@ -18,6 +18,7 @@ const user: UserDTO = {
   id: 1,
   username: "alice",
   displayName: "Alice",
+  bio: null,
   email: "alice@example.com",
   role: "USER",
   active: true,
@@ -69,6 +70,7 @@ describe("auth service", () => {
     const registration = {
       username: "alice",
       displayName: "Alice",
+      bio: null,
       email: "alice@example.com",
       password: "A secure passphrase 2026!",
     };

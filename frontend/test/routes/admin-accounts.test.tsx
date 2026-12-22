@@ -37,7 +37,8 @@ import type { PageDTO } from "~/shared/model/PageDTO";
 vi.mock("~/features/admin/api/admin-user-service");
 vi.mock("~/features/auth/api/auth-service");
 
-const adminUser: AdminUserDTO = {
+const adminUser: AdminUserDTO & UserDTO = {
+  bio: null,
   id: 1,
   username: "infracture_admin",
   displayName: "Platform Admin",
@@ -50,7 +51,8 @@ const adminUser: AdminUserDTO = {
   activeExecution: null,
 };
 
-const ordinaryUser: AdminUserDTO = {
+const ordinaryUser: AdminUserDTO & UserDTO = {
+  bio: null,
   id: 2,
   username: "alice",
   displayName: "Alice",

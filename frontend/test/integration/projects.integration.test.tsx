@@ -3,17 +3,27 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { login } from "~/features/auth/api/auth-service";
 import { getPublicProfile } from "~/features/auth/api/public-profile-service";
-import { clientAction as accountAction } from "~/routes/account";
+import {
+  clientAction as accountAction,
+  clientLoader as accountLoader,
+} from "~/routes/account";
+import { clientLoader as publicProfileLoader } from "~/routes/public-profile";
 
 import {
   changeProjectVisibility,
   getProject,
   getProjectDeletions,
-  getProjects,
+  getAllProjects,
+  getPinnedProjects,
+  getPublicPinnedProjects,
   getPublicProject,
   getPublicProjects,
   selectProjectCoverScenario,
 } from "~/features/projects/api/project-service";
+import {
+  getOwnActivity,
+  getPublicActivity,
+} from "~/features/profile/api/activity-service";
 import {
   getAllScenarios,
   getPublicScenario,
@@ -182,24 +192,67 @@ describe("projects client against the real API", () => {
     });
   });
 
-  it("lists more than ten projects in pages, newest first", async () => {
+  it("lists every project, newest first", async () => {
     for (let index = 1; index <= 10; index++) {
       await create(`Project ${index}`);
     }
 
-    const first = await getProjects();
-    const second = await getProjects(1);
+    const projects = await getAllProjects();
 
-    expect(first.content).toHaveLength(10);
-    expect(first.content[0].name).toBe("Project 10");
-    expect(first.page).toMatchObject({
-      number: 0,
-      totalElements: 11,
-      totalPages: 2,
-    });
-    expect(second.content.map((project) => project.name)).toEqual([
-      "Cache drill",
+    expect(projects).toHaveLength(11);
+    expect(projects.at(0)?.name).toBe("Project 10");
+    expect(projects.at(-1)?.name).toBe("Cache drill");
+  });
+
+  it("pins public projects on the profile and shows them and their activity to others", async () => {
+    const [last, previous] = await getAllProjects();
+    const form = new URLSearchParams({ intent: "pin-projects" });
+    form.append("projectId", String(previous.id));
+    form.append("projectId", String(last.id));
+    const pin = (body: URLSearchParams) =>
+      accountAction({
+        request: new Request(new URL("/account", window.location.origin), {
+          method: "POST",
+          body,
+        }),
+      });
+
+    const notPublic = {
+      pinError: "One of these projects is no longer public. Choose again.",
+    };
+    await expect(pin(form)).resolves.toEqual(notPublic);
+    await changeProjectVisibility(String(last.id), "PUBLIC");
+    await changeProjectVisibility(String(previous.id), "PUBLIC");
+    await expect(pin(form)).resolves.toEqual({ pinned: true });
+
+    const own = await accountLoader();
+    expect(own.pinned?.map(({ id }) => id)).toEqual([previous.id, last.id]);
+    expect(own.activity?.days.at(-1)).toMatchObject({ projects: 11, runs: 0 });
+    const { username } = last.author;
+    await expect(getPublicPinnedProjects(username)).resolves.toMatchObject([
+      { id: previous.id },
+      { id: last.id },
     ]);
+    await changeProjectVisibility(String(previous.id), "PRIVATE");
+    await expect(getPublicPinnedProjects(username)).resolves.toMatchObject([
+      { id: last.id },
+    ]);
+    expect((await getOwnActivity()).days).toHaveLength(1);
+    expect((await getPublicActivity(username)).days).toMatchObject([
+      { projects: 1, scenarios: 0, runs: 0 },
+    ]);
+    const visited = await publicProfileLoader({
+      params: { username },
+      request: new Request(
+        new URL(`/users/${username}?q=nothing`, window.location.origin),
+      ),
+    } as never);
+    expect(visited).toMatchObject({ published: 1, projects: { content: [] } });
+
+    form.append("projectId", "999999999");
+    await expect(pin(form)).resolves.toEqual(notPublic);
+    await expect(getPinnedProjects()).resolves.toHaveLength(1);
+    await changeProjectVisibility(String(last.id), "PRIVATE");
   });
 
   it("creates, renames and reopens empty scenarios in the project", async () => {
@@ -450,9 +503,7 @@ describe("projects client against the real API", () => {
       status: 404,
       message: "Project not found",
     });
-    await expect(getProjects()).resolves.toMatchObject({
-      page: { totalElements: 0 },
-    });
+    await expect(getAllProjects()).resolves.toEqual([]);
   });
 
   it("publishes a project, exposes only the public projection, and hides it after withdrawal", async () => {
@@ -697,7 +748,7 @@ describe("projects client against the real API", () => {
   });
 
   it("deletes a project with its scenarios and leaves the others", async () => {
-    const before = (await getProjects()).page.totalElements;
+    const before = (await getAllProjects()).length;
 
     const deleted = (await updateAction({
       ...submit(`/projects/${projectId}`, { intent: "delete-project" }),
@@ -706,7 +757,7 @@ describe("projects client against the real API", () => {
 
     expect(deleted.headers.get("Location")).toBe("/projects");
     await expect(getProject(projectId)).rejects.toMatchObject({ status: 404 });
-    expect((await getProjects()).page.totalElements).toBe(before - 1);
+    expect(await getAllProjects()).toHaveLength(before - 1);
     await vi.waitFor(
       async () => expect(await getProjectDeletions()).toEqual([]),
       { timeout: 20_000, interval: 500 },

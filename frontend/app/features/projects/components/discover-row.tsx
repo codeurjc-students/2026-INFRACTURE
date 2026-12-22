@@ -5,7 +5,7 @@ import ComponentIcon, {
 import { formatDate } from "../details-form-data";
 import { blocksOf } from "../discover-params";
 import type { ProjectDTO } from "../model/ProjectDTO";
-import { usePublicGraph } from "../use-public-graph";
+import { useGraph } from "../use-graph";
 import ArchitectureSketch, { LoadMeter } from "./architecture-sketch";
 
 // A published project as one line of the list: its design, what it uses and the load it takes.
@@ -16,7 +16,7 @@ export default function DiscoverRow({
   project: ProjectDTO;
   blocks: string[];
 }) {
-  const graph = usePublicGraph(project.id, project.coverScenarioId);
+  const graph = useGraph(project.id, project.coverScenarioId);
   const types = graph ? blocksOf(graph) : [];
   const empty =
     project.coverScenarioId === null || graph?.components.length === 0;

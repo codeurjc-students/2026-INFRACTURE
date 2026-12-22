@@ -139,10 +139,12 @@ describe("auth client against the real API", () => {
         intent: "profile",
         displayName: "Renamed User",
         username: `${account.username}_2`,
+        bio: "I break caches on purpose",
       }) as never)).resolves.toEqual({ saved: true });
 
       await expect(getCurrentUser()).resolves.toMatchObject({
         displayName: "Renamed User",
+        bio: "I break caches on purpose",
         username: `${account.username}_2`,
       });
     });

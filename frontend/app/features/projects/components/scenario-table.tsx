@@ -6,7 +6,6 @@ import type { PublicScenarioDetail, ScenarioDetail } from "../project-overview";
 import { changesFrom, composition } from "../scenario-changes";
 import ArchitectureSketch, { LoadMeter } from "./architecture-sketch";
 import EmptyCanvas from "./empty-canvas";
-import { namedSheets, sheetTransition } from "./project-stacks";
 import ScenarioMenu from "./scenario-menu";
 import { LastRun, RunColumns } from "./scenario-runs";
 
@@ -23,9 +22,6 @@ export default function ScenarioTable({
   project: ProjectDTO;
   scenarios: ScenarioDetail[];
 }) {
-  const sheets = namedSheets(
-    scenarios.map(({ scenario, runs }) => ({ scenario, runs: runs ?? [] })),
-  );
   return (
     <Table scenarios={scenarios} columns={COLUMNS} lastColumn="Last runs">
       {scenarios.map((detail, i) => (
@@ -35,7 +31,6 @@ export default function ScenarioTable({
           previous={i > 0 ? scenarios[i - 1].graph : null}
           to={`/projects/${project.id}/scenarios/${detail.scenario.id}`}
           columns={COLUMNS}
-          travels={sheets.has(detail.scenario.id)}
         >
           <div className="col-start-2 flex flex-col gap-2 lg:col-start-4">
             {detail.runs && <RunColumns runs={detail.runs} />}
@@ -118,14 +113,11 @@ function ScenarioRow({
   previous,
   to,
   columns,
-  travels = false,
   children,
 }: {
   detail: PublicScenarioDetail;
   // The design in the row above; the first row has none.
   previous: PublicScenarioGraphDTO | null;
-  // It is one of the sheets of the list, which moves here when the project opens.
-  travels?: boolean;
   to: string;
   columns: string;
   // The cells only the owner has.
@@ -135,11 +127,6 @@ function ScenarioRow({
 
   return (
     <li
-      style={
-        travels
-          ? { viewTransitionName: sheetTransition(scenario.id) }
-          : undefined
-      }
       onPointerEnter={() => setLive(true)}
       onPointerLeave={() => setLive(false)}
       onFocus={() => setLive(true)}

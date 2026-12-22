@@ -27,6 +27,7 @@ export function getCurrentUser(): Promise<UserDTO> {
 export function updateProfile(profile: {
   displayName?: string;
   username?: string;
+  bio?: string;
 }): Promise<UserDTO> {
   return apiFetch<UserDTO>("/api/v1/users/me", {
     method: "PATCH",

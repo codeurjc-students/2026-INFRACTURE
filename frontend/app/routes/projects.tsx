@@ -11,7 +11,7 @@ import {
 } from "~/features/error-page/route-error-page";
 import { getProjectDeletions } from "~/features/projects/api/project-service";
 import PendingDeletions from "~/features/projects/components/pending-deletions";
-import ProjectStacks from "~/features/projects/components/project-stacks";
+import ProjectList from "~/features/projects/components/project-list";
 import { loadProjectOverviews } from "~/features/projects/project-overview";
 
 export function meta() {
@@ -30,7 +30,9 @@ function ProjectsPage({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-svh">
       <AppHeader />
-      <main className="overflow-x-clip pt-8 pb-20 sm:pt-12">{children}</main>
+      <main className="mx-auto max-w-7xl px-4 pt-8 pb-20 sm:px-6 sm:pt-12">
+        {children}
+      </main>
     </div>
   );
 }
@@ -44,7 +46,7 @@ export function ErrorBoundary() {
 
   return (
     <ProjectsPage>
-      <div className="project-gutter flex flex-col gap-8">
+      <div className="flex flex-col gap-8">
         <h1 className="type-headline">Projects</h1>
         <RouteErrorView title="Your projects could not be loaded" />
       </div>
@@ -59,13 +61,11 @@ export default function ProjectsRoute({
 
   return (
     <ProjectsPage>
-      <div className="project-gutter">
-        <PendingDeletions deletions={deletions} />
-      </div>
+      <PendingDeletions deletions={deletions} />
       {projects.length > 0 ? (
-        <ProjectStacks projects={projects} />
+        <ProjectList projects={projects} />
       ) : (
-        <div className="project-gutter flex flex-col items-start gap-4">
+        <div className="flex flex-col items-start gap-4">
           <h1 className="type-headline">Projects</h1>
           <h2 className="pt-6 type-page-title">Nothing here to break yet</h2>
           <p className="max-w-[52ch] type-body text-muted-foreground">

@@ -14,7 +14,7 @@ export interface AdminActiveExecutionDTO {
   cleanupRetryNeeded: boolean;
 }
 
-export interface AdminUserDTO extends UserDTO {
+export interface AdminUserDTO extends Omit<UserDTO, "bio"> {
   activeExecution: AdminActiveExecutionDTO | null;
 }
 
