@@ -180,6 +180,24 @@ export function docker(...args: string[]) {
   return execFileSync("docker", args, { encoding: "utf8" }).trim();
 }
 
+// A container of someone else, which does nothing. It has no network because Docker adds an interface to the
+// computer for each one, and Chromium then cancels the page it is loading (ERR_NETWORK_CHANGED).
+export function startIdleContainer(name: string, ...options: string[]) {
+  docker(
+    "container",
+    "run",
+    "-d",
+    "--network",
+    "none",
+    "--name",
+    name,
+    ...options,
+    "busybox:1.37",
+    "sleep",
+    "600",
+  );
+}
+
 export function removeQuietly(kind: string, id: string) {
   try {
     execFileSync("docker", [kind, "rm", "-f", id], { stdio: "ignore" });

@@ -22,6 +22,7 @@ import {
   runAndOpenDesign,
   runUntilHealthy,
   select,
+  startIdleContainer,
   status,
   stop,
   suffix,
@@ -490,18 +491,7 @@ test("keeps Run blocked while a cleanup fails and finishes it with Retry cleanup
         "--label",
         `io.infracture.execution=${id}`,
       );
-      docker(
-        "container",
-        "run",
-        "-d",
-        "--name",
-        bystander,
-        "-v",
-        `${volume}:/data`,
-        "busybox:1.37",
-        "sleep",
-        "600",
-      );
+      startIdleContainer(bystander, "-v", `${volume}:/data`);
     });
 
     await test.step("Stop: the cleanup fails, retries on its own and then waits", async () => {
@@ -583,18 +573,7 @@ test("deletes a running scenario and its project through a failed cleanup and a 
         "--label",
         `io.infracture.execution=${id}`,
       );
-      docker(
-        "container",
-        "run",
-        "-d",
-        "--name",
-        bystander,
-        "-v",
-        `${volume}:/data`,
-        "busybox:1.37",
-        "sleep",
-        "600",
-      );
+      startIdleContainer(bystander, "-v", `${volume}:/data`);
     });
 
     const scenarios = page.getByRole("region", { name: "Scenarios" });
@@ -751,18 +730,7 @@ test("admin deletes a published, running account through a failed cleanup and a 
         "--label",
         `io.infracture.execution=${id}`,
       );
-      docker(
-        "container",
-        "run",
-        "-d",
-        "--name",
-        bystander,
-        "-v",
-        `${volume}:/data`,
-        "busybox:1.37",
-        "sleep",
-        "600",
-      );
+      startIdleContainer(bystander, "-v", `${volume}:/data`);
     });
 
     await test.step("Admin deletes the account: session and publication end immediately, cleanup failure surfaces with Retry", async () => {
@@ -964,19 +932,12 @@ test("interrupts the experiment after a backend restart, removes only its contai
       const { id } = await (
         await page.request.get(`${scenario}/executions/current`)
       ).json();
-      docker(
-        "container",
-        "run",
-        "-d",
-        "--name",
+      startIdleContainer(
         foreigner,
         "--label",
         "io.infracture.instance=other",
         "--label",
         `io.infracture.execution=${id}`,
-        "busybox:1.37",
-        "sleep",
-        "600",
       );
     });
 
