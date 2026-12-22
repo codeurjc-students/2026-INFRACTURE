@@ -43,7 +43,8 @@ Cualquier persona que abre Infracture sin iniciar sesión puede conocer el produ
 
 ### 1.4 Perfiles públicos (`/users/:username`) y páginas de error
 
-- Muestra nombre visible, nombre de usuario, avatar (si existe) y proyectos publicados paginados de cuentas activas; las cuentas desactivadas o inexistentes devuelven páginas de error coherentes (`404`, `403`, `500`) con el mismo estilo de la aplicación. Los errores que ocupan toda la página (no existe, es de otra cuenta, falta permiso, sesión caducada o fallo de carga) muestran una sala de servidores de noche con el código en la pantalla de un monitor; la lámpara del techo se enciende y se apaga.
+- Muestra nombre visible, nombre de usuario, avatar y biografía (si existen), los proyectos fijados, el mapa de actividad del último año y los demás proyectos publicados, paginados, de cuentas activas, cada uno con el diseño de su portada, que se pone en marcha al señalarlo; las cuentas desactivadas o inexistentes devuelven páginas de error coherentes (`404`, `403`, `500`) con el mismo estilo de la aplicación. Los errores que ocupan toda la página (no existe, es de otra cuenta, falta permiso, sesión caducada o fallo de carga) muestran una sala de servidores de noche con el código en la pantalla de un monitor; la lámpara del techo se enciende y se apaga.
+- La actividad pública solo cuenta proyectos, escenarios y ejecuciones por día (en UTC) de los proyectos que son públicos en ese momento, también lo hecho antes de publicarlos. No da horas, nombres ni resultados. Al despublicar o borrar un proyecto, su actividad deja de verse.
 
 ---
 
@@ -53,14 +54,16 @@ Al registrarse (`/register`, con inicio de sesión automático) o iniciar sesió
 
 ### 2.1 Perfil, avatar y ajustes de cuenta (`/account` y `/account/settings`)
 
-- En `/account` se consultan el perfil propio, los proyectos y las ejecuciones recientes, y se editan el nombre visible, el nombre de usuario y la foto de perfil (PNG, JPEG o WebP recortada en círculo y almacenada en RustFS; también se puede retirar).
+- En `/account` se consultan el perfil propio, el número de proyectos y de ejecuciones, la actividad del último año y las ejecuciones recientes, y se editan el nombre visible, el nombre de usuario, una biografía de hasta 160 caracteres y la foto de perfil (PNG, JPEG o WebP recortada en círculo y almacenada en RustFS; también se puede retirar).
+- El mapa de actividad suma cada proyecto creado, cada escenario creado y cada ejecución lanzada, día a día y en la zona horaria del navegador. Borrar un proyecto o un escenario borra también su actividad.
+- Se fijan hasta tres proyectos públicos, en el orden en que se eligen, y todo el mundo los ve los primeros. Al hacer privado un proyecto deja de estar fijado.
 - En `/account/settings` se cambian el correo o la contraseña (revocando las sesiones en otros dispositivos), se cierra sesión y se permite la autoeliminación definitiva de la cuenta confirmando la contraseña actual (`202 Accepted`, deteniendo antes cualquier experimento activo y protegiendo al único administrador).
 - *Captura real (`0.1.0`): pendiente de captura tras el pulido final del frontend.*
 
 ### 2.2 Gestión de proyectos, portadas y publicación (`/projects`)
 
 - Cada cuenta crea, edita y organiza sus propios proyectos (privados por defecto) y sus escenarios.
-- En `/projects` cada proyecto es una pila de hojas y cada hoja, uno de sus últimos escenarios: se abre el proyecto o, directamente, un escenario. Con siete proyectos o más aparece un buscador por proyecto o escenario.
+- `/projects` lista los proyectos por último uso, con su número de escenarios. Al lado se dibuja el proyecto señalado como una manzana de edificios: uno por escenario, más alto cuantos más componentes tiene, y rojo si su última ejecución falló (se miran las 100 ejecuciones más recientes de la cuenta). Dibuja los 16 usados más recientemente. Con siete proyectos o más aparece un buscador por proyecto o escenario.
 - La página de un proyecto lista sus escenarios por orden de creación, con lo que cambia respecto al anterior y el resultado de sus últimas ejecuciones. Desde el canvas se pasa a otro escenario del mismo proyecto sin volver atrás.
 - La portada SVG se genera automáticamente a partir del escenario representativo al guardar, y el propietario puede elegir qué escenario actúa como portada (`PUT /api/v1/projects/{id}/cover-scenario`).
 - El propietario puede publicar o retirar voluntariamente un proyecto en `/discover`, así como eliminar definitivamente proyectos o escenarios (si hay una ejecución activa, el servidor devuelve `202 Accepted`, la detiene y limpia primero y elimina después el proyecto, su historial y su portada).
@@ -129,7 +132,7 @@ Guion previsto para grabar la demostración con voz en off una vez finalizado el
 | Tramo | Actor | Qué se muestra en pantalla | Idea principal de la locución |
 | --- | --- | --- | --- |
 | `0:00–0:15` | **Visitante** | Landing (`/`) → `/discover` → proyecto publicado → visor solo lectura de un escenario y perfil `/users/marta`. | Qué es Infracture `0.1.0`: explorar arquitecturas distribuidas publicadas y sus grafos sin crear cuenta. |
-| `0:15–0:48` | **Usuario registrado** | Inicio de sesión → `/projects` (pilas de escenarios) → abrir escenario en el canvas (componentes, puertos, panel Load) → **Run** → panel **Activity** en vivo (SSE) + gráfica CPU/memoria + métricas en el inspector → **Stop** → `/history` con snapshot y evidencias. | Diseñar una arquitectura controlada, ejecutarla localmente en contenedores Docker aislados, observar tráfico, eventos y métricas reales, detener con limpieza automática y conservar el historial. |
+| `0:15–0:48` | **Usuario registrado** | Inicio de sesión → `/projects` → abrir un proyecto y un escenario en el canvas (componentes, puertos, panel Load) → **Run** → panel **Activity** en vivo (SSE) + gráfica CPU/memoria + métricas en el inspector → **Stop** → `/history` con snapshot y evidencias. | Diseñar una arquitectura controlada, ejecutarla localmente en contenedores Docker aislados, observar tráfico, eventos y métricas reales, detener con limpieza automática y conservar el historial. |
 | `0:48–1:00` | **Administrador** | `/admin/accounts` → `/admin/projects` → `/admin/catalogue` (renombrar/desactivar plantilla). | Gestión acotada de cuentas, moderación de proyectos y control de disponibilidad del catálogo del sistema. |
 
 ---

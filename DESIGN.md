@@ -78,7 +78,8 @@ Escala ordinal para magnitudes en visualizaciones: mapas de calor de latencia o 
 | 4, caliente | `#E01757` | `#E01757` |
 
 - Solo para magnitudes, nunca para estados ni para decorar.
-- Se usa por niveles, en celdas o barras, no como degradado continuo.
+- Se usa por niveles, en celdas o barras, no como degradado continuo. La excepción son los edificios de Projects, donde el calor sube desde el suelo con la altura.
+- El mapa de actividad de los perfiles termina en un magenta más vivo, sin llegar a Infrarrojo, porque un día con mucha actividad no es un fallo.
 - Con una leyenda que diga qué es frío y qué es caliente, o con una altura que ya lo muestre.
 
 ## Tipografía
@@ -128,6 +129,10 @@ La **grieta** del titular (`fractured-text.tsx`) se abre solo mientras algo est�
 La escala térmica no se repite en cada sección. La comparación final de la landing (`spare-comparison.tsx`) usa solo colores de estado y las mismas máquinas, cables y paquetes que los componentes. Cada barra es una petición: alta y clara si se respondió, corta y roja si falló.
 
 Los puntos se quedan en el globo, el enlace principal de la portada, el valle del acceso y las gráficas de calor. Botones, campos y demás líneas son macizos.
+
+La lista de **Projects** es texto con un solo dibujo: el proyecto señalado como una manzana de edificios, uno por escenario. La altura son los componentes, y el color sube con ella: un edificio siempre tiene color, también antes de ejecutar nada. Solo cambia a rojo cuando la última ejecución de ese escenario falló, y entonces una línea bajo el dibujo lo dice con palabras. La lista no repite los demás resultados, porque ahí se viene a elegir qué abrir; están dentro del proyecto y en History.
+
+Los **perfiles**, el propio y el público, son la misma página: a un lado quién es y al otro lo que hace. Lo primero son hasta tres proyectos públicos fijados, con los diseños de Discover; son los mismos para el dueño y para quien lo visita, y la lista de debajo no los repite. Después va el año en un mapa de cuadrados, una columna por semana, más calientes cuanto más se creó y ejecutó ese día. El mapa lleva leyenda, una frase con el total y una lista por meses para los lectores de pantalla.
 
 La landing cuenta una idea por sección, siempre con el mismo fondo, el mismo tipo de título y una sola cosa que mirar. Antes de añadir una sección, hay que decidir cuál quita.
 
