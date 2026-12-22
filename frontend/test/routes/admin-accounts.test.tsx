@@ -23,13 +23,15 @@ import type {
 } from "~/features/admin/model/AdminUserDTO";
 import { getCurrentUser } from "~/features/auth/api/auth-service";
 import type { UserDTO } from "~/features/auth/model/UserDTO";
-import AdminAccountsRoute, {
+import {
   adminAccountsPath,
-  clientLoader,
-  ErrorBoundary,
   parseAdminUserRole,
   parseAdminUserSort,
   parseAdminUserStatus,
+} from "~/features/admin/admin-queries";
+import AdminAccountsRoute, {
+  clientLoader,
+  ErrorBoundary,
 } from "~/routes/admin-accounts";
 import { HttpError } from "~/shared/api/api-fetch";
 import type { PageDTO } from "~/shared/model/PageDTO";

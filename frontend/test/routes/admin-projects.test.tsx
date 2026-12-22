@@ -18,13 +18,15 @@ import type {
 } from "~/features/admin/model/AdminProjectDTO";
 import { getCurrentUser } from "~/features/auth/api/auth-service";
 import type { UserDTO } from "~/features/auth/model/UserDTO";
-import AdminProjectsRoute, {
+import {
   adminProjectsPath,
+  parseAdminProjectSort,
+  parseAdminProjectVisibility,
+} from "~/features/admin/admin-queries";
+import AdminProjectsRoute, {
   clientAction,
   clientLoader,
   ErrorBoundary,
-  parseAdminProjectSort,
-  parseAdminProjectVisibility,
 } from "~/routes/admin-projects";
 import { HttpError } from "~/shared/api/api-fetch";
 

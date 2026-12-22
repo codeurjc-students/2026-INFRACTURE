@@ -38,6 +38,11 @@ import {
   type AdminProjectSort,
   type AdminProjectVisibilityFilter,
 } from "~/features/admin/api/admin-project-service";
+import {
+  adminProjectsPath,
+  parseAdminProjectSort,
+  parseAdminProjectVisibility,
+} from "~/features/admin/admin-queries";
 import AdminPage from "~/features/admin/components/admin-page";
 import { AdminForbidden } from "~/features/admin/components/admin-project-error";
 import AdminProjectRow from "~/features/admin/components/admin-project-row";
@@ -57,39 +62,6 @@ const VISIBILITY_LABELS: Record<AdminProjectVisibilityFilter, string> = {
 };
 
 const SEARCH_DEBOUNCE_MS = 220;
-
-export function parseAdminProjectSort(value: string | null): AdminProjectSort {
-  return value === "name" ? "name" : "recent";
-}
-
-export function parseAdminProjectVisibility(
-  value: string | null,
-): AdminProjectVisibilityFilter {
-  if (value === "PRIVATE" || value === "PUBLIC") {
-    return value;
-  }
-  return "ALL";
-}
-
-export function adminProjectsPath(
-  q: string,
-  visibility: AdminProjectVisibilityFilter,
-  sort: AdminProjectSort,
-) {
-  const params = new URLSearchParams();
-  const trimmed = q.trim();
-  if (trimmed) {
-    params.set("q", trimmed);
-  }
-  if (visibility !== "ALL") {
-    params.set("visibility", visibility);
-  }
-  if (sort !== "recent") {
-    params.set("sort", sort);
-  }
-  const search = params.toString();
-  return search ? `/admin/projects?${search}` : "/admin/projects";
-}
 
 export function meta() {
   return [{ title: "Project administration | Infracture" }];
