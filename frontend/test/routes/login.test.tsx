@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider, useActionData } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -76,14 +76,38 @@ describe("login route", () => {
     expect(await screen.findByText("Home")).toBeInTheDocument();
   });
 
-  it("asks to check the credentials when the backend rejects them", async () => {
+  it("marks both fields when the backend rejects the credentials", async () => {
     vi.mocked(login).mockRejectedValue(new HttpError(401, "Unauthorized"));
     renderLogin();
 
     signIn();
 
-    expect(await screen.findByText("Check your email and password, then try again."))
-      .toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByLabelText("Password")).toHaveAccessibleDescription(
+        "Error: That email and password don't match.",
+      ),
+    );
+    expect(screen.getByLabelText("Email")).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("stops a malformed email before it reaches the server", async () => {
+    renderLogin();
+
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "alice@" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "A secure passphrase 2026!" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("Email")).toHaveAccessibleDescription(
+        "Error: This doesn't look like an email address.",
+      ),
+    );
+    expect(screen.getByLabelText("Email")).toHaveFocus();
+    expect(login).not.toHaveBeenCalled();
   });
 
   it("breaks the title after a rejected attempt until the form is corrected", async () => {
@@ -93,8 +117,7 @@ describe("login route", () => {
     expect(page()).toHaveAttribute("data-broken", "false");
 
     signIn();
-    await screen.findByRole("alert");
-    expect(page()).toHaveAttribute("data-broken", "true");
+    await waitFor(() => expect(page()).toHaveAttribute("data-broken", "true"));
 
     fireEvent.input(screen.getByLabelText("Password"), { target: { value: "Another passphrase 2026!" } });
     expect(page()).toHaveAttribute("data-broken", "false");

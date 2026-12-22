@@ -1,58 +1,58 @@
-import { CircleAlertIcon } from "lucide-react";
 import { Form, Link } from "react-router";
-import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
-import { Field, FieldGroup, FieldLabel } from "~/components/ui/field";
+import { FieldGroup } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
+import { checkEmail, checkSignInPassword, useLiveCheck, type Failure } from "../live-check";
+import AuthField from "./auth-field";
+import FormError from "./form-error";
 import PasswordInput from "./password-input";
 import SubmitButton from "./submit-button";
 
+export type LoginFailure = Failure<"email" | "password">;
+
 type LoginFormProps = {
-  error?: string;
+  failure?: LoginFailure;
   pending?: boolean;
 };
 
-export default function LoginForm({ error, pending = false }: LoginFormProps) {
+const RULES = { email: checkEmail, password: checkSignInPassword };
+
+export default function LoginForm({ failure, pending = false }: LoginFormProps) {
+  // Email and password are wrong together, so fixing either one clears both.
+  const check = useLiveCheck(RULES, failure, { confirm: ["email"], clearsTogether: true });
+
   return (
-    <Form method="post" noValidate>
-      {error && (
-        <Alert variant="destructive" className="enter-soft">
-          <CircleAlertIcon />
-          <AlertTitle>Could not sign in</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
+    <Form method="post" noValidate {...check.form}>
       <FieldGroup className="panel">
-        <Field>
-          <FieldLabel htmlFor="login-email">Email</FieldLabel>
-          <Input
-            id="login-email"
-            name="email"
-            type="email"
-            autoComplete="email"
-            maxLength={254}
-            required
-          />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="login-password">Password</FieldLabel>
-          <PasswordInput
-            id="login-password"
-            name="password"
-            autoComplete="current-password"
-            required
-          />
-        </Field>
+        <AuthField id="login-email" label="Email" state={check.field("email")}>
+          {(control) => (
+            <Input
+              {...control}
+              name="email"
+              type="email"
+              autoComplete="email"
+              maxLength={254}
+              required
+            />
+          )}
+        </AuthField>
+        <AuthField id="login-password" label="Password" state={check.field("password")}>
+          {(control) => (
+            <PasswordInput
+              {...control}
+              name="password"
+              autoComplete="current-password"
+              required
+            />
+          )}
+        </AuthField>
       </FieldGroup>
       <div className="actions">
-        <SubmitButton
-          label="Sign in"
-          pendingLabel="Signing in…"
-          pending={pending}
-        />
+        <SubmitButton label="Sign in" pendingLabel="Signing in…" pending={pending} />
         <p className="switch">
           New to Infracture? <Link to="/register">Create an account</Link>
         </p>
       </div>
+      <FormError message={pending ? undefined : check.error} />
     </Form>
   );
 }
