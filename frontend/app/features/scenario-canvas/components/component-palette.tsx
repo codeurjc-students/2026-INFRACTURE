@@ -1,6 +1,6 @@
 import type { ComponentTemplateDTO } from "~/features/component-catalogue/model/ComponentTemplateDTO";
 import { MAX_COMPONENTS } from "../graph-reducer";
-import ComponentIcon from "./component-icon";
+import Piece from "./piece";
 
 // Drag data type: the canvas only accepts drops that carry a template key with this type.
 export const TEMPLATE_MIME = "application/x-infracture-template";
@@ -84,11 +84,11 @@ export default function ComponentPalette({
                       event.dataTransfer.setData(TEMPLATE_MIME, template.key);
                       event.dataTransfer.effectAllowed = "copy";
                     }}
-                    className="flex min-h-11 w-full cursor-grab items-center gap-2.5 rounded-lg border border-transparent p-1.5 pr-3 text-left text-sm active:cursor-grabbing active:bg-accent disabled:cursor-not-allowed disabled:opacity-50 max-lg:border-border max-lg:bg-card active:scale-[0.98] pointer-fine:hover:bg-accent motion-safe:transition-[background-color,scale] motion-safe:duration-150"
+                    className="flex min-h-11 w-full cursor-grab items-center gap-2.5 rounded-lg border border-transparent p-1 pr-3 text-left text-sm active:cursor-grabbing active:bg-accent disabled:cursor-not-allowed disabled:opacity-50 max-lg:border-border max-lg:bg-card active:scale-[0.98] pointer-fine:hover:bg-accent motion-safe:transition-[background-color,scale] motion-safe:duration-150"
                   >
-                    <ComponentIcon
+                    <Piece
                       type={template.type}
-                      className="size-7 rounded-md"
+                      className="h-10 w-12 shrink-0"
                     />
                     <span className="truncate">{template.name}</span>
                   </button>

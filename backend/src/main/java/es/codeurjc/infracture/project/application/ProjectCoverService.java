@@ -1,11 +1,11 @@
 package es.codeurjc.infracture.project.application;
 
 import es.codeurjc.infracture.project.application.ProjectCoverRenderer.CoverEdge;
+import es.codeurjc.infracture.project.application.ProjectCoverRenderer.CoverLoad;
 import es.codeurjc.infracture.project.application.ProjectCoverRenderer.CoverNode;
 import es.codeurjc.infracture.project.application.ProjectCoverRenderer.Graph;
 import es.codeurjc.infracture.project.domain.Project;
 import es.codeurjc.infracture.project.domain.Scenario;
-import es.codeurjc.infracture.project.domain.Workload;
 import es.codeurjc.infracture.project.persistence.ProjectRepository;
 import es.codeurjc.infracture.project.persistence.ScenarioRepository;
 import es.codeurjc.infracture.shared.InvalidDataException;
@@ -30,6 +30,9 @@ public class ProjectCoverService implements SmartInitializingSingleton {
 
     private static final Logger log = LoggerFactory.getLogger(ProjectCoverService.class);
     private static final String PREFIX = "covers/";
+    // The style covers are drawn in, kept in their key. Raise it when the drawing changes and the next startup
+    // draws the older ones again.
+    private static final int STYLE = 4;
     private static final String CONTENT_TYPE = "image/svg+xml";
 
     private final ProjectRepository projectRepository;
@@ -98,7 +101,7 @@ public class ProjectCoverService implements SmartInitializingSingleton {
         try {
             if (!snapshot.graph().nodes().isEmpty()) {
                 byte[] svg = renderer.render(snapshot.graph());
-                String candidateKey = PREFIX + projectId + "/" + UUID.randomUUID() + ".svg";
+                String candidateKey = PREFIX + projectId + "/" + STYLE + "/" + UUID.randomUUID() + ".svg";
                 storage.put(candidateKey, svg, CONTENT_TYPE);
                 // Record only after put succeeds so a storage timeout does not trigger a second timeout on delete.
                 uploadedKey = candidateKey;
@@ -128,10 +131,20 @@ public class ProjectCoverService implements SmartInitializingSingleton {
     // Single-instance assumption (same as AvatarService): multi-instance setups would filter by object age.
     @Override
     public void afterSingletonsInstantiated() {
-        removeOrphans();
+        // Without storage nothing can be drawn, and each attempt would wait for its own timeout.
+        if (removeOrphans()) {
+            redrawOlderCovers();
+        }
     }
 
-    void removeOrphans() {
+    private void redrawOlderCovers() {
+        for (Project project : projectRepository.findAllWithCoverImageNotLike(PREFIX + "%/" + STYLE + "/%")) {
+            refreshCover(project.getId(), project.getCoverScenarioId());
+        }
+    }
+
+    // Returns whether the storage answered.
+    boolean removeOrphans() {
         try {
             Set<String> referenced = projectRepository.findCoverImageKeys();
             for (String key : storage.keys(PREFIX)) {
@@ -140,8 +153,10 @@ public class ProjectCoverService implements SmartInitializingSingleton {
                     log.info("Removed unused project cover object {}", key);
                 }
             }
+            return true;
         } catch (StorageUnavailableException e) {
             log.warn("Unused project cover objects were not removed: {}", e.getMessage());
+            return false;
         }
     }
 
@@ -170,16 +185,17 @@ public class ProjectCoverService implements SmartInitializingSingleton {
                         component.getKey(),
                         component.getType(),
                         component.getName(),
-                        component.getConfiguration().profile(),
                         component.getPositionX(),
                         component.getPositionY()))
                 .toList();
         List<CoverEdge> edges = scenario.getConnections().stream()
                 .map(connection -> new CoverEdge(connection.sourceKey(), connection.port(), connection.targetKey()))
                 .toList();
-        UUID workloadTargetKey = scenario.getWorkload().map(Workload::targetKey).orElse(null);
+        CoverLoad load = scenario.getWorkload()
+                .map(workload -> new CoverLoad(workload.targetKey(), workload.parameters().get("requestsPerSecond")))
+                .orElse(null);
         return new CoverSnapshot(projectId, scenario.getId(), scenario.getRevision(),
-                new Graph(nodes, edges, workloadTargetKey));
+                new Graph(nodes, edges, load));
     }
 
     // Returns whichever object key is left unreferenced: the retired key if applied, or nextKey if stale.

@@ -1,25 +1,29 @@
 import {
+  getViewportForBounds,
   useReactFlow,
   useStore,
+  useStoreApi,
   type FitViewOptions,
   type Viewport,
 } from "@xyflow/react";
 import { useCallback, useEffect, type CSSProperties } from "react";
 import type { ComponentTypeContractDTO } from "~/features/component-catalogue/model/ComponentTypeContractDTO";
-import { BOARD } from "./graph-reducer";
+import { LOAD_LEAD, NODE_HEIGHT, NODE_WIDTH } from "./canvas-pieces";
+import type { Traffic } from "./components/load-piece";
+import { formatProfile } from "./components/component-icon";
+import type { DisplayedNode } from "./components/component-node";
+import { BOARD, type ComponentNodeData } from "./graph-reducer";
 import type { WorkloadDTO } from "./model/WorkloadDTO";
-import type { Traffic } from "./components/traffic-lane";
 
-// How the view frames the nodes: never zoomed in past 100%, and leaving the bottom band
-// free for the minimap on screens wider than a phone.
-export const FIT_VIEW: FitViewOptions = {
-  maxZoom: 1,
-  padding:
-    typeof window !== "undefined" &&
-    window.matchMedia?.("(min-width: 640px)").matches
-      ? { top: "48px", left: "64px", right: "48px", bottom: "190px" }
-      : "24px",
-};
+// How far the view zooms in to frame a small scenario, and the room it leaves around it.
+const FIT_ZOOM = 1.25;
+const FIT_PADDING = "48px";
+
+// The side of a queue its workers read from.
+export const READERS_HANDLE = "readers";
+
+// With more nodes than this the board is worth a map.
+export const MAP_FROM = 12;
 
 type Extent = [[number, number], [number, number]];
 
@@ -29,8 +33,9 @@ export const BOARD_EXTENT: Extent = [
   [BOARD.width, BOARD.height],
 ];
 
-// Where the view can go: some room around the board, so a graph in its corner can still be centred.
-const VIEW_MARGIN = { x: 800, y: 600 };
+// Where the view can go: some room around the board, so a graph in its corner can still be centred,
+// also on a phone, where the view is tall and far away.
+const VIEW_MARGIN = { x: 800, y: 1200 };
 export const VIEW_EXTENT: Extent = [
   [-VIEW_MARGIN.x, -VIEW_MARGIN.y],
   [BOARD.width + VIEW_MARGIN.x, BOARD.height + VIEW_MARGIN.y],
@@ -44,7 +49,7 @@ export const CRUMB_LINK =
 export const FLOW_THEME = {
   "--xy-background-color": "var(--background)",
   "--xy-background-pattern-color":
-    "color-mix(in oklch, var(--foreground) 18%, transparent)",
+    "color-mix(in oklch, var(--foreground) 12%, transparent)",
   "--xy-controls-button-background-color": "var(--card)",
   "--xy-controls-button-background-color-hover": "var(--accent)",
   "--xy-controls-button-color": "var(--foreground)",
@@ -56,10 +61,6 @@ export const FLOW_THEME = {
     "color-mix(in oklch, var(--background) 70%, transparent)",
   "--xy-minimap-mask-stroke-color": "var(--foreground)",
   "--xy-minimap-node-stroke-color": "var(--input)",
-  "--xy-edge-stroke": "var(--muted-foreground)",
-  "--xy-edge-stroke-selected": "var(--foreground)",
-  "--xy-edge-label-background-color": "var(--background)",
-  "--xy-edge-label-color": "var(--muted-foreground)",
   "--xy-connectionline-stroke": "var(--foreground)",
 } as CSSProperties;
 
@@ -79,6 +80,28 @@ export function profileContractOf(
   return contractsByType
     .get(type)
     ?.profiles.find((candidate) => candidate.name === profile);
+}
+
+// What a node says about its configuration without opening it: its profile, when its type has more than
+// one, and only the parameters someone moved from their default.
+export function configurationOf(
+  { type, profile, parameters }: ComponentNodeData,
+  contractsByType: Map<string, ComponentTypeContractDTO>,
+) {
+  const contract = profileContractOf(type, profile, contractsByType);
+  const profiles = contractsByType.get(type)?.profiles ?? [];
+  return {
+    profileLabel:
+      profile && profiles.length > 1 ? formatProfile(profile) : null,
+    changes: (contract?.parameters ?? []).flatMap((parameter) => {
+      const value = parameters[parameter.name];
+      if (value === undefined || value === parameter.defaultValue) return [];
+      const unit = parameter.unit ? ` ${parameter.unit}` : "";
+      return [
+        { name: parameter.name, text: `${parameter.label} ${value}${unit}` },
+      ];
+    }),
+  };
 }
 
 // The label a port shows: the contract's, or its name when the profile no longer has it.
@@ -105,10 +128,15 @@ export function nodePorts(
 ) {
   const ports = (
     profileContractOf(type, profile, contractsByType)?.ports ?? []
-  ).map((port) => ({ name: port.name, label: port.label, stale: false }));
+  ).map((port) => ({
+    name: port.name,
+    label: port.label,
+    stale: false,
+    used: outgoingPorts.includes(port.name),
+  }));
   for (const port of outgoingPorts) {
     if (!ports.some((candidate) => candidate.name === port)) {
-      ports.push({ name: port, label: port, stale: true });
+      ports.push({ name: port, label: port, stale: true, used: true });
     }
   }
   return ports;
@@ -116,7 +144,8 @@ export function nodePorts(
 
 // Keeps the React Flow viewport inside VIEW_EXTENT across resizes, fitView and keyboard pans.
 export function useBoardViewport() {
-  const { fitView, getViewport, setViewport } = useReactFlow();
+  const { fitView, getNodes, getViewport, setViewport } = useReactFlow();
+  const store = useStoreApi();
   const width = useStore((store) => store.width);
   const height = useStore((store) => store.height);
   const minZoom =
@@ -152,12 +181,43 @@ export function useBoardViewport() {
   }, [width, height, clampViewport, getViewport, setViewport]);
   useEffect(keepOnBoard, [keepOnBoard]);
 
+  // Frames the whole scenario, with the load that stands to the left of its target, or only some nodes.
   const fitToBoard = useCallback(
     async (options?: FitViewOptions) => {
-      await fitView({ ...FIT_VIEW, ...options });
-      keepOnBoard();
+      const nodes = getNodes() as DisplayedNode[];
+      const size = store.getState();
+      if (options || nodes.length === 0 || !size.width || !size.height) {
+        await fitView({ maxZoom: FIT_ZOOM, padding: FIT_PADDING, ...options });
+        keepOnBoard();
+        return;
+      }
+      const left = Math.min(
+        ...nodes.map(
+          ({ position, data }) => position.x - (data.traffic ? LOAD_LEAD : 0),
+        ),
+      );
+      const top = Math.min(...nodes.map(({ position }) => position.y));
+      const right = Math.max(...nodes.map(({ position }) => position.x));
+      const bottom = Math.max(...nodes.map(({ position }) => position.y));
+      await setViewport(
+        clampViewport(
+          getViewportForBounds(
+            {
+              x: left,
+              y: top,
+              width: right + NODE_WIDTH - left,
+              height: bottom + NODE_HEIGHT - top,
+            },
+            size.width,
+            size.height,
+            minZoom,
+            FIT_ZOOM,
+            FIT_PADDING,
+          ),
+        ),
+      );
     },
-    [fitView, keepOnBoard],
+    [fitView, getNodes, setViewport, store, clampViewport, keepOnBoard, minZoom],
   );
 
   return { minZoom, clampViewport, keepOnBoard, fitToBoard };

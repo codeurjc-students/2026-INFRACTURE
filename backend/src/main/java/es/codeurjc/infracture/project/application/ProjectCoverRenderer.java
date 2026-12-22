@@ -1,12 +1,19 @@
 package es.codeurjc.infracture.project.application;
 
 import es.codeurjc.infracture.catalog.domain.ComponentType;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
 // Renders a themed SVG thumbnail directly from the persisted scenario graph.
@@ -19,53 +26,93 @@ public class ProjectCoverRenderer {
     static final int HEIGHT = 400;
     static final int MAX_BYTES = 256 * 1024;
 
+    // The geometry of canvas-pieces.ts: every drawing lives in the same 180x154 space and its wires meet it on
+    // one horizontal axis.
     private static final double NODE_WIDTH = 224.0;
-    private static final double NODE_HEIGHT = 114.0;
-    private static final double HANDLE_RADIUS = 4.0;
-    private static final double SELF_LOOP_LIFT = 36.0;
-    private static final double WORKLOAD_LEAD = 64.0;
-    private static final double PADDING = 44.0;
-    private static final double MAX_SCALE = 1.5;
+    private static final double AXIS = 75.0;
+    private static final double PIECE_CENTRE = 90.0;
+    private static final double WORKLOAD_LEAD = 280.0;
+    private static final double PORT_GAP = 30.0;
+    // A cover is seen small: its pieces are drawn larger than on the canvas, at the same positions.
+    private static final double GROWTH = 1.35;
+    private static final double PIECE_TOP = AXIS * GROWTH - AXIS;
+    private static final double PIECE_BOTTOM = AXIS + (148.0 - AXIS) * GROWTH;
+    private static final double NAME_ROOM = 40.0;
+    private static final double PADDING = 36.0;
+    private static final double MAX_SCALE = 1.3;
+    // Names keep a readable size as the drawing shrinks, and leave when even that is too small to read.
+    private static final double NAME_SIZE = 14.0;
+    private static final double MIN_NAME_UNITS = 19.0;
+    private static final double MAX_NAME_UNITS = 32.0;
+    private static final double MIN_NAMED_SCALE = 0.3;
     private static final int MAX_NAME_CHARS = 18;
-    private static final int MAX_PROFILE_CHARS = 16;
-    private static final int MAX_PORT_CHARS = 14;
 
     private static final String STYLE_BLOCK = """
             <style>
               :root {
                 --ground: #ededf2;
                 --dot: #d0d0dc;
-                --surface: #fbfbfd;
-                --surface-selected: #e2e2e9;
                 --ink: #1a1a23;
-                --ink-muted: #595a64;
                 --connection: #858590;
-                --border: rgba(26, 26, 35, 0.16);
               }
               @media (prefers-color-scheme: dark) {
                 :root {
                   --ground: #0f0f19;
                   --dot: #262636;
-                  --surface: #181823;
-                  --surface-selected: #252532;
                   --ink: #f3f3f7;
-                  --ink-muted: #a6a7b0;
                   --connection: #62626f;
-                  --border: rgba(243, 243, 247, 0.14);
                 }
               }
               .ui { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-              .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+              .wire { fill: none; stroke: var(--connection); stroke-width: 1.8; vector-effect: non-scaling-stroke; }
+              .load { stroke-dasharray: 2 6; stroke-linecap: round; }
+              :root {
+                --top: #fff; --left: #f5f5f9; --right: #e3e3ec; --line: #8d8d9f; --fine: #c3c3d0; --open: #d5d5e0;
+                --turn: #12121d08; --lit-top: #5a5a76; --lit-left: #33334a; --lit-right: #1f1f30;
+                --lit-line: #12121d; --lit-fine: #9a9ab2; --led: #fff;
+              }
+              @media (prefers-color-scheme: dark) {
+                :root {
+                  --top: #3a3a52; --left: #27273d; --right: #1c1c2e; --line: #83839c; --fine: #55556e; --open: #0f0f19;
+                  --turn: #12121d17; --lit-top: #fff; --lit-left: #d9d9e6; --lit-right: #a9a9bf;
+                  --lit-line: #f3f3f7; --lit-fine: #5a5a76; --led: #3a3a52;
+                }
+              }
+              .piece { fill: none; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+              .x { fill: var(--right); stroke: var(--line); } .y { fill: var(--left); stroke: var(--line); }
+              .z { fill: var(--top); stroke: var(--line); } .turn { fill: var(--turn); }
+              .v { stroke: var(--fine); } .o { fill: var(--open); stroke: var(--fine); }
+              .on { fill: var(--lit-left); } .off { fill: var(--fine); } .led { fill: var(--led); }
+              .arm { stroke: var(--line); stroke-width: 2.5; }
+              .cable { stroke: var(--line); stroke-width: 8; } .core { stroke: var(--top); stroke-width: 6; }
+              .lit .cable { stroke: var(--lit-line); } .lit .core { stroke: var(--lit-top); }
+              .track { stroke: var(--lit-fine); stroke-width: 2; }
+              .lit .x { fill: var(--lit-right); stroke: var(--lit-line); }
+              .lit .y { fill: var(--lit-left); stroke: var(--lit-line); }
+              .lit .z { fill: var(--lit-top); stroke: var(--lit-line); }
+              .ink { stroke: var(--lit-fine); }
             </style>
             """;
 
-    public record CoverNode(UUID key, ComponentType type, String name, String profile, double x, double y) {
+    private static final String LOAD = "LOAD";
+    private static final String OTHER = "OTHER";
+    private static final Map<String, Piece> PIECES = loadPieces();
+
+    public record CoverNode(UUID key, ComponentType type, String name, double x, double y) {
     }
 
     public record CoverEdge(UUID sourceKey, String port, UUID targetKey) {
     }
 
-    public record Graph(List<CoverNode> nodes, List<CoverEdge> edges, UUID workloadTargetKey) {
+    // The load as the cover draws it. The rate is null when its profile has none.
+    public record CoverLoad(UUID targetKey, Integer requestsPerSecond) {
+    }
+
+    public record Graph(List<CoverNode> nodes, List<CoverEdge> edges, CoverLoad load) {
+    }
+
+    // A drawing and where its wires enter and leave it, in its own space.
+    private record Piece(String id, double left, double right, String markup) {
     }
 
     public byte[] render(Graph graph) {
@@ -77,7 +124,8 @@ public class ProjectCoverRenderer {
         for (CoverNode node : graph.nodes()) {
             nodesByKey.put(node.key(), node);
         }
-        Viewport viewport = fitViewport(graph.nodes(), graph.edges(), nodesByKey, graph.workloadTargetKey());
+        CoverNode loadTarget = graph.load() == null ? null : nodesByKey.get(graph.load().targetKey());
+        Viewport viewport = fitViewport(graph.nodes(), loadTarget);
 
         StringBuilder svg = new StringBuilder(2048);
         svg.append("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ")
@@ -89,14 +137,14 @@ public class ProjectCoverRenderer {
                   <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
                     <circle cx="12" cy="12" r="1.15" fill="var(--dot)"/>
                   </pattern>
-                  <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                    <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="var(--connection)"/>
-                  </marker>
-                  <marker id="arrow-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-                    <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="var(--ink)"/>
-                  </marker>
-                </defs>
                 """);
+        // Each drawing is written once, however many components use it.
+        Stream.concat(graph.nodes().stream().map(node -> piece(node.type())),
+                loadTarget == null ? Stream.empty() : Stream.of(PIECES.get(LOAD)))
+                .distinct()
+                .forEach(piece -> svg.append("<g id=\"").append(piece.id()).append("\" class=\"piece\">")
+                        .append(piece.markup()).append("</g>\n"));
+        svg.append("</defs>\n");
         svg.append("<rect width=\"").append(WIDTH).append("\" height=\"").append(HEIGHT)
                 .append("\" fill=\"var(--ground)\"/>\n");
         svg.append("<rect width=\"").append(WIDTH).append("\" height=\"").append(HEIGHT)
@@ -106,9 +154,11 @@ public class ProjectCoverRenderer {
                 .append(fmt(viewport.offsetY)).append(") scale(").append(fmtScale(viewport.scale)).append(")\">\n");
 
         appendEdges(svg, graph.edges(), nodesByKey);
-        appendWorkloadEntry(svg, graph.workloadTargetKey(), nodesByKey);
+        if (loadTarget != null) {
+            appendLoad(svg, graph.load(), loadTarget, viewport.scale);
+        }
         for (CoverNode node : graph.nodes()) {
-            appendNode(svg, node);
+            appendNode(svg, node, viewport.scale);
         }
 
         svg.append("</g>\n</svg>\n");
@@ -122,203 +172,130 @@ public class ProjectCoverRenderer {
 
     // Fits and centers the entire graph inside the 800x400 frame (like the canvas Fit View control),
     // with no lower scale clamp so even widely scattered nodes never clip off the edges.
-    private static Viewport fitViewport(List<CoverNode> nodes, List<CoverEdge> edges, Map<UUID, CoverNode> nodesByKey,
-            UUID workloadTargetKey) {
-        double minX = Double.POSITIVE_INFINITY;
+    private static Viewport fitViewport(List<CoverNode> nodes, CoverNode loadTarget) {
+        double minX = loadTarget == null ? Double.POSITIVE_INFINITY : loadTarget.x() - WORKLOAD_LEAD;
         double minY = Double.POSITIVE_INFINITY;
         double maxX = Double.NEGATIVE_INFINITY;
         double maxY = Double.NEGATIVE_INFINITY;
-
         for (CoverNode node : nodes) {
-            double left = node.key().equals(workloadTargetKey)
-                    ? node.x() - WORKLOAD_LEAD
-                    : node.x() - HANDLE_RADIUS;
-            minX = Math.min(minX, left);
-            minY = Math.min(minY, node.y());
-            maxX = Math.max(maxX, node.x() + NODE_WIDTH + HANDLE_RADIUS);
-            maxY = Math.max(maxY, node.y() + NODE_HEIGHT);
+            minX = Math.min(minX, node.x());
+            minY = Math.min(minY, node.y() - PIECE_TOP);
+            maxX = Math.max(maxX, node.x() + NODE_WIDTH);
+            maxY = Math.max(maxY, node.y() + PIECE_BOTTOM + NAME_ROOM);
         }
 
-        for (CoverEdge edge : edges) {
-            CoverNode source = nodesByKey.get(edge.sourceKey());
-            CoverNode target = nodesByKey.get(edge.targetKey());
-            if (source == null || target == null) {
-                continue;
-            }
-            if (source.key().equals(target.key())) {
-                minY = Math.min(minY, source.y() - SELF_LOOP_LIFT);
-                continue;
-            }
-            double x1 = source.x() + NODE_WIDTH;
-            double x2 = target.x() - 3.0;
-            double controlOffset = bezierControlOffset(x1, x2);
-            maxX = Math.max(maxX, x1 + controlOffset * 0.5);
-            minX = Math.min(minX, x2 - controlOffset * 0.5);
-        }
-
-        double spanX = Math.max(maxX - minX, NODE_WIDTH);
-        double spanY = Math.max(maxY - minY, NODE_HEIGHT);
-        double usableWidth = WIDTH - 2 * PADDING;
-        double usableHeight = HEIGHT - 2 * PADDING;
-        double scale = Math.min(Math.min(usableWidth / spanX, usableHeight / spanY), MAX_SCALE);
-
+        double spanX = maxX - minX;
+        double spanY = maxY - minY;
+        double scale = Math.min(
+                Math.min((WIDTH - 2 * PADDING) / spanX, (HEIGHT - 2 * PADDING) / spanY), MAX_SCALE);
         double offsetX = (WIDTH - spanX * scale) / 2.0 - minX * scale;
         double offsetY = (HEIGHT - spanY * scale) / 2.0 - minY * scale;
         return new Viewport(scale, offsetX, offsetY);
     }
 
-    private static double bezierControlOffset(double x1, double x2) {
-        return Math.max(36.0, Math.min(Math.abs(x2 - x1) * 0.45, 110.0));
+    private static double side(double nodeX, double pieceX) {
+        return nodeX + NODE_WIDTH / 2.0 + (pieceX - PIECE_CENTRE) * GROWTH;
     }
 
+    // Wires follow the messages. A worker's queue connection names the queue it reads from, so that wire leaves
+    // the queue and enters the worker.
     private static void appendEdges(StringBuilder svg, List<CoverEdge> edges, Map<UUID, CoverNode> nodesByKey) {
+        Map<UUID, List<String>> portsBySource = new HashMap<>();
+        for (CoverEdge edge : edges) {
+            List<String> ports = portsBySource.computeIfAbsent(edge.sourceKey(), key -> new ArrayList<>());
+            if (!ports.contains(edge.port())) {
+                ports.add(edge.port());
+            }
+        }
         for (CoverEdge edge : edges) {
             CoverNode source = nodesByKey.get(edge.sourceKey());
             CoverNode target = nodesByKey.get(edge.targetKey());
-            if (source == null || target == null) {
+            if (source == null || target == null || source.key().equals(target.key())) {
                 continue;
             }
-            if (source.key().equals(target.key())) {
-                double sx = source.x() + NODE_WIDTH * 0.72;
-                double ex = source.x() + NODE_WIDTH * 0.28;
-                double y = source.y();
-                svg.append("<path d=\"M ").append(fmt(sx)).append(' ').append(fmt(y))
-                        .append(" C ").append(fmt(sx)).append(' ').append(fmt(y - SELF_LOOP_LIFT))
-                        .append(", ").append(fmt(ex)).append(' ').append(fmt(y - SELF_LOOP_LIFT))
-                        .append(", ").append(fmt(ex)).append(' ').append(fmt(y - 2))
-                        .append("\" fill=\"none\" stroke=\"var(--connection)\" stroke-width=\"1.6\" vector-effect=\"non-scaling-stroke\" marker-end=\"url(#arrow)\"/>\n");
+            if (source.type() == ComponentType.WORKER && "queue".equals(edge.port())) {
+                appendWire(svg, target, source, 0);
                 continue;
             }
-
-            double x1 = source.x() + NODE_WIDTH;
-            double y1 = source.y() + NODE_HEIGHT / 2.0;
-            double x2 = target.x() - 3.0;
-            double y2 = target.y() + NODE_HEIGHT / 2.0;
-            double controlOffset = bezierControlOffset(x1, x2);
-            double c1x = x1 + controlOffset;
-            double c2x = x2 - controlOffset;
-
-            svg.append("<path d=\"M ").append(fmt(x1)).append(' ').append(fmt(y1))
-                    .append(" C ").append(fmt(c1x)).append(' ').append(fmt(y1))
-                    .append(", ").append(fmt(c2x)).append(' ').append(fmt(y2))
-                    .append(", ").append(fmt(x2)).append(' ').append(fmt(y2))
-                    .append("\" fill=\"none\" stroke=\"var(--connection)\" stroke-width=\"1.6\" vector-effect=\"non-scaling-stroke\" marker-end=\"url(#arrow)\"/>\n");
-
-            String portLabel = truncate(edge.port(), MAX_PORT_CHARS);
-            if (!portLabel.isEmpty()) {
-                double midX = (x1 + 3 * c1x + 3 * c2x + x2) / 8.0;
-                double midY = (y1 + y2) / 2.0;
-                double pillW = portLabel.length() * 6.4 + 12.0;
-                svg.append("<rect x=\"").append(fmt(midX - pillW / 2.0))
-                        .append("\" y=\"").append(fmt(midY - 9.0))
-                        .append("\" width=\"").append(fmt(pillW))
-                        .append("\" height=\"18\" rx=\"4\" fill=\"var(--ground)\"/>\n");
-                svg.append("<text class=\"mono\" x=\"").append(fmt(midX))
-                        .append("\" y=\"").append(fmt(midY + 3.5))
-                        .append("\" text-anchor=\"middle\" font-size=\"10.5\" fill=\"var(--ink-muted)\">")
-                        .append(escapeXml(portLabel)).append("</text>\n");
+            List<String> ports = new ArrayList<>(portsBySource.get(edge.sourceKey()));
+            if (source.type() == ComponentType.WORKER) {
+                ports.remove("queue");
             }
+            double shift = (ports.indexOf(edge.port()) - (ports.size() - 1) / 2.0) * PORT_GAP;
+            appendWire(svg, source, target, shift);
         }
     }
 
-    private static void appendWorkloadEntry(StringBuilder svg, UUID workloadTargetKey,
-            Map<UUID, CoverNode> nodesByKey) {
-        if (workloadTargetKey == null) {
+    private static void appendWire(StringBuilder svg, CoverNode from, CoverNode to, double shift) {
+        double x1 = side(from.x(), piece(from.type()).right());
+        double y1 = from.y() + AXIS + shift;
+        double x2 = side(to.x(), piece(to.type()).left());
+        double y2 = to.y() + AXIS;
+        double distance = x2 - x1;
+        double bend = distance > 0 ? Math.max(24, distance / 2) : 60 + Math.min(120, -distance / 4);
+        svg.append("<path class=\"wire\" d=\"M").append(fmt(x1)).append(' ').append(fmt(y1))
+                .append('C').append(fmt(x1 + bend)).append(' ').append(fmt(y1))
+                .append(' ').append(fmt(x2 - bend)).append(' ').append(fmt(y2))
+                .append(' ').append(fmt(x2)).append(' ').append(fmt(y2)).append("\"/>\n");
+    }
+
+    private static void appendLoad(StringBuilder svg, CoverLoad load, CoverNode target, double scale) {
+        Piece people = PIECES.get(LOAD);
+        double x = target.x() - WORKLOAD_LEAD;
+        double y = target.y() + AXIS;
+        svg.append("<path class=\"wire load\" d=\"M").append(fmt(side(x, people.right()))).append(' ').append(fmt(y))
+                .append('H').append(fmt(side(target.x(), piece(target.type()).left()))).append("\"/>\n");
+        appendPiece(svg, people, x, target.y());
+        if (load.requestsPerSecond() != null) {
+            appendName(svg, load.requestsPerSecond() + " req/s", x, target.y(), scale);
+        }
+    }
+
+    private static String placement(double x, double y) {
+        return "translate(" + fmt(side(x, 0)) + "," + fmt(y - PIECE_TOP) + ") scale(" + GROWTH + ")";
+    }
+
+    private static void appendPiece(StringBuilder svg, Piece piece, double x, double y) {
+        svg.append("<use href=\"#").append(piece.id()).append("\" transform=\"").append(placement(x, y))
+                .append("\"/>\n");
+    }
+
+    private static void appendNode(StringBuilder svg, CoverNode node, double scale) {
+        appendPiece(svg, piece(node.type()), node.x(), node.y());
+        String name = node.name() == null || node.name().isBlank() ? "Unnamed" : node.name();
+        appendName(svg, truncate(name, MAX_NAME_CHARS), node.x(), node.y(), scale);
+    }
+
+    private static void appendName(StringBuilder svg, String name, double x, double y, double scale) {
+        if (scale < MIN_NAMED_SCALE) {
             return;
         }
-        CoverNode target = nodesByKey.get(workloadTargetKey);
-        if (target == null) {
-            return;
-        }
-        double startX = target.x() - WORKLOAD_LEAD;
-        double endX = target.x() - 5.0;
-        double y = target.y() + NODE_HEIGHT / 2.0;
-        svg.append("<line x1=\"").append(fmt(startX)).append("\" y1=\"").append(fmt(y))
-                .append("\" x2=\"").append(fmt(endX)).append("\" y2=\"").append(fmt(y))
-                .append("\" stroke=\"var(--ink)\" stroke-width=\"1.6\" stroke-linecap=\"round\" vector-effect=\"non-scaling-stroke\" marker-end=\"url(#arrow-ink)\"/>\n");
-        for (int index = 0; index < 3; index++) {
-            double dotX = startX + (endX - startX) * (0.2 + index * 0.24);
-            svg.append("<circle cx=\"").append(fmt(dotX)).append("\" cy=\"").append(fmt(y))
-                    .append("\" r=\"2.8\" fill=\"var(--ink)\"/>\n");
+        double size = Math.clamp(NAME_SIZE / scale, MIN_NAME_UNITS, MAX_NAME_UNITS);
+        svg.append("<text class=\"ui\" x=\"").append(fmt(x + NODE_WIDTH / 2.0))
+                .append("\" y=\"").append(fmt(y + PIECE_BOTTOM + size))
+                .append("\" text-anchor=\"middle\" font-size=\"").append(fmt(size))
+                .append("\" font-weight=\"600\" fill=\"var(--ink)\">")
+                .append(escapeXml(name)).append("</text>\n");
+    }
+
+    // The drawings of the canvas, exported by the frontend: a type, where its wires enter and leave, and its SVG.
+    private static Map<String, Piece> loadPieces() {
+        ClassPathResource resource = new ClassPathResource("covers/pieces.txt");
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(resource.getInputStream(), StandardCharsets.UTF_8))) {
+            return reader.lines()
+                    .map(line -> line.split(" ", 4))
+                    .collect(Collectors.toUnmodifiableMap(part -> part[0],
+                            part -> new Piece(part[0], Double.parseDouble(part[1]), Double.parseDouble(part[2]),
+                                    part[3])));
+        } catch (IOException exception) {
+            throw new IllegalStateException("Could not load the component drawings", exception);
         }
     }
 
-    private static void appendNode(StringBuilder svg, CoverNode node) {
-        double x = node.x();
-        double y = node.y();
-        String typeLabel = typeLabel(node.type());
-        String nameLabel = truncate(node.name() == null || node.name().isBlank() ? "Unnamed" : node.name(),
-                MAX_NAME_CHARS);
-        String profileLabel = truncate(node.profile() == null || node.profile().isBlank() ? "—" : node.profile(),
-                MAX_PROFILE_CHARS);
-
-        svg.append("<g transform=\"translate(").append(fmt(x)).append(',').append(fmt(y)).append(")\">\n");
-        svg.append("  <rect width=\"").append(fmt(NODE_WIDTH)).append("\" height=\"").append(fmt(NODE_HEIGHT))
-                .append("\" rx=\"12\" fill=\"var(--surface)\" stroke=\"var(--border)\" stroke-width=\"1.2\"/>\n");
-
-        // Icon badge (30x30 neutral surface-selected square with Lucide 24x24 icon scaled to 16x16).
-        svg.append(
-                "  <rect x=\"12\" y=\"12\" width=\"30\" height=\"30\" rx=\"8\" fill=\"var(--surface-selected)\"/>\n");
-        svg.append(
-                "  <g transform=\"translate(19,19) scale(0.6667)\" fill=\"none\" stroke=\"var(--ink)\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\">")
-                .append(lucideIcon(node.type())).append("</g>\n");
-
-        // Header text: component type + saved node name.
-        svg.append("  <text class=\"ui\" x=\"52\" y=\"23\" font-size=\"11\" fill=\"var(--ink-muted)\">")
-                .append(escapeXml(typeLabel)).append("</text>\n");
-        svg.append("  <text class=\"ui\" x=\"52\" y=\"40\" font-size=\"13.5\" font-weight=\"600\" fill=\"var(--ink)\">")
-                .append(escapeXml(nameLabel)).append("</text>\n");
-
-        // Configuration inset matching ComponentNodeView's ground-tinted <dl>.
-        svg.append("  <rect x=\"12\" y=\"54\" width=\"").append(fmt(NODE_WIDTH - 24))
-                .append("\" height=\"48\" rx=\"8\" fill=\"var(--ground)\"/>\n");
-        svg.append(
-                "  <text class=\"mono\" x=\"22\" y=\"82\" font-size=\"11\" fill=\"var(--ink-muted)\">profile</text>\n");
-        svg.append("  <text class=\"mono\" x=\"").append(fmt(NODE_WIDTH - 22))
-                .append("\" y=\"82\" text-anchor=\"end\" font-size=\"11\" fill=\"var(--ink)\">")
-                .append(escapeXml(profileLabel)).append("</text>\n");
-
-        // Subtle connection handle dots on left and right edges.
-        svg.append("  <circle cx=\"0\" cy=\"").append(fmt(NODE_HEIGHT / 2.0))
-                .append("\" r=\"4\" fill=\"var(--surface)\" stroke=\"var(--border)\" stroke-width=\"1.2\"/>\n");
-        svg.append("  <circle cx=\"").append(fmt(NODE_WIDTH)).append("\" cy=\"").append(fmt(NODE_HEIGHT / 2.0))
-                .append("\" r=\"4\" fill=\"var(--surface)\" stroke=\"var(--connection)\" stroke-width=\"1.2\"/>\n");
-        svg.append("</g>\n");
-    }
-
-    private static String typeLabel(ComponentType type) {
-        if (type == null) {
-            return "Component";
-        }
-        return switch (type) {
-            case HTTP_SERVICE -> "HTTP Service";
-            case WORKER -> "Worker";
-            case POSTGRESQL -> "PostgreSQL";
-            case REDIS -> "Redis";
-            case RABBITMQ -> "RabbitMQ";
-            case LOAD_BALANCER -> "Load Balancer";
-        };
-    }
-
-    // Standard Lucide 24x24 icon paths matching ComponentIcon.tsx, with a Box fallback for future types (#144).
-    private static String lucideIcon(ComponentType type) {
-        if (type == null) {
-            return "<path d=\"M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z\"/><path d=\"m3.3 7 8.7 5 8.7-5\"/><path d=\"M12 22V12\"/>";
-        }
-        return switch (type) {
-            case HTTP_SERVICE ->
-                "<rect width=\"20\" height=\"8\" x=\"2\" y=\"2\" rx=\"2\" ry=\"2\"/><rect width=\"20\" height=\"8\" x=\"2\" y=\"14\" rx=\"2\" ry=\"2\"/><line x1=\"6\" x2=\"6.01\" y1=\"6\" y2=\"6\"/><line x1=\"6\" x2=\"6.01\" y1=\"18\" y2=\"18\"/>";
-            case WORKER ->
-                "<rect width=\"16\" height=\"16\" x=\"4\" y=\"4\" rx=\"2\"/><rect width=\"6\" height=\"6\" x=\"9\" y=\"9\" rx=\"1\"/><path d=\"M15 2v2\"/><path d=\"M15 20v2\"/><path d=\"M2 15h2\"/><path d=\"M2 9h2\"/><path d=\"M20 15h2\"/><path d=\"M20 9h2\"/><path d=\"M9 2v2\"/><path d=\"M9 20v2\"/>";
-            case POSTGRESQL ->
-                "<ellipse cx=\"12\" cy=\"5\" rx=\"9\" ry=\"3\"/><path d=\"M3 5V19A9 3 0 0 0 21 19V5\"/><path d=\"M3 12A9 3 0 0 0 21 12\"/>";
-            case REDIS ->
-                "<path d=\"m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z\"/><path d=\"m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65\"/><path d=\"m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65\"/>";
-            case RABBITMQ ->
-                "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M21 9H3\"/><path d=\"M21 15H3\"/>";
-            case LOAD_BALANCER ->
-                "<path d=\"M16 3h5v5\"/><path d=\"M8 3H3v5\"/><path d=\"M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3\"/><path d=\"m15 9 6-6\"/>";
-        };
+    // A plain box for future types.
+    private static Piece piece(ComponentType type) {
+        return PIECES.getOrDefault(type == null ? OTHER : type.name(), PIECES.get(OTHER));
     }
 
     private static String truncate(String value, int maxCodePoints) {

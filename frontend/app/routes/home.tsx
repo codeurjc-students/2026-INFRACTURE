@@ -5,7 +5,7 @@ import FracturedText from "~/components/fractured-text";
 import Logo from "~/components/logo";
 import ComponentParts from "~/features/landing/components/component-parts";
 import FaultDemo from "~/features/landing/components/fault-demo";
-import LandingHeader from "~/features/landing/components/landing-header";
+import AppHeader from "~/components/app-header";
 import SpareComparison from "~/features/landing/components/spare-comparison";
 import { mountGlobe } from "~/features/landing/globe";
 import { mountHorizon } from "~/features/landing/horizon";
@@ -64,7 +64,7 @@ export default function Home() {
   return (
     <div className="landing theme-dark" ref={pageRef}>
       <meta name="theme-color" content="#0f0f19" />
-      <LandingHeader />
+      <AppHeader floatOnScroll />
       <main>
         <section
           className="hero"

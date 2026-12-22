@@ -8,8 +8,14 @@ import {
   useState,
 } from "react";
 import HeatColumns, { heatPaths } from "~/components/heat-columns";
-import Machine from "~/components/machine";
+import {
+  NODE_WIDTH,
+  PIECE_BOX,
+  sidesOf,
+} from "~/features/scenario-canvas/canvas-pieces";
+import { Cable } from "~/features/scenario-canvas/components/cable";
 import { formatComponentType } from "~/features/scenario-canvas/components/component-icon";
+import Piece from "~/features/scenario-canvas/components/piece";
 import { StatusIcon } from "~/features/scenario-canvas/components/status-icon";
 import {
   connectionState,
@@ -77,6 +83,10 @@ interface Layout {
   nodeHeight: number;
 }
 
+// The size of the drawings next to the ones of the canvas, and the height where their cables run.
+const pieceScale = (compact: boolean) => (compact ? 0.42 : 0.68);
+const pieceAxis = (compact: boolean) => 75 * pieceScale(compact);
+
 // Where each node goes. Wide canvases use three columns, phones use two.
 function place(id: NodeId, { canvasWidth }: Layout, compact: boolean) {
   if (compact) {
@@ -89,7 +99,7 @@ function place(id: NodeId, { canvasWidth }: Layout, compact: boolean) {
     };
   }
   const [column, row] = NODES[id].wide;
-  const width = 176;
+  const width = 148;
   const gap = (canvasWidth - 2 * 32 - width) / 2;
   return { left: 32 + column * gap, top: 40 + row * 164, width };
 }
@@ -289,14 +299,23 @@ export default function FaultDemo() {
   function connectionPath([from, to]: [NodeId, NodeId]) {
     const a = place(from, layout, compact);
     const b = place(to, layout, compact);
+    const scale = pieceScale(compact);
     if (a.top === b.top) {
-      const [left, right] = a.left < b.left ? [a, b] : [b, a];
-      const y = a.top + layout.nodeHeight / 2;
-      return `M${left.left + left.width} ${y}L${right.left} ${y}`;
+      const [left, right] = a.left < b.left ? [from, to] : [to, from];
+      const edge = (id: NodeId, side: "left" | "right") => {
+        const { left: start, width } = place(id, layout, compact);
+        return (
+          start +
+          width / 2 +
+          (sidesOf(NODES[id].type)[side] - NODE_WIDTH / 2) * scale
+        );
+      };
+      const y = a.top + pieceAxis(compact);
+      return `M${edge(left, "right")} ${y}L${edge(right, "left")} ${y}`;
     }
     const [upper, lower] = a.top < b.top ? [a, b] : [b, a];
     const x = a.left + a.width / 2;
-    return `M${x} ${upper.top + layout.nodeHeight}L${x} ${lower.top}`;
+    return `M${x} ${upper.top + layout.nodeHeight + 6}L${x} ${lower.top + 6}`;
   }
 
   let action = "Run";
@@ -383,9 +402,10 @@ export default function FaultDemo() {
                       className="e"
                       data-state={connectionState(state, dependency)}
                     >
-                      <path className="e-rest" d={path} />
-                      <path className="e-hot" d={path} />
-                      <path className="e-broken" d={path} />
+                      <Cable
+                        d={path}
+                        broken={connectionState(state, dependency) === "failed"}
+                      />
                       <circle r="2.2" opacity="0" />
                       <circle r="2.2" opacity="0" />
                     </g>
@@ -406,19 +426,19 @@ export default function FaultDemo() {
                     aria-label={`${formatComponentType(node.type)} ${node.name}, ${STATE_WORDS[health]}`}
                     onClick={() => dispatch({ type: "toggle", id })}
                   >
-                    <span className="node-head">
-                      <Machine type={node.type} className="node-icon" />
-                      <span className="node-names">
-                        <span className="node-type">
-                          {formatComponentType(node.type)}
-                        </span>
-                        <span className="node-name">{node.name}</span>
-                      </span>
-                    </span>
+                    <Piece
+                      type={node.type}
+                      live={
+                        state.running &&
+                        (health === "healthy" || health === "degraded")
+                      }
+                      width={PIECE_BOX.width * pieceScale(compact)}
+                      height={PIECE_BOX.height * pieceScale(compact)}
+                    />
+                    <span className="node-name">{node.name}</span>
                     <span className="node-foot">
                       <span className="node-config">
-                        <span>{node.setting[0]}</span>
-                        <span>{node.setting[1]}</span>
+                        {node.setting.join(" ")}
                       </span>
                       <span className="node-state">
                         <StatusIcon tone={health} />

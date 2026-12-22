@@ -21,7 +21,7 @@ html:has(.landing) {
   --step-body: clamp(1.0625rem, 1rem + 0.2vw, 1.1875rem);
   --step-lead: clamp(1.25rem, 1.05rem + 0.8vw, 1.75rem);
   --step-head: clamp(2.25rem, 1.2rem + 3.6vw, 4.5rem);
-  --step-display: clamp(2.75rem, 0.9rem + 5.6vw, 7rem);
+  --step-display: clamp(3.25rem, 1.25rem + 5.7vw, 8rem);
   --margin: clamp(1rem, 2.2vw, 2rem);
   --gutter: clamp(0.75rem, 1.4vw, 1.5rem);
   --gap-section: clamp(6rem, 4rem + 9vw, 14rem);
@@ -110,77 +110,38 @@ html:has(.landing) {
     }
   }
 
-  /* ===================== App bar: across the page at the top, then one small panel as wide as its links ===================== */
+  /* ===================== App bar: components/app-header.css draws it; here it floats over the landing ===================== */
   .app-bar {
     position: absolute;
-    inset: 0 0 auto;
+    inset-block-start: 0;
+    inset-inline: 0;
   }
   .app-bar a {
     font-size: var(--step-small);
   }
-  @media (max-width: 767px) {
-    .app-bar nav {
-      gap: 0;
-      margin-inline: -8px;
-    }
-    .app-bar nav a {
-      padding-inline: 8px;
+  @media (min-width: 768px) {
+    .app-bar {
+      margin-block-start: 0;
+      inset-block-start: 8px;
     }
   }
-  @media (min-width: 768px) {
+  /* Below 901px the example scenario sticks to the top, so the bar stays at the top and never floats. */
+  @media (min-width: 901px) {
     .app-bar {
       /* A fixed width per kind of visitor, because a width set by the content cannot animate. */
       --panel: 24rem;
-      inset-block-start: 8px;
-      inline-size: min(100%, 1920px);
-      margin-inline: auto;
+      position: fixed;
       border-radius: 12px;
     }
     .app-bar:has(a[href="/account"]) {
       --panel: 30.5rem;
-    }
-    .app-bar:has(a[href="/admin/accounts"]) {
-      --panel: 34.5rem;
-    }
-    .app-bar > div {
-      grid-template-columns: auto auto auto;
-      justify-content: space-between;
-      column-gap: 0;
-      max-inline-size: none;
-      block-size: 44px;
-      padding-inline: var(--margin);
-    }
-    .app-bar svg {
-      block-size: 15px;
-    }
-    .app-bar nav {
-      gap: 0;
-    }
-    .app-bar a[href="/login"],
-    .app-bar a[href="/account"] > span {
-      block-size: 30px;
-    }
-    .app-bar a[href="/login"] {
-      border-color: transparent;
-      background: color-mix(in oklch, var(--ink) 10%, transparent);
-    }
-    .app-bar a[href="/account"] > span {
-      inline-size: 30px;
-      font-size: 0.75rem;
-    }
-  }
-  /* Below this width the example scenario sticks to the top, so the bar stays behind. */
-  @media (min-width: 901px) {
-    .app-bar {
-      position: fixed;
     }
     .app-bar.is-floating {
       inset-block-start: 14px;
       inline-size: var(--panel);
       background: color-mix(in oklch, var(--surface) 88%, transparent);
       backdrop-filter: blur(20px) saturate(1.5);
-      box-shadow: inset 0 0 0 1px
-        color-mix(in oklch, var(--ink) 9%, transparent);
+      box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--ink) 9%, transparent);
     }
     .app-bar.is-floating > div {
       padding-inline: 16px 7px;
@@ -188,12 +149,12 @@ html:has(.landing) {
   }
   @media (min-width: 901px) and (prefers-reduced-motion: no-preference) {
     .app-bar {
-      --morph: 560ms var(--ease-out);
+      --morph: 360ms cubic-bezier(0.22, 1, 0.36, 1);
       transition:
         inset-block-start var(--morph),
         inline-size var(--morph),
-        background-color 320ms ease,
-        box-shadow 320ms ease;
+        background-color 240ms ease,
+        box-shadow 240ms ease;
     }
     .app-bar > div {
       transition: padding var(--morph);
@@ -230,7 +191,7 @@ html:has(.landing) {
     pointer-events: auto;
   }
   .hero h1 {
-    font-size: clamp(3rem, 8.9vw, 10.5rem);
+    font-size: var(--step-display);
     line-height: 0.9;
     letter-spacing: -0.05em;
     font-weight: 700;
@@ -296,7 +257,7 @@ html:has(.landing) {
       row-gap: 20px;
     }
     .hero h1 {
-      font-size: min(11.5vw, 7rem);
+      font-size: clamp(2.5rem, 0.5rem + 8.5vw, 5.75rem);
     }
     .hero-side {
       max-width: 34rem;
@@ -590,63 +551,21 @@ html:has(.landing) {
     overflow: visible;
     pointer-events: none;
   }
-  .ifx-edges path {
-    fill: none;
-    transition:
-      opacity var(--temp),
-      stroke var(--temp);
-  }
-  .e-rest {
-    stroke: var(--connection);
-    stroke-width: 1.5;
-  }
-  .e-hot {
-    stroke: var(--degraded-fill);
-    stroke-width: 2.5;
-    opacity: 0;
-  }
-  .e-broken {
-    stroke: var(--failed-fill);
-    stroke-width: 2.5;
-    stroke-dasharray: 6 5;
-    opacity: 0;
-  }
-  .e[data-state="degraded"] .e-hot,
-  .e[data-state="failed"] .e-broken {
-    opacity: 1;
-  }
-  .e[data-state="degraded"] .e-rest,
-  .e[data-state="failed"] .e-rest {
-    opacity: 0;
-  }
-  .e[data-state="draft"] .e-rest {
-    stroke-dasharray: 3 4;
-  }
   .ifx-edges circle {
     fill: var(--ink);
   }
 
   .node {
     position: absolute;
-    width: 164px;
     display: grid;
-    gap: 10px;
-    padding: 12px;
-    border: 1px solid color-mix(in oklch, var(--ink) 15%, transparent);
+    justify-items: center;
     border-radius: 12px;
-    background: var(--surface);
     color: var(--ink);
     cursor: pointer;
-    text-align: left;
+    text-align: center;
     outline: 2px solid transparent;
     outline-offset: 3px;
-    transition:
-      background-color var(--temp),
-      border-color var(--temp),
-      color var(--temp),
-      outline-color 150ms ease,
-      translate 500ms var(--ease-expo),
-      opacity 500ms ease;
+    transition: outline-color 150ms ease;
   }
   .node:focus-visible {
     outline-color: color-mix(in oklch, var(--ink) 60%, transparent);
@@ -654,74 +573,39 @@ html:has(.landing) {
   .node[aria-pressed="true"] {
     outline-color: var(--ink);
   }
-  .node-head {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-  }
-  .node-icon {
-    width: 42px;
-    height: 36px;
-    margin-inline-start: -4px;
-  }
-  .node-names {
-    display: grid;
-    gap: 1px;
-    min-width: 0;
-  }
-  .node-type {
-    color: var(--ink-muted);
-    font-size: 12px;
-    line-height: 16px;
-    transition: color var(--temp);
+  .node .piece {
+    overflow: visible;
+    transition: scale 200ms var(--ease-out);
   }
   .node-name {
     font-size: 14px;
     line-height: 18px;
     font-weight: 580;
     white-space: nowrap;
-    font-variation-settings:
-      "SHRP" var(--sharp),
-      "CRSV" 0;
-    transition: --sharp var(--temp);
+    transition: color var(--temp);
   }
   .node-foot {
     display: grid;
+    justify-items: center;
+    font-size: 12px;
+    line-height: 18px;
+    white-space: nowrap;
   }
   .node-foot > * {
     grid-area: 1 / 1;
   }
   .node-config {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 10px;
-    height: 28px;
-    border-top: 1px solid color-mix(in oklch, var(--ink) 8%, transparent);
-    font-family: var(--font-mono);
-    font-feature-settings: "zero";
-    font-size: 12px;
-    transition: opacity 160ms ease 160ms;
-  }
-  .node-config span:first-child {
     color: var(--ink-muted);
-  }
-  .node-config span:last-child {
     font-variant-numeric: tabular-nums;
+    transition: opacity 160ms ease 160ms;
   }
   .node-state {
     display: flex;
     align-items: center;
-    gap: 6px;
-    height: 28px;
-    font-size: 13px;
+    gap: 5px;
     font-weight: 560;
     opacity: 0;
     transition: opacity 110ms ease;
-  }
-  .node-state .ico {
-    font-size: 13px;
   }
   .node:not([data-health="healthy"]) .node-config {
     opacity: 0;
@@ -731,46 +615,23 @@ html:has(.landing) {
     opacity: 1;
     transition: opacity 160ms ease 160ms;
   }
-  .node[data-health="failed"] {
-    --sharp: 100;
-    background: var(--failed-fill);
-    border-color: var(--failed-fill);
-    color: var(--on-failed);
+  .node[data-health="failed"] :is(.node-name, .node-state) {
+    color: var(--failed-text);
   }
-  .node[data-health="failed"] .node-type {
-    color: rgb(255 255 255 / 0.84);
-  }
-  .node[data-health="degraded"] {
-    background: var(--degraded-fill);
-    border-color: var(--degraded-fill);
-    color: var(--on-degraded);
-  }
-  .node[data-health="degraded"] .node-type {
-    color: rgb(26 26 35 / 0.72);
-  }
-  .node::after {
-    content: "";
-    position: absolute;
-    inset: -1px;
-    border: 1.5px dashed var(--recovering-text);
-    border-radius: 12px;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity var(--temp);
-  }
-  .node[data-health="recovering"]::after {
-    opacity: 1;
+  .node[data-health="degraded"] .node-state {
+    color: var(--degraded-text);
   }
   .node[data-health="recovering"] .node-state {
     color: var(--recovering-text);
   }
-  .node[data-health="paused"] .node-state,
-  .node[data-health="paused"] .node-name {
-    color: var(--ink-muted);
+  @media (prefers-reduced-motion: no-preference) {
+    .node[data-health="recovering"] .piece {
+      animation: machine-starting 1.6s ease-in-out infinite;
+    }
   }
   @media (hover: hover) and (pointer: fine) {
-    .node[data-health="healthy"]:hover {
-      border-color: color-mix(in oklch, var(--ink) 32%, transparent);
+    .node:hover .piece {
+      scale: 1.04;
     }
   }
   .node.is-shake {
@@ -816,9 +677,6 @@ html:has(.landing) {
   .ifx.is-compact .metric-top,
   .ifx.is-compact .ifx-crumb span {
     display: none;
-  }
-  .ifx.is-compact .node {
-    width: calc(50% - 22px);
   }
   .ifx.is-compact .metric {
     grid-template-columns: minmax(0, 1fr);
@@ -917,11 +775,6 @@ html:has(.landing) {
   .part[data-state="degraded"] .word {
     color: var(--degraded-text);
   }
-  @media (hover: hover) and (pointer: fine) {
-    .part[data-state="healthy"]:hover .edge {
-      stroke: color-mix(in oklch, var(--ink) 75%, transparent);
-    }
-  }
   @media (prefers-reduced-motion: no-preference) {
     .part.is-hit .ill {
       animation: landing-jolt 380ms ease-out;
@@ -974,12 +827,6 @@ html:has(.landing) {
   }
   .spare .ill .name.err {
     fill: var(--failed-text);
-  }
-  .spare .obj.is-down > .tint {
-    opacity: 0.75;
-  }
-  .spare .obj[data-k="client"].is-down > .tint {
-    opacity: 0.2;
   }
   /* One bar per request, like the history of a status page. A failed one stays short. */
   .answers {
@@ -1071,146 +918,70 @@ html:has(.landing) {
     }
   }
 
-  /* the drawings: objects in oblique projection, wires, packets */
-  .ill .amb {
-    fill: url(#ill-amb);
-  }
-  .ill .side {
-    fill: url(#ill-side);
-  }
-  .ill .face {
-    fill: url(#ill-face);
-  }
-  .ill .edge {
-    fill: none;
-    stroke: color-mix(in oklch, var(--ink) 42%, transparent);
-    stroke-width: 1;
-    transition: stroke 200ms ease;
-  }
-  .ill .tint {
-    fill: var(--failed-fill);
-    opacity: 0;
-    pointer-events: none;
+  /* the machines at work: the drawings and colours of the canvas (piece.css), and what happens to them here */
+  .piece * {
     transition:
-      opacity 420ms ease,
-      fill 300ms ease;
+      fill 300ms ease,
+      stroke 300ms ease;
   }
-  .ill .obj.is-down > .tint {
-    opacity: 0.3;
+  .ill .obj {
+    transition:
+      opacity 300ms ease,
+      filter 160ms ease;
   }
-  .ill .obj.is-down > .edge {
-    stroke: color-mix(in oklch, var(--failed-text) 70%, transparent);
+  .ill .obj.is-hot {
+    filter: brightness(1.3);
   }
-  .ill .obj.is-boot > .tint {
-    fill: var(--recovering-text);
-    opacity: 0.16;
+  .ill .obj.is-boot {
+    opacity: 0.6;
   }
-  .ill .obj.is-boot > .edge {
-    stroke: color-mix(in oklch, var(--recovering-text) 70%, transparent);
+  .ill .obj.is-down {
+    --p-on: var(--p-open);
+    --p-led: var(--p-lit-fine);
   }
-  .ill .obj.is-warn > .tint {
-    fill: var(--degraded-fill);
-    opacity: 0.16;
-  }
-  .ill .obj.is-lit > .tint {
-    fill: var(--ink);
-    opacity: 0.08;
-    transition-duration: 120ms;
-  }
-  .ill .fine {
-    fill: none;
-    stroke: color-mix(in oklch, var(--ink) 22%, transparent);
-    stroke-width: 1;
-  }
-  .ill .dotc {
-    fill: var(--connection);
-  }
-  .ill .glyph {
-    fill: none;
-    stroke: var(--ink-muted);
-    stroke-width: 1.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+  .piece.is-warn,
+  [data-health="degraded"] .piece,
+  .e[data-state="degraded"] .piece {
+    --p-top: #e0962a;
+    --p-left: #a8660f;
+    --p-right: #744306;
+    --p-line: #ffd08a;
+    --p-fine: #dc9a45;
+    --p-open: #3a2204;
+    --p-lit-top: #fff3dd;
+    --p-lit-left: #ffe2b0;
+    --p-lit-right: #f5bd62;
+    --p-lit-line: #fff;
+    --p-lit-fine: #a8660f;
   }
   .ill .wire {
-    fill: none;
-    stroke: var(--connection);
-    stroke-width: 1.2;
-    transition:
-      stroke 300ms ease,
-      opacity 300ms ease;
+    transition: opacity 300ms ease;
   }
-  .ill .wire.dash {
-    stroke-dasharray: 3 4;
+  .ill .wire:has(> .err) {
+    --p-top: #ef3a70;
+    --p-line: #ff9db3;
+    stroke-dasharray: 8 6;
   }
-  .ill .wire.err {
-    stroke: var(--failed-text);
-    stroke-dasharray: 3 4;
-  }
-  .ill .wire.off {
-    opacity: 0.25;
+  .ill .wire:has(> .off) {
+    opacity: 0.35;
   }
   .ill .wire.bypass {
+    --p-top: #a8660f;
+    --p-line: #ffd08a;
     opacity: 0;
-    stroke: var(--degraded-fill);
   }
-  .ill .wire.bypass.show {
-    opacity: 0.9;
-  }
-  .ill .port {
-    fill: var(--ground);
-    stroke: var(--connection);
-    stroke-width: 1.2;
-  }
-  .ill .chev {
-    fill: none;
-    stroke: var(--ink-muted);
-    stroke-width: 1.2;
-    opacity: 0.55;
-  }
-  .ill .rail {
-    stroke: var(--connection);
-    stroke-width: 1.2;
-  }
-  .ill .bay {
-    fill: var(--ground);
-    transition: opacity 260ms ease;
-  }
-  .ill .bay.off {
-    opacity: 0.3;
-  }
-  .ill .bay-hot {
-    fill: color-mix(in oklch, var(--ink) 12%, transparent);
-    opacity: 0;
-    transition: opacity 220ms ease;
-  }
-  .ill .bay-hot.on {
+  .ill .wire.bypass:has(> .show) {
     opacity: 1;
-    transition-duration: 60ms;
   }
-  .ill .vent {
-    stroke: var(--connection);
-    stroke-width: 1.2;
+  .ill .key {
+    opacity: 0;
+    transition: opacity 180ms ease;
   }
-  .ill .led {
-    fill: var(--connection);
-    transition: fill 160ms ease;
+  .ill .key:is(.used, .hit) {
+    opacity: 1;
   }
-  .ill .led.on {
-    fill: var(--ink);
-    filter: drop-shadow(0 0 3px var(--ink));
-  }
-  .ill .led.err {
-    fill: var(--failed-fill);
-    filter: drop-shadow(0 0 4px var(--failed-fill));
-  }
-  .ill .led.rec {
-    fill: var(--recovering-text);
-    filter: drop-shadow(0 0 3px var(--recovering-text));
-  }
-  .ill .led.warn {
-    fill: var(--degraded-fill);
-    filter: drop-shadow(0 0 3px var(--degraded-fill));
+  .ill .key.lost {
+    opacity: 0;
   }
   .ill .pkt {
     fill: var(--ink);
@@ -1229,14 +1000,6 @@ html:has(.landing) {
   .ill .pkt.warn {
     fill: var(--degraded-fill);
     filter: drop-shadow(0 0 4px var(--degraded-fill));
-  }
-  .ill .count {
-    font-family: var(--font-mono);
-    font-size: 12px;
-    font-weight: 500;
-    fill: var(--ink-muted);
-    text-anchor: middle;
-    font-variant-numeric: tabular-nums;
   }
   .ill .tag {
     opacity: 0;
@@ -1274,6 +1037,12 @@ html:has(.landing) {
   .ill .tag.warn text {
     fill: var(--degraded-text);
   }
+  .ill .tag.idle rect {
+    fill: transparent;
+  }
+  .ill .tag.idle text {
+    fill: var(--ink-muted);
+  }
   .ill .mark {
     opacity: 0;
     transition: opacity 220ms ease;
@@ -1295,104 +1064,6 @@ html:has(.landing) {
   }
   .ill .mark.err path {
     stroke: var(--failed-text);
-  }
-  .ill .pin {
-    stroke: var(--connection);
-    stroke-width: 2;
-  }
-  .ill .die {
-    fill: var(--ground);
-  }
-  .ill .ring-track {
-    fill: none;
-    stroke: var(--connection);
-    stroke-width: 3;
-    opacity: 0.45;
-  }
-  .ill .ring {
-    fill: none;
-    stroke: var(--ink);
-    stroke-width: 3;
-    stroke-linecap: round;
-    transform: rotate(-90deg);
-    transform-origin: 268px 124px;
-  }
-  .ill .ring.err {
-    stroke: var(--failed-fill);
-  }
-  .ill .ring.rec {
-    stroke: var(--recovering-text);
-  }
-  .ill .row {
-    stroke: var(--connection);
-    stroke-width: 1.6;
-    stroke-linecap: round;
-    transition:
-      stroke 160ms ease,
-      opacity 220ms ease;
-  }
-  .ill .row.on {
-    stroke: var(--ink);
-  }
-  .ill .rows.off .row {
-    opacity: 0;
-  }
-  .ill .key {
-    fill: color-mix(in oklch, var(--ground) 75%, transparent);
-    transform-box: fill-box;
-    transform-origin: center;
-    transition:
-      fill 140ms ease,
-      opacity 300ms ease;
-  }
-  .ill .key.hit {
-    fill: var(--ink);
-    transition-duration: 40ms;
-  }
-  .ill .key.miss {
-    fill: color-mix(in oklch, var(--ink) 28%, var(--ground));
-  }
-  .ill .key.cold {
-    opacity: 0.4;
-  }
-  .ill .well {
-    fill: var(--ground-deep);
-  }
-  .ill .env {
-    fill: var(--ink-muted);
-    transition: fill 300ms ease;
-  }
-  .ill .flap {
-    fill: none;
-    stroke: var(--ground);
-    stroke-width: 1.2;
-  }
-  .ill [data-k="msgs"].frozen .env {
-    fill: var(--failed-text);
-  }
-  .ill [data-k="msgs"].thaw .env {
-    fill: var(--recovering-text);
-  }
-  .ill .hitbox {
-    fill: transparent;
-    cursor: crosshair;
-  }
-  @media (max-width: 640px) {
-    .ill .tag text,
-    .ill .count {
-      font-size: 13px;
-    }
-  }
-  /* finish: bevels, current along the wires, arrivals, breaks and boots */
-  .ill .hi {
-    fill: none;
-    stroke: color-mix(in oklch, var(--ink) 14%, transparent);
-    stroke-width: 1;
-  }
-  .ill .fold {
-    fill: none;
-    stroke: color-mix(in oklch, var(--ink) 10%, transparent);
-    stroke-width: 1;
   }
   .ill .trail {
     fill: none;
@@ -1441,73 +1112,18 @@ html:has(.landing) {
     transform-origin: center;
     pointer-events: none;
   }
-  .ill .sweep {
-    fill: var(--recovering-text);
-    opacity: 0.35;
+  @media (max-width: 640px) {
+    .ill .tag text {
+      font-size: 13px;
+    }
   }
-  .ill .tag.idle rect {
-    fill: transparent;
-  }
-  .ill .tag.idle text {
-    fill: var(--ink-muted);
-  }
-  .ill .glyph.br {
-    transition: stroke 200ms ease;
-  }
-  .ill .glyph.br.on {
-    stroke: var(--ink);
-  }
-  /* cylinders and small glyphs */
-  .ill .cbody {
-    fill: url(#ill-cyl);
-  }
-  .ill .ctop {
-    fill: url(#ill-top);
-  }
-  .ill .spec {
-    fill: none;
-    stroke: color-mix(in oklch, var(--ink) 6%, transparent);
-    stroke-width: 6;
-    stroke-linecap: round;
-  }
-  .ill .band {
-    fill: none;
-    stroke: var(--ground-deep);
-    stroke-width: 1.6;
-  }
-  .ill .band-hi {
-    fill: none;
-    stroke: color-mix(in oklch, var(--ink) 9%, transparent);
-    stroke-width: 1;
-  }
-  .ill .rim {
-    fill: none;
-    stroke: color-mix(in oklch, var(--ink) 7%, transparent);
-    stroke-width: 1;
-  }
-  .ill .cyl > .edge {
-    stroke: color-mix(in oklch, var(--ink) 42%, transparent);
-  }
-  .ill .txt {
-    fill: none;
-    stroke: var(--connection);
-    stroke-width: 2;
-    stroke-linecap: round;
-  }
-  .ill .cursor {
-    fill: var(--ink-muted);
-    stroke: var(--ground);
-    stroke-width: 1;
-    stroke-linejoin: round;
-  }
-  .ill .unit {
-    fill: var(--ground);
-  }
-  .ill .unit-led {
-    fill: var(--ink-muted);
-  }
-  .ill .gdot {
-    fill: var(--ink-muted);
+  @media (prefers-reduced-motion: no-preference) {
+    .ill .obj.is-boot {
+      animation: machine-starting 1.6s ease-in-out infinite;
+    }
+    .ill .is-down :is(.blink, .reach, .track) {
+      animation: none;
+    }
   }
   /* ===================== Footer: one calm screen on the same ground, where the hero's planet dawns behind the name ===================== */
   .site-foot {

@@ -1,5 +1,9 @@
+import {
+  balancerMarkup,
+  PERSON,
+} from "~/features/scenario-canvas/piece-drawings";
 import { EASE, type Machine, type MachineStage } from "./machine-stage";
-import { box, browser, led, marks, port, tag, wire } from "./machines";
+import { machine, marks, sides, tag, wire } from "./machines";
 
 // The same visitor and the same fault, with one catalog or with two behind a load balancer. It plays once: a few
 // requests at rest, the catalog goes down, twenty more, and the outcome stays. All markup is constant.
@@ -19,37 +23,33 @@ interface Options {
   onAnswer: (answered: boolean) => void;
 }
 
+const CATALOG = { x: 476, scale: 0.62 };
+const { left: CATALOG_LEFT } = sides("HTTP_SERVICE", CATALOG.x, CATALOG.scale);
+const BALANCER = { x: 264, scale: 0.72 };
+const balancer = sides("LOAD_BALANCER", BALANCER.x, BALANCER.scale);
+const VISITOR_RIGHT = 86;
+
 const catalog = (y: number, key: string, name: string) => `
-  ${box(430, y, 88, 70, {
-    d: 12,
-    k: key,
-    inner: [0, 1]
-      .map((row) => {
-        const top = y + 8 + row * 29;
-        return `<rect class="bay" x="438" y="${top}" width="72" height="25" rx="1"/><path class="vent" d="M447 ${top + 9}H470M447 ${top + 16}H463"/>${led(`${key}-led${row}`, 498, top + 10)}`;
-      })
-      .join(""),
-  })}
-  <text class="name" data-k="${key}-name" x="480" y="${y + 100}">${name}</text>`;
+  ${machine("HTTP_SERVICE", { ...CATALOG, y, k: key })}
+  <text class="name" data-k="${key}-name" x="${CATALOG.x}" y="${y + 66}">${name}</text>`;
 
 const visitor = `
-  ${box(20, 76, 92, 70, { d: 10, k: "client", inner: browser(20, 76, 92, 70, 1.15) })}
-  <text class="name" x="71" y="176">visitor</text>${marks(66, 56)}`;
+  ${machine("LOAD", { x: 66, y: 111, scale: 1, k: "client", markup: PERSON })}
+  <text class="name" x="66" y="177">visitor</text>${marks(66, 22)}`;
 
-const ONE = `${visitor}${catalog(76, "a", "catalog")}
-  ${wire("in", "M112 101H430")}${wire("out", "M430 121H112")}
-  ${port(112, 101)}${port(112, 121)}${port(430, 101)}${port(430, 121)}`;
+const ONE = `
+  ${wire("in", `M${VISITOR_RIGHT} 101H${CATALOG_LEFT}`)}${wire("out", `M${CATALOG_LEFT} 121H${VISITOR_RIGHT}`)}
+  ${visitor}${catalog(111, "a", "catalog")}`;
 
-const TWO = `${visitor}
-  ${box(226, 78, 74, 66, { d: 12, k: "lb", inner: `<path class="glyph" d="M240 111h12"/><circle class="glyph" cx="256" cy="111" r="4"/><path class="glyph" d="M260 111c12 0 10-15 22-15h4M260 111c12 0 10 15 22 15h4"/>` })}
-  <text class="name" x="269" y="176">load balancer</text>
-  ${catalog(8, "a", "catalog")}${catalog(134, "b", "catalog 2")}
-  ${wire("in", "M112 101H226")}${wire("out", "M226 121H112")}
-  ${wire("to-a", "M300 92C362 92 368 34 430 34")}${wire("from-a", "M430 54C372 54 362 106 300 106")}
-  ${wire("to-b", "M300 118C362 118 372 160 430 160")}${wire("from-b", "M430 180C368 180 362 132 300 132")}
-  ${port(112, 101)}${port(112, 121)}${port(226, 101)}${port(226, 121)}
-  ${[92, 106, 118, 132].map((y) => port(300, y)).join("")}${[34, 54, 160, 180].map((y) => port(430, y)).join("")}
-  ${tag(268, 58)}`;
+const TWO = `
+  ${wire("in", `M${VISITOR_RIGHT} 101H${balancer.left + 4}`)}${wire("out", `M${balancer.left + 4} 121H${VISITOR_RIGHT}`)}
+  ${wire("to-a", `M${balancer.right} 73C368 73 384 36 ${CATALOG_LEFT} 36`)}${wire("from-a", `M${CATALOG_LEFT} 54C392 54 376 87 ${balancer.right} 87`)}
+  ${wire("to-b", `M${balancer.right} 135C376 135 392 160 ${CATALOG_LEFT} 160`)}${wire("from-b", `M${CATALOG_LEFT} 178C384 178 368 149 ${balancer.right} 149`)}
+  ${visitor}
+  ${machine("LOAD_BALANCER", { ...BALANCER, y: 111, k: "lb", markup: `<g data-k="ways">${balancerMarkup(0)}</g>` })}
+  <text class="name" x="264" y="177">load balancer</text>
+  ${catalog(45, "a", "catalog")}${catalog(169, "b", "catalog 2")}
+  ${tag(264, 48)}`;
 
 export function spareScene({ spare, still, onAnswer }: Options): Machine {
   let down = false;
@@ -61,7 +61,6 @@ export function spareScene({ spare, still, onAnswer }: Options): Machine {
     down = true;
     s.part("a").classList.add("is-down");
     s.part("a-name").classList.add("err");
-    ["a-led0", "a-led1"].forEach((key) => s.part(key).classList.add("err"));
   }
 
   function notice(s: MachineStage) {
@@ -92,8 +91,11 @@ export function spareScene({ spare, still, onAnswer }: Options): Machine {
       const target = spare && (noticed || turn++ % 2 === 1) ? "b" : "a";
       const answered = target === "b" || !down;
       if (!answered) lost += 1;
-      if (spare) await go(`to-${target}`);
-      if (answered) s.flash([`${target}-led0`], "on", 90);
+      if (spare) {
+        s.part("ways").innerHTML = balancerMarkup(target === "a" ? 0 : 2);
+        await go(`to-${target}`);
+      }
+      if (answered) s.flash([target], "is-hot", 90);
       const kind = answered ? "res" : "err";
       if (spare) await go(`from-${target}`, kind);
       await go("out", kind);

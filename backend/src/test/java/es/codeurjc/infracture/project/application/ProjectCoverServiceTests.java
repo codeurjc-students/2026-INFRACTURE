@@ -101,7 +101,7 @@ class ProjectCoverServiceTests {
         order.verify(storage).put(key.capture(), eq(new byte[] { 1, 2, 3, 4 }), eq("image/svg+xml"));
         order.verify(projectRepository).saveAndFlush(project);
         order.verify(storage).delete(OLD_KEY);
-        assertThat(key.getValue()).matches("covers/42/[0-9a-f-]{36}\\.svg");
+        assertThat(key.getValue()).matches("covers/42/4/[0-9a-f-]{36}\\.svg");
         assertThat(project.getCoverImageKey()).isEqualTo(key.getValue());
     }
 
@@ -179,7 +179,7 @@ class ProjectCoverServiceTests {
         Project updated = service.selectCoverScenario(OWNER_EMAIL, PROJECT_ID, SECOND_SCENARIO_ID);
 
         assertThat(updated.getCoverScenarioId()).isEqualTo(SECOND_SCENARIO_ID);
-        assertThat(updated.getCoverImageKey()).matches("covers/42/[0-9a-f-]{36}\\.svg").isNotEqualTo(OLD_KEY);
+        assertThat(updated.getCoverImageKey()).matches("covers/42/4/[0-9a-f-]{36}\\.svg").isNotEqualTo(OLD_KEY);
         verify(storage).delete(OLD_KEY);
     }
 
@@ -249,6 +249,20 @@ class ProjectCoverServiceTests {
         when(storage.keys("covers/")).thenThrow(new StorageUnavailableException(new RuntimeException("down")));
         service.removeOrphans();
         verify(storage, never()).delete(anyString());
+    }
+
+    @Test
+    void redrawsCoversOfAnOlderStyleOnStartupOnlyWhileStorageAnswers() {
+        when(projectRepository.findAllWithCoverImageNotLike("covers/%/4/%")).thenReturn(List.of(project));
+        when(storage.keys("covers/")).thenThrow(new StorageUnavailableException(new RuntimeException("down")));
+        service.afterSingletonsInstantiated();
+        assertThat(project.getCoverImageKey()).isEqualTo(OLD_KEY);
+
+        reset(storage);
+        service.afterSingletonsInstantiated();
+
+        assertThat(project.getCoverImageKey()).startsWith("covers/42/4/");
+        verify(storage).delete(OLD_KEY);
     }
 
     private static void addHttpComponent(Scenario scenario) {

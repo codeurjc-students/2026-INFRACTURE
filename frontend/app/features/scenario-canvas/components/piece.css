@@ -1,0 +1,186 @@
+/* The component drawings of the canvas (piece-drawings.ts). Paper at rest, with one lit part in the ink of
+   the page. The covers repeat these colours in ProjectCoverRenderer. */
+.piece {
+  --p-top: light-dark(#fff, #3a3a52);
+  --p-left: light-dark(#f5f5f9, #27273d);
+  --p-right: light-dark(#e3e3ec, #1c1c2e);
+  --p-line: light-dark(#8d8d9f, #83839c);
+  --p-fine: light-dark(#c3c3d0, #55556e);
+  --p-open: light-dark(#d5d5e0, #0f0f19);
+  --p-turn: light-dark(#12121d08, #12121d17);
+  --p-lit-top: light-dark(#5a5a76, #fff);
+  --p-lit-left: light-dark(#33334a, #d9d9e6);
+  --p-lit-right: light-dark(#1f1f30, #a9a9bf);
+  --p-lit-line: light-dark(#12121d, #f3f3f7);
+  --p-lit-fine: light-dark(#9a9ab2, #5a5a76);
+  --p-on: var(--p-lit-left);
+  --p-led: var(--p-top);
+  fill: none;
+  stroke-width: 1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+
+  .x {
+    fill: var(--p-right);
+    stroke: var(--p-line);
+  }
+  .y {
+    fill: var(--p-left);
+    stroke: var(--p-line);
+  }
+  .z {
+    fill: var(--p-top);
+    stroke: var(--p-line);
+  }
+  .turn {
+    fill: var(--p-turn);
+  }
+  .v {
+    stroke: var(--p-fine);
+  }
+  .o {
+    fill: var(--p-open);
+    stroke: var(--p-fine);
+  }
+  .on {
+    fill: var(--p-on);
+  }
+  .off {
+    fill: var(--p-fine);
+  }
+  .led {
+    fill: var(--p-led);
+  }
+  .arm {
+    stroke: var(--p-line);
+    stroke-width: 2.5;
+  }
+  .cable {
+    stroke: var(--p-line);
+    stroke-width: 8;
+  }
+  .core {
+    stroke: var(--p-top);
+    stroke-width: 6;
+  }
+  /* On the canvas a cable is as thin as its machines are big. */
+  &.wire .cable {
+    stroke-width: 6;
+  }
+  &.wire .core {
+    stroke-width: 4;
+  }
+  .shine {
+    fill: var(--p-top);
+  }
+  .pins {
+    stroke: var(--p-lit-left);
+    stroke-width: 2.5;
+  }
+  .track {
+    stroke: var(--p-lit-fine);
+    stroke-width: 2;
+  }
+
+  .lit,
+  &.is-lit {
+    --p-top: var(--p-lit-top);
+    --p-left: var(--p-lit-left);
+    --p-right: var(--p-lit-right);
+    --p-line: var(--p-lit-line);
+  }
+  .ink {
+    stroke: var(--p-lit-fine);
+  }
+}
+
+[data-health="failed"] .piece,
+.piece.is-down {
+  --p-top: #ef3a70;
+  --p-left: #b40f43;
+  --p-right: #7d0a30;
+  --p-line: #ff9db3;
+  --p-fine: #ef5c86;
+  --p-open: #3d0619;
+  --p-lit-top: #ffe1e8;
+  --p-lit-left: #ffc2cf;
+  --p-lit-right: #ff8ea8;
+  --p-lit-line: #fff;
+  --p-lit-fine: #b40f43;
+}
+
+/* A connector answers to the pointer: it lights up when a cable can start or end there. */
+.connector {
+  transition: scale 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.react-flow__handle.connectingfrom .connector,
+.react-flow__handle.valid .connector {
+  --p-top: var(--p-lit-top);
+  --p-left: var(--p-lit-left);
+  --p-line: var(--p-lit-line);
+  scale: 1.25;
+}
+@media (hover: hover) and (pointer: fine) {
+  .react-flow__handle.connectablestart:hover .connector {
+    --p-top: var(--p-lit-top);
+    --p-left: var(--p-lit-left);
+    --p-line: var(--p-lit-line);
+    scale: 1.25;
+  }
+}
+/* Once its cable is pulled, neither its pins nor its name are needed. */
+.react-flow__handle.connectingfrom :is(.pins, span) {
+  opacity: 0;
+}
+/* Not in the profile any more, but still connected. */
+.react-flow__handle.stale .connector {
+  --p-top: var(--degraded-fill);
+  --p-left: var(--degraded-fill);
+}
+/* The ports are small, so they can be caught from around them. */
+.react-flow__handle.connectablestart::after {
+  position: absolute;
+  inset: -8px -12px;
+  content: "";
+}
+
+/* A component that answers has its lights on, and its working part moves. */
+.piece-live {
+  --p-on: var(--healthy-text);
+  --p-led: light-dark(#6fe0a8, #0a7a48);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .piece-live .reach {
+    animation: piece-reach 2.4s cubic-bezier(0.77, 0, 0.175, 1) infinite
+      alternate;
+  }
+  .piece-live .blink {
+    animation: piece-blink 1.6s ease-in-out infinite;
+  }
+  .piece-live .track {
+    stroke-dasharray: 6 5;
+    animation: piece-track 0.9s linear infinite;
+  }
+}
+
+@keyframes piece-reach {
+  from {
+    transform: rotate(-7deg);
+  }
+  to {
+    transform: rotate(5deg);
+  }
+}
+
+@keyframes piece-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@keyframes piece-track {
+  to {
+    stroke-dashoffset: -11;
+  }
+}

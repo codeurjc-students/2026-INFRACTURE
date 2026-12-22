@@ -196,107 +196,6 @@
   }
 }
 
-/* Component drawings (machine.tsx): cold metal at rest, and the colour of the state when there is one. */
-.machine {
-  --m-face: #45455c;
-  --m-lit: #5a5a76;
-  --m-side: #262348;
-  --m-top: #66667f;
-  --m-edge: #a3a3bb;
-  --m-hollow: #12121d;
-  --m-line: #80809a;
-  --m-light: #f3f3f7;
-  fill: none;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-
-  .f {
-    fill: var(--m-face);
-  }
-  .h {
-    fill: var(--m-lit);
-  }
-  .s {
-    fill: var(--m-side);
-  }
-  .p {
-    fill: var(--m-top);
-  }
-  .g {
-    fill: var(--m-hollow);
-  }
-  .c {
-    fill: var(--m-lit);
-  }
-  .m {
-    fill: var(--m-line);
-  }
-  .l {
-    fill: var(--m-light);
-  }
-  .e {
-    stroke: var(--m-edge);
-    stroke-width: 1.5;
-  }
-  .v {
-    stroke: var(--m-line);
-    stroke-width: 2;
-  }
-  .k {
-    stroke: var(--m-side);
-    stroke-width: 2;
-  }
-  .t {
-    stroke: var(--m-line);
-    stroke-width: 5;
-  }
-  .a {
-    stroke: var(--m-light);
-    stroke-width: 5;
-  }
-  .w {
-    stroke: var(--m-line);
-    stroke-width: 2.5;
-  }
-}
-
-[data-health="failed"] .machine {
-  --m-face: #b40f43;
-  --m-lit: #ef3a70;
-  --m-side: #5c0a26;
-  --m-top: #ff7a98;
-  --m-edge: #ffc2cf;
-  --m-hollow: #3d0619;
-  --m-line: #ff8ea8;
-}
-
-/* The status of an error page, in the dots and heat of the globe. */
-.dotted-status {
-  font-family: var(--font-display);
-  font-size: clamp(8rem, 42cqi, 24rem);
-  font-weight: 800;
-  line-height: 0.8;
-  letter-spacing: -0.05em;
-  color: transparent;
-  background: linear-gradient(
-      100deg,
-      #ffd27a,
-      #ff6a3d 28%,
-      #e01757 52%,
-      #8a1c96 78%,
-      #4a2a86
-    )
-    text;
-  mask: radial-gradient(circle, #000 3.3px, transparent 3.9px) 0 0 / 9px 9px;
-}
-@media (forced-colors: active) {
-  .dotted-status {
-    color: CanvasText;
-    background: none;
-    mask: none;
-  }
-}
-
 /* Both pieces follow the same crack. The upper one overlaps it slightly so no seam shows while closed. */
 .fracture {
   display: grid;
@@ -372,42 +271,34 @@
     0 / 8px 8px;
 }
 
-/* Requests travelling into the load's target. At rest they sit along the lane; they only move while k6
-   sends them, so the motion explains the execution (DESIGN.md). */
-.traffic-packet {
-  translate: var(--traffic-at) -50%;
-  opacity: 0.7;
-}
-
+/* Requests along a wire of the canvas. They only move while they are being measured, so the motion explains
+   the execution (DESIGN.md). */
 @media (prefers-reduced-motion: no-preference) {
-  .traffic-sending .traffic-packet {
-    animation: traffic-packet var(--traffic-trip) linear infinite;
-    box-shadow: 0 0 6px currentColor;
+  .wire-traffic {
+    animation: wire-traffic linear infinite;
   }
 
-  .traffic-sending .traffic-live {
-    animation: traffic-live 1.6s ease-in-out infinite;
+  .machine-starting {
+    animation: machine-starting 1.6s ease-in-out infinite;
   }
 }
 
-@keyframes traffic-packet {
+.machine-starting {
+  opacity: 0.55;
+}
+
+@keyframes wire-traffic {
   from {
-    translate: 0 -50%;
-    opacity: 0;
-  }
-  15%,
-  80% {
-    opacity: 1;
+    stroke-dashoffset: var(--wire-gap);
   }
   to {
-    translate: var(--traffic-run) -50%;
-    opacity: 0;
+    stroke-dashoffset: 0;
   }
 }
 
-@keyframes traffic-live {
+@keyframes machine-starting {
   50% {
-    opacity: 0.35;
+    opacity: 0.85;
   }
 }
 

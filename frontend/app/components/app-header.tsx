@@ -1,9 +1,13 @@
-import { Link, NavLink, useMatch, useRouteLoaderData } from "react-router";
+import { useEffect, useState } from "react";
+import { Link, NavLink, useRouteLoaderData } from "react-router";
 import Logo from "~/components/logo";
 import { buttonVariants } from "~/components/ui/button";
 import UserAvatar from "~/components/user-avatar";
 import type { clientLoader as privateLoader } from "~/routes/private-layout";
 import type { clientLoader as publicLoader } from "~/routes/public-layout";
+import "./app-header.css";
+
+const FLOAT_THRESHOLD = 48;
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   `rounded-md px-2 py-1.5 md:px-2.5 type-body no-underline outline-none focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-accent motion-safe:transition-colors ${
@@ -13,15 +17,26 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   }`;
 
 // Full-width app bar: DOM order follows desktop visual order (logo → nav → account/sign in).
-// Below md the nav of a signed-in user wraps onto row 2 and the bar stays non-sticky so it never covers
-// focused content. A visitor has a single link, which fits on the first row.
-// The landing passes its own className to lay the same bar over the hero.
+// Static across the application so it never shifts or covers focused content; on the landing
+// (`floatOnScroll`), desktop viewports close it into a floating panel after scrolling past the top.
 export default function AppHeader({
-  className = "border-b bg-background md:sticky md:top-0",
+  floatOnScroll = false,
 }: {
-  className?: string;
-}) {
-  const inAdminSection = Boolean(useMatch("/admin/*"));
+  floatOnScroll?: boolean;
+} = {}) {
+  const [floating, setFloating] = useState(false);
+
+  useEffect(() => {
+    if (!floatOnScroll) {
+      setFloating(false);
+      return;
+    }
+    const update = () => setFloating(window.scrollY > FLOAT_THRESHOLD);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, [floatOnScroll]);
+
   const privateUser = useRouteLoaderData<typeof privateLoader>(
     "routes/private-layout",
   )?.user;
@@ -31,7 +46,7 @@ export default function AppHeader({
   const user = privateUser ?? publicUser ?? null;
 
   return (
-    <header className={`z-10 ${className}`}>
+    <header className={floating ? "app-bar is-floating z-10" : "app-bar z-10"}>
       <div
         className={`mx-auto grid max-w-7xl items-center gap-x-4 px-4 sm:px-6 md:h-14 md:grid-cols-[1fr_auto_1fr] ${
           user ? "grid-cols-[1fr_auto]" : "grid-cols-[1fr_auto_auto]"
@@ -64,16 +79,6 @@ export default function AppHeader({
                 History
               </NavLink>
             </>
-          )}
-          {user?.role === "ADMIN" && (
-            <NavLink
-              to="/admin/accounts"
-              className={({ isActive }) =>
-                navLinkClass({ isActive: isActive || inAdminSection })
-              }
-            >
-              Admin
-            </NavLink>
           )}
         </nav>
         {user ? (

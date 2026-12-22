@@ -88,17 +88,18 @@ describe("home route", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("links administrators to the administration panel", async () => {
+  it("keeps the main navigation the same for administrators", async () => {
     vi.mocked(getCurrentUser).mockResolvedValue({
       displayName: "Admin",
       role: "ADMIN",
     } as UserDTO);
     renderHome();
 
-    expect((await bar()).getByRole("link", { name: "Admin" })).toHaveAttribute(
-      "href",
-      "/admin/accounts",
-    );
+    const nav = await bar();
+    expect(
+      nav.getAllByRole("link").map((link) => link.getAttribute("href")),
+    ).toEqual(["/discover", "/projects", "/history"]);
+    expect(nav.queryByRole("link", { name: /admin/i })).not.toBeInTheDocument();
   });
 
   it("closes the bar into a floating panel while the page is scrolled", async () => {
@@ -113,6 +114,8 @@ describe("home route", () => {
       fireEvent.scroll(window);
     };
 
+    expect(header).not.toHaveClass("is-floating");
+    scrollTo(24);
     expect(header).not.toHaveClass("is-floating");
     scrollTo(100);
     expect(header).toHaveClass("is-floating");
