@@ -69,13 +69,18 @@ pull() {
 }
 
 log "Building the images and pulling the ones of the experiments"
+builds=(load-generator load-balancer)
 jobs=()
-for image in demo-app load-generator load-balancer; do
+# CI builds the two images that use Maven once and loads them on each machine.
+if [[ "${INFRACTURE_E2E_IMAGES:-}" != prebuilt ]]; then
+  builds+=(demo-app)
+  retry "${COMPOSE[@]}" build &
+  jobs+=($!)
+fi
+for image in "${builds[@]}"; do
   retry docker build -t "infracture/${image}:0.1.0" "${REPOSITORY_ROOT}/${image}" &
   jobs+=($!)
 done
-retry "${COMPOSE[@]}" build &
-jobs+=($!)
 while read -r image; do
   pull "${image}" &
   jobs+=($!)
