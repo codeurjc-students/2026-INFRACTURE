@@ -97,13 +97,15 @@ test("creates, edits and reopens a private project that another account cannot r
     }
 
     await page.goto("/projects");
-    const stacks = page.getByRole("main").getByRole("article");
-    await expect(stacks).toHaveCount(11);
-    await expect(stacks.last()).toContainText("Cache drill");
+    const rows = page
+      .getByRole("list", { name: "Your projects" })
+      .getByRole("listitem");
+    await expect(rows).toHaveCount(11);
+    await expect(rows.last()).toContainText("Cache drill");
     await page
       .getByRole("searchbox", { name: "Find a project or scenario" })
       .fill("drill");
-    await expect(stacks).toHaveCount(1);
+    await expect(rows).toHaveCount(1);
     await testInfo.attach("projects.png", {
       body: await page.screenshot({ fullPage: true }),
       contentType: "image/png",
@@ -295,16 +297,20 @@ test("deletes scenarios, replaces the cover and deletes the project for good", a
     }
   });
 
-  await test.step("The list opens a scenario in one click and the canvas changes to another", async () => {
+  await test.step("The block opens its project and the canvas changes to another scenario", async () => {
     await page.goto("/projects");
-    const stack = page.getByRole("article", { name: "Doomed lab" });
-    await expect(stack).toContainText("3 scenarios");
-    await stack.hover();
-    await shot("0-stack");
-    // Only the top of a sheet is in sight; the rest is behind the one in front.
-    await stack
-      .getByRole("link", { name: "First" })
-      .click({ position: { x: 40, y: 14 } });
+    const row = page
+      .getByRole("list", { name: "Your projects" })
+      .getByRole("listitem")
+      .filter({ hasText: "Doomed lab" });
+    await expect(row).toContainText("3 scenarios");
+    await row.hover();
+    const block = page.locator(`.project-block[href="${projectPath}"]`);
+    await expect(block.locator(".project-city g")).toHaveCount(3);
+    await shot("0-block");
+    await block.click();
+    await expect(page).toHaveURL(projectPath);
+    await region.getByRole("link", { name: "First" }).click();
     await expect(page).toHaveURL(`${projectPath}/scenarios/${ids.First}`);
     await page.getByRole("button", { name: "Switch scenario" }).click();
     await page.getByRole("menuitem", { name: "Third" }).click();
@@ -372,7 +378,9 @@ test("deletes scenarios, replaces the cover and deletes the project for good", a
     await chooseInMenu(page, "Doomed lab", "Delete project…");
     await page.getByRole("button", { name: "Confirm deletion" }).click();
     await expect(page).toHaveURL("/projects");
-    const projects = page.getByRole("main").getByRole("article");
+    const projects = page
+      .getByRole("list", { name: "Your projects" })
+      .getByRole("listitem");
     await expect(projects).toHaveCount(1);
     await expect(projects).toContainText("Kept lab");
     await expect(page.getByText("Deleting Doomed lab…")).toHaveCount(0, {

@@ -12,10 +12,6 @@ import type { SaveProjectDTO } from "../model/SaveProjectDTO";
 const API_PATH = "/api/v1/projects";
 const PUBLIC_API_PATH = "/api/v1/public/projects";
 
-export function getProjects(page = 0): Promise<PageDTO<ProjectDTO>> {
-  return apiFetch<PageDTO<ProjectDTO>>(`${API_PATH}?page=${page}`);
-}
-
 export function getAllProjects(): Promise<ProjectDTO[]> {
   return allPages((page) =>
     apiFetch<PageDTO<ProjectDTO>>(
@@ -106,6 +102,26 @@ export function getPublicProjects(
   options.blocks?.forEach((type) => params.append("blocks", type));
   return apiFetch<PageDTO<ProjectDTO>>(
     `${PUBLIC_API_PATH}?${params.toString()}`,
+  );
+}
+
+// The projects an account shows first on its profile, in the order it chose.
+export function getPinnedProjects(): Promise<ProjectDTO[]> {
+  return apiFetch<ProjectDTO[]>(`${API_PATH}/pinned`);
+}
+
+export function pinProjects(projectIds: number[]): Promise<ProjectDTO[]> {
+  return apiFetch<ProjectDTO[]>(`${API_PATH}/pinned`, {
+    method: "PUT",
+    body: JSON.stringify({ projectIds }),
+  });
+}
+
+export function getPublicPinnedProjects(
+  username: string,
+): Promise<ProjectDTO[]> {
+  return apiFetch<ProjectDTO[]>(
+    `/api/v1/public/users/${encodeURIComponent(username)}/pinned-projects`,
   );
 }
 

@@ -79,7 +79,7 @@ public class AdminUserController {
         if (update == null || update.displayName() == null) {
             throw new InvalidDataException("Display name is required");
         }
-        User updated = userService.updateProfile(id, update.displayName(), null);
+        User updated = userService.updateProfile(id, update.displayName(), null, null);
         return userMapper.toAdminDTO(updated, activeFor(updated));
     }
 

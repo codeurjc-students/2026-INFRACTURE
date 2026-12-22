@@ -42,7 +42,7 @@ Las versiones fijadas en el repositorio vienen de [`.java-version`](../.java-ver
 
 - [Eclipse Temurin (Java)](https://adoptium.net/) 25 LTS y [Spring Boot](https://spring.io/projects/spring-boot/) `4.1.1` implementan el monolito modular (`api`, `application`, `domain`, `persistence`), la seguridad y el servidor HTTPS que también sirve la SPA en distribución ([ADR 0018](adr/0018-monolito-modular-con-spring-boot.md)).
 - [Spring Security](https://spring.io/projects/spring-security/), [JJWT](https://github.com/jwtk/jjwt) `0.13.0` y [Bouncy Castle](https://www.bouncycastle.org/) (`bcprov-jdk18on` `1.86`) gestionan las cookies `HttpOnly` de acceso y renovación, la protección CSRF y el cifrado de contraseñas con Argon2id ([ADR 0002](adr/0002-proteccion-csrf-con-jwt-en-cookies.md), [ADR 0006](adr/0006-argon2id-para-contrasenas.md), [ADR 0032](adr/0032-sesiones-por-id-y-version-de-token.md)).
-- [PostgreSQL](https://www.postgresql.org/) `18.7-alpine` y [Flyway](https://documentation.red-gate.com/fd) (gestionado por Spring Boot `4.1.1`) mantienen las 35 migraciones SQL (`V1`–`V35`) con `spring.jpa.hibernate.ddl-auto=validate` y el canal `LISTEN`/`NOTIFY` para avisar de nuevos eventos SSE ([ADR 0017](adr/0017-eventos-de-ejecucion-por-sse-con-aviso-de-postgresql.md), [ADR 0019](adr/0019-postgresql-y-flyway-para-la-plataforma.md)).
+- [PostgreSQL](https://www.postgresql.org/) `18.7-alpine` y [Flyway](https://documentation.red-gate.com/fd) (gestionado por Spring Boot `4.1.1`) mantienen las 36 migraciones SQL (`V1`–`V36`) con `spring.jpa.hibernate.ddl-auto=validate` y el canal `LISTEN`/`NOTIFY` para avisar de nuevos eventos SSE ([ADR 0017](adr/0017-eventos-de-ejecucion-por-sse-con-aviso-de-postgresql.md), [ADR 0019](adr/0019-postgresql-y-flyway-para-la-plataforma.md)).
 - [RustFS](https://rustfs.com/) `1.0.6` y [AWS SDK for Java S3](https://aws.amazon.com/sdk-for-java/) `2.59.8` guardan los avatares PNG y las portadas SVG detrás de la interfaz `ObjectStorage` ([ADR 0033](adr/0033-rustfs-como-almacenamiento-s3.md)).
 - [MapStruct](https://mapstruct.org/) `1.6.3` genera los mappers entre dominio y DTOs; [springdoc-openapi](https://springdoc.org/) `3.0.0` (plugin `1.5`) y [OpenAPI Generator](https://openapi-generator.tech/) `7.17.0` generan `docs/api/api-docs.yaml` y `docs/api/api-docs.html` ([ADR 0023](adr/0023-contrato-openapi-generado-desde-el-codigo.md)).
 
@@ -73,7 +73,7 @@ Las versiones fijadas en el repositorio vienen de [`.java-version`](../.java-ver
 
 ### Modelo del dominio
 
-En PostgreSQL existen 15 tablas creadas por las migraciones `V1`–`V35`, correspondientes a las entidades JPA de `backend/src/main/java/es/codeurjc/infracture/**/domain/`. Los conceptos de laboratorios guiados (`GuidedLab`, `GuidedLabRevision`, `LabAttempt`) e inyección de fallos (`FaultAction`) que aparecen en [`GLOSSARY.md`](../GLOSSARY.md) y en el análisis inicial no están implementados en Fase 3 y no tienen tablas ni migraciones.
+En PostgreSQL existen 15 tablas creadas por las migraciones `V1`–`V36`, correspondientes a las entidades JPA de `backend/src/main/java/es/codeurjc/infracture/**/domain/`. Los conceptos de laboratorios guiados (`GuidedLab`, `GuidedLabRevision`, `LabAttempt`) e inyección de fallos (`FaultAction`) que aparecen en [`GLOSSARY.md`](../GLOSSARY.md) y en el análisis inicial no están implementados en Fase 3 y no tienen tablas ni migraciones.
 
 ![Modelo de dominio persistente de Infracture: 15 tablas en PostgreSQL separadas por la frontera donde Run congela la revisión](images/development-guide/04-modelo-dominio.png)
 
@@ -103,6 +103,7 @@ erDiagram
         varchar username UK
         varchar email UK
         varchar display_name
+        varchar bio
         varchar encoded_password
         varchar role "USER | ADMIN"
         boolean active
@@ -132,6 +133,7 @@ erDiagram
         timestamptz published_at
         bigint cover_scenario_id
         varchar cover_image_key
+        int pinned_position
         timestamptz deletion_requested_at
         timestamptz created_at
         timestamptz updated_at
@@ -273,7 +275,7 @@ erDiagram
 | --- | --- | --- |
 | `identity` | `User` (`users`) | Cuenta con rol (`USER`, `ADMIN`), unicidad normalizada de `username` y `email`, restricción de único administrador en BD (`V5`), `token_version` para revocar sesiones y flujos SSE al instante ([ADR 0032](adr/0032-sesiones-por-id-y-version-de-token.md)) y marcas de borrado en dos pasos (`deletion_requested_at`, `deletion_error`, [ADR 0034](adr/0034-borrado-en-dos-pasos-con-la-fila-como-trabajo.md)). |
 | `catalog` | `ComponentTemplate` (`component_template`) | Seis fichas fijas (`http-service`, `worker`, `postgresql`, `redis`, `rabbitmq`, `load-balancer`) de tipo inmutable `ComponentType`, con nombre editable y flag `enabled`. Los contratos ejecutables viven en `ContractCatalog` ([ADR 0003](adr/0003-catalogo-controlado-con-contratos-versionados.md), [ADR 0010](adr/0010-una-sola-version-ejecutable-del-contrato.md)). |
-| `project` | `Project` (`projects`) | Pertenece a un único `User`, tiene visibilidad (`PRIVATE` o `PUBLIC` con `published_at`), escenario de portada (`cover_scenario_id`) y clave S3 de su portada SVG (`cover_image_key`). |
+| `project` | `Project` (`projects`) | Pertenece a un único `User`, tiene visibilidad (`PRIVATE` o `PUBLIC` con `published_at`), escenario de portada (`cover_scenario_id`), clave S3 de su portada SVG (`cover_image_key`) y, si está fijado en el perfil, su lugar entre los tres posibles (`pinned_position`, único por cuenta). |
 | `project` | `Scenario` (`scenarios`), `Component` (`components`), `Connection` (`connections`), `Workload` (`scenario_workload`) | Escenario editable con control optimista `revision` ([ADR 0009](adr/0009-guardado-del-grafo-completo-con-revision-esperada.md)): hasta 50 nodos y 200 conexiones en borrador (máximo 12 ejecutables por defecto), conexiones por puerto con nombre ([ADR 0011](adr/0011-puertos-con-nombre-que-piden-capacidades.md)) y carga opcional `Workload` ([ADR 0012](adr/0012-la-carga-es-un-workload-del-escenario.md)). |
 | `execution` | `Execution` (`executions`), `ExecutedComponent` (`executed_components`), `executed_connections`, `ExecutedWorkload` (`executed_workloads`, con `LoadSummary`) | Copia congelada de la revisión que se lanzó ([ADR 0004](adr/0004-ejecuciones-ligadas-a-una-revision-inmutable.md)), plan tipado `ExecutionPlan` sin secretos, fases (`RESERVED → STARTING → RUNNING → STOPPING → RELEASED`), causa de parada (`STOP_REQUESTED`, `TIME_LIMIT`, `ACCOUNT_DEACTIVATED`, `FAILURE`, `INTERRUPTION`, [ADR 0026](adr/0026-la-causa-de-parada-mas-grave-decide-el-resultado.md)), resultado (`COMPLETED`, `FAILED`, `INTERRUPTED`), reintentos de limpieza ([ADR 0028](adr/0028-reintentos-de-la-limpieza.md)) y fechas de purga por retención (`V30`). |
 | `execution` | `ExecutionEvent` (`execution_events`) | Diario inmutable (`STATE`, `EVENT`, `LOG`) cuyo `id` sirve de cursor SSE; el trigger de `V17` lanza `NOTIFY execution_events` ([ADR 0017](adr/0017-eventos-de-ejecucion-por-sse-con-aviso-de-postgresql.md)). |
@@ -404,7 +406,7 @@ Las pruebas se organizan en seis categorías ([ADR 0022](adr/0022-capas-de-prueb
 | # | Categoría | Herramientas | Qué comprueba |
 | --- | --- | --- | --- |
 | 1 | Unitaria servidor | [JUnit](https://junit.org/junit5/), [Mockito](https://site.mockito.org/), [AssertJ](https://assertj.github.io/doc/) | Reglas de dominio, contratos y capacidades, política de contraseñas e imágenes, compilación de planes, transiciones de estado y servicios aislados. |
-| 2 | Integración servidor-BD | Spring Boot, Flyway, [Testcontainers](https://java.testcontainers.org/) (PostgreSQL y RustFS) | Migraciones `V1`–`V35`, restricciones de unicidad y único administrador, bloqueos pesimistas, consultas filtradas y paginadas, S3 y purga de retención. |
+| 2 | Integración servidor-BD | Spring Boot, Flyway, [Testcontainers](https://java.testcontainers.org/) (PostgreSQL y RustFS) | Migraciones `V1`–`V36`, restricciones de unicidad y único administrador, bloqueos pesimistas, consultas filtradas y paginadas, S3 y purga de retención. |
 | 3 | Sistema / E2E API | Spring Boot, [REST Assured](https://rest-assured.io/), Testcontainers | Contratos reales bajo `/api/v1`: JWT/CSRF, cabeceras `Location`, códigos `200`/`201`/`202`/`204`/`4xx`/`503`, `ProblemDetail`, SSE y permisos. |
 | 4 | Unitaria cliente | [Vitest](https://vitest.dev/), [Testing Library](https://testing-library.com/docs/react-testing-library/intro/), jsdom (+ `node --test` en `load-generator`) | Formularios, reducer del lienzo, borrador local, contadores, historial, rutas con `fetch` simulado y librería determinista de k6. |
 | 5 | Integración cliente-API real | Vitest (`vitest.integration.config.ts`), backend real, PostgreSQL Testcontainers | Servicios HTTP reales del cliente contra Spring Boot en `localhost:8081`, con y sin datos de ejemplo. |
@@ -537,7 +539,7 @@ cd ..
 docker compose up -d --wait
 ```
 
-En una terminal, arranca el backend (aplica Flyway `V1`–`V35` y crea el administrador inicial):
+En una terminal, arranca el backend (aplica Flyway `V1`–`V36` y crea el administrador inicial):
 
 ```bash
 cd backend

@@ -22,7 +22,7 @@ import DetailsPage, {
 import EmptyCanvas from "~/features/projects/components/empty-canvas";
 import PendingDeletions from "~/features/projects/components/pending-deletions";
 import ProjectMenu from "~/features/projects/components/project-menu";
-import { TITLE_TRANSITION } from "~/features/projects/components/project-stacks";
+import { TITLE_TRANSITION } from "~/features/projects/components/project-list";
 import ScenarioTable from "~/features/projects/components/scenario-table";
 import VisibilityMenu from "~/features/projects/components/visibility-menu";
 import {

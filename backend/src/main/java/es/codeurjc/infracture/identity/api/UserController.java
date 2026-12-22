@@ -75,7 +75,7 @@ public class UserController {
     public UserDTO updateProfile(@AuthenticationPrincipal AuthenticatedUser principal,
             @RequestBody UpdateProfileDTO profile) {
         return userMapper.toDTO(userService.updateProfile(principal.getId(), profile.displayName(),
-                profile.username()));
+                profile.username(), profile.bio()));
     }
 
     // The change ends every other session; this one continues with the new cookies.

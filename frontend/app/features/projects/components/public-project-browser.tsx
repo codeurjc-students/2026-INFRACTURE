@@ -23,7 +23,7 @@ import type {
   PublicProjectSort,
 } from "~/features/projects/model/ProjectDTO";
 import type { PageDTO } from "~/shared/model/PageDTO";
-import PublicProjectCard from "./public-project-card";
+import ProjectCard from "./project-card";
 
 const SORT_LABELS: Record<PublicProjectSort, string> = {
   recent: "Recently published",
@@ -92,7 +92,7 @@ export default function PublicProjectBrowser({
   blocks = [],
   onQuery,
   clearPath = basePath,
-  renderItem = (project) => <PublicProjectCard project={project} />,
+  renderItem = (project) => <ProjectCard project={project} />,
   listClassName,
 }: PublicProjectBrowserProps) {
   const navigate = useNavigate();

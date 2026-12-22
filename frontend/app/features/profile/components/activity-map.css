@@ -1,0 +1,68 @@
+.activity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.875rem;
+}
+.activity-scroller {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.activity-map {
+  display: grid;
+  grid-template-columns: repeat(53, minmax(0.8125rem, 1fr));
+  grid-template-rows: 1.25rem repeat(7, auto);
+  min-inline-size: max-content;
+}
+.activity-month {
+  grid-row: 1;
+  color: var(--ink-muted);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+/* The day fills its cell so the pointer never falls between two, and the square leaves the gap. */
+.activity-day {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+
+  &::before {
+    content: "";
+    inline-size: 80%;
+    aspect-ratio: 1;
+    border-radius: 2px;
+    background: var(--heat, var(--surface-selected));
+  }
+  &[data-level="1"] {
+    --heat: color-mix(in oklab, var(--heat-1), var(--heat-2) 30%);
+  }
+  &[data-level="2"] {
+    --heat: color-mix(in oklab, var(--heat-2) 92%, var(--ink));
+  }
+  &[data-level="3"] {
+    --heat: color-mix(in oklab, var(--heat-2), var(--heat-3) 62%);
+  }
+  /* Stops short of the red of a failure: a busy day is a good one. */
+  &[data-level="4"] {
+    --heat: color-mix(in oklab, var(--heat-3) 84%, var(--ink));
+  }
+}
+.activity-map .activity-day:hover::before {
+  outline: 1.5px solid var(--ink);
+  outline-offset: 1px;
+}
+.activity-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+
+  .activity-day {
+    inline-size: 0.9375rem;
+  }
+  .activity-day:first-of-type {
+    margin-inline-start: 0.25rem;
+  }
+  .activity-day:last-of-type {
+    margin-inline-end: 0.25rem;
+  }
+}

@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/v1/public/projects")
+@RequestMapping("/api/v1/public")
 public class PublicProjectController {
 
     private final ProjectService service;
@@ -36,7 +36,7 @@ public class PublicProjectController {
         this.mapper = mapper;
     }
 
-    @GetMapping
+    @GetMapping("/projects")
     public Page<ProjectDTO> getPublicProjects(
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size,
@@ -49,13 +49,18 @@ public class PublicProjectController {
                 .map(mapper::toPublicDTO);
     }
 
-    @GetMapping("/{id}")
+    @GetMapping("/projects/{id}")
     public ProjectDTO getPublicProject(@PathVariable Long id) {
         return mapper.toPublicDTO(service.getPublicProject(id));
     }
 
+    @GetMapping("/users/{username}/pinned-projects")
+    public List<ProjectDTO> getPinnedProjects(@PathVariable String username) {
+        return service.getPublicPinnedProjects(username).stream().map(mapper::toPublicDTO).toList();
+    }
+
     // Revalidate on every read so making a project private or deactivating its owner hides the cover immediately.
-    @GetMapping("/{id}/cover")
+    @GetMapping("/projects/{id}/cover")
     public ResponseEntity<byte[]> getPublicCover(@PathVariable Long id) {
         Project project = service.getPublicProject(id);
         CoverImage cover = coverService.read(project)

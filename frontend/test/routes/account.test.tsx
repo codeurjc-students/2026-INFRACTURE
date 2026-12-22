@@ -18,10 +18,10 @@ import { cropToSquare } from "~/features/auth/crop-image";
 import type { UserDTO } from "~/features/auth/model/UserDTO";
 import { getExecutionHistory } from "~/features/execution-history/api/execution-history-service";
 import type { ExecutionSummaryDTO } from "~/features/execution-history/model/ExecutionSummaryDTO";
-import { getProjects } from "~/features/projects/api/project-service";
-import { getAllScenarios } from "~/features/projects/api/scenario-service";
+import { getOwnActivity } from "~/features/profile/api/activity-service";
+import { getAllProjects, getPinnedProjects, pinProjects } from "~/features/projects/api/project-service";
 import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
-import type { ScenarioDTO } from "~/features/projects/model/ScenarioDTO";
+import { getGraph } from "~/features/scenario-canvas/api/graph-service";
 import AccountRoute, { clientAction as accountAction, clientLoader as accountLoader } from "~/routes/account";
 import AccountSettingsRoute, { clientAction as settingsAction } from "~/routes/account-settings";
 import { clientAction as logoutAction } from "~/routes/logout";
@@ -31,7 +31,8 @@ import { HttpError } from "~/shared/api/api-fetch";
 vi.mock("~/features/auth/api/auth-service");
 vi.mock("~/features/auth/crop-image");
 vi.mock("~/features/projects/api/project-service");
-vi.mock("~/features/projects/api/scenario-service");
+vi.mock("~/features/profile/api/activity-service");
+vi.mock("~/features/scenario-canvas/api/graph-service");
 vi.mock("~/features/execution-history/api/execution-history-service");
 
 // jsdom loads no images, so the cropper never measures one. This stand-in reports a crop at once.
@@ -83,7 +84,7 @@ function renderAccount(path = "/account") {
             path: "/account",
             Component: AccountTestRoute,
             loader: accountLoader,
-            action: ({ request }) => accountAction({ request }),
+            action: accountAction,
           },
           {
             path: "/account/settings",
@@ -102,8 +103,9 @@ function renderAccount(path = "/account") {
 }
 
 beforeEach(() => {
-  vi.mocked(getProjects).mockResolvedValue(pageOf<ProjectDTO>([]));
-  vi.mocked(getAllScenarios).mockResolvedValue([]);
+  vi.mocked(getAllProjects).mockResolvedValue([]);
+  vi.mocked(getPinnedProjects).mockResolvedValue([]);
+  vi.mocked(getOwnActivity).mockResolvedValue({ from: "2025-12-22", to: "2026-12-22", days: [] });
   vi.mocked(getExecutionHistory).mockResolvedValue(pageOf<ExecutionSummaryDTO>([]));
   vi.stubGlobal("URL", Object.assign(URL, {
     createObjectURL: vi.fn(() => "blob:photo"),
@@ -121,6 +123,7 @@ const account = {
   id: 7,
   username: "alice",
   displayName: "Alice",
+  bio: null,
   email: "alice@example.com",
   role: "USER",
   avatarUrl: null,
@@ -153,7 +156,8 @@ describe("your profile", () => {
     ({
       id,
       name: `Lab ${id}`,
-      visibility: "PRIVATE",
+      visibility: "PUBLIC",
+      publishedAt: "2026-12-01T10:00:00Z",
       coverUrl: null,
       updatedAt: "2026-12-01T10:00:00Z",
     }) as ProjectDTO;
@@ -171,25 +175,9 @@ describe("your profile", () => {
     durationSeconds: 60,
   } as ExecutionSummaryDTO;
 
-  it("shows who you are, your projects and your latest runs without any open form", async () => {
+  it("shows who you are and your latest runs, and leaves your projects to their own page", async () => {
     vi.mocked(getCurrentUser).mockResolvedValue(account);
-    vi.mocked(getProjects).mockResolvedValue(
-      pageOf(
-        Array.from({ length: 10 }, (_, i) => project(i + 1)),
-        11,
-      ),
-    );
-    vi.mocked(getAllScenarios).mockImplementation(async (id) =>
-      id === "1"
-        ? [
-            {
-              id: 8,
-              name: "Cold cache",
-              updatedAt: "2026-12-20T10:00:00Z",
-            } as ScenarioDTO,
-          ]
-        : [],
-    );
+    vi.mocked(getAllProjects).mockResolvedValue(Array.from({ length: 11 }, (_, i) => project(i + 1)));
     vi.mocked(getExecutionHistory).mockResolvedValue(pageOf([run], 27));
     renderAccount();
 
@@ -199,10 +187,7 @@ describe("your profile", () => {
     expect(screen.getByRole("link", { name: "11 projects" })).toHaveAttribute("href", "/projects");
     expect(screen.getByRole("link", { name: "27 runs" })).toHaveAttribute("href", "/history");
 
-    const projects = await section("Projects");
-    expect(projects.getAllByRole("listitem")).toHaveLength(6);
-    expect(projects.getByRole("link", { name: "Cold cache" })).toHaveAttribute("href", "/projects/1/scenarios/8");
-    expect(projects.getByRole("link", { name: "See all 11" })).toHaveAttribute("href", "/projects");
+    expect(screen.queryByText("Lab 1")).not.toBeInTheDocument();
     const runs = await section("Latest runs");
     expect(runs.getByRole("link", { name: "Redis goes away" })).toHaveAttribute(
       "href",
@@ -226,32 +211,130 @@ describe("your profile", () => {
     expect(mainNav.queryByRole("link", { name: /admin/i })).not.toBeInTheDocument();
   });
 
-  it("invites a new account to create its first project", async () => {
+  it("leaves out the runs of a new account", async () => {
     vi.mocked(getCurrentUser).mockResolvedValue(account);
     renderAccount();
 
-    expect(await screen.findByRole("link", { name: "Create your first project" })).toHaveAttribute(
-      "href",
-      "/projects/new",
-    );
+    expect(await screen.findByRole("heading", { level: 1, name: "Alice" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Latest runs" })).not.toBeInTheDocument();
   });
 
-  it("still opens when a list fails and loads it on retry", async () => {
+  it("still opens when its lists fail and loads them on retry", async () => {
     vi.mocked(getCurrentUser).mockResolvedValue(account);
-    vi.mocked(getProjects)
+    vi.mocked(getAllProjects)
       .mockRejectedValueOnce(new HttpError(500, "Internal detail"))
-      .mockResolvedValue(pageOf([project(1)]));
+      .mockResolvedValue([project(1)]);
+    vi.mocked(getPinnedProjects)
+      .mockRejectedValueOnce(new HttpError(500, "Internal detail"))
+      .mockResolvedValue([project(1)]);
+    vi.mocked(getOwnActivity)
+      .mockRejectedValueOnce(new HttpError(500, "Internal detail"))
+      .mockResolvedValue({ from: "2025-12-22", to: "2026-12-22", days: [] });
+    vi.mocked(getExecutionHistory)
+      .mockRejectedValueOnce(new HttpError(500, "Internal detail"))
+      .mockResolvedValue(pageOf([run]));
     renderAccount();
-    const projects = await section("Projects");
+    const runs = await section("Latest runs");
 
-    expect(projects.getByRole("alert")).toHaveTextContent("Your projects could not be loaded");
+    expect(runs.getByRole("alert")).toHaveTextContent("Your runs could not be loaded");
+    expect((await section("Pinned projects")).getByRole("alert")).toHaveTextContent("could not be loaded");
+    expect((await section("Activity")).getByRole("alert")).toHaveTextContent("could not be loaded");
+    expect(screen.queryByRole("button", { name: "Choose projects" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /0 projects/ })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit profile" })).toBeEnabled();
 
-    fireEvent.click(projects.getByRole("button", { name: "Try again" }));
+    fireEvent.click(runs.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("link", { name: "1 project" })).toBeInTheDocument();
-    expect(projects.getByRole("link", { name: /Lab 1/ })).toBeInTheDocument();
+    expect(runs.getByRole("link", { name: "Redis goes away" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Lab 1/ })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("shows the pinned projects to work on them, and the activity", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue({ ...account, bio: "I break caches" });
+    vi.mocked(getAllProjects).mockResolvedValue([project(1), project(2)]);
+    vi.mocked(getPinnedProjects).mockResolvedValue([{ ...project(2), coverScenarioId: 20 }]);
+    vi.mocked(getGraph).mockResolvedValue({ components: [], connections: [], workload: null } as never);
+    vi.mocked(getOwnActivity).mockResolvedValue({
+      from: "2025-12-22",
+      to: "2026-12-22",
+      days: [{ date: "2026-12-01", projects: 1, scenarios: 0, runs: 3 }],
+    });
+    renderAccount();
+
+    const pinned = await section("Pinned projects");
+    const card = pinned.getByRole("link", { name: /Lab 2/ });
+    expect(card).toHaveAttribute("href", "/projects/2");
+    expect(card).toHaveTextContent("Published 1 Dec 2026");
+    expect(await within(card).findByText("Nothing on the canvas yet")).toBeInTheDocument();
+    expect(getGraph).toHaveBeenCalledWith("2", "20");
+    expect(screen.getByText("I break caches")).toBeInTheDocument();
+    expect((await section("Activity")).getByText("3 runs and 1 new project in the last year.")).toBeInTheDocument();
+  });
+
+  it("pins up to three public projects in the order they are chosen", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue(account);
+    vi.mocked(getAllProjects).mockResolvedValue([
+      ...[1, 2, 3, 4].map(project),
+      { ...project(5), visibility: "PRIVATE", publishedAt: null },
+    ]);
+    vi.mocked(getPinnedProjects).mockResolvedValueOnce([project(4), project(2)]).mockResolvedValue([project(2)]);
+    vi.mocked(pinProjects).mockResolvedValue([]);
+    renderAccount();
+    fireEvent.click(await screen.findByRole("button", { name: "Choose projects" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Pinned projects" }));
+
+    // The ones already pinned come first, in their order.
+    expect(dialog.getAllByRole("checkbox").map((box) => box.closest("li")?.textContent)).toEqual([
+      "1Lab 4",
+      "2Lab 2",
+      "Lab 1",
+      "Lab 3",
+    ]);
+    fireEvent.click(dialog.getByRole("checkbox", { name: /Lab 4/ }));
+    fireEvent.click(dialog.getByRole("checkbox", { name: /Lab 3/ }));
+    fireEvent.click(dialog.getByRole("checkbox", { name: /Lab 1/ }));
+    expect(dialog.getByRole("status")).toHaveTextContent("3 of 3 chosen");
+    expect(dialog.getByRole("checkbox", { name: /Lab 4/ })).toBeDisabled();
+
+    fireEvent.click(dialog.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(pinProjects).toHaveBeenCalledWith([2, 3, 1]);
+    expect(changePassword).not.toHaveBeenCalled();
+    expect((await section("Pinned projects")).getAllByRole("link")).toHaveLength(1);
+  });
+
+  it("asks to publish a project first when all are private", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue(account);
+    vi.mocked(getAllProjects).mockResolvedValue([{ ...project(1), visibility: "PRIVATE", publishedAt: null }]);
+    renderAccount();
+
+    const pinned = await section("Pinned projects");
+    expect(pinned.getByRole("link", { name: "Publish a project" })).toHaveAttribute("href", "/projects");
+    expect(pinned.queryByRole("button", { name: "Choose projects" })).not.toBeInTheDocument();
+  });
+
+  it("explains a pin that was not saved and forgets the project that is gone", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue(account);
+    vi.mocked(getAllProjects)
+      .mockResolvedValueOnce([project(1), project(2)])
+      .mockResolvedValue([project(2)]);
+    vi.mocked(pinProjects)
+      .mockRejectedValueOnce(new HttpError(404, "Public project not found"))
+      .mockRejectedValueOnce(new HttpError(500, "Internal detail"));
+    renderAccount();
+    fireEvent.click(await screen.findByRole("button", { name: "Choose projects" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Pinned projects" }));
+    fireEvent.click(dialog.getByRole("checkbox", { name: /Lab 1/ }));
+    fireEvent.click(dialog.getByRole("checkbox", { name: /Lab 2/ }));
+    fireEvent.click(dialog.getByRole("button", { name: "Save" }));
+
+    expect(await dialog.findByRole("alert")).toHaveTextContent("no longer public");
+    expect(dialog.getByRole("status")).toHaveTextContent("1 of 3 chosen");
+    fireEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(dialog.getByRole("alert")).toHaveTextContent("Something went wrong"));
+    expect(pinProjects).toHaveBeenLastCalledWith([2]);
   });
 
   it("sends a visitor without a session to the login and remembers the page", async () => {
@@ -270,13 +353,18 @@ describe("your profile", () => {
 
     fill(editor.getByLabelText("Name"), "Alice Cooper");
     fill(editor.getByLabelText("Username"), "ALICE_2");
+    fill(editor.getByLabelText("Bio"), "I break caches");
     fireEvent.click(editor.getByRole("button", { name: "Save profile" }));
 
     expect(await screen.findByRole("heading", { level: 1, name: "Alice Cooper" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByText("@alice_2")).toBeInTheDocument();
     expect(screen.getByText("Profile saved")).toBeInTheDocument();
-    expect(updateProfile).toHaveBeenCalledWith({ displayName: "Alice Cooper", username: "ALICE_2" });
+    expect(updateProfile).toHaveBeenCalledWith({
+      displayName: "Alice Cooper",
+      username: "ALICE_2",
+      bio: "I break caches",
+    });
     await waitFor(() => expect(screen.getByRole("button", { name: "Edit profile" })).toHaveFocus());
   });
 

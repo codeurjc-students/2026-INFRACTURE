@@ -33,6 +33,7 @@ const adminUser: UserDTO = {
   id: 1,
   username: "infracture_admin",
   displayName: "Platform Admin",
+  bio: null,
   email: "admin@example.com",
   role: "ADMIN",
   active: true,
@@ -46,6 +47,7 @@ const ordinaryUser: UserDTO = {
   id: 2,
   username: "alice",
   displayName: "Alice",
+  bio: null,
   email: "alice@example.com",
   role: "USER",
 };

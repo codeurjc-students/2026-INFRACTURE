@@ -43,6 +43,9 @@ public class User {
     @Pattern(regexp = "[\\p{L}\\p{M} '’-]+", message = "Display name may contain only letters, spaces, hyphens and apostrophes")
     private String displayName;
 
+    @CodePointLength(max = 160, message = "Bio must contain at most 160 characters")
+    private String bio;
+
     @Enumerated(EnumType.STRING)
     private UserRole role;
 
@@ -161,6 +164,14 @@ public class User {
 
     public void setDisplayName(String displayName) {
         this.displayName = displayName;
+    }
+
+    public String getBio() {
+        return bio;
+    }
+
+    public void setBio(String bio) {
+        this.bio = bio;
     }
 
     public UserRole getRole() {

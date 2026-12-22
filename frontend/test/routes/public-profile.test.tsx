@@ -1,13 +1,15 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import {
   createMemoryRouter,
   Outlet,
   RouterProvider,
   useLoaderData,
 } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PublicProfileDTO } from "~/features/auth/model/PublicProfileDTO";
+import { getPublicActivity } from "~/features/profile/api/activity-service";
 import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
+import { getPublicGraph } from "~/features/scenario-canvas/api/graph-service";
 import PublicProfileRoute, {
   clientLoader,
   ErrorBoundary,
@@ -17,6 +19,7 @@ import type { PageDTO } from "~/shared/model/PageDTO";
 
 const getPublicProfileMock = vi.fn();
 const getPublicProjectsMock = vi.fn();
+const getPublicPinnedProjectsMock = vi.fn();
 
 vi.mock("~/features/auth/api/public-profile-service", () => ({
   getPublicProfile: (...args: unknown[]) => getPublicProfileMock(...args),
@@ -24,11 +27,17 @@ vi.mock("~/features/auth/api/public-profile-service", () => ({
 
 vi.mock("~/features/projects/api/project-service", () => ({
   getPublicProjects: (...args: unknown[]) => getPublicProjectsMock(...args),
+  getPublicPinnedProjects: (...args: unknown[]) =>
+    getPublicPinnedProjectsMock(...args),
 }));
+
+vi.mock("~/features/profile/api/activity-service");
+vi.mock("~/features/scenario-canvas/api/graph-service");
 
 const aliceProfile: PublicProfileDTO = {
   username: "alice",
   displayName: "Alice Author",
+  bio: "I break caches so you do not have to.",
   avatarUrl: "/api/v1/public/users/alice/avatar?v=123",
 };
 
@@ -102,9 +111,19 @@ function renderPublicProfile(path = "/users/alice") {
 }
 
 describe("PublicProfileRoute", () => {
+  beforeEach(() => {
+    getPublicPinnedProjectsMock.mockResolvedValue([]);
+    vi.mocked(getPublicActivity).mockResolvedValue({
+      from: "2025-12-22",
+      to: "2026-12-22",
+      days: [{ date: "2026-12-01", projects: 0, scenarios: 2, runs: 1 }],
+    });
+  });
+
   afterEach(() => {
     activeRouters.splice(0).forEach((router) => router.dispose());
     vi.clearAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("renders visible profile fields, real avatar, pagination and no private controls", async () => {
@@ -126,6 +145,18 @@ describe("PublicProfileRoute", () => {
       await screen.findByRole("heading", { level: 1, name: "Alice Author" }),
     ).toBeInTheDocument();
     expect(screen.getAllByText("@alice").length).toBeGreaterThan(0);
+    expect(
+      screen.getByText("I break caches so you do not have to."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("11").parentElement).toHaveTextContent(
+      "11 public projects",
+    );
+    expect(
+      screen.getByText("1 run and 2 new scenarios in the last year."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Pinned projects" }),
+    ).not.toBeInTheDocument();
 
     const avatarImg = document.querySelector("img");
     expect(avatarImg).not.toBeNull();
@@ -142,10 +173,59 @@ describe("PublicProfileRoute", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Showing 11 of 11");
   });
 
+  it("shows the design of each project, and says when it has none or it cannot be read", async () => {
+    getPublicProfileMock.mockResolvedValue(aliceProfile);
+    getPublicProjectsMock.mockResolvedValue(
+      pageOf([
+        { ...project(1, "Drawn lab"), coverScenarioId: 10 },
+        { ...project(2, "Lost lab"), coverScenarioId: 20 },
+        project(3, "Empty lab"),
+      ]),
+    );
+    vi.mocked(getPublicGraph).mockImplementation(async (projectId) => {
+      if (projectId === "2") throw new HttpError(500, "no");
+      return {
+        components: [
+          {
+            key: "api",
+            templateKey: "http-service",
+            name: "API",
+            type: "HTTP_SERVICE",
+            position: { x: 0, y: 0 },
+            parameters: {},
+          },
+        ],
+        connections: [],
+        workload: {
+          targetKey: "api",
+          profile: "CONSTANT_HTTP",
+          parameters: { requestsPerSecond: 20 },
+        },
+      } as never;
+    });
+    renderPublicProfile();
+
+    const drawn = await screen.findByRole("link", { name: /Drawn lab/ });
+    expect(drawn).toHaveAttribute("href", "/discover/1");
+    expect(await within(drawn).findByText("20 req/s")).toBeInTheDocument();
+    expect(drawn).not.toHaveTextContent("Alice Author");
+    // Pointing at a design sets its requests moving, unless the person asked for less motion.
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    fireEvent.focus(drawn);
+    fireEvent.pointerLeave(drawn);
+    expect(
+      await screen.findByText("This design could not be loaded"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Empty lab/ }),
+    ).toHaveTextContent("Nothing on the canvas yet");
+  });
+
   it("renders initials fallback when avatar is missing and empty state when no projects are published", async () => {
     getPublicProfileMock.mockResolvedValue({
       username: "bob",
       displayName: "Bob Builder",
+      bio: null,
       avatarUrl: null,
     });
     getPublicProjectsMock.mockResolvedValue(pageOf([]));
@@ -160,6 +240,90 @@ describe("PublicProfileRoute", () => {
     expect(
       screen.getByRole("heading", { name: "No public projects yet" }),
     ).toBeInTheDocument();
+  });
+
+  it("shows the pinned projects once when there is nothing else published", async () => {
+    getPublicProfileMock.mockResolvedValue(aliceProfile);
+    getPublicProjectsMock.mockResolvedValue(pageOf([project(1, "Only lab")]));
+    getPublicPinnedProjectsMock.mockResolvedValue([project(1, "Only lab")]);
+    renderPublicProfile();
+
+    expect(
+      await screen.findByRole("region", { name: "Pinned projects" }),
+    ).toHaveTextContent("Only lab");
+    expect(screen.getAllByRole("link", { name: /Only lab/ })).toHaveLength(1);
+    expect(
+      screen.queryByRole("region", { name: /(More|Published) projects/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("lists the other projects under the pinned ones without repeating them, on every page", async () => {
+    const labs = Array.from({ length: 12 }, (_, i) => project(i + 1, `Lab ${i + 1}.`));
+    getPublicProfileMock.mockResolvedValue(aliceProfile);
+    getPublicProjectsMock.mockImplementation(async ({ page }) =>
+      pageOf(labs.slice(page * 10, page * 10 + 10), 12, page),
+    );
+    getPublicPinnedProjectsMock.mockResolvedValue([labs[1], labs[10]]);
+    renderPublicProfile();
+
+    const more = within(
+      await screen.findByRole("region", { name: "More projects" }),
+    );
+    expect(more.getAllByRole("listitem")).toHaveLength(9);
+    expect(more.queryByText("Lab 2.")).not.toBeInTheDocument();
+    expect(more.getByRole("status")).toHaveTextContent("Showing 9 of 10");
+    expect(screen.getByText("12").parentElement).toHaveTextContent(
+      "12 public projects",
+    );
+
+    fireEvent.click(more.getByRole("button", { name: "More results" }));
+    expect(await more.findByText("Lab 12.")).toBeInTheDocument();
+    expect(more.queryByText("Lab 11.")).not.toBeInTheDocument();
+    expect(more.getByRole("status")).toHaveTextContent("Showing 10 of 10");
+  });
+
+  it("offers no more results when only pinned projects are left", async () => {
+    const labs = Array.from({ length: 11 }, (_, i) => project(i + 1, `Lab ${i + 1}.`));
+    getPublicProfileMock.mockResolvedValue(aliceProfile);
+    getPublicProjectsMock.mockResolvedValue(pageOf(labs.slice(0, 10), 11));
+    getPublicPinnedProjectsMock.mockResolvedValue([labs[10]]);
+    renderPublicProfile();
+
+    expect(await screen.findByText("Showing 10 of 10")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "More results" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("finds the pinned projects too when searching", async () => {
+    getPublicProfileMock.mockResolvedValue(aliceProfile);
+    getPublicProjectsMock.mockResolvedValue(pageOf([project(1, "Redis lab")]));
+    getPublicPinnedProjectsMock.mockResolvedValue([project(1, "Redis lab")]);
+    renderPublicProfile("/users/alice?q=redis");
+
+    expect(
+      await screen.findByRole("region", { name: "Published projects" }),
+    ).toHaveTextContent("Redis lab");
+  });
+
+  it("still opens without the activity or the pinned projects, and counts every project while searching", async () => {
+    getPublicProfileMock.mockResolvedValue(aliceProfile);
+    getPublicProjectsMock.mockImplementation(async ({ q }) =>
+      q
+        ? pageOf([project(1, "Redis lab")])
+        : pageOf([project(1, "Redis lab"), project(2, "Other lab")]),
+    );
+    getPublicPinnedProjectsMock.mockRejectedValue(new HttpError(500, "no"));
+    vi.mocked(getPublicActivity).mockRejectedValue(new HttpError(500, "no"));
+    renderPublicProfile("/users/alice?q=redis");
+
+    expect(await screen.findByText("Redis lab")).toBeInTheDocument();
+    expect(screen.getByText("2").parentElement).toHaveTextContent(
+      "2 public projects",
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "This activity could not be loaded",
+    );
   });
 
   it("shows filtered empty state and clear filters link when search has no matches", async () => {

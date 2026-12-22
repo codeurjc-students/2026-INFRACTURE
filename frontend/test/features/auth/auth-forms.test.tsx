@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { describe, expect, it } from "vitest";
@@ -19,5 +19,27 @@ describe("auth forms while submitting", () => {
 
     expect(screen.getByRole("button", { name: new RegExp(busy) })).toBeDisabled();
     expect(screen.queryByRole("button", { name: idle })).not.toBeInTheDocument();
+  });
+});
+
+describe("email confirmation state", () => {
+  it("does not mark the email field valid on sign in", () => {
+    renderInRouter(<LoginForm />);
+
+    const email = screen.getByLabelText("Email");
+    fireEvent.change(email, { target: { value: "alice@example.com" } });
+    fireEvent.blur(email);
+
+    expect(email.closest('[data-slot="field"]')).toHaveAttribute("data-state", "idle");
+  });
+
+  it("marks the email field valid on register", () => {
+    renderInRouter(<RegisterForm />);
+
+    const email = screen.getByLabelText("Email");
+    fireEvent.change(email, { target: { value: "alice@example.com" } });
+    fireEvent.blur(email);
+
+    expect(email.closest('[data-slot="field"]')).toHaveAttribute("data-state", "valid");
   });
 });

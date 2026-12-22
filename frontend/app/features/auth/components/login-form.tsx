@@ -18,7 +18,8 @@ const RULES = { email: checkEmail, password: checkSignInPassword };
 
 export default function LoginForm({ failure, pending = false }: LoginFormProps) {
   // Email and password are wrong together, so fixing either one clears both.
-  const check = useLiveCheck(RULES, failure, { confirm: ["email"], clearsTogether: true });
+  // Sign in never confirms the email as valid so it cannot look like an account lookup.
+  const check = useLiveCheck(RULES, failure, { confirm: [], clearsTogether: true });
 
   return (
     <Form method="post" noValidate {...check.form}>

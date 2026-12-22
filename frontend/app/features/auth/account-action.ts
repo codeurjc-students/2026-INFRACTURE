@@ -18,6 +18,7 @@ function saveAccount(form: FormData) {
       return updateProfile({
         displayName: form.has("displayName") ? field("displayName") : undefined,
         username: form.has("username") ? field("username") : undefined,
+        bio: form.has("bio") ? field("bio") : undefined,
       });
     case "avatar":
       return uploadAvatar(form.get("avatar") as Blob);

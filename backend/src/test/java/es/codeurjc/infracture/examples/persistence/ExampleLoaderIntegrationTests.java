@@ -165,7 +165,7 @@ class ExampleLoaderIntegrationTests {
         startWithExamples();
         User marta = userService.getUserByEmail("marta@example.com");
         userService.changePassword(marta.getId(), PASSWORD, "Another owner password 2026!");
-        userService.updateProfile(marta.getId(), "Marta Renamed", "marta_two");
+        userService.updateProfile(marta.getId(), "Marta Renamed", "marta_two", null);
         userService.changeEmail(marta.getId(), "marta.two@example.com", "Another owner password 2026!");
         avatarService.replace(marta.getId(), TestImages.png(200, 200));
         Long crud = projectId("CRUD API");
@@ -189,7 +189,7 @@ class ExampleLoaderIntegrationTests {
         Map<String, Object> before = everything();
         startWithExamples();
         User marta = userService.getUserByEmail("marta@example.com");
-        userService.updateProfile(marta.getId(), "Marta Renamed", "marta_two");
+        userService.updateProfile(marta.getId(), "Marta Renamed", "marta_two", null);
         projectService.createProject(marta.getEmail(), "Created as Marta", null);
 
         startRemovingExamples();
@@ -210,7 +210,7 @@ class ExampleLoaderIntegrationTests {
     void removeFindsTheExampleByIdAndKeepsARealAccountThatTookItsNameAndEmail() {
         startWithExamples();
         Long example = userService.getUserByEmail("marta@example.com").getId();
-        userService.updateProfile(example, "Marta Renamed", "marta_two");
+        userService.updateProfile(example, "Marta Renamed", "marta_two", null);
         userService.changeEmail(example, "marta.two@example.com", PASSWORD);
         Long real = userService.registerUser("marta", "Real Marta", "marta@example.com", "A real user password 2026!")
                 .getId();

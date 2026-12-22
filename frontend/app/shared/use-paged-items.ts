@@ -40,7 +40,10 @@ export function usePagedItems<T extends { id: number }>(
   return {
     items: items.content,
     total: items.page.totalElements,
-    hasMore: items.page.number + 1 < items.page.totalPages,
+    // The pages left may hold only items the list leaves out.
+    hasMore:
+      items.content.length < items.page.totalElements &&
+      items.page.number + 1 < items.page.totalPages,
     loading,
     error,
     loadMore,

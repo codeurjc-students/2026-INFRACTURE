@@ -2,6 +2,7 @@ export interface UserDTO {
   id: number;
   username: string;
   displayName: string;
+  bio: string | null;
   email: string;
   role: "USER" | "ADMIN";
   active: boolean;

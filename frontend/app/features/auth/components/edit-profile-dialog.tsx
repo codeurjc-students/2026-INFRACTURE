@@ -8,11 +8,12 @@ import {
 } from "~/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
+import { Textarea } from "~/components/ui/textarea";
 import type { UserDTO } from "../model/UserDTO";
 import AccountForm from "./account-form";
 import AvatarForm from "./avatar-form";
 
-// Photo, name and username: what other people see. A click outside never closes it, so nothing typed is
+// Photo, name, username and bio: what other people see. A click outside never closes it, so nothing typed is
 // lost by accident.
 export default function EditProfileDialog({
   user,
@@ -67,6 +68,20 @@ export default function EditProfileDialog({
                   defaultValue={user.displayName}
                   required
                 />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="account-bio">Bio</FieldLabel>
+                <Textarea
+                  id="account-bio"
+                  name="bio"
+                  maxLength={160}
+                  defaultValue={user.bio ?? ""}
+                  aria-describedby="account-bio-help"
+                />
+                <FieldDescription id="account-bio-help">
+                  Up to 160 characters. Anyone can read it on your public
+                  profile.
+                </FieldDescription>
               </Field>
               <Field>
                 <FieldLabel htmlFor="account-username">Username</FieldLabel>

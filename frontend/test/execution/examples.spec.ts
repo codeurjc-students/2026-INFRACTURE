@@ -58,6 +58,9 @@ test("browses the examples, keeps them and own data through two restarts and run
     });
   const example = (name: string) =>
     page.getByRole("heading", { name, exact: true });
+  const projects = page
+    .getByRole("list", { name: "Your projects" })
+    .getByRole("listitem");
 
   await test.step("A visitor pages through the public examples and opens a graph", async () => {
     await page.goto("/users/marta");
@@ -97,13 +100,13 @@ test("browses the examples, keeps them and own data through two restarts and run
     await signIn(page, `visitor.${suffix}@example.test`, PASSWORD);
     await page.goto("/projects");
     await expect(example("My own lab")).toBeVisible();
-    await expect(page.getByRole("main").getByRole("article")).toHaveCount(1);
+    await expect(projects).toHaveCount(1);
   });
 
   await test.step("Marta runs the example with the six component types and stops it", async () => {
     await signIn(page, "marta@example.com", EXAMPLES_PASSWORD);
     await page.goto("/projects");
-    await expect(page.getByRole("main").getByRole("article")).toHaveCount(11);
+    await expect(projects).toHaveCount(11);
     await shot("3-own-projects");
     await example("Complete platform").click();
     await example("Balanced task platform").click();

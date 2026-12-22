@@ -1,4 +1,11 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import {
   createMemoryRouter,
   Outlet,
@@ -17,6 +24,8 @@ import {
 import { getAllScenarios } from "~/features/projects/api/scenario-service";
 import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
 import type { ScenarioDTO } from "~/features/projects/model/ScenarioDTO";
+import { getGraph } from "~/features/scenario-canvas/api/graph-service";
+import type { ScenarioGraphDTO } from "~/features/scenario-canvas/model/ScenarioGraphDTO";
 import ProjectsRoute, { clientLoader, ErrorBoundary } from "~/routes/projects";
 import { HttpError } from "~/shared/api/api-fetch";
 import type { PageDTO } from "~/shared/model/PageDTO";
@@ -24,6 +33,7 @@ import type { PageDTO } from "~/shared/model/PageDTO";
 vi.mock("~/features/projects/api/project-service");
 vi.mock("~/features/projects/api/scenario-service");
 vi.mock("~/features/execution-history/api/execution-history-service");
+vi.mock("~/features/scenario-canvas/api/graph-service");
 
 function project(id: number, fields: Partial<ProjectDTO> = {}): ProjectDTO {
   return {
@@ -112,12 +122,22 @@ function renderProjects(projectAction = vi.fn()) {
   return projectAction;
 }
 
-const stack = (name: string) => screen.findByRole("article", { name });
+const row = async (name: string) =>
+  (await screen.findByRole("link", { name })).closest("li")!;
+
+const design = (components: number) =>
+  ({
+    components: Array.from({ length: components }, () => ({})),
+  }) as unknown as ScenarioGraphDTO;
+
+const drawn = (selector: string) =>
+  document.querySelectorAll(`.project-city ${selector}`).length;
 
 beforeEach(() => {
   vi.mocked(getProjectDeletions).mockResolvedValue([]);
   vi.mocked(getAllScenarios).mockResolvedValue([]);
   vi.mocked(getExecutionHistory).mockResolvedValue(runs());
+  vi.mocked(getGraph).mockResolvedValue(design(1));
 });
 
 afterEach(() => {
@@ -136,7 +156,7 @@ describe("projects route", () => {
     );
     renderProjects();
 
-    const first = await stack("Project 12");
+    const first = await row("Project 12");
     expect(
       screen.getByRole("heading", { level: 1, name: "Projects" }),
     ).toBeInTheDocument();
@@ -145,7 +165,7 @@ describe("projects route", () => {
     ).toHaveAttribute("href", "/projects/12");
     expect(first).toHaveTextContent("2 scenarios");
     expect(first).toHaveTextContent("Public");
-    const second = await stack("Project 11");
+    const second = await row("Project 11");
     expect(second).toHaveTextContent("No scenarios yet");
     expect(second).not.toHaveTextContent("Public");
     expect(screen.getByRole("link", { name: "New project" })).toHaveAttribute(
@@ -155,62 +175,106 @@ describe("projects route", () => {
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
   });
 
-  it("links straight to the three scenarios used last, by change or by run", async () => {
-    vi.mocked(getAllProjects).mockResolvedValue([project(12)]);
-    vi.mocked(getAllScenarios).mockResolvedValue([
-      scenario(1, "Oldest", 10),
-      scenario(2, "Just run", 11),
-      scenario(3, "Edited", 19),
-      scenario(4, "Edited before", 18),
+  it("puts the project used last first, by change or by run, without its result", async () => {
+    vi.mocked(getAllProjects).mockResolvedValue([
+      project(12, { updatedAt: "2026-10-15T10:00:00Z" }),
+      project(11, { updatedAt: "2026-10-16T10:00:00Z" }),
+      project(10, { updatedAt: "2026-10-17T10:00:00Z" }),
     ]);
+    vi.mocked(getAllScenarios).mockImplementation(async (id) =>
+      id === "12"
+        ? [scenario(1, "Just run", 11)]
+        : id === "11"
+          ? [scenario(2, "Edited", 19)]
+          : [],
+    );
     vi.mocked(getExecutionHistory).mockResolvedValue(
-      runs({ scenarioId: 2, outcome: "FAILED" }),
+      runs({ scenarioId: 1, outcome: "FAILED" }),
     );
     renderProjects();
 
-    const links = within(await stack("Project 12")).getAllByRole("link");
-
-    expect(links.map((link) => link.getAttribute("href"))).toEqual([
-      "/projects/12",
-      "/projects/12/scenarios/2",
-      "/projects/12/scenarios/3",
-      "/projects/12/scenarios/4",
-    ]);
-    expect(links[1]).toHaveTextContent("Just runFailed");
+    const first = await row("Project 12");
+    expect(
+      screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent),
+    ).toEqual(["Project 12", "Project 11", "Project 10"]);
+    expect(first.querySelector("time")).toHaveAttribute(
+      "datetime",
+      "2026-10-21T10:00:00Z",
+    );
+    expect(first).not.toHaveTextContent("Failed");
   });
 
-  it("does not mention the last run when it went well", async () => {
-    vi.mocked(getAllProjects).mockResolvedValue([project(12)]);
-    vi.mocked(getAllScenarios).mockResolvedValue([scenario(1, "Cold cache")]);
+  it("draws one block at a time, with a building per scenario, red after a failed run", async () => {
+    vi.mocked(getAllProjects).mockResolvedValue([
+      project(12, { description: "Two designs" }),
+      project(11, {
+        description: "Many designs",
+        updatedAt: "2026-10-19T10:00:00Z",
+      }),
+    ]);
+    vi.mocked(getAllScenarios).mockImplementation(async (id) =>
+      id === "12"
+        ? [scenario(1, "Loaded"), scenario(2, "Empty"), scenario(3, "Lost")]
+        : Array.from({ length: 20 }, (_, i) =>
+            scenario(100 + i, `Variant ${i}`, 10),
+          ),
+    );
+    vi.mocked(getGraph).mockImplementation(async (_, id) => {
+      if (id === "3") throw new HttpError(500, "no");
+      return id === "2" ? design(0) : design(3);
+    });
     vi.mocked(getExecutionHistory).mockResolvedValue(
-      runs({ scenarioId: 1 }, { scenarioId: 1, outcome: "FAILED" }),
+      runs({ scenarioId: 1, outcome: "FAILED" }, { scenarioId: 2 }),
     );
     renderProjects();
 
-    expect(await stack("Project 12")).not.toHaveTextContent("Failed");
+    await row("Project 12");
+    expect(drawn("g")).toBe(3);
+    expect(drawn(".failed")).toBe(1);
+    expect(
+      screen.getByText("The last run of Loaded failed"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Two designs")).toBeInTheDocument();
+    expect(getGraph).toHaveBeenCalledTimes(3);
+
+    // The arrows go through the list, and the block follows.
+    const first = screen.getByRole("link", { name: "Project 12" });
+    act(() => first.focus());
+    fireEvent.keyDown(first, { key: "ArrowDown" });
+    expect(screen.getByRole("link", { name: "Project 11" })).toHaveFocus();
+    expect(await screen.findByText("Many designs")).toBeInTheDocument();
+    await waitFor(() => expect(drawn("g")).toBe(16));
+    expect(document.querySelector(".project-block")).toHaveAttribute(
+      "href",
+      "/projects/11",
+    );
+
+    // Going back does not read the designs again.
+    const calls = vi.mocked(getGraph).mock.calls.length;
+    fireEvent.pointerEnter(await row("Project 12"));
+    expect(await screen.findByText("Two designs")).toBeInTheDocument();
+    expect(getGraph).toHaveBeenCalledTimes(calls);
   });
 
-  it("finds a project by the name of one of its scenarios", async () => {
+  it("finds a project by the name of one of its scenarios and says which one", async () => {
     vi.mocked(getAllProjects).mockResolvedValue(
       [7, 6, 5, 4, 3, 2, 1].map((id) => project(id)),
     );
     vi.mocked(getAllScenarios).mockImplementation(async (id) =>
-      id === "3"
-        ? [scenario(30, "Plain"), scenario(31, "Cache in front", 11)]
-        : [],
+      id === "3" ? [scenario(30, "Plain"), scenario(31, "Cache in front")] : [],
     );
     renderProjects();
 
     fireEvent.change(await screen.findByRole("searchbox"), {
-      target: { value: "cache" },
+      target: { value: " cache " },
     });
 
-    const found = screen.getAllByRole("article");
+    const found = within(
+      screen.getByRole("list", { name: "Your projects" }),
+    ).getAllByRole("listitem");
     expect(found).toHaveLength(1);
-    expect(found[0]).toHaveAttribute("data-open", "true");
-    expect(within(found[0]).getAllByRole("link")[1]).toHaveTextContent(
-      "Cache in front",
-    );
+    expect(found[0]).toHaveTextContent("Project 3");
+    expect(found[0]).toHaveTextContent("Cache in front");
 
     fireEvent.change(screen.getByRole("searchbox"), {
       target: { value: "nothing like this" },
@@ -220,13 +284,30 @@ describe("projects route", () => {
     ).toBeInTheDocument();
   });
 
+  it("animates the title of the last project opened only", async () => {
+    vi.mocked(getAllProjects).mockResolvedValue([project(1), project(2)]);
+    renderProjects();
+    const titles = async () =>
+      (await screen.findAllByRole("heading", { level: 2 }))
+        .filter(({ style }) => style.viewTransitionName)
+        .map(({ textContent }) => textContent);
+
+    // A click for a new tab leaves the list in place.
+    for (const name of ["Project 1", "Project 2"]) {
+      fireEvent.click(await screen.findByRole("link", { name }), {
+        metaKey: true,
+      });
+      expect(await titles()).toEqual([name]);
+    }
+  });
+
   it("renames a project from the list", async () => {
     vi.mocked(getAllProjects)
       .mockResolvedValueOnce([project(12)])
       .mockResolvedValue([project(12, { name: "Cache drill" })]);
     const action = renderProjects(vi.fn().mockResolvedValue({ saved: true }));
 
-    await stack("Project 12");
+    await row("Project 12");
     fireEvent.click(
       screen.getByRole("button", { name: "More options for Project 12" }),
     );
@@ -239,7 +320,7 @@ describe("projects route", () => {
       within(dialog).getByRole("button", { name: "Save changes" }),
     );
 
-    expect(await stack("Cache drill")).toBeInTheDocument();
+    expect(await row("Cache drill")).toBeInTheDocument();
     expect(action).toHaveBeenCalledWith({
       name: "Cache drill",
       description: "",
@@ -256,8 +337,8 @@ describe("projects route", () => {
     });
     renderProjects();
 
-    expect(await stack("Project 12")).toHaveTextContent("1 scenario");
-    expect(await stack("Project 11")).toHaveTextContent("No scenarios yet");
+    expect(await row("Project 12")).toHaveTextContent("1 scenario");
+    expect(await row("Project 11")).toHaveTextContent("No scenarios yet");
   });
 
   it("shows the projects that are still being deleted", async () => {
@@ -295,6 +376,6 @@ describe("projects route", () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
 
-    expect(await stack("Project 1")).toBeInTheDocument();
+    expect(await row("Project 1")).toBeInTheDocument();
   });
 });

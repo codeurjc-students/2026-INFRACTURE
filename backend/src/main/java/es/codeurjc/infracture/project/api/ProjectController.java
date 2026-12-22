@@ -93,6 +93,17 @@ public class ProjectController {
         return deletionService.getPendingProjects(principal.getName()).stream().map(mapper::toDTO).toList();
     }
 
+    @GetMapping("/pinned")
+    public List<ProjectDTO> getPinnedProjects(@AuthenticationPrincipal AuthenticatedUser user) {
+        return service.getPinnedProjects(user.getId()).stream().map(mapper::toDTO).toList();
+    }
+
+    @PutMapping("/pinned")
+    public List<ProjectDTO> pinProjects(@RequestBody PinProjectsDTO pinned,
+            @AuthenticationPrincipal AuthenticatedUser user) {
+        return service.pinProjects(user.getId(), pinned.projectIds()).stream().map(mapper::toDTO).toList();
+    }
+
     @PutMapping("/{id}/visibility")
     public ProjectDTO changeVisibility(
             @PathVariable Long id,

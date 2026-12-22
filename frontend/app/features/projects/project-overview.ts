@@ -22,6 +22,7 @@ export interface ProjectOverview {
   project: ProjectDTO;
   // The last one used comes first.
   scenarios: ScenarioOverview[];
+  lastUsed: string;
 }
 
 // What could not be loaded is null: the rest of the row is still useful.
@@ -42,10 +43,6 @@ function lastUsed({ scenario, runs }: ScenarioOverview) {
   return run > scenario.updatedAt ? run : scenario.updatedAt;
 }
 
-export function byLastUse<T extends ScenarioOverview>(scenarios: T[]) {
-  return [...scenarios].sort((a, b) => lastUsed(b).localeCompare(lastUsed(a)));
-}
-
 // A project deleted while the list loads has no scenarios to show.
 async function scenariosOf(project: ProjectDTO) {
   try {
@@ -56,28 +53,33 @@ async function scenariosOf(project: ProjectDTO) {
   }
 }
 
-export async function loadProjectOverviews(
-  load: () => Promise<ProjectDTO[]> = getAllProjects,
-): Promise<ProjectOverview[]> {
+// The last project used comes first.
+export async function loadProjectOverviews(): Promise<ProjectOverview[]> {
   const [projects, runs] = await Promise.all([
-    load(),
+    getAllProjects(),
     // The list works without the results of the last runs.
     getExecutionHistory({}, 0, MAX_PAGE_SIZE).then(
       ({ content }) => content,
       () => [],
     ),
   ]);
-  return Promise.all(
-    projects.map(async (project) => ({
-      project,
-      scenarios: byLastUse(
-        (await scenariosOf(project)).map((scenario) => ({
+  const overviews = await Promise.all(
+    projects.map(async (project) => {
+      const scenarios = (await scenariosOf(project))
+        .map((scenario) => ({
           scenario,
           runs: runs.filter((run) => run.scenarioId === scenario.id),
-        })),
-      ),
-    })),
+        }))
+        .sort((a, b) => lastUsed(b).localeCompare(lastUsed(a)));
+      const used = scenarios.length > 0 ? lastUsed(scenarios[0]) : "";
+      return {
+        project,
+        scenarios,
+        lastUsed: used > project.updatedAt ? used : project.updatedAt,
+      };
+    }),
   );
+  return overviews.sort((a, b) => b.lastUsed.localeCompare(a.lastUsed));
 }
 
 // Oldest first, so each scenario can be compared with the one it came after.

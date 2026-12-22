@@ -51,6 +51,10 @@ public class Project {
     @Column(name = "cover_image_key", length = 255)
     private String coverImageKey;
 
+    // Written only by the query that replaces the pinned projects, so saving a project never moves them.
+    @Column(name = "pinned_position", insertable = false, updatable = false)
+    private Integer pinnedPosition;
+
     @Column(name = "deletion_requested_at")
     private Instant deletionRequestedAt;
 

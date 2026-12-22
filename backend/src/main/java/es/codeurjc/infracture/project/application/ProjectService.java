@@ -18,6 +18,7 @@ import jakarta.validation.Validator;
 import java.time.Clock;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -28,6 +29,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ProjectService {
+
+    private static final int MAX_PINNED = 3;
 
     private final ProjectRepository projectRepository;
     private final UserService userService;
@@ -80,10 +83,42 @@ public class ProjectService {
         Project project = lockOwnProject(ownerEmail, id);
         switch (visibility) {
             case PUBLIC -> project.publish(clock.instant());
-            case PRIVATE -> project.makePrivate();
+            case PRIVATE -> {
+                project.makePrivate();
+                projectRepository.unpin(id);
+            }
         }
         project.getOwner().getUsername();
         return projectRepository.saveAndFlush(project);
+    }
+
+    public List<Project> getPinnedProjects(Long ownerId) {
+        return projectRepository.findPinned(ownerId);
+    }
+
+    public List<Project> getPublicPinnedProjects(String username) {
+        return getPinnedProjects(userService.getActivePublicUser(username).getId());
+    }
+
+    // Only public projects are pinned: a place on the profile is there for others to see.
+    // Replaces them all, in the given order. The lock on the owner makes two replacements run one at a time.
+    @Transactional
+    public List<Project> pinProjects(Long ownerId, List<Long> ids) {
+        if (ids == null || ids.stream().anyMatch(Objects::isNull) || Set.copyOf(ids).size() != ids.size()) {
+            throw new InvalidDataException("Pinned projects must be a list of different projects");
+        }
+        if (ids.size() > MAX_PINNED) {
+            throw new InvalidDataException("At most " + MAX_PINNED + " projects can be pinned");
+        }
+        userService.requireActiveLockedUser(ownerId);
+        if (projectRepository.countOwnPublic(ids, ownerId) != ids.size()) {
+            throw new NotFoundException("Public project not found");
+        }
+        projectRepository.unpinAll(ownerId);
+        for (int i = 0; i < ids.size(); i++) {
+            projectRepository.pin(ids.get(i), i + 1);
+        }
+        return projectRepository.findPinned(ownerId);
     }
 
     Project lockOwnProject(String ownerEmail, Long id) {
@@ -134,6 +169,7 @@ public class ProjectService {
         Project project = projectRepository.findWithLockByIdAndDeletionRequestedAtIsNull(id)
                 .orElseThrow(() -> new NotFoundException("Project not found"));
         project.makePrivate();
+        projectRepository.unpin(id);
         project.getOwner().getUsername();
         return projectRepository.saveAndFlush(project);
     }

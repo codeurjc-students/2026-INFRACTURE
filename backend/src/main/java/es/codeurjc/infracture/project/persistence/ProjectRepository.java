@@ -37,6 +37,38 @@ public interface ProjectRepository extends JpaRepository<Project, Long>, JpaSpec
     @Query("SELECT p FROM Project p WHERE p.id = :id AND p.owner.id = :ownerId AND p.deletionRequestedAt IS NULL")
     Optional<Project> findByIdAndOwnerId(@Param("id") Long id, @Param("ownerId") Long ownerId);
 
+    @EntityGraph(attributePaths = "owner")
+    @Query("""
+            SELECT p FROM Project p
+            WHERE p.owner.id = :ownerId AND p.pinnedPosition IS NOT NULL
+                AND p.visibility = es.codeurjc.infracture.project.domain.ProjectVisibility.PUBLIC
+                AND p.deletionRequestedAt IS NULL
+            ORDER BY p.pinnedPosition
+            """)
+    List<Project> findPinned(@Param("ownerId") Long ownerId);
+
+    @Query("""
+            SELECT COUNT(p) FROM Project p
+            WHERE p.id IN :ids AND p.owner.id = :ownerId
+                AND p.visibility = es.codeurjc.infracture.project.domain.ProjectVisibility.PUBLIC
+                AND p.deletionRequestedAt IS NULL
+            """)
+    long countOwnPublic(@Param("ids") Collection<Long> ids, @Param("ownerId") Long ownerId);
+
+    // It also frees the place of a project that is being deleted. Pinning is not a change of the project, so
+    // these three leave its updated_at alone.
+    @Modifying
+    @Query("UPDATE Project p SET p.pinnedPosition = NULL WHERE p.owner.id = :ownerId AND p.pinnedPosition IS NOT NULL")
+    void unpinAll(@Param("ownerId") Long ownerId);
+
+    @Modifying
+    @Query("UPDATE Project p SET p.pinnedPosition = NULL WHERE p.id = :id")
+    void unpin(@Param("id") Long id);
+
+    @Modifying
+    @Query("UPDATE Project p SET p.pinnedPosition = :position WHERE p.id = :id")
+    void pin(@Param("id") Long id, @Param("position") int position);
+
     // Project mutations lock only the projects row (no owner join, so PostgreSQL never locks users).
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM Project p WHERE p.id = :id AND p.owner.id = :ownerId AND p.deletionRequestedAt IS NULL")

@@ -4,10 +4,12 @@ import {
   changeProjectVisibility,
   createProject,
   getAllProjects,
+  getPinnedProjects,
   getProject,
-  getProjects,
+  getPublicPinnedProjects,
   getPublicProject,
   getPublicProjects,
+  pinProjects,
   selectProjectCoverScenario,
   updateProject,
 } from "~/features/projects/api/project-service";
@@ -70,23 +72,6 @@ describe("project service", () => {
 
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(requestOf(fetch).path).toBe("/api/v1/projects?page=0&size=100");
-  });
-
-  it("reads the requested page of own projects", async () => {
-    const page = {
-      content: [project],
-      page: { size: 10, totalElements: 11, totalPages: 2, number: 1 },
-    };
-    const fetch = vi.fn().mockResolvedValue(Response.json(page));
-    vi.stubGlobal("fetch", fetch);
-
-    await expect(getProjects(1)).resolves.toEqual(page);
-
-    expect(requestOf(fetch)).toEqual({
-      path: "/api/v1/projects?page=1",
-      method: "GET",
-      body: undefined,
-    });
   });
 
   it("reads one project by its id", async () => {
@@ -221,5 +206,22 @@ describe("project service", () => {
     await expect(getProject("99")).rejects.toEqual(
       new HttpError(404, "Project not found"),
     );
+  });
+
+  it("reads and replaces the pinned projects", async () => {
+    const fetch = vi
+      .fn()
+      .mockImplementation(async () => Response.json([project]));
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(getPinnedProjects()).resolves.toEqual([project]);
+    await expect(pinProjects([7, 3])).resolves.toEqual([project]);
+    await getPublicPinnedProjects("alice");
+
+    expect(fetch.mock.calls.map(([path, init]) => [path, init?.method, init?.body])).toEqual([
+      ["/api/v1/projects/pinned", undefined, undefined],
+      ["/api/v1/projects/pinned", "PUT", '{"projectIds":[7,3]}'],
+      ["/api/v1/public/users/alice/pinned-projects", undefined, undefined],
+    ]);
   });
 });

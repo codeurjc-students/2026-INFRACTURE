@@ -154,7 +154,7 @@ class UserServiceTests {
     void updatesNormalizedProfileWithoutTouchingTheSessions() {
         User account = storedAccount();
 
-        service.updateProfile(7L, "  Alice Cooper ", " ALICE_2 ");
+        service.updateProfile(7L, "  Alice Cooper ", " ALICE_2 ", null);
 
         assertThat(account.getDisplayName()).isEqualTo("Alice Cooper");
         assertThat(account.getUsername()).isEqualTo("alice_2");
@@ -166,17 +166,34 @@ class UserServiceTests {
     void keepsTheProfileFieldThatIsNotSent() {
         User account = storedAccount();
 
-        service.updateProfile(7L, null, "alice_2");
+        service.updateProfile(7L, null, "alice_2", null);
 
         assertThat(account.getDisplayName()).isEqualTo("Alice");
         assertThat(account.getUsername()).isEqualTo("alice_2");
     }
 
     @Test
+    void writesKeepsAndClearsTheBio() {
+        User account = storedAccount();
+
+        service.updateProfile(7L, null, null, "  I break caches ");
+        assertThat(account.getBio()).isEqualTo("I break caches");
+        service.updateProfile(7L, "Alice", null, null);
+        assertThat(account.getBio()).isEqualTo("I break caches");
+        service.updateProfile(7L, null, null, "  ");
+        assertThat(account.getBio()).isNull();
+
+        // An emoji is one character, although it takes two in Java.
+        service.updateProfile(7L, null, null, "🔥".repeat(160));
+        assertThatThrownBy(() -> service.updateProfile(7L, null, null, "🔥".repeat(161)))
+                .isInstanceOf(ConstraintViolationException.class).hasMessageContaining("160 characters");
+    }
+
+    @Test
     void rejectsAnInvalidProfileWithoutSavingIt() {
         storedAccount();
 
-        assertThatThrownBy(() -> service.updateProfile(7L, "Alice", "no spaces allowed"))
+        assertThatThrownBy(() -> service.updateProfile(7L, "Alice", "no spaces allowed", null))
                 .isInstanceOf(ConstraintViolationException.class);
 
         verify(repository, never()).saveAndFlush(any());
@@ -187,7 +204,7 @@ class UserServiceTests {
         storedAccount();
         when(repository.saveAndFlush(any())).thenThrow(uniqueIndexFailure("uk_users_username_normalized"));
 
-        assertThatThrownBy(() -> service.updateProfile(7L, null, "BOB"))
+        assertThatThrownBy(() -> service.updateProfile(7L, null, "BOB", null))
                 .isInstanceOf(UserAlreadyExistsException.class).hasMessage("Username is already in use");
     }
 
@@ -197,7 +214,7 @@ class UserServiceTests {
         DataIntegrityViolationException failure = uniqueIndexFailure("another_constraint");
         when(repository.saveAndFlush(any())).thenThrow(failure);
 
-        assertThatThrownBy(() -> service.updateProfile(7L, null, "bob")).isSameAs(failure);
+        assertThatThrownBy(() -> service.updateProfile(7L, null, "bob", null)).isSameAs(failure);
     }
 
     private static DataIntegrityViolationException uniqueIndexFailure(String index) {
@@ -378,7 +395,7 @@ class UserServiceTests {
         User account = storedAccount();
         account.deactivate();
 
-        User updated = service.updateProfile(7L, "Moderated Inactive", null);
+        User updated = service.updateProfile(7L, "Moderated Inactive", null, null);
 
         assertThat(updated.getDisplayName()).isEqualTo("Moderated Inactive");
         assertThat(updated.isActive()).isFalse();
