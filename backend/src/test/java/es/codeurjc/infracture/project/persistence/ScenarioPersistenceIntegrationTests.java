@@ -340,6 +340,22 @@ class ScenarioPersistenceIntegrationTests {
     }
 
     @Test
+    void keepsWhereTheLoadStandsAndRejectsHalfAPositionInTheDatabase() {
+        UUID orders = UUID.randomUUID();
+        Workload moved = new Workload(orders, "CONSTANT_HTTP", Map.of("requestsPerSecond", 10), 42, -320.5, 640.0);
+        Scenario scenario = repository.saveAndFlush(new Scenario(cacheLab, "Cold cache", null));
+        scenario.replaceGraph(1, List.of(http(orders)), List.of(), moved, catalogue());
+        repository.saveAndFlush(scenario);
+        entityManager.clear();
+
+        assertThat(repository.findById(scenario.getId()).orElseThrow().getWorkload()).hasValue(moved);
+        assertThatThrownBy(() -> entityManager.createNativeQuery("UPDATE scenario_workload SET position_y = NULL")
+                .executeUpdate())
+                .isInstanceOf(PersistenceException.class)
+                .hasMessageContaining("ck_scenario_workload_position");
+    }
+
+    @Test
     void keepsTheLoadSettingsWithoutTargetWhenTheTargetIsDeletedInTheDatabase() {
         UUID orders = UUID.randomUUID();
         Scenario scenario = repository.saveAndFlush(new Scenario(cacheLab, "Cold cache", null));

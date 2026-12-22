@@ -45,7 +45,7 @@ class ProjectCoverRendererTests {
                         new CoverEdge(api, "queue", queue),
                         new CoverEdge(worker, "consumes", queue),
                         new CoverEdge(api, "loop", api)),
-                new CoverLoad(api, 25));
+                new CoverLoad(api, 25, null, null));
         Graph single = new Graph(
                 List.of(new CoverNode(api, ComponentType.HTTP_SERVICE, "solo-api", 0, 0)),
                 List.of(),
@@ -114,7 +114,7 @@ class ProjectCoverRendererTests {
             }
         }
 
-        byte[] svgBytes = renderer.render(new Graph(nodes, edges, new CoverLoad(nodes.get(0).key(), null)));
+        byte[] svgBytes = renderer.render(new Graph(nodes, edges, new CoverLoad(nodes.get(0).key(), null, null, null)));
 
         assertThat(svgBytes.length).isPositive().isLessThanOrEqualTo(ProjectCoverRenderer.MAX_BYTES);
     }
@@ -128,7 +128,7 @@ class ProjectCoverRendererTests {
                         new CoverNode(left, ComponentType.HTTP_SERVICE, "west", -50_000, -25_000),
                         new CoverNode(right, ComponentType.POSTGRESQL, "east", 50_000, 25_000)),
                 List.of(new CoverEdge(left, "database", right)),
-                new CoverLoad(left, 5))), StandardCharsets.UTF_8);
+                new CoverLoad(left, 5, null, null))), StandardCharsets.UTF_8);
 
         Matcher transform = Pattern.compile("translate\\(([0-9.-]+),([0-9.-]+)\\) scale\\(([0-9.-]+)\\)").matcher(svg);
         assertThat(transform.find()).isTrue();
@@ -142,6 +142,36 @@ class ProjectCoverRendererTests {
         assertThat(ox + (50_000 + 224) * scale).isLessThanOrEqualTo(ProjectCoverRenderer.WIDTH);
         assertThat(oy + (-25_000) * scale).isGreaterThanOrEqualTo(0.0);
         assertThat(oy + (25_000 + 154) * scale).isLessThanOrEqualTo(ProjectCoverRenderer.HEIGHT);
+    }
+
+    @Test
+    void drawsAMovedLoadWhereItStandsWithItsWireToTheTarget() {
+        UUID api = UUID.randomUUID();
+        List<CoverNode> nodes = List.of(new CoverNode(api, ComponentType.HTTP_SERVICE, "orders-api", 0, 0));
+
+        String beside = new String(renderer.render(new Graph(nodes, List.of(),
+                new CoverLoad(api, 5, null, null))), StandardCharsets.UTF_8);
+        String moved = new String(renderer.render(new Graph(nodes, List.of(),
+                new CoverLoad(api, 5, 40.0, 600.0))), StandardCharsets.UTF_8);
+
+        // 121.5 is the drawing's own space at the cover's scale: half its 180 px at 1.35.
+        assertThat(beside).contains("<use href=\"#LOAD\" transform=\"translate(-289.50,");
+        assertThat(moved).contains("<use href=\"#LOAD\" transform=\"translate(30.50,");
+        double[] wire = numbers(moved, "<path class=\"wire load\" d=\"M([0-9.-]+) ([0-9.-]+)C");
+        assertThat(wire[1]).isEqualTo(675.0);
+
+        double[] frame = numbers(moved, "translate\\(([0-9.-]+),([0-9.-]+)\\) scale\\(([0-9.-]+)\\)");
+        assertThat(frame[1] + (600 + 154) * frame[2]).isLessThanOrEqualTo(ProjectCoverRenderer.HEIGHT);
+    }
+
+    private static double[] numbers(String svg, String pattern) {
+        Matcher matcher = Pattern.compile(pattern).matcher(svg);
+        assertThat(matcher.find()).isTrue();
+        double[] values = new double[matcher.groupCount()];
+        for (int index = 0; index < values.length; index++) {
+            values[index] = Double.parseDouble(matcher.group(index + 1));
+        }
+        return values;
     }
 
     @Test

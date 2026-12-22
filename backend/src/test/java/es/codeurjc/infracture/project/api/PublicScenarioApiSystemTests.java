@@ -121,7 +121,8 @@ class PublicScenarioApiSystemTests {
                               "datasetSize": 20,
                               "apiSecret": 77
                             },
-                            "seed": 42
+                            "seed": 42,
+                            "position": {"x": -160, "y": 300}
                           }
                         }
                         """.formatted(apiKey, cacheKey, dbKey, apiKey, cacheKey, apiKey, dbKey, apiKey))
@@ -183,6 +184,8 @@ class PublicScenarioApiSystemTests {
                 .body("workload.parameters.datasetSize", equalTo(20))
                 .body("workload.parameters", not(hasKey("apiSecret")))
                 .body("workload.seed", equalTo(42))
+                .body("workload.position.x", equalTo(-160.0f))
+                .body("workload.position.y", equalTo(300.0f))
                 .body("$", not(hasKey("executions")))
                 .body("$", not(hasKey("history")))
                 .body("$", not(hasKey("email")));

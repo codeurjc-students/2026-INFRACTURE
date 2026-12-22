@@ -63,7 +63,8 @@ public class PublicGraphProjector {
         Map<String, Integer> parameters = recognizedContract
                 .map(contract -> filterRecognizedParameters(contract.parameters(), workload.parameters()))
                 .orElse(Map.of());
-        return new Workload(workload.targetKey(), profile, parameters, workload.seed());
+        return new Workload(workload.targetKey(), profile, parameters, workload.seed(),
+                workload.positionX(), workload.positionY());
     }
 
     private static Map<String, Integer> filterRecognizedParameters(

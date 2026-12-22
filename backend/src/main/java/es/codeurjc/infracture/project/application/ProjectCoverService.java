@@ -192,7 +192,8 @@ public class ProjectCoverService implements SmartInitializingSingleton {
                 .map(connection -> new CoverEdge(connection.sourceKey(), connection.port(), connection.targetKey()))
                 .toList();
         CoverLoad load = scenario.getWorkload()
-                .map(workload -> new CoverLoad(workload.targetKey(), workload.parameters().get("requestsPerSecond")))
+                .map(workload -> new CoverLoad(workload.targetKey(), workload.parameters().get("requestsPerSecond"),
+                        workload.positionX(), workload.positionY()))
                 .orElse(null);
         return new CoverSnapshot(projectId, scenario.getId(), scenario.getRevision(),
                 new Graph(nodes, edges, load));
