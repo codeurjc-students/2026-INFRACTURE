@@ -1,0 +1,218 @@
+/* An error that takes the whole page: a room at night that fills the window, and the way out at its foot. */
+.error-page {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+  overflow: clip;
+  background: #0a0a13;
+
+  .error-scene {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    container-type: size;
+  }
+  .error-foot {
+    pointer-events: none;
+    background: linear-gradient(transparent, #0a0a13d9 55%);
+    > div > * {
+      pointer-events: auto;
+    }
+  }
+}
+
+/* A key of the old keyboard: the element is its side, and the face goes down into it. */
+.exit-key {
+  --face: linear-gradient(#f4f0e8, #dcd6ca);
+  --edge: #fffdf8;
+  --side: #8f897e;
+  --legend: #1a1a23;
+  display: inline-block;
+  margin-top: 6px;
+  border-radius: 9px;
+  background: var(--side);
+  box-shadow: 0 10px 24px #0006;
+  outline: none;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+
+  .exit-face {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    min-height: 52px;
+    padding: 0 18px 0 20px;
+    border-radius: 8px;
+    font-size: 16px;
+    line-height: 24px;
+    font-weight: 620;
+    color: var(--legend);
+    background: var(--face);
+    box-shadow: inset 0 1px var(--edge);
+    transform: translateY(-6px);
+    transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  svg {
+    width: 18px;
+    height: 18px;
+    opacity: 0.65;
+  }
+  &:active .exit-face {
+    transform: translateY(-1px);
+    transition-duration: 60ms;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 9px;
+  }
+  &:disabled {
+    cursor: default;
+  }
+  /* It stays down while it works. */
+  &:disabled .exit-face {
+    transform: translateY(-1px);
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .exit-key:enabled:hover .exit-face,
+  .exit-key:any-link:hover .exit-face {
+    transform: translateY(-4px);
+  }
+  .exit-key:hover:active .exit-face {
+    transform: translateY(-1px);
+  }
+}
+/* With the light off, the key glows like the screen. */
+.error-page:has(.night-shift[data-lit="false"]) .exit-key {
+  --face: linear-gradient(#2c1721, #1d1019);
+  --edge: #ff7a4559;
+  --side: #0d070c;
+  --legend: #ffb38a;
+  box-shadow: 0 0 34px #e0175740;
+}
+
+.night-shift {
+  position: absolute;
+  left: 50%;
+  top: 35%;
+  width: max(100cqw, 160cqh);
+  aspect-ratio: 1.6;
+  translate: -50% -35%;
+
+  img,
+  svg,
+  .dust {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+  }
+  .lit,
+  .dust {
+    opacity: 0;
+    transition: opacity 90ms ease-out;
+    will-change: opacity;
+  }
+  .screen {
+    pointer-events: none;
+  }
+  .blinks {
+    fill: var(--healthy-text);
+    opacity: 0.8;
+  }
+  .dust i {
+    position: absolute;
+    width: 2px;
+    height: 2px;
+    border-radius: 50%;
+    background: #e9e9ff;
+    opacity: 0.4;
+  }
+  &[data-lit="true"] :is(.lit, .dust) {
+    opacity: 1;
+  }
+}
+
+/* The lamp in the picture is the switch. */
+.lamp-switch {
+  position: absolute;
+  left: 39.5%;
+  top: 7.5%;
+  width: 21%;
+  height: 6%;
+  cursor: pointer;
+  border-radius: 6px;
+  outline: none;
+  &:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 3px;
+  }
+  /* Easier to catch with a finger. */
+  &::after {
+    position: absolute;
+    inset: -14px;
+    content: "";
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* A tube that starts: one try, and then it stays. */
+  .night-shift[data-lit="true"] .lit {
+    animation: lamp-start 620ms linear;
+  }
+  .night-shift .blinks {
+    animation: rack-blink 2.6s steps(1) infinite;
+  }
+  .night-shift .dust i {
+    animation: dust-drift linear infinite;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .night-shift .dust {
+    display: none;
+  }
+}
+@keyframes lamp-start {
+  0%,
+  28%,
+  52% {
+    opacity: 0;
+  }
+  8%,
+  20% {
+    opacity: 0.55;
+  }
+  64%,
+  78% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes rack-blink {
+  62% {
+    opacity: 0;
+  }
+  74% {
+    opacity: 0.8;
+  }
+}
+@keyframes dust-drift {
+  from {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  20%,
+  70% {
+    opacity: 0.45;
+  }
+  to {
+    transform: translate(26px, 74px);
+    opacity: 0;
+  }
+}
