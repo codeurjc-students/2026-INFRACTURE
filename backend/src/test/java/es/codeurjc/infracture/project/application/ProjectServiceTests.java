@@ -10,12 +10,15 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import es.codeurjc.infracture.catalog.domain.ComponentType;
 import es.codeurjc.infracture.identity.application.UserService;
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.identity.domain.UserRole;
 import es.codeurjc.infracture.project.domain.Project;
 import es.codeurjc.infracture.project.domain.ProjectVisibility;
+import es.codeurjc.infracture.project.domain.PublicProject;
 import es.codeurjc.infracture.project.persistence.ProjectRepository;
+import es.codeurjc.infracture.project.persistence.ProjectRepository.PublicProjectRow;
 import es.codeurjc.infracture.shared.InvalidDataException;
 import es.codeurjc.infracture.shared.NotFoundException;
 import jakarta.validation.ConstraintViolationException;
@@ -27,7 +30,6 @@ import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
-import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,14 +37,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.mockito.ArgumentMatchers;
 import org.mockito.InOrder;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
-import org.springframework.data.jpa.domain.Specification;
 
 class ProjectServiceTests {
 
@@ -191,18 +191,33 @@ class ProjectServiceTests {
 
     // What each filter matches is proven against PostgreSQL in ProjectPersistenceIntegrationTests.
     @ParameterizedTest
-    @CsvSource(nullValues = "none", value = { "none,publishedAt: DESC|id: DESC", "NAME,name: ASC|id: ASC", "LOAD,''" })
-    void pagesPublicProjectsInTheRequestedOrder(PublicProjectSort sort, String order) {
-        Page<Project> page = new PageImpl<>(List.of());
-        when(repository.findAll(ArgumentMatchers.<Specification<Project>>any(), any(Pageable.class))).thenReturn(page);
+    @CsvSource(nullValues = "none", value = { "none,RECENT", "NAME,NAME", "LOAD,LOAD" })
+    void searchesPublicProjectsAndKeepsTheOrderAndTheScenarioFound(PublicProjectSort sort, String order) {
+        Project first = mock(Project.class);
+        Project second = mock(Project.class);
+        when(first.getId()).thenReturn(1L);
+        when(second.getId()).thenReturn(2L);
+        PageRequest page = PageRequest.of(1, 3);
+        List<PublicProjectRow> rows = List.of(row(2L, 20L, "Busy"), row(3L, 30L, "Withdrawn meanwhile"),
+                row(1L, null, null));
+        when(repository.searchPublicProjects("alice", "%lab%", "REDIS,REDIS", order, page))
+                .thenReturn(new PageImpl<>(rows, page, 9));
+        when(repository.findPublicProjectsByIds(List.of(2L, 3L, 1L))).thenReturn(List.of(first, second));
 
-        assertThat(service.getPublicProjects(" ALICE ", " Lab ", null, sort, PageRequest.of(1, 10))).isSameAs(page);
+        Page<PublicProject> found = service.getPublicProjects(" ALICE ", " Lab ",
+                List.of(ComponentType.REDIS, ComponentType.REDIS), sort, page);
 
-        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
-        verify(repository).findAll(ArgumentMatchers.<Specification<Project>>any(), captor.capture());
-        assertThat(captor.getValue().getPageNumber()).isEqualTo(1);
-        assertThat(captor.getValue().getSort().stream().map(by -> by.getProperty() + ": " + by.getDirection())
-                .collect(Collectors.joining("|"))).isEqualTo(order);
+        assertThat(found.getContent()).containsExactly(new PublicProject(second, 20L, "Busy"),
+                new PublicProject(first, null, null));
+        assertThat(found.getTotalElements()).isEqualTo(9);
+    }
+
+    private static PublicProjectRow row(Long projectId, Long scenarioId, String scenarioName) {
+        PublicProjectRow row = mock(PublicProjectRow.class);
+        when(row.getProjectId()).thenReturn(projectId);
+        when(row.getScenarioId()).thenReturn(scenarioId);
+        when(row.getScenarioName()).thenReturn(scenarioName);
+        return row;
     }
 
     @Test

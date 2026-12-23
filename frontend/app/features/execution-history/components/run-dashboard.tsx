@@ -214,7 +214,8 @@ export default function RunDashboard({
     0,
     ...[...run.samples.values()].map((own) => own.at(-1)!.t),
   );
-  const now = live && following && measured ? latest : null;
+  // Up to the last thing known: a component may change between two readings.
+  const now = live && following && measured ? length : null;
   const t = player.playing ? player.at : (pointed ?? player.at ?? now);
   const failure = failureOf(run);
 

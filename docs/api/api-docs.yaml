@@ -3320,7 +3320,7 @@ paths:
           content:
             '*/*':
               schema:
-                $ref: "#/components/schemas/PagedModelProjectDTO"
+                $ref: "#/components/schemas/PagedModelPublicProjectDTO"
   /api/v1/public/projects/{projectId}/scenarios:
     get:
       tags:
@@ -6966,15 +6966,56 @@ components:
         totalPages:
           type: integer
           format: int64
-    PagedModelProjectDTO:
+    PagedModelPublicProjectDTO:
       type: object
       properties:
         content:
           type: array
           items:
-            $ref: "#/components/schemas/ProjectDTO"
+            $ref: "#/components/schemas/PublicProjectDTO"
         page:
           $ref: "#/components/schemas/PageMetadata"
+    PublicProjectDTO:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        description:
+          type: string
+        visibility:
+          type: string
+          enum:
+          - PRIVATE
+          - PUBLIC
+        publishedAt:
+          type: string
+          format: date-time
+        coverScenarioId:
+          type: integer
+          format: int64
+        coverUrl:
+          type: string
+        author:
+          $ref: "#/components/schemas/AuthorDTO"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        shownScenario:
+          $ref: "#/components/schemas/ShownScenarioDTO"
+    ShownScenarioDTO:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
     PagedModelScenarioDTO:
       type: object
       properties:
@@ -7000,6 +7041,15 @@ components:
             $ref: "#/components/schemas/ConnectionDTO"
         workload:
           $ref: "#/components/schemas/WorkloadDTO"
+    PagedModelProjectDTO:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProjectDTO"
+        page:
+          $ref: "#/components/schemas/PageMetadata"
     ExecutionMetricsDTO:
       type: object
       properties:

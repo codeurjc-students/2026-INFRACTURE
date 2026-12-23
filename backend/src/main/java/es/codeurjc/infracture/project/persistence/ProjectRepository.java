@@ -11,10 +11,8 @@ import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -23,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 // The owner, public and admin queries hide a project being deleted. Internal lookups by id alone (such as
 // findWithLockById, findOwnerIdById and findForDeletion) do not.
-public interface ProjectRepository extends JpaRepository<Project, Long>, JpaSpecificationExecutor<Project> {
+public interface ProjectRepository extends JpaRepository<Project, Long> {
 
     @EntityGraph(attributePaths = "owner")
     @Query("""
@@ -195,9 +193,72 @@ public interface ProjectRepository extends JpaRepository<Project, Long>, JpaSpec
     @Query("SELECT p.coverImageKey FROM Project p WHERE p.coverImageKey IS NOT NULL")
     Set<String> findCoverImageKeys();
 
-    @Override
+    interface PublicProjectRow {
+        Long getProjectId();
+
+        Long getScenarioId();
+
+        String getScenarioName();
+    }
+
+    // The published projects anyone can list, each with the scenario to show for it. That one has every block (a
+    // repeated block asks for that many) and, unless the project itself matches the text, the text in its name.
+    // Among several, first the drawn ones, then the ones named like the text, then the cover, then the oldest.
+    String PUBLIC_PROJECTS = """
+            FROM projects p
+            JOIN users u ON u.id = p.owner_id AND u.active
+            CROSS JOIN LATERAL (
+                SELECT LOWER(p.name) LIKE :pattern ESCAPE '\\'
+                    OR LOWER(COALESCE(p.description, '')) LIKE :pattern ESCAPE '\\' AS matches
+            ) project_text
+            LEFT JOIN LATERAL (
+                SELECT s.id, s.name, EXISTS (SELECT 1 FROM components c WHERE c.scenario_id = s.id) AS drawn
+                FROM scenarios s
+                WHERE s.project_id = p.id AND s.deletion_requested_at IS NULL
+                  AND (:pattern = '' OR project_text.matches OR LOWER(s.name) LIKE :pattern ESCAPE '\\')
+                  AND NOT EXISTS (
+                      SELECT 1 FROM unnest(string_to_array(:blocks, ',')) AS needed (type)
+                      GROUP BY needed.type
+                      HAVING COUNT(*) > (
+                          SELECT COUNT(*) FROM components c WHERE c.scenario_id = s.id AND c.type = needed.type))
+                ORDER BY drawn DESC, LOWER(s.name) LIKE :pattern ESCAPE '\\' DESC, s.id = p.cover_scenario_id DESC, s.id
+                LIMIT 1
+            ) shown ON TRUE
+            WHERE p.visibility = 'PUBLIC' AND p.deletion_requested_at IS NULL
+              AND (:author = '' OR LOWER(u.username) = :author)
+              AND CASE
+                  WHEN :blocks <> '' THEN shown.id IS NOT NULL
+                  WHEN :pattern <> '' THEN project_text.matches OR shown.id IS NOT NULL
+                  -- A project with nothing drawn only shows to whoever looks for it.
+                  ELSE :author <> '' OR shown.drawn
+              END
+            """;
+
+    // Needs an unsorted Pageable: the order comes in sort.
+    @Query(value = """
+            SELECT p.id AS "projectId", shown.id AS "scenarioId", shown.name AS "scenarioName"
+            """ + PUBLIC_PROJECTS + """
+            ORDER BY
+                CASE WHEN :sort = 'NAME' THEN LOWER(p.name) END,
+                CASE WHEN :sort = 'NAME' THEN p.id END,
+                CASE WHEN :sort = 'LOAD' THEN (
+                    SELECT CAST(w.parameters ->> 'requestsPerSecond' AS INTEGER)
+                    FROM scenario_workload w WHERE w.scenario_id = shown.id) END DESC NULLS LAST,
+                CASE WHEN :sort = 'RECENT' THEN p.published_at END DESC,
+                p.id DESC
+            """, countQuery = "SELECT COUNT(*) " + PUBLIC_PROJECTS, nativeQuery = true)
+    Page<PublicProjectRow> searchPublicProjects(@Param("author") String author, @Param("pattern") String pattern,
+            @Param("blocks") String blocks, @Param("sort") String sort, Pageable pageable);
+
     @EntityGraph(attributePaths = "owner")
-    Page<Project> findAll(Specification<Project> specification, Pageable pageable);
+    @Query("""
+            SELECT p FROM Project p
+            WHERE p.id IN :ids
+              AND p.visibility = PUBLIC
+              AND p.owner.active = true
+              AND p.deletionRequestedAt IS NULL
+            """)
+    List<Project> findPublicProjectsByIds(@Param("ids") Collection<Long> ids);
 
     @EntityGraph(attributePaths = "owner")
     @Query("""

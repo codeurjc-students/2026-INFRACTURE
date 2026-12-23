@@ -608,7 +608,7 @@
                 {
                   "key": "q",
                   "value": "",
-                  "description": "Search by project name or description",
+                  "description": "Search by project name, project description or scenario name",
                   "disabled": true
                 },
                 {

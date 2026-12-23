@@ -313,6 +313,26 @@ class ProjectApiSystemTests {
                 .then().statusCode(200)
                 .body("content.name", equalTo(List.of("Alpha")));
 
+        long alphaId = given().port(port).queryParam("q", "Alpha").get("/api/v1/public/projects")
+                .then().statusCode(200)
+                .body("content[0].shownScenario.id", equalTo(coverOf("Alpha")))
+                .body("content[0].shownScenario.name", equalTo("Baseline"))
+                .extract().jsonPath().getLong("content[0].id");
+        long queueId = draw(alice, alphaId, "Queue of orders", null, "rabbitmq");
+        given().port(port).queryParam("blocks", "RABBITMQ").get("/api/v1/public/projects")
+                .then().statusCode(200)
+                .body("content.name", equalTo(List.of("Alpha")))
+                .body("content[0].shownScenario.id", equalTo((int) queueId))
+                .body("content[0].coverScenarioId", equalTo(coverOf("Alpha")));
+        given().port(port).queryParam("q", "of ORDERS").get("/api/v1/public/projects")
+                .then().statusCode(200)
+                .body("content.name", equalTo(List.of("Alpha")))
+                .body("content[0].shownScenario.name", equalTo("Queue of orders"));
+        given().port(port).queryParam("q", "Nothing").get("/api/v1/public/projects")
+                .then().statusCode(200)
+                .body("content[0]", hasKey("shownScenario"))
+                .body("content[0].shownScenario", nullValue());
+
         given().port(port).queryParam("sort", "load").queryParam("size", 12).get("/api/v1/public/projects")
                 .then().statusCode(200)
                 .body("content[0].name", equalTo("Lab 11"))
@@ -446,9 +466,18 @@ class ProjectApiSystemTests {
                 .then().statusCode(200);
     }
 
+    private int coverOf(String name) {
+        return given().port(port).queryParam("q", name).get("/api/v1/public/projects")
+                .then().statusCode(200).extract().jsonPath().getInt("content[0].coverScenarioId");
+    }
+
     private void drawCover(ApiSession owner, long projectId, Integer requestsPerSecond, String... templates) {
+        draw(owner, projectId, "Baseline", requestsPerSecond, templates);
+    }
+
+    private long draw(ApiSession owner, long projectId, String name, Integer requestsPerSecond, String... templates) {
         String scenarios = "/api/v1/projects/" + projectId + "/scenarios";
-        long scenarioId = owner.write().body(Map.of("name", "Baseline")).post(scenarios)
+        long scenarioId = owner.write().body(Map.of("name", name)).post(scenarios)
                 .then().statusCode(201).extract().jsonPath().getLong("id");
         List<Map<String, Object>> components = Arrays.stream(templates)
                 .map(template -> Map.<String, Object>of("key", UUID.randomUUID().toString(), "templateKey", template,
@@ -462,5 +491,6 @@ class ProjectApiSystemTests {
                     "parameters", Map.of("requestsPerSecond", requestsPerSecond), "seed", 1));
         }
         owner.write().body(graph).put(scenarios + "/" + scenarioId + "/graph").then().statusCode(200);
+        return scenarioId;
     }
 }

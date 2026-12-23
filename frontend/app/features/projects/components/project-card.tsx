@@ -6,27 +6,32 @@ import {
 } from "~/features/scenario-canvas/api/graph-service";
 import { formatDate } from "../details-form-data";
 import type { ProjectDTO } from "../model/ProjectDTO";
+import type { ShownScenarioDTO } from "../model/PublicProjectDTO";
 import { useGraph } from "../use-graph";
 import ArchitectureSketch, { LoadMeter } from "./architecture-sketch";
+import FoundScenario from "./found-scenario";
 
 // A project on a profile: the design Discover shows, at rest until it is pointed at. Its owner opens it to
 // work on it, and anyone else to look.
 export default function ProjectCard({
   project,
+  scenario,
   own = false,
 }: {
   project: ProjectDTO;
+  // The one a search found. Without it, the cover.
+  scenario?: ShownScenarioDTO | null;
   own?: boolean;
 }) {
+  const scenarioId = scenario?.id ?? project.coverScenarioId;
   const graph = useGraph(
     project.id,
-    project.coverScenarioId,
+    scenarioId,
     true,
     own ? getGraph : getPublicGraph,
   );
   const [live, setLive] = useState(false);
-  const empty =
-    project.coverScenarioId === null || graph?.components.length === 0;
+  const empty = scenarioId === null || graph?.components.length === 0;
 
   return (
     <Link
@@ -63,6 +68,7 @@ export default function ProjectCard({
             {project.description}
           </p>
         )}
+        <FoundScenario project={project} scenario={scenario} />
         <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 pt-2 type-small text-muted-foreground">
           {project.publishedAt && (
             <span>Published {formatDate(project.publishedAt)}</span>

@@ -8,7 +8,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PublicProfileDTO } from "~/features/auth/model/PublicProfileDTO";
 import { getPublicActivity } from "~/features/profile/api/activity-service";
-import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
+import type { PublicProjectDTO } from "~/features/projects/model/PublicProjectDTO";
 import { getPublicGraph } from "~/features/scenario-canvas/api/graph-service";
 import PublicProfileRoute, {
   clientLoader,
@@ -41,7 +41,7 @@ const aliceProfile: PublicProfileDTO = {
   avatarUrl: "/api/v1/public/users/alice/avatar?v=123",
 };
 
-function project(id: number, name: string): ProjectDTO {
+function project(id: number, name: string): PublicProjectDTO {
   return {
     id,
     name,
@@ -49,6 +49,7 @@ function project(id: number, name: string): ProjectDTO {
     visibility: "PUBLIC",
     publishedAt: "2026-10-20T10:00:00Z",
     coverScenarioId: null,
+    shownScenario: null,
     coverUrl: null,
     author: { username: "alice", displayName: "Alice Author" },
     createdAt: "2026-10-19T10:00:00Z",
@@ -57,10 +58,10 @@ function project(id: number, name: string): ProjectDTO {
 }
 
 function pageOf(
-  content: ProjectDTO[],
+  content: PublicProjectDTO[],
   totalElements = content.length,
   number = 0,
-): PageDTO<ProjectDTO> {
+): PageDTO<PublicProjectDTO> {
   return {
     content,
     page: {
@@ -112,6 +113,7 @@ function renderPublicProfile(path = "/users/alice") {
 
 describe("PublicProfileRoute", () => {
   beforeEach(() => {
+    vi.mocked(getPublicGraph).mockRejectedValue(new HttpError(500, "no"));
     getPublicPinnedProjectsMock.mockResolvedValue([]);
     vi.mocked(getPublicActivity).mockResolvedValue({
       from: "2025-12-22",
@@ -304,6 +306,24 @@ describe("PublicProfileRoute", () => {
     expect(
       await screen.findByRole("region", { name: "Published projects" }),
     ).toHaveTextContent("Redis lab");
+  });
+
+  it("draws and names the scenario a search finds instead of the cover", async () => {
+    getPublicProfileMock.mockResolvedValue(aliceProfile);
+    getPublicProjectsMock.mockResolvedValue(
+      pageOf([
+        {
+          ...project(1, "Redis lab"),
+          coverScenarioId: 10,
+          shownScenario: { id: 15, name: "Orders queue" },
+        },
+      ]),
+    );
+    renderPublicProfile("/users/alice?q=orders");
+
+    expect(await screen.findByText("Orders queue")).toBeInTheDocument();
+    expect(getPublicGraph).toHaveBeenCalledWith("1", "15");
+    expect(getPublicGraph).not.toHaveBeenCalledWith("1", "10");
   });
 
   it("still opens without the activity or the pinned projects, and counts every project while searching", async () => {

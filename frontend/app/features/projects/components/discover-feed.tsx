@@ -14,8 +14,10 @@ import { usePagedItems } from "~/shared/use-paged-items";
 import { getPublicScenarios } from "../api/scenario-service";
 import { formatDate } from "../details-form-data";
 import { blocksOf } from "../discover-params";
-import type { ProjectDTO } from "../model/ProjectDTO";
-import type { ScenarioDTO } from "../model/ScenarioDTO";
+import type {
+  PublicProjectDTO,
+  ShownScenarioDTO,
+} from "../model/PublicProjectDTO";
 import { useGraph } from "../use-graph";
 import { LoadMeter } from "./architecture-sketch";
 import ArchitectureStage from "./architecture-stage";
@@ -75,13 +77,17 @@ function ShareButton({ projectId }: { projectId: number }) {
 }
 
 // The scenarios of the card in view. A project with several can be flipped through without leaving it.
-function useScenarios(projectId: number, wanted: boolean) {
-  const [scenarios, setScenarios] = useState<ScenarioDTO[] | null>(null);
+function useScenarios(
+  projectId: number,
+  shown: ShownScenarioDTO | null,
+  wanted: boolean,
+) {
+  const [scenarios, setScenarios] = useState<ShownScenarioDTO[] | null>(null);
   const missing = scenarios === null;
   useEffect(() => {
     if (!wanted || !missing) return;
     let live = true;
-    const show = (list: ScenarioDTO[]) => {
+    const show = (list: ShownScenarioDTO[]) => {
       if (live) setScenarios(list);
     };
     getPublicScenarios(String(projectId)).then(
@@ -92,7 +98,10 @@ function useScenarios(projectId: number, wanted: boolean) {
       live = false;
     };
   }, [projectId, wanted, missing]);
-  return scenarios;
+  // Only the first page is read, and the one shown may be further back.
+  return shown && scenarios && !scenarios.some(({ id }) => id === shown.id)
+    ? [shown, ...scenarios]
+    : scenarios;
 }
 
 function Reel({
@@ -102,14 +111,16 @@ function Reel({
   blocks,
   onSimilar,
 }: {
-  project: ProjectDTO;
+  project: PublicProjectDTO;
   active: boolean;
   near: boolean;
   blocks: string[];
   onSimilar: (blocks: string[]) => void;
 }) {
-  const scenarios = useScenarios(project.id, active);
-  const [scenarioId, setScenarioId] = useState(project.coverScenarioId);
+  const scenarios = useScenarios(project.id, project.shownScenario, active);
+  const [scenarioId, setScenarioId] = useState(
+    project.shownScenario?.id ?? null,
+  );
   const graph = useGraph(project.id, scenarioId, near);
   const scenario = scenarios?.find((s) => s.id === scenarioId);
 
@@ -234,8 +245,8 @@ export default function DiscoverFeed({
   blocks,
   onSimilar,
 }: {
-  firstPage: PageDTO<ProjectDTO>;
-  loadPage: (page: number) => Promise<PageDTO<ProjectDTO>>;
+  firstPage: PageDTO<PublicProjectDTO>;
+  loadPage: (page: number) => Promise<PageDTO<PublicProjectDTO>>;
   blocks: string[];
   onSimilar: (blocks: string[]) => void;
 }) {

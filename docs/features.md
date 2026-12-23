@@ -29,9 +29,10 @@ Cualquier persona que abre Infracture sin iniciar sesión puede conocer el produ
 
 ### 1.2 Exploración pública de proyectos (`/discover` y `/discover/:id`)
 
-- Muestra únicamente los proyectos publicados voluntariamente por cuentas activas. Un proyecto cuyo escenario de portada no tiene componentes no aparece, salvo que se busque por texto; en el perfil de su autor sí se lista.
-- **For you** enseña los diseños de uno en uno, del más reciente al más antiguo, y pide más al acercarse al final. **Search** es la lista: búsqueda por nombre y descripción, orden por fecha, nombre o carga, y botón **More results** (10 elementos por página).
-- En las dos vistas, la bandeja de bloques limita los resultados a los diseños que usan los componentes elegidos (hasta cuatro; repetir uno pide esa cantidad). El filtro queda en la dirección, así que se puede compartir.
+- Muestra únicamente los proyectos publicados voluntariamente por cuentas activas. Un proyecto sin componentes en ninguno de sus escenarios no aparece, salvo que se busque por texto; en el perfil de su autor sí se lista.
+- **For you** enseña los diseños de uno en uno, del más reciente al más antiguo, y pide más al acercarse al final. **Search** es la lista: búsqueda por nombre y descripción del proyecto o por nombre de escenario, orden por fecha, nombre o carga, y botón **More results** (10 elementos por página).
+- En las dos vistas, la bandeja de bloques limita los resultados a los proyectos con algún escenario que use los componentes elegidos (hasta cuatro; repetir uno pide esa cantidad). El filtro queda en la dirección, así que se puede compartir.
+- Cada proyecto aparece una sola vez y se dibuja el escenario que coincide, con su nombre si no es la portada; el orden por carga usa la de ese escenario. Sin búsqueda ni filtro se dibuja la portada o, si está vacía, el escenario con componentes más antiguo.
 - Al abrir un proyecto (`/discover/:id`) se consultan su nombre, descripción, enlace al autor y la tabla de escenarios con los componentes de cada uno, sin exponer correo electrónico ni datos privados.
 - *Captura real (`0.1.0`): pendiente de captura tras el pulido final del frontend.*
 
@@ -43,7 +44,7 @@ Cualquier persona que abre Infracture sin iniciar sesión puede conocer el produ
 
 ### 1.4 Perfiles públicos (`/users/:username`) y páginas de error
 
-- Muestra nombre visible, nombre de usuario, avatar y biografía (si existen), los proyectos fijados, el mapa de actividad del último año y los demás proyectos publicados, paginados, de cuentas activas, cada uno con el diseño de su portada, que se pone en marcha al señalarlo; las cuentas desactivadas o inexistentes devuelven páginas de error coherentes (`404`, `403`, `500`) con el mismo estilo de la aplicación. Los errores que ocupan toda la página (no existe, es de otra cuenta, falta permiso, sesión caducada o fallo de carga) muestran una sala de servidores de noche con el código en la pantalla de un monitor; la lámpara del techo se enciende y se apaga.
+- Muestra nombre visible, nombre de usuario, avatar y biografía (si existen), los proyectos fijados, el mapa de actividad del último año y los demás proyectos publicados, paginados, de cuentas activas, cada uno con el diseño de su portada, que se pone en marcha al señalarlo (en la lista, una búsqueda o una portada vacía enseñan otro escenario, como en Discover); las cuentas desactivadas o inexistentes devuelven páginas de error coherentes (`404`, `403`, `500`) con el mismo estilo de la aplicación. Los errores que ocupan toda la página (no existe, es de otra cuenta, falta permiso, sesión caducada o fallo de carga) muestran una sala de servidores de noche con el código en la pantalla de un monitor; la lámpara del techo se enciende y se apaga.
 - La actividad pública solo cuenta proyectos, escenarios y ejecuciones por día (en UTC) de los proyectos que son públicos en ese momento, también lo hecho antes de publicarlos. No da horas, nombres ni resultados. Al despublicar o borrar un proyecto, su actividad deja de verse.
 
 ---
