@@ -901,6 +901,23 @@ describe("LiveRunRoute", () => {
     }
   });
 
+  it("shows a component healthy as soon as it is known, without waiting for the next reading", async () => {
+    getCurrentExecution.mockResolvedValue({ ...running, durationSeconds: null });
+    getExecutionEventPage.mockResolvedValue(
+      eventPage([
+        event(1, 10, { type: "PHASE", phase: "RUNNING" }),
+        event(2, 13, { kind: "STATE", componentKey: ORDERS_KEY, status: "HEALTHY" }),
+      ]),
+    );
+    getExecutionMetrics.mockResolvedValue(metricsPage([12]));
+    renderDetail(LIVE);
+
+    expect(await screen.findByRole("rowheader", { name: /orders-api/ })).toHaveTextContent(
+      "Healthy",
+    );
+    expect(screen.getByText(/^Last reading at/)).toHaveTextContent("0:12");
+  });
+
   it("shows the design from the first second, before there is any reading", async () => {
     getExecutionEventPage.mockResolvedValue(eventPage([]));
     getExecutionMetrics.mockResolvedValue({ ...metricsPage([]), components: [] });
