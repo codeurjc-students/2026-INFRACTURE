@@ -1,50 +1,115 @@
 # Funcionalidades detalladas
 
-Este documento actualiza la lista completa de funcionalidades del proyecto indicando su **estado real en la versión `0.1.0`** (`Implementada en 0.1.0`, `Implementada parcialmente en 0.1.0` o `Pendiente`) y ajustando la descripción de cada funcionalidad entregada al comportamiento realmente implementado.
+Este documento actualiza el listado completo de funcionalidades del proyecto indicando su estado en la versión **0.1** y describiendo el comportamiento realmente implementado. La definición original de fases anteriores se conserva intacta en [Funcionalidades iniciales](initial-features.md).
 
-- La definición original de fases anteriores se conserva intacta en [Funcionalidades iniciales](initial-features.md).
-- El recorrido por tipo de usuario pensado para acompañar el vídeo de presentación está en [Funcionalidades de la versión 0.1](features.md).
-- La especificación completa de Fase 3, las historias de usuario (`US001`–`US141`) y la trazabilidad de tickets viven en [`docs/PHASE_3_SPEC.md`](PHASE_3_SPEC.md) ([`#60`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/60)).
+## Funcionalidad básica
 
-> **Criterio de estado:** una funcionalidad figura como implementada solo cuando su código y sus pruebas en las seis categorías han sido integrados en `main` y verificados en [`#124`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/124). La etiqueta `ready-for-agent` en un ticket de planificación nunca acredita implementación.
+| Funcionalidad | Tipo de usuario | Estado |
+| --- | --- | --- |
+| [Consulta pública](#consulta-pública) | Anónimo, registrado y administrador | **Implementada** |
+| [Registro, acceso y perfil](#registro-acceso-y-perfil) | Registrado y administrador | **Implementada** |
+| [Gestión de proyectos](#gestión-de-proyectos) | Registrado y administrador | **Implementada** |
+| [Escenarios y canvas](#escenarios-y-canvas) | Registrado y administrador | **Implementada** |
+| [Catálogo de componentes](#catálogo-de-componentes) | Registrado y administrador | **Implementada** *(con ajuste)* |
+| [Conexiones y validación](#conexiones-y-validación) | Registrado y administrador | **Implementada** |
+| [Ejecución local](#ejecución-local) | Registrado y administrador | **Implementada** |
+| [Observación e historial](#observación-e-historial) | Registrado y administrador | **Implementada** |
+| [Administración](#administración) | Administrador | **Implementada** |
 
-## Funcionalidad básica (`0.1.0`)
+### Consulta pública
+*Anónimo, registrado y administrador*
 
-| Funcionalidad | Tipo de usuario | Estado | Comportamiento implementado en `0.1.0` | Trazabilidad |
-| --- | --- | --- | --- | --- |
-| Consulta pública (F01) | Anónimo, registrado y administrador | **Implementada en `0.1.0`** | Landing en `/` con escenario interactivo, los seis componentes y comparativa de fallo; exploración paginada (10 por página con «Más resultados»), búsqueda y ordenación de proyectos publicados en `/discover` y `/discover/:id`; visor solo lectura de grafos, conexiones y carga en `/discover/:projectId/scenarios/:scenarioId`; perfiles públicos de cuentas activas en `/users/:username`, con biografía, proyectos fijados y actividad, y páginas de error coherentes `404`, `403` y `500`. | [`#63`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/63), [`#69`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/69), [`#83`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/83), [`#124`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/124) |
-| Registro, acceso y perfil (F02) | Registrado y administrador | **Implementada en `0.1.0`** | Registro en `/register` con inicio de sesión automático, inicio y cierre de sesión con JWT en cookies `HttpOnly; Secure` renovables (7 días) y protección CSRF (`X-XSRF-TOKEN`), política de contraseñas (15–128 caracteres), perfil en `/account` con biografía, hasta tres proyectos públicos fijados, mapa de actividad del último año, edición de nombre visible/usuario y recorte circular de avatar (PNG/JPEG/WebP en RustFS), cambios de correo/contraseña con revocación de otras sesiones y autoeliminación en dos pasos en `/account/settings` protegiendo al único administrador. | [`#62`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/62), [`#117`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/117), [`#124`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/124) |
-| Gestión de proyectos (F03) | Registrado y administrador | **Implementada en `0.1.0`** | Creación, listado paginado y edición de proyectos propios en `/projects` (privados por defecto), publicación y retirada voluntaria (`PUT /api/v1/projects/{id}/visibility`), portadas SVG generadas automáticamente desde el escenario representativo elegido (con respaldo al logotipo) y borrado definitivo en dos pasos (`202 Accepted`) que detiene antes cualquier ejecución activa y elimina portada e historial. | [`#63`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/63), [`#116`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/116), [`#124`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/124) |
-| Escenarios y canvas (F04) | Registrado y administrador | **Implementada en `0.1.0`** | Escenarios con nombre y descripción editables dentro de cada proyecto; canvas visual con React Flow para diseñar hasta 50 componentes en borrador (cuota ejecutable de 12 componentes vía `INFRACTURE_EXECUTION_MAX_COMPONENTS`), borrador local en navegador aislado por cuenta y escenario, y guardado atómico de la revisión completa con detección de conflictos entre pestañas (`409`) sin sobrescribir cambios. | [`#64`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/64), [`#124`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/124) |
-| Catálogo de componentes (F05) | Registrado y administrador | **Implementada en `0.1.0`** *(con ajuste frente al diseño inicial)* | Seis tipos controlados y diez perfiles ejecutables: `HTTP Service` (`STATELESS`, `DATABASE_CRUD`, `CACHE_ASIDE`, `QUEUE_PRODUCER`, `DOWNSTREAM_HTTP`), `Load Balancer` (`ROUND_ROBIN`, `LEAST_CONNECTIONS`), `Worker` (`CONSUMER`), `PostgreSQL`, `Redis` y `RabbitMQ`, más cuatro perfiles de carga `Workload` (`CONSTANT_HTTP`, `REPEATED_READ`, `WEIGHTED_CRUD`, `TASK_PRODUCER`) configurados en el panel Load. **Ajuste respecto al diseño inicial:** en `0.1.0` las plantillas del sistema son un conjunto fijo administrable (renombrado y activación/desactivación reversible), sin creación de variantes personalizadas ni subida administrativa de iconos. | [`#61`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/61), [`#67`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/67), [`#110`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/110), [`#111`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/111), [`#144`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/144) |
-| Conexiones y validación (F06) | Registrado y administrador | **Implementada en `0.1.0`** | Conexiones dirigidas entre puertos y capacidades compatibles (con propagación de capacidades en cadenas `DOWNSTREAM_HTTP` y `Load Balancer`), validación estructural y de contratos en cada guardado y antes de `Run` (detección de puertos obligatorios sin conectar, ciclos, cuotas y desajustes tras cambiar perfil) y panel de incidencias con errores bloqueantes y avisos no bloqueantes (`NO_CONSUMER`, `SINGLE_BACKEND`). | [`#64`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/64), [`#106`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/106), [`#144`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/144) |
-| Ejecución local (F07) | Registrado y administrador | **Implementada en `0.1.0`** | Ejecución real sobre Docker Compose en red aislada desde el backend a través de `docker-proxy` (sin exponer el socket Docker ni credenciales de plataforma a los experimentos), reserva global única por instancia (`409` en concurrencia), generación de carga con Grafana k6 tras *healthchecks*, límite de duración automático (`30m` por defecto → `TIME_LIMIT`), `Stop` con limpieza etiquetada y reintento (`Retry cleanup`) y reconciliación tras caída sin reanudación automática (`INTERRUPTED`). | [`#65`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/65), [`#67`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/67), [`#101`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/101)–[`#106`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/106), [`#144`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/144) |
-| Observación e historial (F08) | Registrado y administrador | **Implementada en `0.1.0`** | Eventos y logs de cada ejecución con ocultación de secretos, y flujo de Server-Sent Events (`GET …/executions/{id}/events`) con reconexión por cursor; CPU y memoria cada 5 s por componente (`DOCKER_STATS`), métricas Prometheus (`COUNTER` con tasa, `GAUGE` y desglose por backend en `Load Balancer`) y resumen de k6; vista **Live** de la ejecución en marcha y vista **Runs** de las terminadas, con todas las medidas de cada componente y de la carga y un reproductor con velocidades; historial paginado, con filtro de fallos, con snapshots congelados y retención configurable (7 días logs, 30 días eventos y métricas) conservando resúmenes e identidades históricas. | [`#66`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/66), [`#95`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/95), [`#96`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/96), [`#124`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/124) |
-| Administración (F09) | Administrador | **Implementada en `0.1.0`** | Tres paneles protegidos por rol `ADMIN`: `/admin/accounts` (búsqueda, filtros, paginación, edición exclusiva de `displayName`, retirada de avatar, desactivación/reactivación y borrado en dos pasos protegiendo al único administrador), `/admin/projects` (consulta solo lectura de proyectos públicos/privados y grafos, despublicación y borrado permanente sin acceder a ejecuciones ni historial ajenos) y `/admin/catalogue` (renombrado inline y activación/desactivación reversible de plantillas del sistema). | [`#68`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/68), [`#61`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/61), [`#114`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/114), [`#117`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/117) |
+- Página de entrada interactiva en `/` con escenario de ejemplo, recorrido por los seis componentes y comparativa de fallo.
+- Exploración de proyectos publicados en `/discover` en dos modos (*For you* de uno en uno y *Search* paginado de 10 en 10), con búsqueda por proyecto o escenario, ordenación por fecha, nombre o carga y filtro de hasta cuatro componentes sobre todos los escenarios de cada proyecto.
+- Visor de grafos en solo lectura (`/discover/:projectId/scenarios/:scenarioId`), perfiles públicos de cuentas activas con biografía, proyectos fijados y mapa de actividad pública (`/users/:username`), y páginas de error `404`, `403` y `500`.
+
+### Registro, acceso y perfil
+*Registrado y administrador*
+
+- Registro con inicio de sesión automático, inicio y cierre de sesión con JWT en cookies seguras renovables (7 días), protección CSRF y validación de campos al escribir.
+- Perfil en `/account` con biografía, hasta tres proyectos públicos fijados, mapa de actividad del último año y avatar con recorte circular guardado en RustFS.
+- Cambio de correo o contraseña con revocación del resto de sesiones y autoeliminación de cuenta en `/account/settings`, protegiendo al único administrador.
+
+### Gestión de proyectos
+*Registrado y administrador*
+
+- Creación, listado y edición de proyectos propios (privados por defecto) en `/projects`, con búsqueda por proyecto o escenario y vista isométrica de edificios por escenario.
+- Publicación y retirada voluntaria en `/discover`, portadas SVG generadas automáticamente a partir del escenario elegido (con respaldo al logotipo) y borrado definitivo deteniendo antes cualquier ejecución activa.
+
+### Escenarios y canvas
+*Registrado y administrador*
+
+- Escenarios editables dentro de cada proyecto con salto rápido desde el lienzo.
+- Vista **Design** a pantalla completa para diseñar hasta 50 componentes en borrador (12 ejecutables por defecto) con la carga posicionable como una pieza más, límites del tablero y minimapa.
+- Borrador local aislado por cuenta y guardado atómico de la revisión completa con detección de conflictos entre pestañas.
+
+### Catálogo de componentes
+*Registrado y administrador — implementada con ajuste frente al diseño inicial*
+
+- Seis tipos controlados y diez perfiles ejecutables: `HTTP Service` (`STATELESS`, `DATABASE_CRUD`, `CACHE_ASIDE`, `QUEUE_PRODUCER`, `DOWNSTREAM_HTTP`), `Load Balancer` (`ROUND_ROBIN`, `LEAST_CONNECTIONS`), `Worker` (`CONSUMER`), `PostgreSQL`, `Redis` y `RabbitMQ`.
+- Cuatro perfiles de carga sintética (`CONSTANT_HTTP`, `REPEATED_READ`, `WEIGHTED_CRUD` y `TASK_PRODUCER`) configurados directamente sobre el escenario.
+- **Ajuste frente al diseño inicial:** en `0.1` las plantillas del sistema son un conjunto fijo administrable (renombrado y activación/desactivación), sin creación de variantes personalizadas ni subida de iconos.
+
+### Conexiones y validación
+*Registrado y administrador*
+
+- Conexiones dirigidas entre puertos compatibles con propagación de capacidades en cadenas `DOWNSTREAM_HTTP` y `Load Balancer`.
+- Validación al guardar y antes de ejecutar (puertos obligatorios, ciclos, límites y desajustes al cambiar de perfil) con panel de incidencias diferenciando errores bloqueantes y avisos informativos.
+
+### Ejecución local
+*Registrado y administrador*
+
+- Ejecución real con Docker Compose en red aislada a través de un proxy restringido (sin exponer el socket Docker a los experimentos) y una única ejecución activa por instancia.
+- Carga reproducible con Grafana k6 tras comprobar la salud de los servicios, límite automático de duración (30 minutos por defecto), parada con limpieza etiquetada y recuperación sin reanudación automática tras caídas del servidor.
+
+### Observación e historial
+*Registrado y administrador*
+
+- Eventos y logs en vivo por Server-Sent Events con reconexión por cursor y ocultación de secretos, junto a la lectura cada 5 segundos de CPU, memoria y métricas Prometheus por componente.
+- Vista **Live** durante la ejecución y vista **Runs** por escenario para ejecuciones terminadas, con resumen automático, gráfica, tabla completa de medidas, reproductor temporal de 1× a 60× y paginación con filtro de fallos.
+- Instantáneas congeladas y retención configurable (7 días para logs, 30 días para eventos y métricas), conservando siempre el diseño y el resumen de carga.
+
+### Administración
+*Administrador*
+
+- **Cuentas (`/admin/accounts`):** listado paginado, edición exclusiva del nombre visible, retirada de avatar, desactivación/reactivación reversible y borrado definitivo protegiendo al único administrador.
+- **Proyectos (`/admin/projects`):** consulta en solo lectura de proyectos públicos y privados y de sus grafos, despublicación y borrado permanente sin editar diseños ni ver ejecuciones ajenas.
+- **Catálogo (`/admin/catalogue`):** renombrado y activación/desactivación reversible de las seis plantillas del sistema.
 
 ## Funcionalidad intermedia
 
-| Funcionalidad | Tipo de usuario | Estado | Situación actual respecto a `0.1.0` |
-| --- | --- | --- | --- |
-| Verificación del correo | Registrado y administrador | **Pendiente** | Confirmar la dirección de registro mediante enlace o código por correo electrónico. Fuera del alcance de `0.1.0`. |
-| Recuperación de contraseña por correo | Registrado y administrador | **Pendiente** | Restablecimiento de contraseña mediante enlace o código temporal por correo electrónico. Fuera del alcance de `0.1.0`. |
-| Parada y reinicio de componentes | Registrado y administrador | **Pendiente** | Detener y reiniciar componentes individuales dentro de una ejecución conservando el contexto. Fuera del alcance de `0.1.0`. |
-| Pausa y reanudación | Registrado y administrador | **Pendiente** | Pausar temporalmente un componente compatible y reanudarlo sin crear otra ejecución. Fuera del alcance de `0.1.0`. |
-| Latencia controlada | Registrado y administrador | **Pendiente** | Inyectar y retirar latencia dinámica sobre una conexión en caliente (por ejemplo con Toxiproxy) registrando la acción. En `0.1.0` los retardos, *jitter* y tasas de error se configuran antes de `Run` en los parámetros de cada componente. |
-| Análisis de ejecución | Registrado y administrador | **Implementada parcialmente en `0.1.0`** | En `0.1.0` están implementados los eventos, las métricas Prometheus y la CPU y la memoria de cada componente, en vivo y después (F08). Quedan **pendientes** la comparación entre estado esperado y observado, la comparativa entre ejecuciones y el análisis de impacto. |
-| Comunidad de proyectos | Registrado y administrador | **Pendiente** | La consulta de perfiles públicos y proyectos publicados ya está cubierta en F01 (`0.1.0`); quedan **pendientes** seguir perfiles, marcar proyectos con estrellas y clonar proyectos públicos como copia privada. |
-| Gestión de imágenes | Registrado y administrador | **Implementada parcialmente en `0.1.0`** | En `0.1.0` están implementados el avatar de usuario con recorte y almacenamiento en RustFS (F02) y las portadas SVG generadas automáticamente desde el escenario elegido (F03). Queda **pendiente** la subida administrativa de iconos personalizados para el catálogo. |
+| Funcionalidad | Tipo de usuario | Estado |
+| --- | --- | --- |
+| Verificación del correo | Registrado y administrador | **Pendiente** |
+| Recuperación de contraseña por correo | Registrado y administrador | **Pendiente** |
+| Parada y reinicio de componentes | Registrado y administrador | **Pendiente** |
+| Pausa y reanudación | Registrado y administrador | **Pendiente** |
+| Latencia controlada | Registrado y administrador | **Pendiente** |
+| Análisis de ejecución | Registrado y administrador | **Parcial** |
+| Comunidad de proyectos | Registrado y administrador | **Pendiente** |
+| Gestión de imágenes | Registrado y administrador | **Parcial** |
+
+- **Verificación del correo:** confirmación de la dirección de registro mediante enlace o código por correo electrónico.
+- **Recuperación de contraseña por correo:** restablecimiento de contraseña mediante enlace o código temporal por correo electrónico.
+- **Parada y reinicio de componentes:** detener y reiniciar componentes individuales dentro de una ejecución conservando el contexto.
+- **Pausa y reanudación:** pausar temporalmente un componente compatible y reanudarlo sin crear otra ejecución.
+- **Latencia controlada:** inyectar y retirar latencia dinámica sobre una conexión en caliente (por ejemplo con Toxiproxy); en `0.1` los retardos, el *jitter* y las tasas de error se configuran antes de lanzar la ejecución.
+- **Análisis de ejecución:** en `0.1` existen eventos, métricas Prometheus, CPU y memoria por componente en vivo y después (con reproducción temporal); quedan pendientes la comparación entre estado esperado y observado, la comparativa entre ejecuciones y el análisis de impacto.
+- **Comunidad de proyectos:** la consulta de perfiles públicos (con biografía, proyectos fijados y actividad) y proyectos publicados ya forma parte de la funcionalidad básica; quedan pendientes seguir perfiles, marcar proyectos con estrellas y clonar proyectos públicos como copia privada.
+- **Gestión de imágenes:** en `0.1` están implementados el avatar de usuario en RustFS y las portadas SVG automáticas de proyectos; queda pendiente la subida administrativa de iconos personalizados para el catálogo.
 
 ## Funcionalidad avanzada
 
-La consulta, creación, edición, publicación, retirada y realización de laboratorios guiados, junto con el resto de capacidades avanzadas, permanecen **pendientes** y fuera del alcance de `0.1.0` (sin fijar todavía versiones concretas ni compromisos de fases optativas).
+| Funcionalidad | Tipo de usuario | Estado |
+| --- | --- | --- |
+| Laboratorios guiados | Anónimo, registrado y administrador | **Pendiente** |
+| Gamificación educativa | Registrado y administrador | **Pendiente** |
+| Conceptos explorados | Registrado y administrador | **Pendiente** |
+| Profesor de IA (Lab Mentor) | Registrado y administrador | **Pendiente** |
+| Control avanzado de recursos | Registrado y administrador | **Pendiente** |
 
-| Funcionalidad | Tipo de usuario | Estado | Descripción prevista |
-| --- | --- | --- | --- |
-| Laboratorios guiados | Anónimo, registrado y administrador | **Pendiente** | Consultar, realizar y administrar retos sobre escenarios preparados (como *Single Point of Failure*, *Cache Failure* y *Worker Recovery*). |
-| Gamificación educativa | Registrado y administrador | **Pendiente** | Registrar objetivos, intentos y una puntuación sencilla sin ranking global. |
-| Conceptos explorados | Registrado y administrador | **Pendiente** | Mostrar al finalizar cada laboratorio los conceptos asociados y reunirlos en el perfil sin duplicados. |
-| Profesor de IA (Lab Mentor) | Registrado y administrador | **Pendiente** | Explicar resultados, logs, dependencias y conceptos mediante una API externa consultiva sin control directo sobre Docker. |
-| Control avanzado de recursos | Registrado y administrador | **Pendiente** | Estudiar límites dinámicos de CPU y memoria y otras mejoras de experimentación en fases posteriores. |
-
-> **Nota sobre datos de ejemplo y distribución local:** la carga configurable de datos de ejemplo ([`#118`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/118), [ADR 0035](adr/0035-carga-de-ejemplos-con-registro-propio.md)) y la distribución local por HTTPS mediante Docker Compose OCI ([`#119`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/119)–[`#123`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/123), [`#129`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/129)) se detallan en [Ejecución](installation-and-usage.md) y en la [Guía de desarrollo](development-guide.md).
+- **Laboratorios guiados:** consultar, realizar y administrar retos sobre escenarios preparados (como *Single Point of Failure*, *Cache Failure* y *Worker Recovery*).
+- **Gamificación educativa:** registrar objetivos, intentos y una puntuación sencilla sin ranking global.
+- **Conceptos explorados:** mostrar al finalizar cada laboratorio los conceptos asociados y reunirlos en el perfil sin duplicados.
+- **Profesor de IA (Lab Mentor):** explicar resultados, logs, dependencias y conceptos mediante una API externa consultiva sin control directo sobre Docker.
+- **Control avanzado de recursos:** estudiar límites dinámicos de CPU y memoria y otras mejoras de experimentación en fases posteriores.

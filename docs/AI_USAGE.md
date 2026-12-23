@@ -2,13 +2,13 @@
 
 Este documento registra el uso de herramientas de inteligencia artificial durante la concepción y el desarrollo de Infracture. Las interacciones relacionadas se agrupan por tema y finalidad para conservar la trazabilidad sin convertir el documento en una transcripción de cada mensaje.
 
-El periodo cubierto actualmente comprende desde el **27 de julio de 2026** hasta el **19 de octubre de 2026**. El orden de las entradas es principalmente temático; cuando un mismo tema se trabajó en varias sesiones, se indica un intervalo de fechas.
+El periodo cubierto actualmente comprende desde el **27 de julio de 2026** hasta el **23 de diciembre de 2026**. El orden de las entradas es principalmente temático; cuando un mismo tema se trabajó en varias sesiones, se indica un intervalo de fechas.
 
 El contenido generado por IA se ha utilizado como apoyo para investigar, comparar alternativas, estructurar decisiones, redactar documentación e implementar código y pruebas. El alumno es responsable de revisar, comprender, corregir y validar todas las propuestas antes de incorporarlas al proyecto.
 
 ## Herramientas y configuración general
 
-Se han utilizado dos asistentes: OpenAI Codex desde el inicio del registro y Claude Code desde el 18 de octubre de 2026. Cada entrada indica cuál intervino.
+Se han utilizado tres asistentes a lo largo del proyecto —OpenAI Codex desde el inicio, Claude Code desde el 18 de octubre de 2026 y Google Antigravity (Gemini 4 Neon) desde el 28 de noviembre de 2026—, coordinados desde el 28 de noviembre de 2026 también mediante T3 Code. Cada entrada indica cuál intervino.
 
 ### OpenAI Codex
 
@@ -18,17 +18,29 @@ Se han utilizado dos asistentes: OpenAI Codex desde el inicio del registro y Cla
 - **Configuración principal inicial:** modo agéntico con GPT-5.6 Sol y nivel de razonamiento `high`.
 - **Configuración secundaria histórica:** GPT-5.6 Luna, nivel de razonamiento `max` y modo `fast`.
 - **Paso intermedio documentado:** GPT-6 Sol, registrado en los metadatos persistentes de cinco conversaciones del proyecto con actividad entre el 25 y el 28 de septiembre de 2026. Los niveles de razonamiento registrados varían entre `low`, `medium` y `high` según la conversación.
-- **Uso posterior comprobado:** GPT-6.1 Sol con razonamiento `high`, acreditado por los metadatos locales de conversaciones del proyecto al menos desde el 4 de octubre de 2026 y en esta aportación del 15 de octubre. La fecha exacta del cambio de modelo y las versiones intermedias de la aplicación no se han reconstruido.
-- **Criterio de uso:** GPT-5.6 Sol se utilizó inicialmente para investigación, análisis, arquitectura, evaluación de alternativas y toma de decisiones. GPT-5.6 Luna se utilizó en algunas tareas centradas en redacción, reorganización y edición extensa de documentación. GPT-6.1 Sol se ha utilizado para documentación e implementación de Fase 3.
+- **Uso posterior comprobado:** GPT-6.1 Sol con razonamiento `high`, acreditado por los metadatos locales de conversaciones del proyecto al menos desde el 4 de octubre de 2026, y GPT-6.2 Sol en la revisión crítica de diseño de métricas de CPU y memoria (`AI-2026-11-23-081`). La fecha exacta de los cambios de modelo y las versiones intermedias de la aplicación no se han reconstruido.
+- **Criterio de uso:** GPT-5.6 Sol se utilizó inicialmente para investigación, análisis, arquitectura, evaluación de alternativas y toma de decisiones. GPT-5.6 Luna se utilizó en algunas tareas centradas en redacción, reorganización y edición extensa de documentación. GPT-6.1 Sol y GPT-6.2 Sol se han utilizado para documentación, implementación y revisión de diseño de Fase 3.
 - **Herramientas auxiliares:** búsqueda web, lectura y extracción de PDF, generación de imágenes y diagramas, edición de ficheros locales y comprobaciones sobre la documentación generada.
 
 ### Claude Code
 
-- **Herramienta:** Claude Code en la pestaña Code de la aplicación de escritorio de Claude, desde el 18 de octubre de 2026. La versión de la aplicación no se ha comprobado.
-- **Modelo:** Claude Opus 5.5 (`claude-opus-5-5`), según la configuración de la sesión.
+- **Herramienta:** Claude Code, inicialmente en la pestaña Code de la aplicación de escritorio de Claude desde el 18 de octubre de 2026 y posteriormente también orquestado mediante T3 Code. La versión de la aplicación no se ha comprobado.
+- **Modelos:** Claude Opus 5.5 (`claude-opus-5-5`) desde octubre de 2026 y Claude Opus 5.6 en el rediseño visual de diciembre de 2026 (`AI-2026-12-22-114`), según la configuración de cada sesión.
 - **Modo de trabajo:** agéntico, con las instrucciones del repositorio (`AGENTS.md`) y Ponytail en nivel `ultra`. El alumno realiza staging, commits y push.
-- **Criterio de uso:** base visual y sistema de diseño; diseño e implementación del frontend de autenticación, con los ajustes de backend y las pruebas asociadas de #74; explicación del código para que el alumno pueda continuar manualmente.
-- **Herramientas auxiliares:** navegador integrado de la aplicación para revisar las páginas, lienzos de Claude Design para comparar propuestas, skills de diseño (frontend-design, good-css, emil-design-eng, break-ui, mobile-native y find-animation-opportunities) y la skill de shadcn.
+- **Criterio de uso:** base visual y sistema de diseño; diseño e implementación de pantallas y recorridos del frontend (incluyendo el rediseño previo a `0.1.0`), ajustes de backend y pruebas asociadas; revisiones críticas independientes de diseño y código en Fase 3; y explicación del código para que el alumno pueda continuar manualmente.
+- **Herramientas auxiliares:** navegador integrado para revisar las páginas, lienzos de Claude Design para comparar propuestas, skills de diseño (`frontend-design`, `good-css`, `emil-design-eng`, `break-ui`, `mobile-native` y `find-animation-opportunities`) y la skill de `shadcn`.
+
+### Google Antigravity (Gemini 4 Neon)
+
+- **Herramienta:** Google Antigravity con el modelo **Gemini 4 Neon** (razonamiento `high`), utilizado desde el 28 de noviembre de 2026 (`AI-2026-11-08-071`, `AI-2026-11-28-083`) a través de T3 Code.
+- **Modo de trabajo:** agéntico en *worktrees* aislados siguiendo `AGENTS.md` y las skills locales `infracture-*`, combinado con revisiones críticas independientes de diseño y código por parte de Claude Code. El alumno aprueba el alcance, revisa los cambios y realiza staging, commits y push.
+- **Criterio de uso:** implementación de funcionalidades de backend, frontend y motor Docker en Fase 3, auditoría del candidato `0.1.0`, flujos de publicación OCI y verificación en Linux, redacción y actualización de documentación técnica/de usuario y generación de diagramas Excalidraw (`01`–`03b`).
+- **Herramientas auxiliares:** ejecución de pruebas locales (`./mvnw`, Vitest, Playwright y scripts de CI), lectura de documentación oficial, consulta de GitHub Issues/PRs y generación de diagramas Excalidraw renderizados a PNG.
+
+### T3 Code (orquestación de agentes)
+
+- **Herramienta:** T3 Code, utilizado desde el 28 de noviembre de 2026 (`AI-2026-11-28-083`) como entorno de trabajo para gestionar hilos en *worktrees* independientes y coordinar delegaciones y revisiones cruzadas entre Antigravity (Gemini 4 Neon) y Claude Code. La versión exacta de la aplicación no se ha registrado.
+- **Criterio de uso:** aislar ramas paralelas de implementación, rediseño y documentación y ejecutar revisiones independientes de diseño y código sin mezclar historiales de conversación; la decisión final, la revisión del código y los commits permanecen siempre bajo control del alumno.
 
 Las entradas históricas conservan la configuración declarada al documentar cada aportación; la secundaria se identifica donde intervino. Las configuraciones corresponden a los periodos y evidencias indicados, sin atribuir un único modelo a todo el registro ni a trabajos futuros.
 
@@ -1022,11 +1034,11 @@ Los identificadores históricos conservados no se renumeran al agrupar o retirar
 
 ## AI-2026-12-21-113 - Documentación de presentación de la versión 0.1.0 y actualización de funcionalidades
 
-- **Fecha o periodo y fase:** 21 de diciembre de 2026; Fase 3, issue #130 (parte documental, previa a la captura final de pantallas reales y grabación del vídeo).
-- **Objetivo y contexto:** actualizar `README.md`, conservar la fuente histórica inicial en `docs/initial-features.md`, actualizar `docs/detailed-features.md` con el estado real (implementado, parcial y pendiente) y el comportamiento entregado en `0.1.0`, y redactar `docs/features.md` con el recorrido por tipo de usuario (visitante, registrado y administrador) y el guion de ~1 minuto para el vídeo, dejando la captura de pantallas reales y el vídeo para el final tras el pulido del frontend.
-- **Aportación de IA:** un agente de Antigravity (Gemini 4 Neon en T3 Code) contrastó `#130`, `#60`, la guía académica (`docs/PHASE_3_GUIDE.md` §5.6), `CHANGELOG.md`, `docs/CODE_MAP.md` y las issues cerradas de Fase 3, creó `docs/initial-features.md` (preservando la versión previa a Fase 3 sin borrar la fuente histórica) y `docs/features.md`, y actualizó `README.md`, `docs/detailed-features.md` y `docs/CODE_MAP.md` ajustando las descripciones implementadas al comportamiento real (incluido el catálogo de plantillas fijas administrables frente a las variantes e iconos del diseño inicial) y separando los bocetos de Fase 1 de las capturas reales pendientes.
-- **Resultado y evidencia:** en la rama `docs-present-version` (desde `main` `d303c37`, cambios sin *stage*) se verificaron `git diff --check` limpio y la validez de todos los enlaces Markdown relativos de los documentos creados y modificados. No se añadió entrada en `CHANGELOG.md` por tratarse de documentación de presentación sin cambios en la aplicación ni en su instalación.
-- **Revisión del alumno y límites:** el alumno pidió preparar primero la parte documental de `#130` y aplazar la grabación del vídeo (y las capturas reales asociadas) hasta finalizar sus ajustes visuales en el frontend. Quedan explícitamente pendientes antes de cerrar `#130`: incorporar capturas de pantalla reales de los tres tipos de usuario sobre la candidata final y grabar/enlazar el vídeo de ~1 minuto con voz en off (acordando voz y alojamiento), así como actualizar las referencias de versión tras la publicación oficial en `#131`.
+- **Fecha o periodo y fase:** 21 a 23 de diciembre de 2026; Fase 3, issue #130 (documentación de presentación, capturas y vídeo de la versión).
+- **Objetivo y contexto:** actualizar `README.md`, conservar la fuente histórica inicial en `docs/initial-features.md`, actualizar `docs/detailed-features.md` con el estado real (implementado, parcial y pendiente) y el comportamiento entregado en `0.1.0`, y redactar `docs/features.md` con el recorrido por tipo de usuario (visitante, registrado y administrador), acompañando la presentación con capturas reales y el vídeo de demostración.
+- **Aportación de IA:** un agente de Antigravity (Gemini 4 Neon en T3 Code) contrastó `#130`, `#60`, la guía académica (`docs/PHASE_3_GUIDE.md` §5.6), `CHANGELOG.md`, `docs/CODE_MAP.md` y las issues cerradas de Fase 3, creó `docs/initial-features.md` (preservando la versión previa a Fase 3 sin borrar la fuente histórica) y `docs/features.md`, revisó y simplificó el tono y el índice de toda la documentación de Fase 3 (`README.md`, `docs/features.md`, `docs/detailed-features.md`, `docs/installation-and-usage.md`, `docs/development-guide.md`, `docs/tracking.md`, `CHANGELOG.md` y `docs/AI_USAGE.md`) alineándolos con el último rediseño (`V37`, 76 endpoints, perfiles con actividad, búsqueda en todos los escenarios en Discover y vistas **Design**, **Live** y **Runs**), añadió el arranque directo por OCI al inicio de `docs/installation-and-usage.md` y en `docs/development-guide.md` y tomó las 12 capturas reales de la aplicación en `docs/images/v0.1/` (visitante, usuario registrado con experimento real en **Live** y **Runs**, y administración sin exponer correos personales). Para el vídeo, Claude Code (Claude Opus 5.6) propuso el guion, grabó la pantalla de la aplicación real con un navegador automatizado y datos de ejemplo, montó la grabación con la voz del alumno (limpieza de ruido y ajuste de cada frase a su escena) y preparó los subtítulos.
+- **Resultado y evidencia:** en `docs-polish` (cambios sin *stage*) quedan integrados `README.md` (5 capturas destacadas y vídeo con marcas de tiempo), `docs/features.md` (12 capturas reales en `docs/images/v0.1/` y enlace al vídeo), `docs/detailed-features.md`, `docs/installation-and-usage.md`, `docs/development-guide.md`, `docs/tracking.md`, `docs/CODE_MAP.md`, `CHANGELOG.md` y `docs/AI_USAGE.md`, verificados con `git diff --check` limpio, revisión visual de las 12 capturas y comprobación de enlaces e imágenes. El vídeo (4 minutos, con subtítulos en español) está publicado en https://youtu.be/6c4dIpY_lAg y enlazado desde `README.md` y `docs/features.md`.
+- **Revisión del alumno y límites:** el alumno pidió ceñir el índice del `README.md` a la guía de Fase 3, destacar el arranque directo con OCI al principio de `docs/installation-and-usage.md`, mejorar la presentación de `docs/detailed-features.md` y revisar la documentación con un tono más natural y sin redundancias; para el vídeo rechazó dos versiones previas, eligió qué funciones se enseñan, corrigió el guion, grabó la voz y lo publicó. Quedan completos los entregables de `#130` (README, capturas reales y vídeo); solo resta actualizar las fechas y etiquetas estables (`0.1`/`latest`) tras la publicación oficial de la release en `#131`.
 
 ## AI-2026-12-22-114 - Rediseño visual del frontend antes de la versión 0.1.0
 

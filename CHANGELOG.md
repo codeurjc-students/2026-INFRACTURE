@@ -9,7 +9,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ### Added
 
 - Landing page at `/` that explains Infracture with an interactive example scenario, the six components and a comparison of the same fault with and without a spare service. It links to sign-up and discovery, or to your projects when signed in. The whole app uses a dark theme.
-- User accounts: sign up, sign in and sign out. Signing up signs you in automatically.
+- User accounts: sign up, sign in and sign out, with live field validation while typing. Signing up signs you in automatically.
 - A session lasts 7 days and the web app renews it on its own in the meantime. Restarting the backend ends all sessions.
 - Profile at `/account` with your photo, name, bio and pinned projects. Settings at `/account/settings` change the email or password, sign out or delete the account. Changing the email or password signs you out on your other devices.
 - A profile photo on `/account`: choose a PNG, JPEG or WebP image, crop it in a circle and save it, or remove it. It shows in the top bar, and a failed upload keeps the previous photo.
@@ -51,7 +51,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - **What happened**, in Live and Runs, lists each step, each component's state and, with Logs, what they print, with passwords and tokens hidden. `GET …/executions/{id}/events` sends the same as Server-Sent Events and resumes after a lost connection.
 - `GET …/executions/{id}/metrics` returns each component's CPU, memory and counters, read every 5 seconds, with their kind and unit and the state and traffic of each Load Balancer backend. Counters need the backend running in Docker; see [`docs/api`](docs/api).
 - An experiment ends on its own 30 minutes after its services are healthy, even with the browser closed. Live counts down by the server's clock and Runs shows "Time limit reached"; `INFRACTURE_EXECUTION_MAX_DURATION` changes the limit.
-- If the backend restarts during an experiment, it ends it as interrupted instead of resuming it, stops the load and removes its containers. Runs says so and Run unlocks; on Docker Desktop, run `docker restart infracture-backend` once more if it stops answering.
+- If the backend restarts during an experiment, it ends it as interrupted instead of resuming it, stops the load and removes its containers. Runs says so and Run unlocks; on Docker Desktop, run `docker restart infracture-app` (or `infracture-backend` with `--profile app`) once more if it stops answering.
 - REST API under `/api/v1` for all of the above. Requests that change data must send the `X-XSRF-TOKEN` header, obtained with `GET /api/v1/auth/csrf`, and errors arrive as `application/problem+json`. The OpenAPI contract and the Postman collection are in [`docs/api`](docs/api).
 - A single administrator created on first start. Before starting, copy `.env.example` to `.env` in the repository root and fill it in, or define the `INFRACTURE_ADMIN_*` variables.
 - Docker Compose also starts RustFS, the S3 storage that keeps profile photos and project covers, on `127.0.0.1:9000` with a web console on `127.0.0.1:9002`. Set `STORAGE_ACCESS_KEY` and `STORAGE_SECRET_KEY` in `.env` to change its default development keys.
