@@ -250,4 +250,4 @@ docker build -t pruizz/infracture-load-balancer:0.1 load-balancer
 docker build -t pruizz/infracture-load-generator:0.1 load-generator
 ```
 
-> La preparación de release (`#123`) y la guía de instalación por plataforma ([`docs/installation-and-usage.md`](../docs/installation-and-usage.md), `#129`) están listas, con verificación OCI completada en macOS (`#125`) y Linux (`#127`) y pendiente en equipo Windows real (`#126`). La publicación oficial `0.1.0`/`0.1`/`latest` y las dos PRs de `#60` ID41 se ejecutan en `#131`.
+> La release estable `0.1` (`Infracture 0.1.0`) se ha publicado el 23 de diciembre de 2026 desde el commit `923a9dc` (`Publish Release` run `#51328143452`) con las imágenes `:0.1.0`/`:0.1`/`:latest` y el Compose OCI `:0.1`/`:latest` verificados; `main` queda preparado en `0.2.0-SNAPSHOT` / `0.2.0` / `:0.2` para el siguiente ciclo. La verificación OCI está completada en macOS (`#125`, `#131`) y Linux (`#127`) y sigue pendiente en un equipo Windows real (`#126`).

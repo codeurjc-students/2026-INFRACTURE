@@ -1,4 +1,4 @@
-# Stable distribution Compose for Infracture 0.1.0 (image tag 0.1).
+# Stable distribution Compose for Infracture 0.2.0 (image tag 0.2; next release cycle).
 # Runs self-contained outside the repository checkout; no host Java, Node or Vite required.
 # See docker/README.md for the full environment-variable inventory and TLS trust options.
 
@@ -105,7 +105,7 @@ services:
 
   # Combined Spring Boot API + static React SPA served over HTTPS (host port 443 -> container port 8443).
   infracture:
-    image: pruizz/infracture:0.1
+    image: pruizz/infracture:0.2
     container_name: ${INFRACTURE_BACKEND_CONTAINER:-infracture-app}
     restart: unless-stopped
     depends_on:
@@ -146,9 +146,9 @@ services:
       INFRACTURE_EXECUTION_RETENTION_EVENTS: ${INFRACTURE_EXECUTION_RETENTION_EVENTS:-30d}
       INFRACTURE_EXECUTION_RETENTION_METRICS: ${INFRACTURE_EXECUTION_RETENTION_METRICS:-30d}
       INFRACTURE_EXECUTION_RETENTION_PURGE_INTERVAL: ${INFRACTURE_EXECUTION_RETENTION_PURGE_INTERVAL:-1h}
-      INFRACTURE_EXECUTION_HTTP_SERVICE_IMAGE: ${INFRACTURE_EXECUTION_HTTP_SERVICE_IMAGE:-pruizz/infracture-demo-app:0.1}
-      INFRACTURE_EXECUTION_LOAD_BALANCER_IMAGE: ${INFRACTURE_EXECUTION_LOAD_BALANCER_IMAGE:-pruizz/infracture-load-balancer:0.1}
-      INFRACTURE_EXECUTION_LOAD_GENERATOR_IMAGE: ${INFRACTURE_EXECUTION_LOAD_GENERATOR_IMAGE:-pruizz/infracture-load-generator:0.1}
+      INFRACTURE_EXECUTION_HTTP_SERVICE_IMAGE: ${INFRACTURE_EXECUTION_HTTP_SERVICE_IMAGE:-pruizz/infracture-demo-app:0.2}
+      INFRACTURE_EXECUTION_LOAD_BALANCER_IMAGE: ${INFRACTURE_EXECUTION_LOAD_BALANCER_IMAGE:-pruizz/infracture-load-balancer:0.2}
+      INFRACTURE_EXECUTION_LOAD_GENERATOR_IMAGE: ${INFRACTURE_EXECUTION_LOAD_GENERATOR_IMAGE:-pruizz/infracture-load-generator:0.2}
     ports:
       - target: 8443
         published: "${INFRACTURE_HTTPS_PORT:-443}"
