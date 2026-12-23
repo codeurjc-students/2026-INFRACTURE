@@ -4,36 +4,69 @@
   <img src="docs/images/infracture-logo.png" alt="Identidad visual de Infracture" width="1200">
 </p>
 
-**Infracture 0.1.0** es una aplicación web local para diseñar visualmente arquitecturas de sistemas distribuidos, ejecutarlas de forma controlada sobre Docker en el propio equipo y analizar su comportamiento con evidencias reales. Los usuarios anónimos pueden explorar proyectos publicados, perfiles públicos y grafos en solo lectura; los usuarios registrados gestionan su cuenta y avatar, crean proyectos privados o públicos con portadas SVG automáticas, diseñan escenarios sobre un canvas con seis tipos de componente (`HTTP Service`, `Load Balancer`, `Worker`, `PostgreSQL`, `Redis` y `RabbitMQ`), diez perfiles ejecutables y cuatro perfiles de carga reproducibles con Grafana k6, los ejecutan en redes Docker aisladas observando estados, logs por Server-Sent Events, gráficas de CPU/memoria y métricas Prometheus, y conservan el historial con snapshots congelados; el administrador gestiona cuentas, modera proyectos y controla la disponibilidad del catálogo del sistema. La aplicación se distribuye localmente por HTTPS en `https://localhost/` mediante un artefacto OCI de Docker Compose.
+**Infracture 0.1** es una aplicación web local para diseñar visualmente arquitecturas de sistemas distribuidos, ejecutarlas de forma controlada sobre Docker en el propio equipo y observar su comportamiento con datos reales. Los visitantes pueden explorar proyectos publicados, perfiles públicos con mapa de actividad y escenarios en modo solo lectura. Los usuarios registrados gestionan su perfil, biografía, avatar y proyectos fijados, organizan sus proyectos privados o públicos con portadas generadas automáticamente, diseñan escenarios sobre un lienzo con seis tipos de componente (`HTTP Service`, `Load Balancer`, `Worker`, `PostgreSQL`, `Redis` y `RabbitMQ`) y carga sintética reproducible, lanzan experimentos en redes Docker aisladas observándolos en tiempo real en **Live** y revisan las ejecuciones terminadas en **Runs** con gráfica, medidas por componente y reproducción. El administrador gestiona cuentas, modera proyectos y controla la disponibilidad del catálogo. La aplicación se sirve localmente por HTTPS en `https://localhost/` a través de Docker Compose.
 
-> **Estado del desarrollo:** Infracture sigue en desarrollo activo para ampliar y mejorar sus funcionalidades. La versión **`0.1.0`** corresponde a la entrega de funcionalidad básica (candidata integrada en `main`, con publicación oficial del tag `0.1` en [`#131`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/131)).
+> **Estado del desarrollo:** Infracture sigue en desarrollo activo para ampliar y mejorar sus funcionalidades. La versión **0.1** recoge la funcionalidad básica del proyecto.
 
 ## Capturas de pantalla de la versión 0.1
 
-> *Pendientes de captura final ([`#130`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/130)) tras concluir el pulido visual del frontend. Se incorporarán capturas reales de la versión `0.1.0` cubriendo los recorridos de usuario anónimo, usuario registrado y administrador; los bocetos conceptuales de Fase 1 se conservan aparte en [Funcionalidades iniciales](docs/initial-features.md#bocetos-conceptuales-iniciales-fase-1).*
+Las siguientes capturas muestran la aplicación real en su versión **0.1**. El recorrido completo por los tres tipos de usuario (incluyendo perfiles, proyectos y paneles de administración) está en [Funcionalidades](docs/features.md).
+
+### Portada
+
+<p align="center">
+  <img src="docs/images/v0.1/01-landing.png" alt="Página de entrada de Infracture 0.1" width="900">
+</p>
+<p align="center"><em>Página de entrada con acceso a la exploración pública y al registro.</em></p>
+
+### Exploración pública (`Discover`)
+
+<p align="center">
+  <img src="docs/images/v0.1/02-discover.png" alt="Exploración pública de diseños en Discover" width="900">
+</p>
+<p align="center"><em>Diseños publicados recorridos de uno en uno o en lista, con filtro por componentes.</em></p>
+
+### Editor de escenarios (`Design`)
+
+<p align="center">
+  <img src="docs/images/v0.1/07-scenario-design.png" alt="Editor visual de escenarios Design" width="900">
+</p>
+<p align="center"><em>Lienzo a pantalla completa con los seis tipos de componente, la carga y el minimapa.</em></p>
+
+### Ejecución en vivo (`Live`)
+
+<p align="center">
+  <img src="docs/images/v0.1/08-scenario-live.png" alt="Vista Live durante una ejecución real en Docker" width="900">
+</p>
+<p align="center"><em>Experimento corriendo en Docker con tráfico por conexión, gráfica y medidas en tiempo real.</em></p>
+
+### Análisis y reproducción (`Runs`)
+
+<p align="center">
+  <img src="docs/images/v0.1/09-scenario-runs.png" alt="Vista Runs de una ejecución terminada" width="900">
+</p>
+<p align="center"><em>Ejecución terminada con resumen automático, reproductor temporal y medidas de cada componente.</em></p>
 
 ## Vídeo de la versión 0.1
 
-> *Pendiente de grabación final ([`#130`](https://github.com/codeurjc-students/2026-INFRACTURE/issues/130)) tras el pulido del frontend: vídeo de ~1 minuto con voz en off mostrando las funcionalidades principales de `0.1.0` separadas por tipo de usuario (anónimo, registrado y administrador). El detalle por actor y el guion del recorrido se recogen en [Funcionalidades](docs/features.md).*
+[Ver vídeo en YouTube](https://youtu.be/6c4dIpY_lAg)
+
+- [Visitante](https://youtu.be/6c4dIpY_lAg?t=31) (0:31)
+- [Usuario registrado](https://youtu.be/6c4dIpY_lAg?t=68) (1:08)
+- [Administrador](https://youtu.be/6c4dIpY_lAg?t=209) (3:29)
 
 ## Funcionalidades previstas para próximas versiones
 
-En las siguientes versiones se prevé incorporar la verificación y recuperación de cuenta por correo electrónico, la inyección controlada de fallos durante la ejecución (parada, reinicio y pausa/reanudación de componentes individuales, así como latencia dinámica en conexiones), la comparación entre ejecuciones y el análisis de impacto, funciones sociales en la comunidad de proyectos (seguimiento de perfiles, estrellas y clonación privada), la subida administrativa de iconos y funcionalidades avanzadas de aprendizaje como laboratorios guiados, gamificación educativa, conceptos explorados y un profesor consultivo de IA (*Lab Mentor*). El alcance detallado y el versionado de estas funcionalidades se concretarán en fases posteriores.
+En las siguientes versiones se prevé incorporar la verificación de correo y recuperación de contraseña, la inyección controlada de fallos durante una ejecución (parada, reinicio y pausa de componentes individuales, así como latencia dinámica en conexiones), la comparación entre ejecuciones y el análisis de impacto, funciones sociales en la comunidad de proyectos (seguimiento de perfiles, estrellas y clonación privada), la subida administrativa de iconos para el catálogo y funcionalidades avanzadas de aprendizaje como laboratorios guiados, gamificación educativa, conceptos explorados y un profesor consultivo de IA (*Lab Mentor*).
 
 ## Documentación
 
-- [Funcionalidades](docs/features.md) — funcionalidades de la versión `0.1.0` agrupadas por tipo de usuario
-- [Funcionalidades detalladas](docs/detailed-features.md) — estado actual (implementado, parcial y pendiente) y comportamiento real
-- [Ejecución](docs/installation-and-usage.md) — instalación, configuración y uso local mediante Docker Compose OCI por plataforma
-- [Guía de desarrollo](docs/development-guide.md) — tecnologías, herramientas, modelo del dominio, API REST, arquitecturas de servidor y cliente, control de calidad, despliegue, proceso de desarrollo y ejecución desde código
-  - [Arquitectura de ejecución](docs/EXECUTION_ARCHITECTURE.md)
-  - [API REST (OpenAPI y colección Postman)](docs/api/)
-  - [Empaquetado Docker y variables de distribución](docker/README.md)
-  - [Glosario del dominio](GLOSSARY.md)
+- [Funcionalidades](docs/features.md)
+- [Funcionalidades detalladas](docs/detailed-features.md)
+- [Ejecución](docs/installation-and-usage.md)
+- [Guía de desarrollo](docs/development-guide.md)
   - [Decisiones de arquitectura (ADR)](docs/adr/)
-  - [Mapa del código](docs/CODE_MAP.md)
-- [Seguimiento](docs/tracking.md) — tablero GitHub Project, política de changelog/releases y condiciones de seguimiento
-  - [Especificación de Fase 3 (`#60`)](docs/PHASE_3_SPEC.md)
+- [Seguimiento](docs/tracking.md)
 - Inicio del proyecto
   - [Estado del arte](docs/state-of-the-art.md)
   - [Objetivos](docs/objectives.md)
@@ -43,23 +76,19 @@ En las siguientes versiones se prevé incorporar la verificación y recuperació
 - [Autores](docs/authors.md)
 - Otros ficheros
   - [Changelog](CHANGELOG.md)
-  - [Uso de herramientas de IA](#uso-de-herramientas-de-ia) ([registro detallado en `docs/AI_USAGE.md`](docs/AI_USAGE.md))
+  - [Uso de herramientas de IA](#uso-de-herramientas-de-ia) ([`AI_USAGE.md`](docs/AI_USAGE.md))
 
 ## Uso de herramientas de IA
 
-Durante la Fase 1 se utilizó OpenAI Codex para investigar la temática, comparar referencias y ayudar a definir funcionalidades, pantallas y documentación. En la Fase 2 se utilizó como apoyo para explicar tecnologías, preparar la primera vertical técnica, desarrollar pruebas y configurar controles de calidad. El alumno revisa las propuestas y toma las decisiones finales.
+Durante la Fase 1 se utilizó OpenAI Codex para investigar la temática, comparar referencias y ayudar a definir funcionalidades, pantallas y documentación. En la Fase 2 se utilizó como apoyo para explicar tecnologías, preparar la primera vertical técnica, desarrollar pruebas y configurar controles de calidad.
 
-Para la Fase 3 se ha utilizado un workflow híbrido en el que el alumno elige por issue o fragmento si implementa manualmente, con acompañamiento o delegando tareas concretas. Las skills locales adaptadas de Matt Pocock estructuran planificación, TDD y revisión; la verificación basada en pstack aporta evidencias de recorridos reales y Engram sirve de memoria suplementaria. Desde el 18 de octubre de 2026 se utiliza también Claude Code con el mismo workflow, y durante la Fase 3 han intervenido distintos agentes y revisores independientes (Codex, Claude Code y Antigravity/Gemini). La documentación, el código y las pruebas siguen siendo la referencia, y el alumno conserva la revisión y el commit.
-
-El registro detallado de cada uso relevante, versión, configuración y verificación se conserva en [`docs/AI_USAGE.md`](docs/AI_USAGE.md).
+En la Fase 3 se ha trabajado con un flujo híbrido en el que el alumno decide por tarea si implementa manualmente, con acompañamiento o delegando partes concretas, apoyándose en OpenAI Codex, Claude Code y Google Antigravity (Gemini) coordinados con T3 Code, con revisiones independientes y pruebas automatizadas. La documentación, el código y las pruebas siguen siendo la referencia, y el alumno revisa las propuestas y realiza los commits. El registro detallado de cada aportación relevante se conserva en [`docs/AI_USAGE.md`](docs/AI_USAGE.md).
 
 ### Arquitectura de asistencia con IA
 
 [![Arquitectura de asistencia: Codex, documentación, Engram, skills, GitHub y revisión humana](docs/images/ai-workflow/ai-assistance-architecture.png)](docs/images/ai-workflow/ai-assistance-architecture.png)
 
 ### Flujo híbrido de desarrollo
-
-El siguiente diagrama describe el procedimiento de trabajo acordado, desde la planificación hasta la entrega; las evidencias de implementación y verificación se consultan en las issues cerradas, pruebas y documentación de producto. Los nombres abreviados de implementación, TDD y revisión corresponden a las variantes locales `infracture-*`.
 
 [![Flujo híbrido: planificación por issues, elección humana, implementación, revisión, verificación y commit manual](docs/images/ai-workflow/ai-development-workflow.png)](docs/images/ai-workflow/ai-development-workflow.png)
 
