@@ -7,6 +7,7 @@ import type {
   ProjectVisibility,
   PublicProjectSort,
 } from "../model/ProjectDTO";
+import type { PublicProjectDTO } from "../model/PublicProjectDTO";
 import type { SaveProjectDTO } from "../model/SaveProjectDTO";
 
 const API_PATH = "/api/v1/projects";
@@ -85,7 +86,7 @@ export function getPublicProjects(
     sort?: PublicProjectSort;
     blocks?: string[];
   } = {},
-): Promise<PageDTO<ProjectDTO>> {
+): Promise<PageDTO<PublicProjectDTO>> {
   const params = new URLSearchParams();
   params.set("page", String(options.page ?? 0));
   const query = options.q?.trim();
@@ -100,7 +101,7 @@ export function getPublicProjects(
     params.set("sort", options.sort);
   }
   options.blocks?.forEach((type) => params.append("blocks", type));
-  return apiFetch<PageDTO<ProjectDTO>>(
+  return apiFetch<PageDTO<PublicProjectDTO>>(
     `${PUBLIC_API_PATH}?${params.toString()}`,
   );
 }

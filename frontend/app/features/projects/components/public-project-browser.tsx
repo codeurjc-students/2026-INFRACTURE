@@ -18,10 +18,8 @@ import {
   SelectValue,
 } from "~/components/ui/select";
 import { Spinner } from "~/components/ui/spinner";
-import type {
-  ProjectDTO,
-  PublicProjectSort,
-} from "~/features/projects/model/ProjectDTO";
+import type { PublicProjectSort } from "~/features/projects/model/ProjectDTO";
+import type { PublicProjectDTO } from "~/features/projects/model/PublicProjectDTO";
 import type { PageDTO } from "~/shared/model/PageDTO";
 import ProjectCard from "./project-card";
 
@@ -63,8 +61,8 @@ type PublicProjectBrowserProps = {
   basePath: string;
   q: string;
   sort: PublicProjectSort;
-  projects: PageDTO<ProjectDTO>;
-  loadPage: (page: number) => Promise<PageDTO<ProjectDTO>>;
+  projects: PageDTO<PublicProjectDTO>;
+  loadPage: (page: number) => Promise<PageDTO<PublicProjectDTO>>;
   searchId: string;
   searchLabel: string;
   emptyDescription: string;
@@ -74,7 +72,7 @@ type PublicProjectBrowserProps = {
   // What a search or a sort does, when the page keeps more than those two in its address.
   onQuery?: (change: ProjectQuery) => void;
   clearPath?: string;
-  renderItem?: (project: ProjectDTO) => ReactNode;
+  renderItem?: (project: PublicProjectDTO) => ReactNode;
   listClassName?: string;
 };
 
@@ -92,7 +90,9 @@ export default function PublicProjectBrowser({
   blocks = [],
   onQuery,
   clearPath = basePath,
-  renderItem = (project) => <ProjectCard project={project} />,
+  renderItem = (project) => (
+    <ProjectCard project={project} scenario={project.shownScenario} />
+  ),
   listClassName,
 }: PublicProjectBrowserProps) {
   const navigate = useNavigate();

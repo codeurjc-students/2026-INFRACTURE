@@ -4,22 +4,23 @@ import ComponentIcon, {
 } from "~/features/scenario-canvas/components/component-icon";
 import { formatDate } from "../details-form-data";
 import { blocksOf } from "../discover-params";
-import type { ProjectDTO } from "../model/ProjectDTO";
+import type { PublicProjectDTO } from "../model/PublicProjectDTO";
 import { useGraph } from "../use-graph";
 import ArchitectureSketch, { LoadMeter } from "./architecture-sketch";
+import FoundScenario from "./found-scenario";
 
 // A published project as one line of the list: its design, what it uses and the load it takes.
 export default function DiscoverRow({
   project,
   blocks,
 }: {
-  project: ProjectDTO;
+  project: PublicProjectDTO;
   blocks: string[];
 }) {
-  const graph = useGraph(project.id, project.coverScenarioId);
+  const scenario = project.shownScenario;
+  const graph = useGraph(project.id, scenario?.id ?? null);
   const types = graph ? blocksOf(graph) : [];
-  const empty =
-    project.coverScenarioId === null || graph?.components.length === 0;
+  const empty = scenario === null || graph?.components.length === 0;
 
   return (
     <Link
@@ -44,6 +45,7 @@ export default function DiscoverRow({
         <span className="truncate type-body text-muted-foreground">
           {project.description}
         </span>
+        <FoundScenario project={project} scenario={scenario} />
       </div>
       <span className="col-start-2 flex flex-wrap items-center gap-x-3 gap-y-1 md:col-start-auto">
         {types.length > 0 && (

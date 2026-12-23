@@ -5,6 +5,7 @@ import es.codeurjc.infracture.project.application.ProjectCoverService;
 import es.codeurjc.infracture.project.domain.AdminPendingProjectDeletion;
 import es.codeurjc.infracture.project.domain.PendingDeletion;
 import es.codeurjc.infracture.project.domain.Project;
+import es.codeurjc.infracture.project.domain.PublicProject;
 import org.mapstruct.Mapper;
 import org.mapstruct.MappingConstants;
 
@@ -17,6 +18,12 @@ public interface ProjectMapper {
 
     default ProjectDTO toPublicDTO(Project project) {
         return toDTO(project, "/api/v1/public/projects/" + project.getId() + "/cover");
+    }
+
+    default PublicProjectDTO toPublicDTO(PublicProject found) {
+        return new PublicProjectDTO(toPublicDTO(found.project()), found.scenarioId() == null
+                ? null
+                : new PublicProjectDTO.ShownScenarioDTO(found.scenarioId(), found.scenarioName()));
     }
 
     default AdminProjectDTO toAdminDTO(Project project) {

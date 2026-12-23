@@ -410,10 +410,14 @@ test("owner publishes, visitor discovers with pagination and search, and withdra
   }
 
   // Discover leaves out projects with nothing on their canvas.
-  async function draw(projectId: string, templateKey: string) {
+  async function draw(
+    projectId: string,
+    templateKey: string,
+    name = "Baseline",
+  ) {
     const scenario = await page.request.post(
       `/api/v1/projects/${projectId}/scenarios`,
-      { data: { name: "Baseline" }, headers: await csrfHeader() },
+      { data: { name }, headers: await csrfHeader() },
     );
     expect(scenario.status()).toBe(201);
     const graph = await page.request.put(
@@ -454,6 +458,7 @@ test("owner publishes, visitor discovers with pagination and search, and withdra
     const mainProject = await created.json();
     publishedProjectId = String(mainProject.id);
     await draw(publishedProjectId, "redis");
+    await draw(publishedProjectId, "rabbitmq", "Night queue");
 
     await page.goto(`/projects/${publishedProjectId}`);
     await chooseVisibility(page, "Public");
@@ -518,6 +523,21 @@ test("owner publishes, visitor discovers with pagination and search, and withdra
     await expect(
       visitor.getByRole("link", { name: "Edge cache lab", exact: true }),
     ).toBeInViewport();
+    await expect(
+      visitor.getByRole("button", { name: "Baseline", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await visitor.getByRole("button", { name: "Clear", exact: true }).click();
+
+    // Only a scenario that is not the cover has this block.
+    await visitor.getByRole("button", { name: "Add RabbitMQ" }).click();
+    await expect(visitor).toHaveURL("/discover?blocks=RABBITMQ");
+    await expect(
+      visitor.getByRole("button", { name: "Night queue", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await testInfo.attach("discover-feed-other-scenario", {
+      body: await visitor.screenshot(),
+      contentType: "image/png",
+    });
     await visitor.getByRole("button", { name: "Clear", exact: true }).click();
 
     await visitor.getByRole("tab", { name: "Search" }).click();
@@ -530,6 +550,16 @@ test("owner publishes, visitor discovers with pagination and search, and withdra
     await visitor.getByLabel("Search projects").fill("Bare lab");
     await expect(visitor.getByRole("heading", { name: "Bare lab" })).toBeVisible();
     await expect(visitor.getByText("Empty", { exact: true })).toBeVisible();
+
+    await visitor.getByLabel("Search projects").fill("night");
+    await expect(cards).toHaveCount(1);
+    await expect(cards.first()).toContainText("Edge cache lab");
+    await expect(cards.first()).toContainText("Scenario · Night queue");
+    await expect(cards.first()).toContainText("Uses RabbitMQ");
+    await testInfo.attach("discover-search-other-scenario", {
+      body: await visitor.screenshot(),
+      contentType: "image/png",
+    });
 
     await visitor.getByLabel("Search projects").fill("Edge cache");
     await expect(cards).toHaveCount(1);

@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UserDTO } from "~/features/auth/model/UserDTO";
 import { getPublicProjects } from "~/features/projects/api/project-service";
 import { getPublicScenarios } from "~/features/projects/api/scenario-service";
-import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
+import type { PublicProjectDTO } from "~/features/projects/model/PublicProjectDTO";
 import { getPublicGraph } from "~/features/scenario-canvas/api/graph-service";
 import type { PublicScenarioGraphDTO } from "~/features/scenario-canvas/model/PublicScenarioGraphDTO";
 import DiscoverRoute, {
@@ -76,7 +76,7 @@ const graph = {
   workload: null,
 } as unknown as PublicScenarioGraphDTO;
 
-function publicProject(id: number): ProjectDTO {
+function publicProject(id: number): PublicProjectDTO {
   return {
     id,
     name: `Public Lab ${id}`,
@@ -84,6 +84,7 @@ function publicProject(id: number): ProjectDTO {
     visibility: "PUBLIC",
     publishedAt: "2026-10-20T10:00:00Z",
     coverScenarioId: id * 10,
+    shownScenario: { id: id * 10, name: "Cover" },
     coverUrl: null,
     author: {
       username: `author_${id}`,
@@ -98,7 +99,7 @@ function pageOf(
   ids: number[],
   number: number,
   totalElements: number,
-): PageDTO<ProjectDTO> {
+): PageDTO<PublicProjectDTO> {
   return {
     content: ids.map(publicProject),
     page: {
@@ -204,7 +205,7 @@ describe("discover route", () => {
     vi.mocked(getPublicProjects).mockResolvedValueOnce(pageOf(firstTen, 0, 12));
     const router = renderDiscover();
     await screen.findByRole("region", { name: "Public Lab 12" });
-    let finish: (page: PageDTO<ProjectDTO>) => void = () => {};
+    let finish: (page: PageDTO<PublicProjectDTO>) => void = () => {};
     vi.mocked(getPublicProjects).mockImplementation(() => new Promise((resolve) => (finish = resolve)));
 
     fireEvent.click(screen.getByRole("button", { name: "Add HTTP Service" }));
@@ -299,6 +300,33 @@ describe("discover route", () => {
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Public Lab 12" })).not.toBeInTheDocument());
     expect(screen.getByRole("heading", { name: "Public Lab 1" })).toBeInTheDocument();
     expect(getPublicProjects).toHaveBeenLastCalledWith({ page: 0, q: "Redis", sort: "recent", blocks: [] });
+  });
+
+  it.each(["/discover?blocks=REDIS", "/discover?q=orders"])(
+    "draws the scenario that %s finds instead of the cover, and says which one it is",
+    async (path) => {
+      const found = pageOf([12], 0, 1);
+      found.content[0].shownScenario = { id: 125, name: "Orders queue" };
+      vi.mocked(getPublicProjects).mockResolvedValue(found);
+      // The first page of its scenarios does not reach the one that was found.
+      vi.mocked(getPublicScenarios).mockResolvedValue({
+        content: [{ id: 120, name: "Cover" } as never],
+        page: { size: 10, number: 0, totalElements: 11, totalPages: 2 },
+      });
+      renderDiscover({ path });
+
+      expect(await screen.findByText("Orders queue")).toBeInTheDocument();
+      await waitFor(() => expect(getPublicGraph).toHaveBeenCalledWith("12", "125"));
+      expect(getPublicGraph).not.toHaveBeenCalledWith("12", "120");
+      expect(screen.getByRole("link", { name: /Public Lab 12/ })).toHaveAttribute("href", "/discover/12");
+    },
+  );
+
+  it("does not name the scenario when it is the cover", async () => {
+    vi.mocked(getPublicProjects).mockResolvedValue(pageOf([12], 0, 1));
+    renderDiscover({ path: "/discover?q=Lab" });
+
+    expect(await screen.findByRole("link", { name: /Public Lab 12/ })).not.toHaveTextContent("Scenario");
   });
 
   it("marks a found project that has nothing on its canvas", async () => {

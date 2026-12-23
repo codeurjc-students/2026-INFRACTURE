@@ -19,6 +19,7 @@ import PublicProjectBrowser, {
   parsePublicProjectSort,
 } from "~/features/projects/components/public-project-browser";
 import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
+import type { PublicProjectDTO } from "~/features/projects/model/PublicProjectDTO";
 import type { PageDTO } from "~/shared/model/PageDTO";
 
 export function meta({ loaderData }: Route.MetaArgs) {
@@ -50,9 +51,9 @@ export async function clientLoader({
 }
 
 function without(
-  { content, page }: PageDTO<ProjectDTO>,
+  { content, page }: PageDTO<PublicProjectDTO>,
   pinned: ProjectDTO[],
-): PageDTO<ProjectDTO> {
+): PageDTO<PublicProjectDTO> {
   return {
     content: content.filter(({ id }) => !pinned.some((own) => own.id === id)),
     page: { ...page, totalElements: page.totalElements - pinned.length },
