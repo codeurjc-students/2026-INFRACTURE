@@ -351,7 +351,26 @@ Las pruebas cubren seis categorías ([ADR 0022](adr/0022-capas-de-prueba.md)):
 
 `./mvnw verify` genera informes de cobertura con [JaCoCo](https://www.jacoco.org/jacoco/) (`backend/target/site/jacoco/`) y `npm run test:coverage` con Vitest (`frontend/coverage/`). Ambos lados exigen por separado al menos un **70 %** de líneas cubiertas. [SonarQube Cloud](https://sonarcloud.io/project/overview?id=codeurjc-students_2026-INFRACTURE) analiza Java, TypeScript y CSS en CI y bloquea la integración si falla el Quality Gate; [ESLint](https://eslint.org/) (`--max-warnings=0`), TypeScript y Spotless validan el estilo y el tipado.
 
-En la verificación integral previa a `0.1` las seis categorías superaron ampliamente el umbral del 70 % (por encima del 96 % de líneas en backend con JaCoCo y del 90 % en frontend con Vitest), manteniendo el Quality Gate de SonarQube Cloud en verde en cada *pull request*.
+**Resultados comprobados en la versión `0.1.0` (`Full CI`, diciembre de 2026):**
+
+| Suite | Resultado | Cobertura / alcance |
+| --- | --- | --- |
+| Backend (`./mvnw verify`) | 896 / 896 | Umbral de cobertura JaCoCo superado (≥ 70 %) y `spotless:check` limpio. |
+| Frontend (`npm run test:coverage`) | 573 / 573 (71 ficheros) | Vitest 91,56 % líneas, 84,76 % ramas; `lint` (0 avisos), `typecheck` y `build` en verde. |
+| Librería de carga (`node --test load-generator/test/*.test.js`) | 19 / 19 | Selección determinista por semilla, mezcla CRUD y resumen de k6. |
+| Integración cliente-API (`./scripts/test-client-server-integration.sh`) | 45 / 45 | 43 sin ejemplos y 2 con ejemplos cargados contra el backend real. |
+| Sistema en navegador (`npm run test:system`) | 27 / 27 | Recorridos completos en escritorio, móvil (`390 px`), teclado y páginas de error. |
+| Ejecución real en navegador (`npm run test:execution`) | 20 / 20 | 6 tipos, todos los perfiles y cargas en 8 shards con Docker y RustFS reales. |
+| Scripts y workflows OCI (`./scripts/ci/test-publish-distribution.sh`) | 167 / 167 | Resolución de ramas y tags, guardas anti-regresión, renderizado OCI y auditoría YAML. |
+
+**Tamaño del código:** el [análisis de `main` en SonarQube Cloud](https://sonarcloud.io/project/overview?id=codeurjc-students_2026-INFRACTURE) registra Quality Gate aprobado (`OK`), cobertura agregada del **91,7 %** (**94,6 %** de líneas), 303 clases (incluyendo interfaces y enumerados según el criterio de Sonar), 3 088 funciones, 461 archivos y 41 028 líneas de código sin comentarios:
+
+| Tecnología | Líneas de código |
+| --- | ---: |
+| TypeScript | 25 914 |
+| Java | 11 490 |
+| CSS | 3 624 |
+| **Total** | **41 028** |
 
 ## Despliegue
 
