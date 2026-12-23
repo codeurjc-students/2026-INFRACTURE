@@ -413,7 +413,7 @@ El lanzamiento de cada versión sigue un procedimiento en dos *pull requests* pa
 
 | Versión / canal | Estado | Fecha | Resumen |
 | --- | --- | --- | --- |
-| `0.1` / `0.1.0` (`latest`) | Pendiente de publicación oficial | — | Primera versión funcional: consulta pública, perfiles con biografía/actividad/proyectos fijados, proyectos con portadas SVG, editor **Design** con 6 tipos y carga posicionable, ejecución aislada en Docker con **Live** y **Runs**, y administración. |
+| `0.1` / `0.1.0` (`latest`) | Publicado ([release `0.1`](https://github.com/codeurjc-students/2026-INFRACTURE/releases/tag/0.1)) | 2026-12-23 | Primera versión funcional: consulta pública, perfiles con biografía/actividad/proyectos fijados, proyectos con portadas SVG, editor **Design** con 6 tipos y carga posicionable, ejecución aislada en Docker con **Live** y **Runs**, y administración. |
 | `dev` | Publicado en DockerHub | Continuo | Sigue la punta integrada de `main` tras pasar CI. |
 
 ## Ejecución y edición del código

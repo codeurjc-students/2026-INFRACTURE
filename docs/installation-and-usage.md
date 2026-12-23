@@ -62,7 +62,7 @@ Si prefieres arrancar sin modificar ni poblar la base de datos con ejemplos, pon
 
 El artefacto OCI se publica en [`pruizz/infracture-compose`](https://hub.docker.com/r/pruizz/infracture-compose) con soporte multi-arquitectura (`linux/amd64` y `linux/arm64`). Usar un nombre de proyecto fijo (`-p infracture`) asegura que los volúmenes persistentes no cambien si mueves la carpeta.
 
-**Última versión disponible (`latest`):** *(disponible al publicar la release `0.1`; mientras tanto puedes usar `:dev`)*
+**Última versión disponible (`latest`):**
 
 ```bash
 docker compose -p infracture \

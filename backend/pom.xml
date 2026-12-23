@@ -10,7 +10,7 @@
 	</parent>
 	<groupId>es.codeurjc</groupId>
 	<artifactId>infracture-backend</artifactId>
-	<version>0.1.0</version>
+	<version>0.2.0-SNAPSHOT</version>
 	<name/>
 	<description/>
 	<url/>
