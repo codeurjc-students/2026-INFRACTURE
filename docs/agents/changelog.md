@@ -6,7 +6,7 @@
 
 An entry exists only when you can answer: who notices the change (a user, an installer or an API consumer), how they notice it, and whether they must do something. No answer, no entry; say so in the PR's Changelog section.
 
-- Compare with the last published release, never with `main` or the branch. Describe work added and modified before a release once, in its final state. While no release exists, everything goes under `Added`.
+- Compare with the last published release, never with `main` or the branch. Describe work added and modified since that release once, in its final state.
 - `Changed`, `Fixed` and `Removed` only refer to something a published release contained. `Security` is for fixed vulnerabilities; a new security feature is `Added`.
 - Leave out tests, CI, coverage, refactors, dependency updates that keep the requirements, bugs introduced and fixed before a release, plans, tickets, AI activity, personal configuration and routine Git. PRs, the spec, ADRs and `docs/AI_USAGE.md` record them.
 

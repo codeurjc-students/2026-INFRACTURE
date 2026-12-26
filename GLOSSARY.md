@@ -51,7 +51,7 @@ Identidad histórica de una Connection dentro de una Execution concreta.
 _Avoid_: Connection, proxy
 
 **FaultAction**:
-Registro de una petición controlada para alterar un componente o una conexión ejecutados y de su resultado real.
+Registro de una petición controlada para alterar un componente o una conexión ejecutados y de su resultado real. Está activa hasta que el propietario la retira o termina el tiempo fijado, y mientras tanto ninguna caída termina la Execution.
 _Avoid_: ExecutionEvent, failure
 
 ## Catálogo controlado
@@ -61,7 +61,7 @@ Familia de comportamiento de un componente. El catálogo admite HTTP Service, Wo
 _Avoid_: ComponentTemplate, Component
 
 **ComponentTemplate**:
-Ficha reutilizable del catálogo que pertenece a un ComponentType y reúne un nombre, un icono y la configuración inicial que copian sus nodos nuevos. El administrador puede crear varias fichas del mismo tipo.
+Ficha reutilizable del catálogo que pertenece a un ComponentType y reúne un nombre y la configuración inicial que copian sus nodos nuevos. Cada ComponentType tiene una sola ficha.
 _Avoid_: ComponentType, Component, Docker image
 
 **Template contract**:
@@ -93,3 +93,17 @@ _Avoid_: Current lab, Scenario
 **LabAttempt**:
 Realización de una GuidedLabRevision concreta por un usuario, con su progreso y una única ejecución como evidencia al completarse.
 _Avoid_: Execution, GuidedLab
+
+## Comunidad
+
+**Clone**:
+Copia independiente de un Scenario o de un Project, propio o público, sin sus Execution y sin relación posterior con el original.
+_Avoid_: Fork, import
+
+**Star**:
+Marca pública con la que una cuenta señala un Project ajeno que le interesa.
+_Avoid_: Like, favourite, pin
+
+**Follow**:
+Relación por la que una cuenta sigue el perfil de otra para encontrar lo que publica.
+_Avoid_: Friend, subscription

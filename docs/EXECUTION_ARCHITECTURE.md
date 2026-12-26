@@ -6,7 +6,7 @@ Este documento explica cómo Infracture convierte un diagrama dibujado en el can
 
 Está escrito para dos lectores: quien vaya a programar el motor y quien quiera entender el funcionamiento sin leer el código. Los términos siguen el [glosario](../GLOSSARY.md). Las decisiones que fijan este diseño están en los [ADR](adr/) y los criterios de aceptación en la [spec de la Fase 3](PHASE_3_SPEC.md).
 
-> **Estado.** Este documento describe el diseño aprobado el 30 de octubre de 2026 para Infracture 0.1.0. En `main` existen el catálogo de fichas, los proyectos y los escenarios; el guardado del grafo está en desarrollo (#79). El motor de ejecución, la observación y el historial están pendientes. Cada sección indica las piezas que quedan fuera de la Fase 3.
+> **Estado.** Este documento describe el motor de Infracture 0.1.0, publicado el 23 de diciembre de 2026: catálogo, guardado del grafo, ejecución, observación e historial están implementados. El diseño se aprobó el 30 de octubre de 2026. Los fallos controlados y el análisis de impacto son de la Fase 4 y aún no existen en el código; los define la [spec de la Fase 4](PHASE_4_SPEC.md).
 
 Los diagramas manuscritos se pueden editar en el [tablero de tldraw](https://www.tldraw.com/f/X_Wr0fqaWTqaOOYIWoRFA) o descargar juntos en el [archivo fuente `.tldr`](images/execution-architecture/execution-architecture.tldr). Los diagramas del proxy de Docker ([sección 9.6](#96-acceso-a-docker-desde-el-backend-contenedorizado)) y de resolución dinámica de capacidades ([sección 8.5](#85-resolución-dinámica-de-capacidades-offeredcapabilities)) se exportan desde sus propias páginas HTML ([`18-proxy-de-docker.html`](images/execution-architecture/18-proxy-de-docker.html) y [`19-resolucion-capacidades.html`](images/execution-architecture/19-resolucion-capacidades.html)), y el del ciclo de vida ([sección 10](#10-ciclo-de-vida-de-una-execution)) lo genera un modelo comprobado en TLA+.
 
@@ -59,7 +59,7 @@ Tres ideas sostienen todo el diseño:
 | Perfil | Forma concreta de comportarse que ofrece un tipo. | `CACHE_ASIDE`. |
 | Puerto | Hueco de salida con nombre de un perfil, que pide una capacidad. | `cache` pide `KEY_VALUE`. |
 | Capacidad | Lo que un perfil ofrece a quien se conecta a él. | Redis ofrece `KEY_VALUE`. |
-| `ComponentTemplate` | Ficha del catálogo que gestiona el administrador: nombre, icono y configuración inicial. | «API con caché». |
+| `ComponentTemplate` | Ficha del catálogo de cada tipo: nombre y configuración inicial. El administrador la renombra y la activa o desactiva. | «HTTP Service». |
 | `Component` | Nodo concreto del canvas, creado a partir de una ficha. | `orders-api`. |
 | `Connection` | Flecha que sale de un puerto de un nodo hacia otro nodo. Significa «depende de». | `orders-api.cache → cache`. |
 | `Workload` | Carga del escenario: objetivo, perfil de carga, parámetros y semilla. | `REPEATED_READ` a 10 peticiones/s. |
@@ -102,11 +102,12 @@ El backend organiza y observa el experimento, pero no ejecuta su lógica de nego
 | --- | --- | --- | --- |
 | `ComponentType` | Desarrollo | Con código y una release. | Enum de Java y `CHECK` de las tablas editables (`components`, `component_template`). El historial (`executed_components`) no lo restringe desde V21. |
 | `Template contract` | Desarrollo | Con código, una release y, si es incompatible, una migración. | Código del backend (`ContractCatalog`). |
-| `ComponentTemplate` | Administrador | Desde el panel, dentro de lo que permite el contrato. | Tabla `component_template`. |
+| `ComponentTemplate` | Administrador | Desde el panel, solo el nombre y si está activa. La configuración inicial cambia con una migración. | Tabla `component_template`. |
 | `Component` | Usuario | Desde el canvas, dentro de lo que permite el contrato. | Tabla `components`. |
 
-- **El contrato es código, no datos.** El administrador no puede crear perfiles, imágenes ni comandos. Solo crea fichas que eligen una configuración inicial válida. Así Infracture sabe siempre cómo validar, arrancar y medir cada nodo ([ADR 0003](adr/0003-catalogo-controlado-con-contratos-versionados.md)).
-- **La configuración inicial es de la ficha.** Dos fichas del mismo tipo pueden empezar distinto, por ejemplo «API rápida» con 0 ms de retardo y «API lenta» con 500 ms. Un nodo nuevo copia la configuración de su ficha. Si después el administrador la cambia, los nodos ya creados no cambian.
+- **El contrato es código, no datos.** El administrador no puede crear fichas, perfiles, imágenes ni comandos. Así Infracture sabe siempre cómo validar, arrancar y medir cada nodo ([ADR 0003](adr/0003-catalogo-controlado-con-contratos-versionados.md)).
+- **Una ficha por tipo.** El catálogo tiene seis fichas fijas. Las variantes de fichas y los iconos propios se descartaron, aunque el diagrama aún muestra `icon` y varias fichas por tipo.
+- **La configuración inicial es de la ficha.** Un nodo nuevo copia la configuración de su ficha. Si después cambia la ficha, los nodos ya creados no cambian.
 - **Los parámetros son enteros.** Todos los parámetros del catálogo son números enteros con mínimo y máximo. Un decimal se rechaza al guardar.
 - **Siempre hay un perfil.** Los tipos sin variantes (PostgreSQL, Redis y RabbitMQ) tienen un único perfil `DEFAULT`, y el Worker tiene `CONSUMER`. Así todos los nodos se tratan igual.
 - **El catálogo se inyecta.** `ContractCatalog` es un bean de Spring que reciben los servicios y el validador. Las entidades no lo consultan por su cuenta, y en las pruebas se puede sustituir por un catálogo pequeño.
@@ -115,7 +116,7 @@ El backend organiza y observa el experimento, pero no ejecuta su lógica de nego
 
 El backend solo conoce **la versión actual** de cada contrato ([ADR 0010](adr/0010-una-sola-version-ejecutable-del-contrato.md)). Cuando un cambio del contrato deja de admitir algo que ya está guardado, se publica junto con una migración de Flyway que actualiza los nodos y las fichas guardados.
 
-Por ejemplo, la versión 2 del HTTP Service renombra `responseDelayMs` a `latencyMs` y baja su máximo de 5000 a 2000:
+El siguiente ejemplo es inventado: el contrato real del HTTP Service conserva `responseDelayMs`, de 0 a 5000. Si una versión nueva lo renombrara a `latencyMs` y bajara su máximo a 2000, ocurriría esto:
 
 ![Migración de contratos](images/execution-architecture/04-migracion-de-contratos.png)
 
@@ -137,7 +138,7 @@ Una conexión es válida cuando el nodo de destino ofrece la capacidad que pide 
 
 ![Puertos y capacidades](images/execution-architecture/05-puertos-y-capacidades.png)
 
-Es como un portátil: cada puerto tiene nombre y forma, y acepta cualquier aparato que hable ese protocolo, sea de la marca que sea. Gracias a eso, el Load Balancer encajará en cualquier puerto que pida `HTTP` sin tocar las reglas del HTTP Service.
+Es como un portátil: cada puerto tiene nombre y forma, y acepta cualquier aparato que hable ese protocolo, sea de la marca que sea. Gracias a eso, el Load Balancer encaja en cualquier puerto que pida `HTTP` sin tocar las reglas del HTTP Service.
 
 ### 5.2 Capacidades del catálogo
 
@@ -865,7 +866,7 @@ Con el modelo de capacidades, el Load Balancer no obliga a cambiar el HTTP Servi
 
 ## 15. Evolución fuera de la Fase 3
 
-Estas piezas no forman parte de 0.1.0. El diseño actual las deja preparadas sin construirlas:
+Estas piezas no forman parte de 0.1.0. El diseño actual las deja preparadas sin construirlas. Las dos primeras son de la Fase 4 y su comportamiento lo fija la [spec de la Fase 4](PHASE_4_SPEC.md), que manda sobre esta tabla:
 
 | Pieza futura | Qué haría | Qué la deja preparada |
 | --- | --- | --- |
@@ -892,10 +893,10 @@ El backend es un monolito modular ([ADR 0018](adr/0018-monolito-modular-con-spri
 | Motor: `PlanCompiler`, drivers, `RuntimeEngine`, `ExecutionReconciler` | `execution` | Implementado para los seis tipos: HTTP Service (`STATELESS` #86, `DATABASE_CRUD` con PostgreSQL #97, `CACHE_ASIDE` con Redis #100, `QUEUE_PRODUCER` con RabbitMQ #101 y cadenas acíclicas `DOWNSTREAM_HTTP` #106), Worker `CONSUMER` (#103, con almacenamiento opcional de resultados en PostgreSQL #104 o Redis #105) y Load Balancer (`ROUND_ROBIN` y `LEAST_CONNECTIONS` con HAProxy #144 y tolerancia D3 ante caída de un backend redundante). Cada driver declara sus perfiles y puertos soportados (`ports()`) y `Run` pregunta al compilador. |
 | Eventos, logs y SSE: `ExecutionEvent`, `ExecutionJournal`, `ExecutionEventStream` | `execution` | Implementado (#92). |
 | CPU, memoria y contadores: `TelemetryCollector`, `CounterScraper`, `MetricSample`, `ExecutionMetricsService` | `execution` | Implementado (#93, #97, #100, #101, #103, #104, #105, #106, #144): CPU y memoria de todos los nodos, `CounterScraper` con filtrado opcional por etiquetas Prometheus y métricas tipadas (`COUNTER`/`GAUGE` con unidad y `subject` opcional) del HTTP Service, RabbitMQ, Worker y Load Balancer (tráfico agregado, `active_backends` y tráfico/estado `UP`/`DOWN` por backend). |
-| Resto de contadores por tipo e historial | `observation` | Pendiente (P08). |
+| Historial: `ExecutionHistoryController`, `ExecutionHistoryService` | `execution` | Implementado: lista de ejecuciones terminadas, su detalle y la retención por plazos. |
 | Load Balancer | `catalog`, `execution`, `load-balancer/` | Implementado (#144). |
 
-Los nombres de las piezas pendientes son los previstos y pueden ajustarse al implementarlas. Lo que hace cada clase que ya existe, y quién la usa, está en el [mapa del código](CODE_MAP.md).
+Lo que hace cada clase, y quién la usa, está en el [mapa del código](CODE_MAP.md).
 
 ## 17. Decisiones y referencias
 
