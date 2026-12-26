@@ -490,7 +490,7 @@ Desde `frontend/`, tras `npm ci`, comprueba que la SPA compila para producción 
 
 ### OpenAPI
 
-Con PostgreSQL en marcha y el puerto `8080` libre, regenera `docs/api/api-docs.yaml` y `docs/api/api-docs.html` desde los controladores reales:
+Con PostgreSQL en marcha y el puerto `8080` libre, regenera `docs/api/api-docs.yaml` y `docs/api/api-docs.html` desde los controladores reales. El comando arranca el backend sobre la base de datos de desarrollo y aplica en ella las migraciones pendientes, también si se lanza desde otro *worktree*. Si el puerto `8080` está ocupado, exporta el contrato del servidor que ya estaba en marcha.
 
 ```bash
 cd backend

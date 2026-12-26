@@ -1,0 +1,9 @@
+# Git-ignored files that Claude Code copies into each new worktree (.gitignore syntax).
+/.agents/skills/
+/.claude/settings.json
+/docs/PHASE_3_GUIDE.md
+/docs/PHASE_3_SCOPE.md
+/docs/PHASE_4_GUIDE.md
+/docs/PHASE_4_RUBRIC.md
+/docs/PHASE_4_SCOPE.md
+/docs/images/phase-3-guide/
