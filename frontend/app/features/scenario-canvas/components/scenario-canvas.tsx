@@ -124,6 +124,7 @@ const interruptedDoing: Record<
 // Defined outside the component so React Flow does not get a new object on every render.
 const nodeTypes = { component: ComponentNode, load: LoadNodeView };
 const edgeTypes = { wire: WireEdgeView };
+const DELETE_KEYS = ["Backspace", "Delete"];
 
 // From this width the inspector floats over the canvas; below it, it goes under it.
 const isWide = () =>
@@ -343,6 +344,14 @@ function nodeConnections(
     });
 }
 
+type DisplayedNodeCache = {
+  byNode: WeakMap<ComponentNodeModel, DisplayedNode>;
+  byData: WeakMap<
+    ComponentNodeModel["data"],
+    { ariaLabel: string; data: DisplayedNode["data"] }
+  >;
+};
+
 // The nodes as they are drawn: each one gets its template name, its issues and its ports.
 // Only for drawing; the state keeps the data as the backend sends it.
 function toDisplayed(
@@ -352,6 +361,7 @@ function toDisplayed(
   templatesByKey: Map<string, ComponentTemplateDTO>,
   contractsByType: Map<string, ComponentTypeContractDTO>,
   workload: WorkloadDTO | null,
+  cache?: DisplayedNodeCache,
 ): DisplayedNode[] {
   const byNode = new Map<string, ValidationIssueDTO[]>();
   for (const issue of issues) {
@@ -362,41 +372,59 @@ function toDisplayed(
       ]);
     }
   }
+  const outgoingByNode = new Map<string, string[]>();
+  for (const edge of edges) {
+    const list = outgoingByNode.get(edge.source);
+    const port = edge.sourceHandle ?? "";
+    if (list) list.push(port);
+    else outgoingByNode.set(edge.source, [port]);
+  }
   return nodes.map((node) => {
-    const templateName =
-      templatesByKey.get(node.data.templateKey)?.name ??
-      formatComponentType(node.data.type);
-    const nodeIssues = byNode.get(node.id) ?? [];
-    const outgoingPorts = edges
-      .filter((edge) => edge.source === node.id)
-      .map((edge) => edge.sourceHandle ?? "");
-    const ports = nodePorts(
-      node.data.type,
-      node.data.profile,
-      outgoingPorts,
-      contractsByType,
-    );
-    const load =
-      workload?.targetKey === node.id
-        ? `, receives the load at ${loadLabel(workload)}`
-        : "";
-    return {
+    const cachedNode = cache?.byNode.get(node);
+    if (cachedNode) return cachedNode;
+    let computed = cache?.byData.get(node.data);
+    if (!computed) {
+      const templateName =
+        templatesByKey.get(node.data.templateKey)?.name ??
+        formatComponentType(node.data.type);
+      const nodeIssues = byNode.get(node.id) ?? [];
+      const outgoingPorts = outgoingByNode.get(node.id) ?? [];
+      const ports = nodePorts(
+        node.data.type,
+        node.data.profile,
+        outgoingPorts,
+        contractsByType,
+      );
+      const load =
+        workload?.targetKey === node.id
+          ? `, receives the load at ${loadLabel(workload)}`
+          : "";
+      computed = {
+        ariaLabel: `${node.data.name}, ${templateName}${load}`,
+        data: {
+          ...node.data,
+          ...configurationOf(node.data, contractsByType),
+          templateName,
+          errorCount: nodeIssues.filter((issue) => issue.severity === "ERROR")
+            .length,
+          warningCount: nodeIssues.filter(
+            (issue) => issue.severity === "WARNING",
+          ).length,
+          issueFields: nodeIssues.flatMap((issue) =>
+            issue.severity === "ERROR" && issue.field ? [issue.field] : [],
+          ),
+          ports,
+        },
+      };
+      cache?.byData.set(node.data, computed);
+    }
+    const displayedNode: DisplayedNode = {
       ...node,
-      ariaLabel: `${node.data.name}, ${templateName}${load}`,
-      data: {
-        ...node.data,
-        ...configurationOf(node.data, contractsByType),
-        templateName,
-        errorCount: nodeIssues.filter((issue) => issue.severity === "ERROR")
-          .length,
-        warningCount: nodeIssues.filter((issue) => issue.severity === "WARNING")
-          .length,
-        issueFields: nodeIssues.flatMap((issue) =>
-          issue.severity === "ERROR" && issue.field ? [issue.field] : [],
-        ),
-        ports,
-      },
+      ariaLabel: computed.ariaLabel,
+      data: computed.data,
     };
+    cache?.byNode.set(node, displayedNode);
+    return displayedNode;
   });
 }
 
@@ -484,10 +512,15 @@ function Editor({
   const location = useLocation();
   const navigate = useNavigate();
 
+  const draggingLoadRef = useRef(false);
+  const draggingNode =
+    draggingLoadRef.current || state.nodes.some((node) => node.dragging);
+
   // Unsaved work kept in this browser, per account and scenario.
   const draft = useGraphDraft(
     userId === undefined ? null : draftKey(userId, scenario.id),
     state,
+    draggingNode,
   );
   const pendingDraft = draft.pending;
 
@@ -510,6 +543,19 @@ function Editor({
       ? experiment.execution
       : null;
 
+  const workloadTargetKey = state.workload?.targetKey ?? null;
+  const workloadRate = state.workload?.parameters.requestsPerSecond;
+  const displayedCache = useMemo<DisplayedNodeCache>(
+    () => ({ byNode: new WeakMap(), byData: new WeakMap() }),
+    [
+      state.edges,
+      state.issues,
+      templatesByKey,
+      contractsByType,
+      workloadTargetKey,
+      workloadRate,
+    ],
+  );
   const displayed = useMemo(
     () =>
       toDisplayed(
@@ -519,6 +565,7 @@ function Editor({
         templatesByKey,
         contractsByType,
         state.workload,
+        displayedCache,
       ),
     [
       state.nodes,
@@ -527,24 +574,40 @@ function Editor({
       templatesByKey,
       contractsByType,
       state.workload,
+      displayedCache,
     ],
   );
+
+  // Position and selection changes keep every node's id and data reference intact, so
+  // capability and edge derivations stay stable during 60 FPS drags.
+  const topologyNodesRef = useRef(state.nodes);
+  if (
+    topologyNodesRef.current.length !== state.nodes.length ||
+    topologyNodesRef.current.some(
+      (prev, i) =>
+        prev.id !== state.nodes[i].id || prev.data !== state.nodes[i].data,
+    )
+  ) {
+    topologyNodesRef.current = state.nodes;
+  }
+  const topologyNodes = topologyNodesRef.current;
+
   const capabilitiesByNode = useMemo(
-    () => offeredCapabilitiesMap(state.nodes, state.edges, contractsByType),
-    [state.nodes, state.edges, contractsByType],
+    () => offeredCapabilitiesMap(topologyNodes, state.edges, contractsByType),
+    [topologyNodes, state.edges, contractsByType],
   );
   const displayedEdges = useMemo(
     () =>
       toDisplayedEdges(
         state.edges,
-        state.nodes,
+        topologyNodes,
         state.issues,
         contractsByType,
         capabilitiesByNode,
       ),
     [
       state.edges,
-      state.nodes,
+      topologyNodes,
       state.issues,
       contractsByType,
       capabilitiesByNode,
@@ -809,9 +872,13 @@ function Editor({
     for (const change of allowed.filter(ofLoad)) {
       if (change.type === "select") {
         setPicked((current) => ({ ...current, node: change.selected }));
-      } else if (change.type === "position" && change.position) {
-        dispatch({ type: "workloadMoved", position: change.position });
+      } else if (change.type === "position") {
+        draggingLoadRef.current = Boolean(change.dragging);
+        if (change.position) {
+          dispatch({ type: "workloadMoved", position: change.position });
+        }
       } else if (change.type === "remove") {
+        draggingLoadRef.current = false;
         setPicked({ node: false, cable: false });
         dispatch({ type: "workloadRemoved" });
       }
@@ -1284,7 +1351,7 @@ function Editor({
               onConnect={connect}
               isValidConnection={canConnect}
               connectionLineComponent={DraggedCable}
-              deleteKeyCode={readOnly ? null : ["Backspace", "Delete"]}
+              deleteKeyCode={readOnly ? null : DELETE_KEYS}
               nodeExtent={BOARD_EXTENT}
               translateExtent={VIEW_EXTENT}
               minZoom={minZoom}

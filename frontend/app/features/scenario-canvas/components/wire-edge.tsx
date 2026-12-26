@@ -4,7 +4,7 @@ import {
   type Edge,
   type EdgeProps,
 } from "@xyflow/react";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { cn } from "cn";
 import { wirePath } from "../canvas-pieces";
 import { Cable } from "./cable";
@@ -23,7 +23,7 @@ export type WireEdge = Edge<
 
 // A connection as a cable. It only shows its port's name when someone asks: by selecting it, one of its
 // components, or by pointing at it. An arrow that is not allowed always says which one it is.
-export default function WireEdgeView({
+function WireEdgeView({
   source,
   target,
   sourceX,
@@ -79,3 +79,5 @@ export default function WireEdgeView({
     </g>
   );
 }
+
+export default memo(WireEdgeView);

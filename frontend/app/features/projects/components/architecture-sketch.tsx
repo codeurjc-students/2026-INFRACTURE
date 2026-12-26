@@ -1,7 +1,7 @@
 // A scenario graph drawn as a small live diagram. While live, requests
 // leave the load and travel the system the way they would in the experiment: hop by hop at one speed,
 // shared out in turns by balancers and queues, held while a component works. More load, more requests.
-import { useEffect, useId, useMemo, useRef, type RefObject } from "react";
+import { memo, useEffect, useId, useMemo, useRef, type RefObject } from "react";
 import {
   AXIS,
   LOAD_LEAD,
@@ -393,7 +393,7 @@ export function useTrafficAnimation(
   }, [svg, live, traffic, wires]);
 }
 
-export default function ArchitectureSketch({
+function ArchitectureSketch({
   graph,
   live = false,
   highlight,
@@ -413,7 +413,8 @@ export default function ArchitectureSketch({
   const uid = useId().replace(/:/g, "");
   const level = Math.max(1, loadLevel(graph));
   const components = useMemo(() => placed(graph, compact), [graph, compact]);
-  const box = sketchBox(graph, compact);
+  const box = useMemo(() => sketchBox(graph, compact), [graph, compact]);
+  const load = useMemo(() => loadPlace(graph, compact), [graph, compact]);
 
   const wires = useMemo(() => {
     const byKey = new Map(components.map((c) => [c.key, c]));
@@ -477,7 +478,6 @@ export default function ArchitectureSketch({
     width: PIECE_BOX.width * PIECE_SCALE,
     height: STAGE_HEIGHT,
   };
-  const load = loadPlace(graph, compact);
 
   return (
     <svg
@@ -654,6 +654,8 @@ export default function ArchitectureSketch({
     </svg>
   );
 }
+
+export default memo(ArchitectureSketch);
 
 // The load as a short heat scale: cells fill up to the level, with the number beside it.
 export function LoadMeter({

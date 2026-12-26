@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useEffect,
   useId,
   useLayoutEffect,
@@ -6,7 +8,6 @@ import {
   useState,
   type RefObject,
 } from "react";
-import Cropper from "react-easy-crop";
 import { useFetcher } from "react-router";
 import { Button } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
@@ -17,6 +18,8 @@ import { FormResult } from "./account-form";
 
 // The server takes PNG and JPEG. WebP is fine too: the browser turns the crop into a PNG before sending it.
 const ACCEPTED_TYPES = ["image/png", "image/jpeg", "image/webp"];
+
+const Cropper = lazy(() => import("react-easy-crop"));
 
 type AvatarFormProps = {
   user: { displayName: string; avatarUrl: string | null };
@@ -140,33 +143,41 @@ export default function AvatarForm({ user, onCropping }: AvatarFormProps) {
       {source ? (
         <div className="flex flex-col gap-4">
           <div className="relative mx-auto aspect-square w-full max-w-80 overflow-hidden rounded-lg bg-muted">
-            <Cropper
-              image={source}
-              crop={crop}
-              zoom={zoom}
-              aspect={1}
-              cropShape="round"
-              showGrid={false}
-              onCropChange={setCrop}
-              onZoomChange={setZoom}
-              onCropComplete={(_, pixels) => setArea(pixels)}
-              setImageRef={(ref) => {
-                imageRef.current = ref;
-              }}
-              mediaProps={{
-                onError: () => {
-                  setSource(null);
-                  setLocalError(
-                    "This image could not be read. Choose another one.",
-                  );
-                },
-              }}
-              cropperProps={{
-                role: "group",
-                "aria-label": "Visible part of the photo",
-                "aria-describedby": helpId,
-              }}
-            />
+            <Suspense
+              fallback={
+                <div className="grid size-full place-items-center">
+                  <Spinner />
+                </div>
+              }
+            >
+              <Cropper
+                image={source}
+                crop={crop}
+                zoom={zoom}
+                aspect={1}
+                cropShape="round"
+                showGrid={false}
+                onCropChange={setCrop}
+                onZoomChange={setZoom}
+                onCropComplete={(_, pixels) => setArea(pixels)}
+                setImageRef={(ref) => {
+                  imageRef.current = ref;
+                }}
+                mediaProps={{
+                  onError: () => {
+                    setSource(null);
+                    setLocalError(
+                      "This image could not be read. Choose another one.",
+                    );
+                  },
+                }}
+                cropperProps={{
+                  role: "group",
+                  "aria-label": "Visible part of the photo",
+                  "aria-describedby": helpId,
+                }}
+              />
+            </Suspense>
           </div>
           <p id={helpId} className="type-body text-muted-foreground">
             Drag the photo, or focus it and use the arrow keys, to choose what

@@ -43,10 +43,6 @@ export const VIEW_EXTENT: Extent = [
   ],
 ];
 
-// Style of the links in the canvas breadcrumb.
-export const CRUMB_LINK =
-  "active:text-foreground pointer-fine:hover:text-foreground motion-safe:transition-colors";
-
 // React Flow draws its own chrome; its variables take the app's tokens so both themes follow DESIGN.md.
 export const FLOW_THEME = {
   "--xy-background-color": "var(--background)",

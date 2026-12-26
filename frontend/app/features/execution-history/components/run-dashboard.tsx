@@ -1,5 +1,5 @@
 import { CrosshairIcon, PauseIcon, PlayIcon } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "~/components/ui/button";
 import { StatusIcon } from "~/features/scenario-canvas/components/status-icon";
 import { toneText } from "~/features/scenario-canvas/execution-status";
@@ -210,14 +210,19 @@ export default function RunDashboard({
   const measured = run.samples.size > 0;
   // Without readings there may still be events to go through.
   const timed = measured || run.events.length > 0;
-  const latest = Math.max(
-    0,
-    ...[...run.samples.values()].map((own) => own.at(-1)!.t),
-  );
+  const latest = useMemo(() => {
+    let max = 0;
+    for (const own of run.samples.values()) {
+      const tail = own.at(-1);
+      if (tail && tail.t > max) max = tail.t;
+    }
+    return max;
+  }, [run]);
   // Up to the last thing known: a component may change between two readings.
   const now = live && following && measured ? length : null;
   const t = player.playing ? player.at : (pointed ?? player.at ?? now);
   const failure = failureOf(run);
+  const findings = useMemo(() => findingsOf(run, t), [run, t]);
 
   // The run before may have had other components.
   const first = firstShown(run);
@@ -241,7 +246,7 @@ export default function RunDashboard({
       }}
     >
       <Findings
-        findings={findingsOf(run, t)}
+        findings={findings}
         onOpen={({ id, measure }) => {
           if (measure) setChosen({ id: id!, name: measure });
           else open(id!);

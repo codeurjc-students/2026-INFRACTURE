@@ -508,6 +508,7 @@ describe("profile photo", () => {
     expect(card.queryByRole("button", { name: "Remove photo" })).not.toBeInTheDocument();
 
     choose(photo);
+    await card.findByAltText("Photo to crop");
     fireEvent.change(card.getByLabelText("Zoom"), { target: { value: "2" } });
     fireEvent.click(card.getByRole("button", { name: "Save photo" }));
 
@@ -534,6 +535,7 @@ describe("profile photo", () => {
     const card = await section("Profile photo");
 
     choose(photo);
+    await card.findByAltText("Photo to crop");
     fireEvent.click(card.getByRole("button", { name: "Save photo" }));
 
     expect(await card.findByRole("alert")).toHaveTextContent("Image storage is unavailable. Try again later.");
@@ -581,7 +583,7 @@ describe("profile photo", () => {
     const card = await section("Profile photo");
 
     choose(new File(["not really"], "broken.png", { type: "image/png" }));
-    fireEvent.error(card.getByAltText("Photo to crop"));
+    fireEvent.error(await card.findByAltText("Photo to crop"));
 
     expect(card.getByRole("alert")).toHaveTextContent("This image could not be read. Choose another one.");
     expect(card.getByRole("button", { name: "Upload photo" })).toBeInTheDocument();

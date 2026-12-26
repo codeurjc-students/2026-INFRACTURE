@@ -37,7 +37,6 @@ import {
   BOARD_EXTENT,
   VIEW_EXTENT,
   configurationOf,
-  CRUMB_LINK,
   FLOW_THEME,
   nodePorts,
   portLabelOf,
@@ -56,6 +55,7 @@ import CanvasZoom from "./canvas-zoom";
 import ComponentIcon, { formatComponentType } from "./component-icon";
 import LoadNodeView from "./load-node";
 import ComponentNode, { type DisplayedNode } from "./component-node";
+import { CRUMB_LINK } from "./scenario-bar";
 import WireEdgeView, { type WireEdge } from "./wire-edge";
 
 const nodeTypes = { component: ComponentNode, load: LoadNodeView };
