@@ -43,6 +43,9 @@ The command updates `docs/api/api-docs.yaml` and `docs/api/api-docs.html` from
 the running application. Both files document the actual controller contract;
 they are not maintained by hand.
 
+It applies pending migrations to the development database. Port 8080 must be
+free; otherwise it exports the contract of the server already running there.
+
 The local defaults connect to the `infracture` database at `localhost:5432`
 with the `infracture` user. They can be replaced without editing tracked files:
 

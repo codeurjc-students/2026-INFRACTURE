@@ -17,7 +17,7 @@ services:
       start_period: 10s
       start_interval: 1s
 
-  # S3-compatible storage for images (avatars, covers, icons). Only the backend talks to it.
+  # S3-compatible storage for images (avatars and covers). Only the backend talks to it.
   platform-storage:
     image: rustfs/rustfs:1.0.6
     environment:
