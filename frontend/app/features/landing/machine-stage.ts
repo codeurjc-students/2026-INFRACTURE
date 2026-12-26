@@ -65,7 +65,9 @@ export function svgElement<K extends keyof SVGElementTagNameMap>(
 export class MachineStage {
   mode: "healthy" | "failed" | "recovering" = "healthy";
   visible = false;
+  onWake?: () => void;
   private readonly effects = svgElement("g");
+  private readonly partsCache = new Map<string, SVGGraphicsElement>();
   private clock = 0;
   private waits: Wait[] = [];
   private tweens: Tween[] = [];
@@ -85,21 +87,40 @@ export class MachineStage {
     if (!reduceMotion) this.startLoops();
   }
 
+  get hasActiveWork() {
+    return (
+      this.tweens.length > 0 ||
+      this.waits.some((wait) => Number.isFinite(wait.at)) ||
+      this.machine.frame !== undefined
+    );
+  }
+
   part(key: string) {
-    return this.svg.querySelector(`[data-k="${key}"]`) as SVGGraphicsElement;
+    const cached = this.partsCache.get(key);
+    if (cached && cached.isConnected) return cached;
+    const found = this.svg.querySelector(
+      `[data-k="${key}"]`,
+    ) as SVGGraphicsElement;
+    if (found) this.partsCache.set(key, found);
+    return found;
   }
 
   wait(ms: number) {
-    return new Promise<void>((resolve, reject) =>
-      this.waits.push({ at: this.clock + ms, resolve, reject }),
+    const at = this.clock + ms;
+    const promise = new Promise<void>((resolve, reject) =>
+      this.waits.push({ at, resolve, reject }),
     );
+    if (Number.isFinite(at)) this.onWake?.();
+    return promise;
   }
 
   tween(ms: number, step: (eased: number) => void, ease = EASE.inOut) {
     step(ease(0));
-    return new Promise<void>((resolve, reject) =>
+    const promise = new Promise<void>((resolve, reject) =>
       this.tweens.push({ start: this.clock, ms, step, ease, resolve, reject }),
     );
+    this.onWake?.();
+    return promise;
   }
 
   run(script: Script) {
@@ -249,6 +270,8 @@ export class MachineStage {
   destroy() {
     this.abort();
     this.timers.forEach(clearTimeout);
+    this.partsCache.clear();
+    this.onWake = undefined;
     this.svg.replaceChildren();
   }
 
@@ -352,13 +375,32 @@ export function runStages(
   let frame = 0;
   let last = 0;
 
+  const hasVisibleWork = () =>
+    !document.hidden &&
+    stages.some((stage) => stage.visible && stage.hasActiveWork);
+
+  function wake() {
+    if (!frame && hasVisibleWork()) {
+      last = performance.now();
+      frame = requestAnimationFrame(tick);
+    }
+  }
+
   function tick(now: number) {
+    frame = 0;
+    if (document.hidden) return;
     const seconds = Math.min(0.05, (now - last) / 1000);
     last = now;
-    const visible = stages.filter((stage) => stage.visible);
-    visible.forEach((stage) => stage.tick(seconds));
-    frame = visible.length > 0 ? requestAnimationFrame(tick) : 0;
+    const active = stages.filter(
+      (stage) => stage.visible && stage.hasActiveWork,
+    );
+    active.forEach((stage) => stage.tick(seconds));
+    if (hasVisibleWork()) frame = requestAnimationFrame(tick);
   }
+
+  stages.forEach((stage) => {
+    stage.onWake = wake;
+  });
 
   const near = new IntersectionObserver(
     (entries) => {
@@ -366,17 +408,28 @@ export function runStages(
         const stage = stages.find(({ card }) => card === entry.target);
         if (stage) stage.visible = entry.isIntersecting;
       }
-      if (!frame && stages.some((stage) => stage.visible)) {
-        last = performance.now();
-        frame = requestAnimationFrame(tick);
-      }
+      wake();
     },
     { rootMargin },
   );
   stages.forEach((stage) => near.observe(stage.card));
 
+  const onVisibility = () => {
+    if (document.hidden) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    } else {
+      wake();
+    }
+  };
+  document.addEventListener("visibilitychange", onVisibility);
+
   return () => {
     cancelAnimationFrame(frame);
     near.disconnect();
+    document.removeEventListener("visibilitychange", onVisibility);
+    stages.forEach((stage) => {
+      if (stage.onWake === wake) stage.onWake = undefined;
+    });
   };
 }

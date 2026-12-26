@@ -1,5 +1,5 @@
 import { XIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { describe } from "~/features/scenario-canvas/event-text";
 import { Button } from "~/components/ui/button";
 import {
@@ -92,6 +92,7 @@ export default function RunTimeline({
   const back = run.execution.workload
     ? "Back to the load"
     : "Back to the first chart";
+  const marks = useMemo(() => marksOf(run), [run]);
   return (
     <section aria-label="Along the run" className="run-timeline">
       <div className="run-timeline-head">
@@ -136,7 +137,7 @@ export default function RunTimeline({
             ? ""
             : `${formatRate(top)}${unit ? SUFFIX[unit] : ""}`
         }
-        marks={marksOf(run)}
+        marks={marks}
       />
     </section>
   );

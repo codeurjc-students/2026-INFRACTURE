@@ -26,6 +26,16 @@ export function meta({ loaderData }: Route.MetaArgs) {
 
 export async function clientLoader({ params }: Route.ClientLoaderArgs) {
   const { projectId, scenarioId, executionId } = params;
+  // Fetch the execution alongside the static route metadata to cut one sequential round-trip.
+  const projectPromise = getProject(projectId);
+  const scenarioPromise = getScenario(projectId, scenarioId);
+  const runsPromise = getFinishedRuns({ scenarioId: Number(scenarioId) }).catch(
+    () => null,
+  );
+  // Prevent unhandled rejections if the execution lookup redirects or fails first.
+  void projectPromise.catch(() => null);
+  void scenarioPromise.catch(() => null);
+
   const execution = await loadOrNotFound(
     getExecutionDetail(projectId, scenarioId, executionId),
   );
@@ -34,10 +44,9 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs) {
     throw replace(livePath(Number(projectId), Number(scenarioId)));
   const [project, scenario, runs, neighbours, run] = await loadOrNotFound(
     Promise.all([
-      getProject(projectId),
-      getScenario(projectId, scenarioId),
-      // The run is still worth seeing without the way to the others.
-      getFinishedRuns({ scenarioId: Number(scenarioId) }).catch(() => null),
+      projectPromise,
+      scenarioPromise,
+      runsPromise,
       getNeighbourRuns(Number(scenarioId), execution).catch(() => ({
         older: undefined,
         newer: undefined,

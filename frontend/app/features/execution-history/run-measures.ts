@@ -87,8 +87,35 @@ const IN_TRAFFIC = new Set([
   "tasks_completed",
 ]);
 
-const lastOf = (points: Point[]) =>
-  points.filter(({ v }) => v !== null).at(-1)?.v ?? null;
+const lastOf = (points: Point[]) => {
+  for (let i = points.length - 1; i >= 0; i--) {
+    if (points[i].v !== null) return points[i].v;
+  }
+  return null;
+};
+
+interface MeasuresCache {
+  traffic: Map<string, Measure>;
+  usage: Map<string, Measure>;
+  measures: Map<string, Measure[]>;
+  own: Map<string, Measure[]>;
+}
+
+const runMeasuresCache = new WeakMap<RunRecord, MeasuresCache>();
+
+function measuresCacheOf(run: RunRecord): MeasuresCache {
+  let entry = runMeasuresCache.get(run);
+  if (!entry) {
+    entry = {
+      traffic: new Map(),
+      usage: new Map(),
+      measures: new Map(),
+      own: new Map(),
+    };
+    runMeasuresCache.set(run, entry);
+  }
+  return entry;
+}
 
 const measure = (
   name: string,
@@ -116,6 +143,9 @@ const nameOf = (run: RunRecord, id: string) =>
 
 // What came into a component, and how much of it went wrong.
 export function trafficOf(run: RunRecord, id: string): Measure {
+  const cache = measuresCacheOf(run);
+  const cached = cache.traffic.get(id);
+  if (cached) return cached;
   const front = run.execution.workload?.targetKey;
   const { unit, totals } =
     id === LOAD
@@ -125,21 +155,34 @@ export function trafficOf(run: RunRecord, id: string): Measure {
         }
       : incoming(run, id);
   const receiver = id === LOAD ? front : id;
-  return measure("traffic", totals, {
+  const result = measure("traffic", totals, {
     label: capital(unit),
     words: unit,
     failed: receiver ? perSecond(errorsOf(run, receiver)) : [],
     ...(id === LOAD && { overall: run.execution.workload?.summary?.requests }),
   });
+  cache.traffic.set(id, result);
+  return result;
 }
 
-export const usageOf = (run: RunRecord, id: string, of: "cpu" | "memory") =>
-  measure(of, shareOfLimit(run, id, of), {
+export function usageOf(
+  run: RunRecord,
+  id: string,
+  of: "cpu" | "memory",
+): Measure {
+  const cache = measuresCacheOf(run);
+  const cacheKey = `${id}\0${of}`;
+  const cached = cache.usage.get(cacheKey);
+  if (cached) return cached;
+  const result = measure(of, shareOfLimit(run, id, of), {
     label: of === "cpu" ? "CPU used" : "Memory used",
     words: of === "cpu" ? "CPU" : "memory",
     kind: "GAUGE",
     unit: "%",
   });
+  cache.usage.set(cacheKey, result);
+  return result;
+}
 
 // A cache counts nothing. The services that ask it do.
 function cacheMeasures(run: RunRecord, id: string): Measure[] {
@@ -197,7 +240,14 @@ function sourceMeasures(run: RunRecord, id: string): Measure[] {
 
 // Everything known about a component, whoever counted it: its traffic, what is its own, and what it used.
 export function measuresOf(run: RunRecord, id: string): Measure[] {
-  if (id === LOAD) return [trafficOf(run, id)];
+  const cache = measuresCacheOf(run);
+  const cached = cache.measures.get(id);
+  if (cached) return cached;
+  if (id === LOAD) {
+    const result = [trafficOf(run, id)];
+    cache.measures.set(id, result);
+    return result;
+  }
   const counters = (run.components.get(id)?.counters ?? []).filter(
     ({ name, unit }) => name !== "requests" && unit !== "state",
   );
@@ -226,7 +276,7 @@ export function measuresOf(run: RunRecord, id: string): Measure[] {
   // Those of one service each come after the ones everybody has.
   const place = ({ name }: Measure) =>
     known.includes(name) ? known.indexOf(name) : known.length;
-  return [
+  const result = [
     trafficOf(run, id),
     ...own.sort(
       (a, b) =>
@@ -237,15 +287,23 @@ export function measuresOf(run: RunRecord, id: string): Measure[] {
     usageOf(run, id, "cpu"),
     usageOf(run, id, "memory"),
   ];
+  cache.measures.set(id, result);
+  return result;
 }
 
 export const isMain = ({ name }: Measure) => MAIN.includes(name);
 
 // What a component says that the traffic, the processor and the memory do not.
-export const ownOf = (run: RunRecord, id: string) =>
-  measuresOf(run, id)
+export function ownOf(run: RunRecord, id: string): Measure[] {
+  const cache = measuresCacheOf(run);
+  const cached = cache.own.get(id);
+  if (cached) return cached;
+  const result = measuresOf(run, id)
     .slice(1, -2)
     .filter(({ name, bad }) => !bad && !IN_TRAFFIC.has(name));
+  cache.own.set(id, result);
+  return result;
+}
 
 export interface Reading {
   value: number | null;

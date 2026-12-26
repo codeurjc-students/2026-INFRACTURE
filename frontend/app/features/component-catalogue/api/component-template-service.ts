@@ -17,7 +17,18 @@ export function getComponentTemplates(
   );
 }
 
+let cachedContracts: Promise<ComponentTypeContractDTO[]> | null = null;
+
 // Every recognized component type contract, independent of whether a template is currently enabled.
+// Contracts are static for a backend build, so keep the resolved promise for the session.
 export function getComponentContracts(): Promise<ComponentTypeContractDTO[]> {
-  return apiFetch<ComponentTypeContractDTO[]>(CONTRACTS_PATH);
+  if (!cachedContracts) {
+    cachedContracts = apiFetch<ComponentTypeContractDTO[]>(
+      CONTRACTS_PATH,
+    ).catch((error) => {
+      cachedContracts = null;
+      throw error;
+    });
+  }
+  return cachedContracts;
 }

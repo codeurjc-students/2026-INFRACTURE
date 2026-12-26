@@ -340,9 +340,7 @@ export function mountGlobe({
       GW = 0.3;
     const air = toView(from)[0] * 0.9;
     // The columns grow as the visitor scrolls towards them.
-    const grown = reduce
-      ? 1
-      : 0.3 + 0.7 * sstep(0, 0.75, -hero.getBoundingClientRect().top / H);
+    const grown = reduce ? 1 : 0.3 + 0.7 * sstep(0, 0.75, -heroTop / H);
     const drop = (i: number, j: number) => {
       const size =
         (0.16 + 0.34 * hash(i, 3.3) + 0.5 * Math.min(1, edge[i] * 1.5)) *
@@ -689,9 +687,14 @@ export function mountGlobe({
   }
   let raf = 0,
     last = 0,
-    visible = true;
+    visible = true,
+    heroTop = 0;
+  function measureHeroTop() {
+    heroTop = hero.getBoundingClientRect().top;
+  }
   function frame(now: number) {
     raf = 0;
+    if (document.hidden) return;
     if (!reduce && last && now - last < 36) {
       raf = requestAnimationFrame(frame);
       return;
@@ -724,11 +727,26 @@ export function mountGlobe({
       blit(pts);
       cv.classList.add("ready");
     }
-    if (!reduce && visible) raf = requestAnimationFrame(frame);
+    if (!reduce && visible && !document.hidden)
+      raf = requestAnimationFrame(frame);
   }
   function wake() {
-    if (!raf) raf = requestAnimationFrame(frame);
+    if (!raf && !document.hidden) raf = requestAnimationFrame(frame);
   }
+  window.addEventListener("scroll", measureHeroTop, {
+    ...listeners,
+    passive: true,
+  });
+  document.addEventListener(
+    "visibilitychange",
+    () => {
+      if (!document.hidden && visible) {
+        last = 0;
+        wake();
+      }
+    },
+    listeners,
+  );
   hero.addEventListener(
     "pointermove",
     (e) => {
@@ -775,6 +793,7 @@ export function mountGlobe({
 
   const resized = new ResizeObserver(() => {
     layout();
+    measureHeroTop();
     wake();
   });
   resized.observe(cv);
@@ -794,6 +813,7 @@ export function mountGlobe({
   });
   buildRasters();
   layout();
+  measureHeroTop();
   // The first fault starts once the headline has arrived.
   heatAt = performance.now() + 900;
   setFault(true);

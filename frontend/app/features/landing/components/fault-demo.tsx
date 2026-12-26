@@ -227,17 +227,25 @@ export default function FaultDemo() {
 
   // Requests run along the working connections, and the chart and the clock follow the run.
   const samples = useRef<number[]>(Array.from({ length: SAMPLES }, () => 0));
+  const pathLengths = useRef(new Map<string, number>());
   const animate = useEffectEvent((time: number, takeSample: boolean) => {
+    const reduced = prefersReducedMotion();
     dotsRef.current
       ?.querySelectorAll<SVGGElement>("g[data-state]")
       .forEach((group) => {
         const status = group.dataset.state;
-        const moving = status === "healthy" || status === "degraded";
+        const moving =
+          !reduced && (status === "healthy" || status === "degraded");
         const path = group.querySelector("path")!;
-        const length = moving ? path.getTotalLength() : 0;
+        let length = 0;
+        if (moving) {
+          const d = path.getAttribute("d") ?? "";
+          length = pathLengths.current.get(d) ?? path.getTotalLength();
+          if (d) pathLengths.current.set(d, length);
+        }
         const speed = status === "degraded" ? 0.22 : 0.55;
         group.querySelectorAll("circle").forEach((dot, index) => {
-          if (!length || prefersReducedMotion()) {
+          if (!length) {
             dot.setAttribute("opacity", "0");
             return;
           }
@@ -254,7 +262,7 @@ export default function FaultDemo() {
           );
         });
       });
-    if (!takeSample) return;
+    if (!takeSample) return state.running && !reduced;
     const target = state.running ? (state.p95 ?? TIMEOUT_MS) : 0;
     const previous = samples.current.at(-1)!;
     const noise = state.running
@@ -274,27 +282,56 @@ export default function FaultDemo() {
     if (state.running && clockRef.current) {
       clockRef.current.textContent = `00:${now()}`;
     }
+    if (reduced) return false;
+    return state.running || samples.current.some((value) => value >= 0.5);
   });
 
+  const wakeDemoRef = useRef<(() => void) | null>(null);
   useEffect(() => {
     let frame = 0;
     let sampledAt = 0;
+    let inView = false;
     const tick = (time: number) => {
+      frame = 0;
+      if (!inView || document.hidden) return;
       const takeSample = time - sampledAt > 160;
       if (takeSample) sampledAt = time;
-      animate(time, takeSample);
-      frame = requestAnimationFrame(tick);
+      const keepGoing = animate(time, takeSample);
+      if (keepGoing) frame = requestAnimationFrame(tick);
     };
+    const wake = () => {
+      if (!frame && inView && !document.hidden) {
+        frame = requestAnimationFrame(tick);
+      }
+    };
+    wakeDemoRef.current = wake;
     const observer = new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting;
       cancelAnimationFrame(frame);
-      if (entry.isIntersecting) frame = requestAnimationFrame(tick);
+      frame = 0;
+      if (inView) wake();
     });
+    const onVisibility = () => {
+      if (document.hidden) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      } else {
+        wake();
+      }
+    };
     observer.observe(frameRef.current!);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
+      wakeDemoRef.current = null;
       observer.disconnect();
+      document.removeEventListener("visibilitychange", onVisibility);
       cancelAnimationFrame(frame);
     };
   }, []);
+
+  useEffect(() => {
+    wakeDemoRef.current?.();
+  }, [state.running, state.failed, state.p95]);
 
   function connectionPath([from, to]: [NodeId, NodeId]) {
     const a = place(from, layout, compact);

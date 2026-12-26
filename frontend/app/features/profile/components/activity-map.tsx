@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ActivityDayDTO, ActivityDTO } from "../model/ActivityDTO";
 import "./activity-map.css";
 
@@ -64,8 +64,49 @@ function byMonth(days: ActivityDayDTO[]) {
 export default function ActivityMap({ activity }: { activity: ActivityDTO }) {
   const scroller = useRef<HTMLDivElement>(null);
   const [pointed, setPointed] = useState<string | null>(null);
-  const days = calendar(activity);
-  const day = days.find(({ date }) => date === pointed);
+  const { days, byDate, summaryText, months } = useMemo(() => {
+    const computedDays = calendar(activity);
+    return {
+      days: computedDays,
+      byDate: new Map(computedDays.map((entry) => [entry.date, entry])),
+      summaryText:
+        activity.days.length > 0
+          ? `${inWords(sum(activity.days))} in the last year.`
+          : "Nothing in the last year. Every project, scenario and run counts.",
+      months: byMonth(activity.days),
+    };
+  }, [activity]);
+  const day = pointed ? byDate.get(pointed) : undefined;
+  const gridCells = useMemo(
+    () => (
+      <>
+        {days.map(({ at, date }, i) =>
+          at.getUTCDate() <= 7 && i % 7 === 0 ? (
+            <span
+              key={`month-${date}`}
+              className="activity-month"
+              style={{ gridColumn: `${i / 7 + 1} / span 4` }}
+            >
+              {monthFormat.format(at)}
+            </span>
+          ) : null,
+        )}
+        {days.map(({ date, done }, i) => (
+          <span
+            key={date}
+            data-date={date}
+            data-level={levelOf(done)}
+            className="activity-day"
+            style={{
+              gridColumn: Math.floor(i / 7) + 1,
+              gridRow: (i % 7) + 2,
+            }}
+          />
+        ))}
+      </>
+    ),
+    [days],
+  );
 
   // Where the whole year does not fit, it opens on the latest weeks.
   useLayoutEffect(() => {
@@ -75,11 +116,7 @@ export default function ActivityMap({ activity }: { activity: ActivityDTO }) {
 
   return (
     <div className="activity">
-      <p className="type-body text-muted-foreground">
-        {activity.days.length > 0
-          ? `${inWords(sum(activity.days))} in the last year.`
-          : "Nothing in the last year. Every project, scenario and run counts."}
-      </p>
+      <p className="type-body text-muted-foreground">{summaryText}</p>
       <div ref={scroller} className="activity-scroller">
         <div
           aria-hidden="true"
@@ -92,29 +129,7 @@ export default function ActivityMap({ activity }: { activity: ActivityDTO }) {
             if (event.pointerType === "mouse") setPointed(null);
           }}
         >
-          {days.map(({ at, date }, i) =>
-            at.getUTCDate() <= 7 && i % 7 === 0 ? (
-              <span
-                key={`month-${date}`}
-                className="activity-month"
-                style={{ gridColumn: `${i / 7 + 1} / span 4` }}
-              >
-                {monthFormat.format(at)}
-              </span>
-            ) : null,
-          )}
-          {days.map(({ date, done }, i) => (
-            <span
-              key={date}
-              data-date={date}
-              data-level={levelOf(done)}
-              className="activity-day"
-              style={{
-                gridColumn: Math.floor(i / 7) + 1,
-                gridRow: (i % 7) + 2,
-              }}
-            />
-          ))}
+          {gridCells}
         </div>
       </div>
       <div
@@ -133,9 +148,9 @@ export default function ActivityMap({ activity }: { activity: ActivityDTO }) {
           More
         </span>
       </div>
-      {activity.days.length > 0 && (
+      {months.length > 0 && (
         <ul className="sr-only">
-          {byMonth(activity.days).map(([month, done]) => (
+          {months.map(([month, done]) => (
             <li key={month}>
               {month}: {inWords(sum(done))}
             </li>

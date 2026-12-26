@@ -3,7 +3,10 @@ import { Link } from "react-router";
 import Logo from "~/components/logo";
 import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
 import type { ScenarioDTO } from "~/features/projects/model/ScenarioDTO";
-import { CRUMB_LINK } from "../canvas-view";
+
+// Style of the links in the canvas breadcrumb.
+export const CRUMB_LINK =
+  "active:text-foreground pointer-fine:hover:text-foreground motion-safe:transition-colors";
 
 const VIEW_LINK =
   "rounded-md px-2.5 py-1 type-body text-muted-foreground no-underline outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-accent aria-[current=page]:text-foreground pointer-coarse:py-2 pointer-fine:hover:text-foreground";

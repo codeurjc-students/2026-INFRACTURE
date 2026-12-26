@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import DetailsPage, {
   loadOrNotFound,
 } from "~/features/projects/components/details-page";
-import { PublicScenarioTable } from "~/features/projects/components/scenario-table";
+import { PublicScenarioTable } from "~/features/projects/components/public-scenario-table";
 import RouteErrorPage from "~/features/error-page/route-error-page";
 import { getPublicProject } from "~/features/projects/api/project-service";
 import { getAllPublicScenarios } from "~/features/projects/api/scenario-service";

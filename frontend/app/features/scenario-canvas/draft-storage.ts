@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toConnection } from "./connections";
 import { toComponents, type CanvasState } from "./graph-reducer";
 import type { ComponentDTO } from "./model/ComponentDTO";
@@ -64,24 +64,55 @@ export function clearDraft(key: string) {
   }
 }
 
+const DRAG_SAVE_DELAY_MS = 300;
+
 // Keeps the browser copy in step with the editor. A draft found on opening is offered first and
 // nothing is written over it until the user restores or discards it.
-export function useGraphDraft(key: string | null, state: CanvasState) {
+export function useGraphDraft(
+  key: string | null,
+  state: CanvasState,
+  dragging = false,
+) {
   const [pending, setPending] = useState<GraphDraft | null>(() =>
     key ? readDraft(key) : null,
   );
+  const latestRef = useRef(state);
+  latestRef.current = state;
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const keyRef = useRef(key);
+  keyRef.current = key;
 
   useEffect(() => {
     if (!key || pending) return;
     if (state.dirty) {
+      if (dragging) {
+        if (timerRef.current === null) {
+          timerRef.current = setTimeout(() => {
+            timerRef.current = null;
+            if (keyRef.current && latestRef.current.dirty) {
+              writeDraft(keyRef.current, toDraft(latestRef.current));
+            }
+          }, DRAG_SAVE_DELAY_MS);
+        }
+        return;
+      }
+      if (timerRef.current !== null) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
       writeDraft(key, toDraft(state));
     } else if (state.status === "idle") {
+      if (timerRef.current !== null) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
       // Only once the server confirmed the save: a save in flight can still fail.
       clearDraft(key);
     }
   }, [
     key,
     pending,
+    dragging,
     state.dirty,
     state.status,
     state.nodes,
@@ -89,6 +120,23 @@ export function useGraphDraft(key: string | null, state: CanvasState) {
     state.workload,
     state.revision,
   ]);
+
+  // Flush any throttled drag write before unmount or tab unload so nothing is lost.
+  useEffect(() => {
+    const flush = () => {
+      if (timerRef.current === null) return;
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+      if (keyRef.current && latestRef.current.dirty) {
+        writeDraft(keyRef.current, toDraft(latestRef.current));
+      }
+    };
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, []);
 
   return {
     pending,

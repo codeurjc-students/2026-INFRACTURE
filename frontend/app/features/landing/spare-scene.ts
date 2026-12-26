@@ -56,6 +56,7 @@ export function spareScene({ spare, still, onAnswer }: Options): Machine {
   let noticed = false;
   let lost = 0;
   let turn = 0;
+  let lastWay: "a" | "b" = "a";
 
   function breakCatalog(s: MachineStage) {
     down = true;
@@ -92,7 +93,10 @@ export function spareScene({ spare, still, onAnswer }: Options): Machine {
       const answered = target === "b" || !down;
       if (!answered) lost += 1;
       if (spare) {
-        s.part("ways").innerHTML = balancerMarkup(target === "a" ? 0 : 2);
+        if (lastWay !== target) {
+          lastWay = target;
+          s.part("ways").innerHTML = balancerMarkup(target === "a" ? 0 : 2);
+        }
         await go(`to-${target}`);
       }
       if (answered) s.flash([target], "is-hot", 90);

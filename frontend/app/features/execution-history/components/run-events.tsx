@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Notice, { NoticeAction } from "~/components/notice";
 import { Spinner } from "~/components/ui/spinner";
 import { describe } from "~/features/scenario-canvas/event-text";
 import { nodeView } from "~/features/scenario-canvas/execution-status";
 import type { ExecutionEventDTO } from "~/features/scenario-canvas/model/ExecutionEventDTO";
-import { readEvents, secondsSince, type RunRecord } from "../run-record";
+import { readEvents, type RunRecord } from "../run-record";
 import { clock, LOAD } from "../run-series";
 import { useMoment } from "./run-chart";
 
@@ -54,7 +54,8 @@ export function useRunLogs(
     };
   }, [started, attempt, growth, projectId, scenarioId, executionId]);
 
-  return { lines, state, retry: () => setAttempt((before) => before + 1) };
+  const retry = useCallback(() => setAttempt((before) => before + 1), []);
+  return useMemo(() => ({ lines, state, retry }), [lines, state, retry]);
 }
 
 function wordsOf(event: ExecutionEventDTO, who: string | null) {
@@ -104,19 +105,31 @@ export default function RunEvents({
   const { t: now, onPin } = useMoment();
   const { execution } = run;
   const { evidence } = execution;
-  const names = new Map(
-    execution.components.map(({ key, name }) => [key, name]),
+  const names = useMemo(
+    () => new Map(execution.components.map(({ key, name }) => [key, name])),
+    [execution.components],
   );
-  const mine = (event: ExecutionEventDTO) =>
-    only === undefined || event.componentKey === (only === LOAD ? null : only);
-  const lines = withLogs
-    ? logs.lines.filter((event) => mine(event) && event.line?.trim())
-    : [];
-  const steps = only === LOAD ? [] : run.events.filter(mine);
-  // The logs are saved in batches, after what happened meanwhile.
-  const shown = [...steps, ...lines].sort(
-    (a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id - b.id,
-  );
+  const { linesCount, shown } = useMemo(() => {
+    const mine = (event: ExecutionEventDTO) =>
+      only === undefined ||
+      event.componentKey === (only === LOAD ? null : only);
+    const lines = withLogs
+      ? logs.lines.filter((event) => mine(event) && event.line?.trim())
+      : [];
+    const steps = only === LOAD ? [] : run.events.filter(mine);
+    const startedAt = Date.parse(execution.createdAt);
+    // The logs are saved in batches, after what happened meanwhile.
+    const entries = [...steps, ...lines].map((event) => {
+      const atMs = Date.parse(event.at);
+      return {
+        event,
+        atMs,
+        second: (atMs - startedAt) / 1000,
+      };
+    });
+    entries.sort((a, b) => a.atMs - b.atMs || a.event.id - b.event.id);
+    return { linesCount: lines.length, shown: entries };
+  }, [run.events, execution.createdAt, only, withLogs, logs.lines]);
   const eventsGone = evidence?.events.expiredAt != null;
   const logsGone = evidence?.logs.expiredAt != null;
 
@@ -146,8 +159,7 @@ export default function RunEvents({
       {logsGone && <Expired what="Logs" days={evidence.logs.retentionDays} />}
       {shown.length > 0 && (
         <ol className="run-events">
-          {shown.map((event) => {
-            const second = secondsSince(execution, event.at);
+          {shown.map(({ event, second }) => {
             const who = event.componentKey
               ? (names.get(event.componentKey) ?? "Component")
               : "Load";
@@ -192,7 +204,10 @@ export default function RunEvents({
           actions={<NoticeAction onClick={logs.retry}>Try again</NoticeAction>}
         />
       )}
-      {withLogs && !logsGone && logs.state === "done" && lines.length === 0 && (
+      {withLogs &&
+        !logsGone &&
+        logs.state === "done" &&
+        linesCount === 0 && (
         <p className="type-small text-muted-foreground">
           {only ? "It printed no logs." : "No logs were collected in this run."}
         </p>

@@ -214,7 +214,10 @@ export function toSaveGraph(
 // Connections only between nodes that are still on the board.
 function withoutDangling(edges: Edge[], nodes: ComponentNode[]) {
   const keys = new Set(nodes.map((node) => node.id));
-  return edges.filter((edge) => keys.has(edge.source) && keys.has(edge.target));
+  const kept = edges.filter(
+    (edge) => keys.has(edge.source) && keys.has(edge.target),
+  );
+  return kept.length === edges.length ? edges : kept;
 }
 
 // A load whose target left the board keeps its settings without a target, as the backend does.
@@ -285,16 +288,18 @@ export function graphReducer(
   switch (action.type) {
     case "nodesChanged": {
       // React Flow reports moves, selections and deletions. Selecting is not a change to save.
-      const edited = action.changes.some(
-        (change) => change.type === "position" || change.type === "remove",
-      );
+      const removed = action.changes.some((change) => change.type === "remove");
+      const edited =
+        removed || action.changes.some((change) => change.type === "position");
       const nodes = applyNodeChanges(action.changes, state.nodes);
       return {
         ...state,
         dirty: state.dirty || edited,
         nodes,
-        edges: withoutDangling(state.edges, nodes),
-        workload: withoutMissingTarget(state.workload, nodes),
+        edges: removed ? withoutDangling(state.edges, nodes) : state.edges,
+        workload: removed
+          ? withoutMissingTarget(state.workload, nodes)
+          : state.workload,
       };
     }
     case "added": {

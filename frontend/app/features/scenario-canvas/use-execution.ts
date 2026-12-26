@@ -67,15 +67,11 @@ export function useExecution(
         if (more) readAgain();
       });
   }
-  // Once a released execution's events have expired, opening SSE would loop forever because
-  // the terminal PHASE RELEASED event no longer exists.
-  const eventsExpired =
-    execution?.phase === "RELEASED" &&
-    execution.evidence?.events?.expiredAt != null;
+  // Only follow active runs: a released execution will emit no further lifecycle events.
   useExecutionEvents(
     projectId,
     scenarioId,
-    execution && !eventsExpired ? execution.id : null,
+    active ? execution.id : null,
     readAgain,
   );
 

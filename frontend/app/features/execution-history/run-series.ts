@@ -1,7 +1,7 @@
 import { readsFromTarget } from "~/features/scenario-canvas/canvas-pieces";
 import type { NodeStatus } from "~/features/scenario-canvas/execution-status";
 import { PORT_COUNTERS } from "~/features/scenario-canvas/wire-traffic";
-import type { RunRecord } from "./run-record";
+import type { RunEvent, RunRecord } from "./run-record";
 
 export interface Point {
   t: number;
@@ -24,18 +24,85 @@ const PORT_UNITS: Record<string, string> = {
 // Readings come every five seconds. After this long without one, nothing is known.
 const STALE_SECONDS = 12;
 
+interface SeriesCache {
+  readings: Map<string, Point[]>;
+  errors: Map<string, Point[]>;
+  share: Map<string, Point[]>;
+  flows?: Flow[];
+  flowsByTarget?: Map<string, Flow[]>;
+  incoming: Map<string, { unit: string; totals: Point[] }>;
+  falls?: RunEvent[];
+  failure?: RunFailure | null;
+  missesCounters?: boolean;
+  componentStatus?: Map<string, NodeStatus | null>;
+  stateEvents?: Map<string, RunEvent[]>;
+}
+
+const runSeriesCache = new WeakMap<RunRecord, SeriesCache>();
+const perSecondCache = new WeakMap<Point[], Point[]>();
+const knownPointsCache = new WeakMap<Point[], Point[]>();
+const peakCache = new WeakMap<Point[], number | null>();
+
+function cacheOf(run: RunRecord): SeriesCache {
+  let entry = runSeriesCache.get(run);
+  if (!entry) {
+    entry = {
+      readings: new Map(),
+      errors: new Map(),
+      share: new Map(),
+      incoming: new Map(),
+    };
+    runSeriesCache.set(run, entry);
+  }
+  return entry;
+}
+
+function lastAtOrBefore<T extends { t: number }>(
+  items: T[],
+  t: number,
+): T | undefined {
+  let lo = 0;
+  let hi = items.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (items[mid].t <= t) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo > 0 ? items[lo - 1] : undefined;
+}
+
+function knownPointsOf(points: Point[]): Point[] {
+  let known = knownPointsCache.get(points);
+  if (!known) {
+    known = points.filter(({ v }) => v !== null);
+    knownPointsCache.set(points, known);
+  }
+  return known;
+}
+
 // One counter, or the sum of several, as it was read.
 export function readings(
   run: RunRecord,
   key: string,
   names: string[],
 ): Point[] {
-  return (run.samples.get(key) ?? []).map(({ t, counters }) => {
-    const values = names.flatMap((name) =>
-      Object.hasOwn(counters, name) ? [counters[name]] : [],
-    );
-    return { t, v: sum(values) };
+  const cache = cacheOf(run);
+  const cacheKey = `${key}\0${names.join("\0")}`;
+  const cached = cache.readings.get(cacheKey);
+  if (cached) return cached;
+  const result = (run.samples.get(key) ?? []).map(({ t, counters }) => {
+    let total = 0;
+    let found = false;
+    for (const name of names) {
+      if (Object.hasOwn(counters, name)) {
+        total += counters[name];
+        found = true;
+      }
+    }
+    return { t, v: found ? total : null };
   });
+  cache.readings.set(cacheKey, result);
+  return result;
 }
 
 function sum(values: number[]) {
@@ -46,7 +113,9 @@ function sum(values: number[]) {
 
 // How much a counter grew per second between two readings.
 export function perSecond(points: Point[]): Point[] {
-  return points.slice(1).map((point, i) => {
+  const cached = perSecondCache.get(points);
+  if (cached) return cached;
+  const result = points.slice(1).map((point, i) => {
     const before = points[i];
     const known = point.v !== null && before.v !== null && point.t > before.t;
     return {
@@ -56,14 +125,22 @@ export function perSecond(points: Point[]): Point[] {
         : null,
     };
   });
+  perSecondCache.set(points, result);
+  return result;
 }
 
 // Every component is read at the same moments, so the points match one by one.
 export function addUp(series: Point[][]): Point[] {
-  return (series[0] ?? []).map(({ t }, i) => ({
-    t,
-    v: sum(series.flatMap((points) => points[i]?.v ?? [])),
-  }));
+  if (series.length === 0) return [];
+  if (series.length === 1) return series[0];
+  return series[0].map(({ t }, i) => {
+    const values: number[] = [];
+    for (const points of series) {
+      const value = points[i]?.v;
+      if (value !== null && value !== undefined) values.push(value);
+    }
+    return { t, v: sum(values) };
+  });
 }
 
 export interface Flow {
@@ -76,6 +153,8 @@ export interface Flow {
 
 // Every connection in the direction the work travels, with what went through it.
 export function flowsOf(run: RunRecord): Flow[] {
+  const cache = cacheOf(run);
+  if (cache.flows) return cache.flows;
   const { components, connections, workload } = run.execution;
   const types = new Map(components.map(({ key, type }) => [key, type]));
   const flows = (connections ?? []).map(({ sourceKey, port, targetKey }) => {
@@ -92,37 +171,66 @@ export function flowsOf(run: RunRecord): Flow[] {
       totals: readings(run, sourceKey, counters),
     };
   });
-  if (!workload) return flows;
-  const front = workload.targetKey;
-  return [
-    {
-      id: LOAD,
-      from: LOAD,
-      to: front,
-      unit: "requests",
-      totals: readings(run, front, ["requests"]),
-    },
-    ...flows,
-  ];
+  const result = workload
+    ? [
+        {
+          id: LOAD,
+          from: LOAD,
+          to: workload.targetKey,
+          unit: "requests",
+          totals: readings(run, workload.targetKey, ["requests"]),
+        },
+        ...flows,
+      ]
+    : flows;
+  cache.flows = result;
+  return result;
+}
+
+function flowsTo(run: RunRecord, key: string): Flow[] {
+  const cache = cacheOf(run);
+  if (!cache.flowsByTarget) {
+    const byTarget = new Map<string, Flow[]>();
+    for (const flow of flowsOf(run)) {
+      const list = byTarget.get(flow.to);
+      if (list) list.push(flow);
+      else byTarget.set(flow.to, [flow]);
+    }
+    cache.flowsByTarget = byTarget;
+  }
+  return cache.flowsByTarget.get(key) ?? [];
 }
 
 // What a component received. Databases and caches count nothing: whoever calls them does.
 export function incoming(run: RunRecord, key: string) {
-  const flows = flowsOf(run).filter(({ to }) => to === key);
-  return {
+  const cache = cacheOf(run);
+  const cached = cache.incoming.get(key);
+  if (cached) return cached;
+  const flows = flowsTo(run, key);
+  const result = {
     unit: flows[0]?.unit ?? "requests",
     totals: addUp(flows.map(({ totals }) => totals)),
   };
+  cache.incoming.set(key, result);
+  return result;
 }
 
 // A balancer does not count errors: those of the services behind it are its own.
 export function errorsOf(run: RunRecord, key: string): Point[] {
+  const cache = cacheOf(run);
+  const cached = cache.errors.get(key);
+  if (cached) return cached;
   const behind = (run.execution.connections ?? []).filter(
     ({ sourceKey, port }) => sourceKey === key && port === "backends",
   );
-  return behind.length > 0
-    ? addUp(behind.map(({ targetKey }) => readings(run, targetKey, ["errors"])))
-    : readings(run, key, ["errors", "tasks_failed"]);
+  const result =
+    behind.length > 0
+      ? addUp(
+          behind.map(({ targetKey }) => readings(run, targetKey, ["errors"])),
+        )
+      : readings(run, key, ["errors", "tasks_failed"]);
+  cache.errors.set(key, result);
+  return result;
 }
 
 // CPU or memory as a percentage of what the component may use.
@@ -131,38 +239,66 @@ export function shareOfLimit(
   key: string,
   of: "cpu" | "memory",
 ): Point[] {
+  const cache = cacheOf(run);
+  const cacheKey = `${key}\0${of}`;
+  const cached = cache.share.get(cacheKey);
+  if (cached) return cached;
   const own = run.components.get(key);
   if (!own) return [];
-  return (run.samples.get(key) ?? []).map(({ t, cpuPercent, memoryBytes }) => {
-    const [used, limit] =
-      of === "cpu"
-        ? [cpuPercent, own.cpuLimitPercent]
-        : [memoryBytes, own.memoryLimitBytes];
-    return { t, v: used === null ? null : (used / limit) * 100 };
-  });
+  const result = (run.samples.get(key) ?? []).map(
+    ({ t, cpuPercent, memoryBytes }) => {
+      const [used, limit] =
+        of === "cpu"
+          ? [cpuPercent, own.cpuLimitPercent]
+          : [memoryBytes, own.memoryLimitBytes];
+      return { t, v: used === null ? null : (used / limit) * 100 };
+    },
+  );
+  cache.share.set(cacheKey, result);
+  return result;
 }
 
-export const within = (points: Point[], [from, to]: Stretch) =>
-  points.filter(({ t }) => t >= from && t <= to);
+export function within(points: Point[], [from, to]: Stretch): Point[] {
+  if (points.length === 0) return [];
+  let lo = 0;
+  let hi = points.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (points[mid].t < from) lo = mid + 1;
+    else hi = mid;
+  }
+  const start = lo;
+  hi = points.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (points[mid].t <= to) lo = mid + 1;
+    else hi = mid;
+  }
+  return points.slice(start, lo);
+}
 
 export function peak(points: Point[]) {
-  return points.reduce<number | null>(
-    (top, { v }) => (v === null ? top : Math.max(top ?? 0, v)),
-    null,
-  );
+  const cached = peakCache.get(points);
+  if (cached !== undefined) return cached;
+  let top: number | null = null;
+  for (const { v } of points) {
+    if (v !== null) top = top === null ? v : Math.max(top, v);
+  }
+  peakCache.set(points, top);
+  return top;
 }
 
 export function valueAt(points: Point[], t: number): number | null {
-  const last = points.filter((point) => point.t <= t).at(-1);
+  const last = lastAtOrBefore(points, t);
   return last && t - last.t <= STALE_SECONDS ? last.v : null;
 }
 
 // How much a counter grew in a stretch.
 export function grown(points: Point[], [from, to]: Stretch) {
-  const known = points.filter(({ v }) => v !== null);
-  const end = known.filter(({ t }) => t <= to).at(-1);
+  const known = knownPointsOf(points);
+  const end = lastAtOrBefore(known, to);
   if (!end) return null;
-  const start = known.filter(({ t }) => t <= from).at(-1);
+  const start = lastAtOrBefore(known, from);
   return Math.max(0, end.v! - (start?.v ?? 0));
 }
 
@@ -174,17 +310,28 @@ export function statusAt(
   key: string,
   t: number | null,
 ): NodeStatus | null {
+  const cache = cacheOf(run);
   if (t === null) {
-    const own = run.execution.components.find((one) => one.key === key);
-    return own?.status ?? null;
+    if (!cache.componentStatus) {
+      cache.componentStatus = new Map(
+        run.execution.components.map((one) => [one.key, one.status ?? null]),
+      );
+    }
+    return cache.componentStatus.get(key) ?? null;
   }
   if (run.events.length === 0) return null;
-  const last = run.events
-    .filter(
-      (event) =>
-        event.kind === "STATE" && event.componentKey === key && event.t <= t,
-    )
-    .at(-1);
+  if (!cache.stateEvents) {
+    const byKey = new Map<string, RunEvent[]>();
+    for (const event of run.events) {
+      if (event.kind !== "STATE" || !event.componentKey) continue;
+      const list = byKey.get(event.componentKey);
+      if (list) list.push(event);
+      else byKey.set(event.componentKey, [event]);
+    }
+    cache.stateEvents = byKey;
+  }
+  const own = cache.stateEvents.get(key);
+  const last = own ? lastAtOrBefore(own, t) : undefined;
   return last?.status ?? "STARTING";
 }
 
@@ -214,16 +361,26 @@ function lastingSince(
 }
 
 // The falls before the run was told to stop. After that, everything goes down.
-export function fallsOf({ events }: RunRecord) {
+export function fallsOf(run: RunRecord) {
+  const cache = cacheOf(run);
+  if (cache.falls) return cache.falls;
+  const { events } = run;
   const stop = events.findIndex(({ type }) => type === "STOP");
-  return (stop < 0 ? events : events.slice(0, stop)).filter(
+  const result = (stop < 0 ? events : events.slice(0, stop)).filter(
     ({ kind, status }) => kind === "STATE" && isDownStatus(status),
   );
+  cache.falls = result;
+  return result;
 }
 
 export function failureOf(run: RunRecord): RunFailure | null {
+  const cache = cacheOf(run);
+  if (cache.failure !== undefined) return cache.failure;
   const { stopCause, failureReason, components } = run.execution;
-  if (stopCause !== "FAILURE") return null;
+  if (stopCause !== "FAILURE") {
+    cache.failure = null;
+    return null;
+  }
   // Another service may have fallen before without ending the run.
   const falls = fallsOf(run);
   const named = components.find(({ name }) =>
@@ -232,7 +389,10 @@ export function failureOf(run: RunRecord): RunFailure | null {
   const event =
     falls.filter(({ componentKey }) => componentKey === named?.key).at(-1) ??
     falls.at(-1);
-  if (!event?.componentKey) return null;
+  if (!event?.componentKey) {
+    cache.failure = null;
+    return null;
+  }
   const { componentKey: key, t: down } = event;
   const errors = components.map((component) =>
     perSecond(readings(run, component.key, ["errors"])),
@@ -248,12 +408,14 @@ export function failureOf(run: RunRecord): RunFailure | null {
       lastingSince(shareOfLimit(run, key, of), down, (v) => v >= STRAINED),
     ),
   ];
-  return {
+  const result: RunFailure = {
     key,
     down,
     firstError,
     began: Math.max(0, Math.min(...signs) - 10),
   };
+  cache.failure = result;
+  return result;
 }
 
 export const secondsNow = ({ execution }: RunRecord) =>
@@ -294,14 +456,18 @@ export const formatRate = (value: number | null) =>
   value === null ? "–" : tenth.format(value);
 
 // The counters are read over the network of the experiment, so a backend outside Docker gets none.
-export function missesCounters({ components, samples }: RunRecord) {
-  return (
+export function missesCounters(run: RunRecord) {
+  const cache = cacheOf(run);
+  if (cache.missesCounters !== undefined) return cache.missesCounters;
+  const { components, samples } = run;
+  const result =
     samples.size > 0 &&
     [...components.values()].some(({ counters }) => counters.length > 0) &&
     ![...samples.values()].some((own) =>
       own.some(({ counters }) =>
         Object.values(counters ?? {}).some((value) => value !== null),
       ),
-    )
-  );
+    );
+  cache.missesCounters = result;
+  return result;
 }

@@ -2,7 +2,14 @@
 // whole gets a short tour when it comes into view: the camera starts at the load and follows the requests
 // to the end, then shows everything again. Any touch, drag, key or button stops the tour.
 import { MinusIcon, PlayIcon, PlusIcon, ScanIcon } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { PublicScenarioGraphDTO } from "~/features/scenario-canvas/model/PublicScenarioGraphDTO";
 import ArchitectureSketch, { sketchBox, sketchTour } from "./architecture-sketch";
 
@@ -173,27 +180,30 @@ export default function ArchitectureStage({
   }
 
   // Ctrl or a trackpad pinch zooms; a sideways swipe moves a zoomed design; anything else scrolls the feed.
+  const handleWheel = useEffectEvent((event: WheelEvent) => {
+    const el = stage.current;
+    if (!el) return;
+    if (event.ctrlKey || event.metaKey) {
+      event.preventDefault();
+      const rect = el.getBoundingClientRect();
+      zoomAt(
+        Math.exp(-event.deltaY * 0.01),
+        event.clientX - rect.left,
+        event.clientY - rect.top,
+      );
+    } else if (zoomed && Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
+      event.preventDefault();
+      stopTour();
+      panBy(-event.deltaX, 0);
+    }
+  });
   useEffect(() => {
     const el = stage.current;
     if (!el) return;
-    const onWheel = (event: WheelEvent) => {
-      if (event.ctrlKey || event.metaKey) {
-        event.preventDefault();
-        const rect = el.getBoundingClientRect();
-        zoomAt(
-          Math.exp(-event.deltaY * 0.01),
-          event.clientX - rect.left,
-          event.clientY - rect.top,
-        );
-      } else if (zoomed && Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
-        event.preventDefault();
-        stopTour();
-        panBy(-event.deltaX, 0);
-      }
-    };
+    const onWheel = (event: WheelEvent) => handleWheel(event);
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  });
+  }, []);
 
   const percent = Math.round(current.s * 100);
 

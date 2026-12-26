@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import type { CSSProperties } from "react";
+import { useMemo, type CSSProperties } from "react";
 import {
   AXIS,
   NODE_WIDTH,
@@ -61,54 +61,68 @@ export default function RunBoard({
   const measured = run.samples.size > 0;
   const counted = measured && !missesCounters(run);
   const summary = workload?.summary;
-  const flows = flowsOf(run);
-  const pieces = [
-    ...(workload ? [{ key: LOAD, name: "Load", type: "LOAD" }] : []),
-    ...components,
-  ];
-  const cells = layOut(
-    pieces.map(({ key }) => key),
-    flows,
-  );
-  const nodes = new Map(
-    pieces.map((piece) => {
-      const { column, row } = cells.get(piece.key)!;
-      return [piece.key, { ...piece, x: column * COLUMN, y: row * ROW }];
-    }),
-  );
-  const all = [...nodes.values()];
-  const width = Math.max(...all.map(({ x }) => x)) + NODE_WIDTH + 2 * SIDE;
-  const height = Math.max(...all.map(({ y }) => y)) + ROW + MARGIN;
+  const { all, width, height, staticWires } = useMemo(() => {
+    const flows = flowsOf(run);
+    const pieces = [
+      ...(workload ? [{ key: LOAD, name: "Load", type: "LOAD" }] : []),
+      ...components,
+    ];
+    const cells = layOut(
+      pieces.map(({ key }) => key),
+      flows,
+    );
+    const nodes = new Map(
+      pieces.map((piece) => {
+        const { column, row } = cells.get(piece.key)!;
+        return [piece.key, { ...piece, x: column * COLUMN, y: row * ROW }];
+      }),
+    );
+    const all = [...nodes.values()];
+    const width = Math.max(...all.map(({ x }) => x)) + NODE_WIDTH + 2 * SIDE;
+    const height = Math.max(...all.map(({ y }) => y)) + ROW + MARGIN;
+    const leavingBySource = new Map<string, typeof flows>();
+    for (const flow of flows) {
+      const list = leavingBySource.get(flow.from);
+      if (list) list.push(flow);
+      else leavingBySource.set(flow.from, [flow]);
+    }
+    const staticWires = flows.map((flow) => {
+      const from = nodes.get(flow.from)!;
+      const to = nodes.get(flow.to)!;
+      const leaving = leavingBySource.get(flow.from) ?? [];
+      // The services behind a balancer share its way out.
+      const shift =
+        from.type === "HTTP_SERVICE"
+          ? (leaving.indexOf(flow) - (leaving.length - 1) / 2) * PORT_GAP
+          : 0;
+      return {
+        ...flow,
+        ...wirePath(
+          { x: from.x + sidesOf(from.type).right, y: from.y + AXIS + shift },
+          { x: to.x + sidesOf(to.type).left, y: to.y + AXIS },
+        ),
+        names: `${from.name} to ${to.name}: `,
+        rateSeries: perSecond(flow.totals),
+        // The load knows everything it sent, also after the last reading.
+        total:
+          (flow.from === LOAD ? summary?.requests : undefined) ??
+          grown(flow.totals, [0, run.length]),
+      };
+    });
+    return { all, width, height, staticWires };
+  }, [run, components, workload, summary]);
+
   const place = (x: number, y: number) => ({
     left: `${((x + SIDE) / width) * 100}%`,
     top: `${((y + MARGIN) / height) * 100}%`,
   });
   const failed = (key: string) => isDown(run, key, t);
 
-  const wires = flows.map((flow) => {
-    const from = nodes.get(flow.from)!;
-    const to = nodes.get(flow.to)!;
-    const leaving = flows.filter((other) => other.from === flow.from);
-    // The services behind a balancer share its way out.
-    const shift =
-      from.type === "HTTP_SERVICE"
-        ? (leaving.indexOf(flow) - (leaving.length - 1) / 2) * PORT_GAP
-        : 0;
-    return {
-      ...flow,
-      ...wirePath(
-        { x: from.x + sidesOf(from.type).right, y: from.y + AXIS + shift },
-        { x: to.x + sidesOf(to.type).left, y: to.y + AXIS },
-      ),
-      names: `${from.name} to ${to.name}: `,
-      now: t === null ? null : valueAt(perSecond(flow.totals), t),
-      // The load knows everything it sent, also after the last reading.
-      total:
-        (flow.from === LOAD ? summary?.requests : undefined) ??
-        grown(flow.totals, [0, run.length]),
-      broken: failed(flow.from) || failed(flow.to),
-    };
-  });
+  const wires = staticWires.map((wire) => ({
+    ...wire,
+    now: t === null ? null : valueAt(wire.rateSeries, t),
+    broken: failed(wire.from) || failed(wire.to),
+  }));
 
   function throughOf({ now, total, broken }: (typeof wires)[number]) {
     if (t === null) return formatCount(total);

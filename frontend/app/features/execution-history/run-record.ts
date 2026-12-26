@@ -44,9 +44,10 @@ export function toRunRecord(
   events: ExecutionEventDTO[] | null,
   metrics: RunMetrics | null,
 ): RunRecord {
+  const startedAt = Date.parse(execution.createdAt);
   const timed = <T extends { at: string }>(item: T): Timed<T> => ({
     ...item,
-    t: secondsSince(execution, item.at),
+    t: (Date.parse(item.at) - startedAt) / 1000,
   });
   const samples = new Map<string, RunSample[]>();
   for (const sample of metrics?.samples ?? []) {
@@ -151,19 +152,59 @@ export async function readOn(
 ) {
   const { projectId, scenarioId } = route;
   const { id } = run.execution;
-  const known = [...run.samples.values()].flat();
+  let lastSampleId = 0;
+  for (const own of run.samples.values()) {
+    const tail = own.at(-1);
+    if (tail && tail.id > lastSampleId) lastSampleId = tail.id;
+  }
   const execution = await getExecutionDetail(projectId, scenarioId, id);
   const [events, metrics] = await Promise.all([
     readEvents(route, id, "EVENTS", run.events.at(-1)?.id),
-    readMetrics(
-      projectId,
-      scenarioId,
-      id,
-      known.reduce((last, sample) => Math.max(last, sample.id), 0),
-    ),
+    readMetrics(projectId, scenarioId, id, lastSampleId),
   ]);
-  return toRunRecord(execution, [...run.events, ...events], {
-    components: metrics.components,
-    samples: [...known, ...metrics.samples],
+  const startedAt = Date.parse(execution.createdAt);
+  const sameStart = execution.createdAt === run.execution.createdAt;
+  const timed = <T extends { at: string }>(item: T): Timed<T> => ({
+    ...item,
+    t: (Date.parse(item.at) - startedAt) / 1000,
   });
+  if (!sameStart) {
+    const known = [...run.samples.values()].flat();
+    return toRunRecord(execution, [...run.events, ...events], {
+      components: metrics.components,
+      samples: [...known, ...metrics.samples],
+    });
+  }
+  const samples = new Map<string, RunSample[]>();
+  for (const [key, own] of run.samples) samples.set(key, own);
+  for (const sample of metrics.samples) {
+    const next = timed(sample);
+    const existing = samples.get(sample.componentKey);
+    if (existing) {
+      const cloned =
+        existing === run.samples.get(sample.componentKey)
+          ? [...existing, next]
+          : (existing.push(next), existing);
+      samples.set(sample.componentKey, cloned);
+    } else {
+      samples.set(sample.componentKey, [next]);
+    }
+  }
+  const timedEvents =
+    events.length > 0 ? [...run.events, ...events.map(timed)] : run.events;
+  let last = Math.max(1, timedEvents.at(-1)?.t ?? 0);
+  for (const own of samples.values()) {
+    const tail = own.at(-1);
+    if (tail && tail.t > last) last = tail.t;
+  }
+  return {
+    execution,
+    length: Math.max(1, execution.durationSeconds ?? last),
+    events: timedEvents,
+    components: new Map(
+      metrics.components.map((component) => [component.key, component]),
+    ),
+    samples,
+    incomplete: false,
+  };
 }
