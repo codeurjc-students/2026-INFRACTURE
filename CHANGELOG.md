@@ -10,6 +10,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 - Faster page loads and smoother interaction across `/discover/{id}`, the scenario canvas and run views through 31–42% smaller JavaScript bundles, HTTP compression and HTTP/2 on the server, and memoized canvas/dashboard rendering.
 
+### Fixed
+
+- **Live** execution views now receive phase changes and events immediately over Server-Sent Events (`GET /api/v1/projects/{projectId}/scenarios/{scenarioId}/executions/{executionId}/events`) instead of polling every 2 seconds, while reading incremental metrics every 5 seconds and fetching logs only when opened.
+
 ### Security
 
 - Update runtime and container dependencies (Spring Boot, Bouncy Castle, React Router, HAProxy, Node.js) to patch disclosed security vulnerabilities; local development now requires Node.js `24.24.0`.

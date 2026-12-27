@@ -14,7 +14,8 @@ export interface RunLogs {
   retry: () => void;
 }
 
-// The logs of a run are long, so they are read the first time someone looks at them.
+// The logs of a run are long, so they are read only while someone is looking at them.
+// Concurrent pulses coalesce into at most one in-flight read plus one follow-up.
 export function useRunLogs(
   route: { projectId: string; scenarioId: string },
   executionId: number,
@@ -27,32 +28,63 @@ export function useRunLogs(
   const [state, setState] = useState<RunLogs["state"]>("waiting");
   // Where a new attempt goes on from.
   const cursor = useRef(0);
+  const reading = useRef<"idle" | "reading" | "again">("idle");
+  const wantedRef = useRef(wanted);
+  wantedRef.current = wanted;
+  const unmounted = useRef(false);
   const [attempt, setAttempt] = useState(0);
-  const [started, setStarted] = useState(false);
-  if (wanted && !started) setStarted(true);
 
   useEffect(() => {
-    if (!started) return;
-    let left = false;
+    unmounted.current = false;
+    return () => {
+      unmounted.current = true;
+    };
+  }, []);
+
+  const load = useCallback(() => {
+    if (!wantedRef.current || unmounted.current) return;
+    if (reading.current !== "idle") {
+      reading.current = "again";
+      return;
+    }
+    reading.current = "reading";
     setState((before) => (before === "done" ? before : "loading"));
+    const cancelled = () => unmounted.current || !wantedRef.current;
     readEvents(
       { projectId, scenarioId },
       executionId,
       "LOGS",
       cursor.current,
       (items, nextAfter) => {
-        if (left) return;
-        setLines((before) => [...before, ...items]);
+        if (cancelled()) return;
+        setLines((before) => {
+          if (items.length === 0) return before;
+          const lastId = before.at(-1)?.id ?? 0;
+          const fresh = items.filter((item) => item.id > lastId);
+          return fresh.length > 0 ? [...before, ...fresh] : before;
+        });
         cursor.current = nextAfter;
       },
+      cancelled,
     ).then(
-      () => !left && setState("done"),
-      () => !left && setState("failed"),
+      () => {
+        const more = reading.current === "again";
+        reading.current = "idle";
+        if (cancelled()) return;
+        setState("done");
+        if (more) load();
+      },
+      () => {
+        reading.current = "idle";
+        if (!cancelled()) setState("failed");
+      },
     );
-    return () => {
-      left = true;
-    };
-  }, [started, attempt, growth, projectId, scenarioId, executionId]);
+  }, [projectId, scenarioId, executionId]);
+
+  useEffect(() => {
+    if (!wanted) return;
+    load();
+  }, [wanted, attempt, growth, load]);
 
   const retry = useCallback(() => setAttempt((before) => before + 1), []);
   return useMemo(() => ({ lines, state, retry }), [lines, state, retry]);
