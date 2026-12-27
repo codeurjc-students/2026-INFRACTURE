@@ -55,7 +55,7 @@ class ProjectCoverApiSystemTests {
     }
 
     @Container
-    static final GenericContainer<?> rustfs = new GenericContainer<>("rustfs/rustfs:1.0.6")
+    static final GenericContainer<?> rustfs = new GenericContainer<>("rustfs/rustfs:1.0.7")
             .withEnv("RUSTFS_ACCESS_KEY", "cover-api-test")
             .withEnv("RUSTFS_SECRET_KEY", "cover-api-test-secret")
             .withExposedPorts(9000)

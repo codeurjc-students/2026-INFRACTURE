@@ -22,7 +22,7 @@ services:
 
   # Permanent S3-compatible image storage (avatars and project covers, ADR 0033).
   platform-storage:
-    image: rustfs/rustfs:1.0.6
+    image: rustfs/rustfs:1.0.7
     restart: unless-stopped
     environment:
       RUSTFS_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-infracture}
@@ -40,7 +40,7 @@ services:
 
   # Only this container mounts the Docker socket; the application reaches Docker through this allow-list proxy.
   docker-proxy:
-    image: haproxy:3.2.26-alpine
+    image: haproxy:3.2.29-alpine
     restart: unless-stopped
     user: root
     read_only: true

@@ -23,7 +23,7 @@ class S3ObjectStorageIntegrationTests {
     private static final String SECRET_KEY = "storage-test-secret";
 
     @Container
-    static final GenericContainer<?> rustfs = new GenericContainer<>("rustfs/rustfs:1.0.6")
+    static final GenericContainer<?> rustfs = new GenericContainer<>("rustfs/rustfs:1.0.7")
             .withEnv("RUSTFS_ACCESS_KEY", ACCESS_KEY)
             .withEnv("RUSTFS_SECRET_KEY", SECRET_KEY)
             .withExposedPorts(9000)

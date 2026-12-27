@@ -47,7 +47,7 @@ class AvatarApiSystemTests {
     }
 
     @Container
-    static final GenericContainer<?> rustfs = new GenericContainer<>("rustfs/rustfs:1.0.6")
+    static final GenericContainer<?> rustfs = new GenericContainer<>("rustfs/rustfs:1.0.7")
             .withEnv("RUSTFS_ACCESS_KEY", "avatar-test")
             .withEnv("RUSTFS_SECRET_KEY", "avatar-test-secret")
             .withExposedPorts(9000)

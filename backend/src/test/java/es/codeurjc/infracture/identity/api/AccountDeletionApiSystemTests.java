@@ -90,7 +90,7 @@ class AccountDeletionApiSystemTests {
     static final TestDatabase testDatabase = TestDatabase.create();
 
     @Container
-    static final GenericContainer<?> rustfs = new GenericContainer<>("rustfs/rustfs:1.0.6")
+    static final GenericContainer<?> rustfs = new GenericContainer<>("rustfs/rustfs:1.0.7")
             .withEnv("RUSTFS_ACCESS_KEY", "account-del-test")
             .withEnv("RUSTFS_SECRET_KEY", "account-del-test-secret")
             .withExposedPorts(9000)

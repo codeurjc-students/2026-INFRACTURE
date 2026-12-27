@@ -54,7 +54,7 @@ class AdminAccountApiSystemTests {
     }
 
     @Container
-    static final GenericContainer<?> rustfs = new GenericContainer<>("rustfs/rustfs:1.0.6")
+    static final GenericContainer<?> rustfs = new GenericContainer<>("rustfs/rustfs:1.0.7")
             .withEnv("RUSTFS_ACCESS_KEY", "admin-test")
             .withEnv("RUSTFS_SECRET_KEY", "admin-test-secret")
             .withExposedPorts(9000)

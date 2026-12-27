@@ -10,6 +10,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 - Faster page loads and smoother interaction across `/discover/{id}`, the scenario canvas and run views through 31–42% smaller JavaScript bundles, HTTP compression and HTTP/2 on the server, and memoized canvas/dashboard rendering.
 
+### Security
+
+- Update runtime and container dependencies (Spring Boot, Bouncy Castle, React Router, HAProxy, Node.js) to patch disclosed security vulnerabilities; local development now requires Node.js `24.24.0`.
+
 ## [0.1.0] - 2026-12-23
 
 ### Added

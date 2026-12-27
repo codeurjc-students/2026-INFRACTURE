@@ -55,7 +55,7 @@ class ProjectCoverPersistenceIntegrationTests {
     }
 
     @Container
-    static final GenericContainer<?> rustfs = new GenericContainer<>("rustfs/rustfs:1.0.6")
+    static final GenericContainer<?> rustfs = new GenericContainer<>("rustfs/rustfs:1.0.7")
             .withEnv("RUSTFS_ACCESS_KEY", "cover-db-test")
             .withEnv("RUSTFS_SECRET_KEY", "cover-db-test-secret")
             .withExposedPorts(9000)
