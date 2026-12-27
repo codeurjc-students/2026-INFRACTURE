@@ -29,14 +29,17 @@ public class UserService {
     private final Validator validator;
     private final PasswordPolicy passwordPolicy;
     private final AccountExecutionControl executionControl;
+    private final AccountMailService accountMailService;
 
     public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder,
-            Validator validator, PasswordPolicy passwordPolicy, AccountExecutionControl executionControl) {
+            Validator validator, PasswordPolicy passwordPolicy, AccountExecutionControl executionControl,
+            AccountMailService accountMailService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.validator = validator;
         this.passwordPolicy = passwordPolicy;
         this.executionControl = executionControl;
+        this.accountMailService = accountMailService;
     }
 
     public record AccountDeactivationResult(User user, AccountExecutionState activeExecution) {
@@ -144,7 +147,9 @@ public class UserService {
                 user.getDisplayName());
         user.setEncodedPassword(passwordEncoder.encode(password));
         user.revokeSessions();
-        return saveValid(user);
+        User saved = saveValid(user);
+        accountMailService.queuePasswordChangedNotice(saved);
+        return saved;
     }
 
     // Locks the user row and enforces active status so in-flight credential changes, project creation or Run

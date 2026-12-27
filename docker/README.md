@@ -16,6 +16,7 @@ Esta carpeta contiene los archivos de distribución de Infracture, separados del
 - **HTTPS en puerto 443:** Spring escucha HTTPS en el puerto interno `8443` bajo el usuario sin privilegios `infracture` (`read_only: true`, `cap_drop: [ALL]`, `no-new-privileges:true`, [ADR 0030](../docs/adr/0030-contenedores-sin-privilegios.md)). Compose publica `127.0.0.1:443:8443`, de modo que la web y la API quedan disponibles en `https://localhost/`.
 - **Cookies de sesión:** con HTTPS activado, `AuthToken` y `RefreshToken` llevan el atributo `Secure` además de `HttpOnly` ([ADR 0002](../docs/adr/0002-proteccion-csrf-con-jwt-en-cookies.md)).
 - **Persistencia permanente:** los datos relacionales se conservan en el volumen `infracture-postgres-data` (`postgres:18.7-alpine`), las imágenes en `infracture-storage-data` (`rustfs/rustfs:1.0.7`, [ADR 0033](../docs/adr/0033-rustfs-como-almacenamiento-s3.md)) y el certificado autofirmado local en `infracture-tls-data`. Detener con `docker compose down` (sin `-v`) conserva todos los datos.
+- **Buzón local de pruebas (Mailpit):** el servicio `platform-mail` (`axllent/mailpit:v1.35.1` fijado por digest, multiarquitectura `linux/amd64` y `linux/arm64`, [ADR 0036](../docs/adr/0036-correo-por-smtp-con-mailpit-en-local.md)) es efímero, corre sin privilegios (`read_only: true`, `cap_drop: [ALL]`, usuario `65532:65532`) y publica su web únicamente en `127.0.0.1:8025` (SMTP `1025` permanece interno). `infracture` no declara `depends_on` sobre `platform-mail`, de modo que puede apagarse o sustituirse por un SMTP real solo con `.env`.
 - **Motor de experimentos aislado:** solo `docker-proxy` (`haproxy:3.2.29-alpine`, con su configuración incrustada en el propio Compose) monta `/var/run/docker.sock` en solo lectura y aplica una lista blanca estricta ([ADR 0013](../docs/adr/0013-motor-de-ejecucion-con-docker-compose.md)). Los experimentos corren en redes temporales etiquetadas, sin acceso a la plataforma ni al proxy.
 
 ## Certificado TLS local y confianza
@@ -52,6 +53,14 @@ services:
 | S3 / imágenes | `STORAGE_ACCESS_KEY` | No | `infracture` | Clave de acceso S3 compartida entre RustFS y el backend. |
 | S3 / imágenes | `STORAGE_SECRET_KEY` | No | `infracture_local` | Clave secreta S3 local (sustituible en `.env`). |
 | S3 / imágenes | `STORAGE_BUCKET` | No | `infracture-images` | Bucket S3 donde se guardan avatares y portadas. |
+| Correo / SMTP | `INFRACTURE_MAIL_UI_PORT` | No | `8025` | Puerto local en `127.0.0.1` de la interfaz web de Mailpit. |
+| Correo / SMTP | `INFRACTURE_MAIL_HOST` | No | `platform-mail` | Servidor SMTP saliente ([ADR 0036](../docs/adr/0036-correo-por-smtp-con-mailpit-en-local.md)). |
+| Correo / SMTP | `INFRACTURE_MAIL_PORT` | No | `1025` | Puerto SMTP (`587` habitual para `starttls`, `465` para `tls`). |
+| Correo / SMTP | `INFRACTURE_MAIL_ENCRYPTION` | No | `none` | `none`, `starttls` o `tls` (verificación TLS estricta en `starttls`/`tls`; las credenciales exigen cifrado). |
+| Correo / SMTP | `INFRACTURE_MAIL_USERNAME` | Si el SMTP autentica | *(vacío)* | Usuario SMTP (debe configurarse junto a `INFRACTURE_MAIL_PASSWORD`). |
+| Correo / SMTP | `INFRACTURE_MAIL_PASSWORD` | Si el SMTP autentica | *(vacío)* | Contraseña o *App Password* SMTP. |
+| Correo / SMTP | `INFRACTURE_MAIL_FROM` | No | `no-reply@infracture.local` | Dirección remitente (los proveedores reales exigen un remitente verificado). |
+| Correo / SMTP | `INFRACTURE_MAIL_FROM_NAME` | No | `Infracture` | Nombre visible del remitente. |
 | Admin inicial | `INFRACTURE_ADMIN_USERNAME` | Para crear admin | *(vacío)* | Nombre de usuario del administrador inicial ([ADR 0008](../docs/adr/0008-administrador-inicial-desde-configuracion.md)). |
 | Admin inicial | `INFRACTURE_ADMIN_EMAIL` | Para crear admin | *(vacío)* | Correo del administrador inicial. |
 | Admin inicial | `INFRACTURE_ADMIN_DISPLAY_NAME` | Para crear admin | *(vacío)* | Nombre visible del administrador inicial. |
@@ -80,7 +89,7 @@ La distribución oficial utiliza cinco repositorios públicos bajo el espacio de
 | Imagen Load Balancer (HAProxy) | `pruizz/infracture-load-balancer` | `https://hub.docker.com/r/pruizz/infracture-load-balancer` |
 | Imagen Load Generator (k6) | `pruizz/infracture-load-generator` | `https://hub.docker.com/r/pruizz/infracture-load-generator` |
 
-Para arrancar un artefacto OCI publicado desde cualquier carpeta vacía **sin clonar el repositorio** ni instalar Java o Node, se requiere Docker Compose con soporte `oci://` (probado con **Docker Compose v5.8.1**, el mismo fijado en el flujo de publicación). Usa siempre un nombre de proyecto explícito (`-p infracture-<canal>`) para aislar los volúmenes y la red del nombre de la carpeta actual; si ya tienes otra instancia local de Infracture corriendo, sobrescribe también `INFRACTURE_BACKEND_CONTAINER`, `INFRACTURE_HTTPS_PORT` e `INFRACTURE_INSTANCE_ID` (ya que el nombre de contenedor por defecto es `infracture-app` y el puerto HTTPS es `443`):
+Para arrancar un artefacto OCI publicado desde cualquier carpeta vacía **sin clonar el repositorio** ni instalar Java o Node, se requiere Docker Compose con soporte `oci://` (probado con **Docker Compose v5.8.1**, el mismo fijado en el flujo de publicación). Usa siempre un nombre de proyecto explícito (`-p infracture-<canal>`) para aislar los volúmenes y la red del nombre de la carpeta actual; si ya tienes otra instancia local de Infracture corriendo, sobrescribe también `INFRACTURE_BACKEND_CONTAINER`, `INFRACTURE_HTTPS_PORT`, `INFRACTURE_MAIL_UI_PORT` e `INFRACTURE_INSTANCE_ID` (ya que el nombre de contenedor por defecto es `infracture-app`, el puerto HTTPS es `443` y el buzón local es `8025`):
 
 ```bash
 docker compose -p infracture-manual \
@@ -195,6 +204,7 @@ docker compose -p infracture-release \
 
 # Canal estable latest (con puerto/nombre distintos si convive con otra instancia):
 INFRACTURE_HTTPS_PORT=8444 \
+INFRACTURE_MAIL_UI_PORT=8026 \
 INFRACTURE_BACKEND_CONTAINER=infracture-latest-app \
 INFRACTURE_INSTANCE_ID=latest \
   docker compose -p infracture-latest \

@@ -110,11 +110,12 @@ for required in ("linux/amd64", "linux/arm64"):
 PY
 done
 
+MAILPIT_IMAGE=""
 for tag in "${COMPOSE_TAG_ARRAY[@]}"; do
     compose_ref="oci://docker.io/${NAMESPACE}/infracture-compose:${tag}"
     printf 'Checking anonymous Compose OCI artifact %s...\n' "${compose_ref}"
     compose_json="$(docker compose -f "${compose_ref}" config --format json)"
-    python3 - \
+    tag_mailpit_image="$(python3 - \
         "${compose_json}" \
         "${NAMESPACE}" \
         "${PRIMARY_TAG}" \
@@ -124,6 +125,7 @@ for tag in "${COMPOSE_TAG_ARRAY[@]}"; do
         "${LOAD_BALANCER_DIGEST}" \
         "${LOAD_GENERATOR_DIGEST}" <<'PY'
 import json
+import re
 import sys
 
 cfg = json.loads(sys.argv[1])
@@ -135,7 +137,8 @@ if prov.get("commit") != expected_sha:
 if prov.get("tag") != primary_tag:
     raise SystemExit(f"Compose provenance tag {prov.get('tag')!r} != {primary_tag!r}")
 
-svc = (cfg.get("services") or {}).get("infracture") or {}
+services = cfg.get("services") or {}
+svc = services.get("infracture") or {}
 expected_app = f"{ns}/infracture:{primary_tag}@{d_app}"
 if svc.get("image") != expected_app:
     raise SystemExit(f"Compose app image {svc.get('image')!r} != {expected_app!r}")
@@ -150,7 +153,68 @@ for key, expected_val in expected_envs.items():
     actual_val = env.get(key)
     if actual_val != expected_val:
         raise SystemExit(f"Compose {key}={actual_val!r} != {expected_val!r}")
+
+mail_svc = services.get("platform-mail")
+if mail_svc is not None:
+    mail_image = mail_svc.get("image") or ""
+    if not re.fullmatch(r"axllent/mailpit:v[0-9]+\.[0-9]+\.[0-9]+@sha256:[0-9a-f]{64}", mail_image):
+        raise SystemExit(f"Compose platform-mail image must be digest-pinned Mailpit, got {mail_image!r}")
+    ports = mail_svc.get("ports") or []
+    if len(ports) != 1:
+        raise SystemExit(f"Compose platform-mail must publish only the localhost Web UI port, got {ports!r}")
+    port = ports[0]
+    if port.get("host_ip") != "127.0.0.1" or int(port.get("target", -1)) != 8025:
+        raise SystemExit(f"Compose platform-mail port must bind 127.0.0.1 -> 8025, got {port!r}")
+    depends_on = svc.get("depends_on") or {}
+    if isinstance(depends_on, dict) and "platform-mail" in depends_on:
+        raise SystemExit("Compose infracture service must not depend_on platform-mail")
+    if isinstance(depends_on, list) and "platform-mail" in depends_on:
+        raise SystemExit("Compose infracture service must not depend_on platform-mail")
+    expected_mail_envs = {
+        "INFRACTURE_MAIL_HOST": "platform-mail",
+        "INFRACTURE_MAIL_PORT": "1025",
+        "INFRACTURE_MAIL_ENCRYPTION": "none",
+        "INFRACTURE_MAIL_USERNAME": "",
+        "INFRACTURE_MAIL_PASSWORD": "",
+        "INFRACTURE_MAIL_FROM": "no-reply@infracture.local",
+        "INFRACTURE_MAIL_FROM_NAME": "Infracture",
+    }
+    for key, expected_val in expected_mail_envs.items():
+        if key not in env:
+            raise SystemExit(f"Compose infracture environment missing {key}")
+        actual_val = "" if env.get(key) is None else str(env.get(key))
+        if actual_val != expected_val:
+            raise SystemExit(f"Compose {key}={actual_val!r} != {expected_val!r}")
+    print(mail_image)
 PY
+)"
+    if [ -n "${tag_mailpit_image}" ]; then
+        if [ -n "${MAILPIT_IMAGE}" ] && [ "${MAILPIT_IMAGE}" != "${tag_mailpit_image}" ]; then
+            printf 'Compose tags disagree on platform-mail image: %s vs %s\n' "${MAILPIT_IMAGE}" "${tag_mailpit_image}" >&2
+            exit 1
+        fi
+        MAILPIT_IMAGE="${tag_mailpit_image}"
+    fi
 done
+
+if [ -n "${MAILPIT_IMAGE}" ]; then
+    mailpit_ref="docker.io/${MAILPIT_IMAGE}"
+    printf 'Checking anonymous multi-arch platforms for %s...\n' "${mailpit_ref}"
+    mailpit_images_json="$(docker buildx imagetools inspect --format '{{json .Image}}' "${mailpit_ref}")"
+    python3 - "${mailpit_images_json}" "${mailpit_ref}" <<'PY'
+import json
+import sys
+
+images = json.loads(sys.argv[1])
+ref = sys.argv[2]
+
+for required in ("linux/amd64", "linux/arm64"):
+    entry = images.get(required)
+    if entry is None and required == "linux/arm64":
+        entry = images.get("linux/arm64/v8")
+    if entry is None:
+        raise SystemExit(f"Missing platform {required} in {ref}; found: {sorted(images.keys())}")
+PY
+fi
 
 printf 'Anonymous verification succeeded for all 5 DockerHub artifacts.\n'

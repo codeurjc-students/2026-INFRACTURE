@@ -6,6 +6,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Added
+
+- Standard SMTP email with a local Mailpit inbox on `127.0.0.1:8025` (`INFRACTURE_MAIL_UI_PORT`) and real provider configuration (`INFRACTURE_MAIL_*`), starting with a password-change security warning (`PUT /api/v1/users/me/password`). By default, messages stay inside Mailpit and never reach real inboxes.
+
 ### Changed
 
 - Faster page loads and smoother interaction across `/discover/{id}`, the scenario canvas and run views through 31–42% smaller JavaScript bundles, HTTP compression and HTTP/2 on the server, and memoized canvas/dashboard rendering.

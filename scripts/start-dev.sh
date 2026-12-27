@@ -143,7 +143,7 @@ cleanup() {
   fi
 
   if [[ "${STARTED_DATABASE}" == true ]]; then
-    log "Stopping PostgreSQL and the image storage without deleting their volumes"
+    log "Stopping PostgreSQL, the image storage and the test inbox without deleting their volumes"
     (cd "${REPOSITORY_ROOT}" && docker compose down)
   fi
 
@@ -170,12 +170,13 @@ docker info >/dev/null 2>&1 || fail "Docker is not running. Start Docker Desktop
 
 RUNNING_SERVICES="$(cd "${REPOSITORY_ROOT}" && docker compose ps --status running --services)"
 if grep -qx 'platform-postgres' <<<"${RUNNING_SERVICES}" &&
-  grep -qx 'platform-storage' <<<"${RUNNING_SERVICES}"; then
-  log "PostgreSQL and the image storage are already running"
+  grep -qx 'platform-storage' <<<"${RUNNING_SERVICES}" &&
+  grep -qx 'platform-mail' <<<"${RUNNING_SERVICES}"; then
+  log "PostgreSQL, the image storage and the test inbox are already running"
 else
   # Stop on exit only what this script started: a PostgreSQL that was already running stays up.
   grep -qx 'platform-postgres' <<<"${RUNNING_SERVICES}" || STARTED_DATABASE=true
-  log "Starting PostgreSQL and the image storage"
+  log "Starting PostgreSQL, the image storage and the test inbox"
   (cd "${REPOSITORY_ROOT}" && docker compose up -d --wait)
 fi
 
@@ -201,9 +202,11 @@ FRONTEND_PID=$!
 
 wait_for_frontend
 
+MAIL_UI_ADDRESS="$(cd "${REPOSITORY_ROOT}" && docker compose port platform-mail 8025 2>/dev/null || printf '127.0.0.1:8025')"
 log "Application ready"
 log "Frontend: http://localhost:5173"
 log "Backend:  http://localhost:8080"
+log "Mail UI:  http://${MAIL_UI_ADDRESS}"
 log "Press Ctrl+C to stop the application"
 
 while kill -0 "${BACKEND_PID}" >/dev/null 2>&1 &&

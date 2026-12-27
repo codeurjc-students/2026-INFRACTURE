@@ -38,6 +38,28 @@ services:
       start_period: 10s
       start_interval: 1s
 
+  # Bundled local test inbox: no login screen, so Web UI stays bound strictly to localhost; SMTP stays internal.
+  platform-mail:
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    restart: unless-stopped
+    user: "65532:65532"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    ports:
+      - target: 8025
+        published: "${INFRACTURE_MAIL_UI_PORT:-8025}"
+        host_ip: 127.0.0.1
+        protocol: tcp
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+      start_interval: 1s
+
   # Only this container mounts the Docker socket; the application reaches Docker through this allow-list proxy.
   docker-proxy:
     image: haproxy:3.2.29-alpine
@@ -136,6 +158,13 @@ services:
       INFRACTURE_ADMIN_PASSWORD: ${INFRACTURE_ADMIN_PASSWORD:-}
       INFRACTURE_EXAMPLES: ${INFRACTURE_EXAMPLES:-off}
       INFRACTURE_EXAMPLES_PASSWORD: ${INFRACTURE_EXAMPLES_PASSWORD:-}
+      INFRACTURE_MAIL_HOST: ${INFRACTURE_MAIL_HOST:-platform-mail}
+      INFRACTURE_MAIL_PORT: ${INFRACTURE_MAIL_PORT:-1025}
+      INFRACTURE_MAIL_ENCRYPTION: ${INFRACTURE_MAIL_ENCRYPTION:-none}
+      INFRACTURE_MAIL_USERNAME: ${INFRACTURE_MAIL_USERNAME:-}
+      INFRACTURE_MAIL_PASSWORD: ${INFRACTURE_MAIL_PASSWORD:-}
+      INFRACTURE_MAIL_FROM: ${INFRACTURE_MAIL_FROM:-no-reply@infracture.local}
+      INFRACTURE_MAIL_FROM_NAME: ${INFRACTURE_MAIL_FROM_NAME:-Infracture}
       DOCKER_HOST: tcp://docker-proxy:2375
       DOCKER_CONFIG: /tmp/docker
       INFRACTURE_EXECUTION_BACKEND_CONTAINER: ${INFRACTURE_BACKEND_CONTAINER:-infracture-app}

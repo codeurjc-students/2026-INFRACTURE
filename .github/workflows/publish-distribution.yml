@@ -323,7 +323,7 @@ jobs:
               printf '| Compose OCI | `oci://docker.io/%s/infracture-compose:%s` (tags: `%s`) | verified anonymously |\n' "${DOCKERHUB_NAMESPACE}" "${PRIMARY_TAG}" "${COMPOSE_TAGS}"
               printf '\n### Standalone run command\n\n'
               if [ "${CHANNEL}" = "release" ]; then
-                printf '```bash\n# Option A — fixed version:\ndocker compose -p infracture-release -f oci://docker.io/%s/infracture-compose:%s up -d\n\n# Option B — stable latest (stop Option A first, or override INFRACTURE_HTTPS_PORT and INFRACTURE_BACKEND_CONTAINER):\ndocker compose -p infracture-latest -f oci://docker.io/%s/infracture-compose:latest up -d\n```\n' "${DOCKERHUB_NAMESPACE}" "${PRIMARY_TAG}" "${DOCKERHUB_NAMESPACE}"
+                printf '```bash\n# Option A — fixed version:\ndocker compose -p infracture-release -f oci://docker.io/%s/infracture-compose:%s up -d\n\n# Option B — stable latest (stop Option A first, or override INFRACTURE_HTTPS_PORT, INFRACTURE_MAIL_UI_PORT and INFRACTURE_BACKEND_CONTAINER):\ndocker compose -p infracture-latest -f oci://docker.io/%s/infracture-compose:latest up -d\n```\n' "${DOCKERHUB_NAMESPACE}" "${PRIMARY_TAG}" "${DOCKERHUB_NAMESPACE}"
               else
                 printf '```bash\ndocker compose -p infracture-%s -f oci://docker.io/%s/infracture-compose:%s up -d\n```\n' "${CHANNEL}" "${DOCKERHUB_NAMESPACE}" "${PRIMARY_TAG}"
               fi

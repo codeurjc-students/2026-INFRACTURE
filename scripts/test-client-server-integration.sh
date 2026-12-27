@@ -12,6 +12,7 @@ REPOSITORY_ROOT="$(cd -- "${SCRIPT_DIRECTORY}/.." && pwd)"
 BACKEND_DIRECTORY="${REPOSITORY_ROOT}/backend"
 FRONTEND_DIRECTORY="${REPOSITORY_ROOT}/frontend"
 BACKEND_URL="http://127.0.0.1:8081"
+MAILPIT_URL="http://127.0.0.1:18025"
 TEMPORARY_DIRECTORY="$(mktemp -d)"
 BACKEND_LOG="${TEMPORARY_DIRECTORY}/backend.log"
 BACKEND_PID=""
@@ -38,7 +39,7 @@ cleanup() {
   set +e
 
   if [[ -n "${BACKEND_PID}" ]] && kill -0 "${BACKEND_PID}" >/dev/null 2>&1; then
-    log "Stopping Spring Boot and its disposable PostgreSQL and storage containers"
+    log "Stopping Spring Boot and its disposable PostgreSQL, storage and Mailpit containers"
     kill "${BACKEND_PID}" >/dev/null 2>&1
     wait "${BACKEND_PID}" >/dev/null 2>&1
   fi
@@ -90,10 +91,13 @@ docker info >/dev/null 2>&1 || fail "Docker is not running."
 if curl --silent --output /dev/null --connect-timeout 1 "${BACKEND_URL}"; then
   fail "Port 8081 is already serving another process."
 fi
+if curl --silent --output /dev/null --connect-timeout 1 "${MAILPIT_URL}"; then
+  fail "Port 18025 is already serving another process."
+fi
 
-# Each start has its own disposable database. The examples are set here, never taken from the developer's .env.
+# Each start has its own disposable database and Mailpit inbox. Settings are fixed here, never taken from .env.
 start_backend() {
-  log "Starting Spring Boot with Testcontainers PostgreSQL and image storage (examples: $1)"
+  log "Starting Spring Boot with Testcontainers PostgreSQL, image storage and Mailpit (examples: $1)"
   (
     cd "${BACKEND_DIRECTORY}"
     export INFRACTURE_EXAMPLES="$1"
@@ -113,10 +117,13 @@ stop_backend() {
   wait "${BACKEND_PID}" >/dev/null 2>&1 || true
   BACKEND_PID=""
   for _ in {1..30}; do
-    curl --silent --output /dev/null --connect-timeout 1 "${BACKEND_URL}" || return 0
+    if ! curl --silent --output /dev/null --connect-timeout 1 "${BACKEND_URL}" &&
+      ! curl --silent --output /dev/null --connect-timeout 1 "${MAILPIT_URL}"; then
+      return 0
+    fi
     sleep 1
   done
-  fail "The backend did not release port 8081."
+  fail "The backend did not release ports 8081 and 18025."
 }
 
 run_client() {
