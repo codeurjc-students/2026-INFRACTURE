@@ -16,7 +16,7 @@ Después abre **`https://localhost/`** (usa `:0.1` para fijar esa versión o `:d
 
 ## Requisitos previos
 
-Necesitas Docker con soporte para artefactos OCI en Docker Compose (**Docker Compose v5.x** o mínimo **v2.33+**), el puerto `443` libre en `localhost` (configurable con `INFRACTURE_HTTPS_PORT`) y un navegador moderno. No hace falta cuenta de DockerHub para descargar las imágenes.
+Necesitas Docker con soporte para artefactos OCI en Docker Compose (**Docker Compose v5.x** o mínimo **v2.33+**), los puertos `443` y `8025` libres en `localhost` (configurables con `INFRACTURE_HTTPS_PORT` e `INFRACTURE_MAIL_UI_PORT`) y un navegador moderno. No hace falta cuenta de DockerHub para descargar las imágenes.
 
 - **Windows:** instala [Docker Desktop for Windows](https://docs.docker.com/desktop/setup/install/windows-install/) con el backend WSL 2. *(Las instrucciones están preparadas para PowerShell, pendientes aún de comprobación en un equipo Windows real.)*
 - **macOS:** instala [Docker Desktop for Mac](https://docs.docker.com/desktop/setup/install/mac-install/). *(Verificado en macOS `arm64` con Docker Desktop.)*
@@ -116,6 +116,7 @@ Cada ejemplo se registra una sola vez ([ADR 0035](adr/0035-carga-de-ejemplos-con
 | --- | --- | --- |
 | PostgreSQL interno | Usuario `infracture`, BD `infracture`, clave `infracture_local` | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` |
 | Almacenamiento S3 interno (RustFS) | Clave `infracture`, secreto `infracture_local`, bucket `infracture-images` | `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_BUCKET` |
+| Buzón local de pruebas (Mailpit) | Web en `http://127.0.0.1:8025`, SMTP interno `platform-mail:1025` | `INFRACTURE_MAIL_UI_PORT`, `INFRACTURE_MAIL_*` |
 | Puerto HTTPS local | `443` en `127.0.0.1` | `INFRACTURE_HTTPS_PORT` (p. ej. `8443` → `https://localhost:8443/`) |
 | Límites de experimento | `30m` de duración, `12` componentes | `INFRACTURE_EXECUTION_MAX_DURATION`, `INFRACTURE_EXECUTION_MAX_COMPONENTS` |
 | Retención del historial | Logs `7d`, eventos `30d`, métricas `30d` | `INFRACTURE_EXECUTION_RETENTION_*` |
@@ -137,6 +138,35 @@ services:
 ```
 
 La consola queda accesible solo en local en `http://localhost:9002/rustfs/console/` con la clave y el secreto de la tabla anterior.
+
+## Correo y buzón de pruebas (Mailpit)
+
+Sin configuración adicional, Infracture incluye **Mailpit** (`platform-mail`) como buzón local de pruebas ([ADR 0036](adr/0036-correo-por-smtp-con-mailpit-en-local.md)):
+
+- Todos los avisos (como el cambio de contraseña) se entregan en **`http://127.0.0.1:8025`** (configurable con `INFRACTURE_MAIL_UI_PORT`) y **nunca salen de tu máquina ni llegan a bandejas reales**.
+- El puerto `8025` escucha solo en `127.0.0.1` porque Mailpit no tiene inicio de sesión. Su contenido es efímero y se vacía al recrear el contenedor.
+- Si detienes el buzón (`docker compose -p infracture stop platform-mail`), la aplicación sigue funcionando y los cambios de contraseña continúan guardándose sin bloquearse.
+
+### Pasar a un servicio SMTP real
+
+Cambiar a un proveedor real (Resend, Brevo, Amazon SES, Gmail o un servidor SMTP institucional) solo requiere definir estas variables en `.env`:
+
+```dotenv
+INFRACTURE_MAIL_HOST=smtp.example.com
+INFRACTURE_MAIL_PORT=587
+INFRACTURE_MAIL_ENCRYPTION=starttls
+INFRACTURE_MAIL_USERNAME=tu-usuario-smtp
+INFRACTURE_MAIL_PASSWORD=tu-clave-o-app-password
+INFRACTURE_MAIL_FROM=no-reply@tu-dominio-verificado.com
+INFRACTURE_MAIL_FROM_NAME=Infracture
+```
+
+Ten en cuenta al usar un proveedor real:
+
+- **`INFRACTURE_MAIL_ENCRYPTION`:** usa `starttls` (habitual en el puerto `587`) o `tls` (puerto `465`). Ambos exigen cifrado y verificación del certificado del servidor. La aplicación rechaza arrancar si se configuran credenciales con `none`.
+- **Remitente verificado (`INFRACTURE_MAIL_FROM`):** los proveedores reales suelen rechazar el valor local por defecto `no-reply@infracture.local`; configura una dirección o dominio verificado en tu proveedor.
+- **Gmail:** exige una *Contraseña de aplicación* (*App Password*) con verificación en dos pasos activada, no la contraseña habitual de la cuenta.
+- **Desactivar Mailpit en producción:** como `infracture` no depende de `platform-mail` para arrancar, puedes arrancar sin el buzón local con `--scale platform-mail=0` (o pararlo con `docker compose -p infracture stop platform-mail`).
 
 ## HTTPS y certificado local
 
@@ -177,12 +207,13 @@ Los datos de la plataforma viven en tres volúmenes nombrados (`infracture-postg
   docker compose -p infracture -f oci://docker.io/pruizz/infracture-compose:latest down
   ```
 - **Borrar todos los datos locales para empezar desde cero (acción destructiva):** añade `-v` al comando `down`.
-- **Ejecutar dos instalaciones en paralelo:** usa otro `-p` y sobrescribe en su `.env` `INFRACTURE_HTTPS_PORT`, `INFRACTURE_BACKEND_CONTAINER` e `INFRACTURE_INSTANCE_ID`.
+- **Ejecutar dos instalaciones en paralelo:** usa otro `-p` y sobrescribe en su `.env` `INFRACTURE_HTTPS_PORT`, `INFRACTURE_MAIL_UI_PORT`, `INFRACTURE_BACKEND_CONTAINER` e `INFRACTURE_INSTANCE_ID`.
 
 ## Problemas frecuentes
 
 - **`infracture-app` no queda `healthy` en el primer arranque:** comprueba `docker logs --tail 40 infracture-app`; suele faltar alguna variable `INFRACTURE_ADMIN_*` o no cumplirse la política de contraseña.
 - **Puerto `443` ocupado:** define `INFRACTURE_HTTPS_PORT=8443` en `.env` y abre `https://localhost:8443/`.
+- **Puerto `8025` ocupado:** define `INFRACTURE_MAIL_UI_PORT=8026` en `.env` y abre el buzón de pruebas en `http://127.0.0.1:8026`.
 - **Error de `oci://` no reconocido:** actualiza Docker Desktop o el plugin `docker-compose-plugin` a Docker Compose `v2.33+` / `v5.x`.
 - **Permiso denegado en `/var/run/docker.sock` en Linux:** añade el usuario al grupo `docker` e inicia una nueva sesión.
 - **En macOS Docker Desktop, `https://localhost/` deja de responder tras matar bruscamente el contenedor (`docker kill`):** ejecuta `docker restart infracture-app` para reactivar el reenvío del puerto `443`.

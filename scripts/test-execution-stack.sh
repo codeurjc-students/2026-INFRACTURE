@@ -27,6 +27,15 @@ export INFRACTURE_ADMIN_DISPLAY_NAME="Test admin"
 export INFRACTURE_ADMIN_PASSWORD="A disposable e2e admin password 2026!"
 export INFRACTURE_EXAMPLES="load"
 export INFRACTURE_EXAMPLES_PASSWORD="A disposable e2e example password 2026!"
+# Override any real SMTP settings from the developer's .env so tests always use the disposable Mailpit service.
+export INFRACTURE_MAIL_HOST="platform-mail"
+export INFRACTURE_MAIL_PORT="1025"
+export INFRACTURE_MAIL_ENCRYPTION="none"
+export INFRACTURE_MAIL_USERNAME=""
+export INFRACTURE_MAIL_PASSWORD=""
+export INFRACTURE_MAIL_FROM="no-reply@infracture.local"
+export INFRACTURE_MAIL_FROM_NAME="Infracture"
+export INFRACTURE_MAIL_UI_PORT="${INFRACTURE_MAIL_UI_PORT:-18026}"
 
 COMPOSE=(docker compose -p "${PROJECT}" --project-directory "${REPOSITORY_ROOT}"
   -f "${REPOSITORY_ROOT}/compose.yaml" --profile app)

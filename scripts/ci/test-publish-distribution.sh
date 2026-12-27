@@ -838,6 +838,22 @@ env = svc["environment"]
 assert env["INFRACTURE_EXECUTION_HTTP_SERVICE_IMAGE"] == f"pruizz/infracture-demo-app:{tag}@{d_demo}", env["INFRACTURE_EXECUTION_HTTP_SERVICE_IMAGE"]
 assert env["INFRACTURE_EXECUTION_LOAD_BALANCER_IMAGE"] == f"pruizz/infracture-load-balancer:{tag}@{d_lb}", env["INFRACTURE_EXECUTION_LOAD_BALANCER_IMAGE"]
 assert env["INFRACTURE_EXECUTION_LOAD_GENERATOR_IMAGE"] == f"pruizz/infracture-load-generator:{tag}@{d_lg}", env["INFRACTURE_EXECUTION_LOAD_GENERATOR_IMAGE"]
+for mail_key, mail_val in {
+    "INFRACTURE_MAIL_HOST": "platform-mail",
+    "INFRACTURE_MAIL_PORT": "1025",
+    "INFRACTURE_MAIL_ENCRYPTION": "none",
+    "INFRACTURE_MAIL_USERNAME": "",
+    "INFRACTURE_MAIL_PASSWORD": "",
+    "INFRACTURE_MAIL_FROM": "no-reply@infracture.local",
+    "INFRACTURE_MAIL_FROM_NAME": "Infracture",
+}.items():
+    assert mail_key in env, f"missing {mail_key}"
+    assert ("" if env[mail_key] is None else str(env[mail_key])) == mail_val, (mail_key, env[mail_key])
+assert "platform-mail" not in (svc.get("depends_on") or {}), svc.get("depends_on")
+mail_svc = cfg["services"]["platform-mail"]
+assert mail_svc["image"].startswith("axllent/mailpit:v") and "@sha256:" in mail_svc["image"], mail_svc["image"]
+assert mail_svc.get("restart") == "unless-stopped", mail_svc
+assert len(mail_svc["ports"]) == 1 and mail_svc["ports"][0]["host_ip"] == "127.0.0.1" and int(mail_svc["ports"][0]["target"]) == 8025, mail_svc["ports"]
 prov = cfg["x-infracture-provenance"]
 assert prov["channel"] == "manual", prov
 # docker compose config re-escapes literal $ as $$ in its serialized output; confirm $HOME was not expanded.
@@ -880,6 +896,7 @@ assert cfg["x-infracture-provenance"]["branch"].replace("$$", "$") == "feat/${a-
     raw="$(cat "${rendered}")"
     assert_contains "${raw}" '${POSTGRES_PASSWORD:-infracture_local}' "rendered Compose preserves POSTGRES_PASSWORD placeholder"
     assert_contains "${raw}" '${INFRACTURE_HTTPS_PORT:-443}' "rendered Compose preserves INFRACTURE_HTTPS_PORT placeholder"
+    assert_contains "${raw}" '${INFRACTURE_MAIL_UI_PORT:-8025}' "rendered Compose preserves INFRACTURE_MAIL_UI_PORT placeholder"
 
     # Real docker compose publish --dry-run --yes with stdin closed MUST exit 0 and print "published" (B1)
     local dry_out
@@ -1070,6 +1087,46 @@ EOF
   "linux/arm64": {"config": {"Labels": {"org.opencontainers.image.revision": "0000000000000000000000000000000000000000"}}}
 }
 EOF
+    local cfg_mailpit_ok="${TMP_ROOT}/cfg-mailpit-ok.json"
+    cat > "${cfg_mailpit_ok}" <<'EOF'
+{
+  "linux/amd64": {"config": {"Labels": {}}},
+  "linux/arm64": {"config": {"Labels": {}}}
+}
+EOF
+    local cfg_mailpit_no_arm64="${TMP_ROOT}/cfg-mailpit-no-arm64.json"
+    cat > "${cfg_mailpit_no_arm64}" <<'EOF'
+{
+  "linux/amd64": {"config": {"Labels": {}}}
+}
+EOF
+    local compose_no_mailpit="${TMP_ROOT}/verify-compose-no-mailpit.json"
+    local compose_mailpit_unpinned="${TMP_ROOT}/verify-compose-mailpit-unpinned.json"
+    local compose_mailpit_exposed="${TMP_ROOT}/verify-compose-mailpit-exposed.json"
+    local compose_mailpit_missing_env="${TMP_ROOT}/verify-compose-mailpit-missing-env.json"
+    python3 -c '
+import copy, json, pathlib, sys
+base = json.loads(pathlib.Path(sys.argv[1]).read_text())
+
+legacy = copy.deepcopy(base)
+legacy["services"].pop("platform-mail", None)
+for k in list(legacy["services"]["infracture"]["environment"].keys()):
+    if k.startswith("INFRACTURE_MAIL_"):
+        legacy["services"]["infracture"]["environment"].pop(k, None)
+pathlib.Path(sys.argv[2]).write_text(json.dumps(legacy))
+
+unpinned = copy.deepcopy(base)
+unpinned["services"]["platform-mail"]["image"] = "axllent/mailpit:v1.35.1"
+pathlib.Path(sys.argv[3]).write_text(json.dumps(unpinned))
+
+exposed = copy.deepcopy(base)
+exposed["services"]["platform-mail"]["ports"][0]["host_ip"] = "0.0.0.0"
+pathlib.Path(sys.argv[4]).write_text(json.dumps(exposed))
+
+missing_env = copy.deepcopy(base)
+missing_env["services"]["infracture"]["environment"].pop("INFRACTURE_MAIL_ENCRYPTION", None)
+pathlib.Path(sys.argv[5]).write_text(json.dumps(missing_env))
+' "${compose_json}" "${compose_no_mailpit}" "${compose_mailpit_unpinned}" "${compose_mailpit_exposed}" "${compose_mailpit_missing_env}"
 
     cat > "${fake_bin}/docker" <<'EOF'
 #!/usr/bin/env bash
@@ -1110,6 +1167,14 @@ if [ "$1" = "buildx" ] && [ "$2" = "imagetools" ] && [ "$3" = "inspect" ] && [ "
                 fi
                 exit 0
                 ;;
+            docker.io/axllent/mailpit:v*@sha256:*)
+                if [ "${FAKE_BAD_MAILPIT:-}" = "1" ]; then
+                    cat "${FAKE_CFG_MAILPIT_BAD}"
+                else
+                    cat "${FAKE_CFG_MAILPIT_OK}"
+                fi
+                exit 0
+                ;;
             *) echo "unexpected digest ref: ${ref}" >&2; exit 2 ;;
         esac
     fi
@@ -1142,6 +1207,8 @@ EOF
         FAKE_D_LG="${d_lg}" \
         FAKE_CFG_OK="${cfg_ok}" \
         FAKE_CFG_BAD="${cfg_bad_arm64}" \
+        FAKE_CFG_MAILPIT_OK="${cfg_mailpit_ok}" \
+        FAKE_CFG_MAILPIT_BAD="${cfg_mailpit_no_arm64}" \
         FAKE_COMPOSE_JSON="${compose_json}" \
         "${script}" \
             --namespace "pruizz" \
@@ -1153,10 +1220,75 @@ EOF
             --load-generator-digest "${d_lg}" >/dev/null 2>&1; then
         local call_count
         call_count="$(wc -l < "${call_log}" | tr -d ' ')"
-        assert_eq "${call_count}" "9" "verify-published-artifacts.sh checks all 4 tag digests, 4 multi-arch digest revisions, and Compose OCI"
+        assert_eq "${call_count}" "10" "verify-published-artifacts.sh checks all 4 tag digests, 4 multi-arch digest revisions, Compose OCI, and Mailpit multi-arch platforms"
     else
         fail "verify-published-artifacts.sh failed on valid anonymous fixtures"
     fi
+
+    # Compose published before the bundled inbox still passes (9 calls)
+    local legacy_call_log="${TMP_ROOT}/verify-legacy-calls.log"
+    : > "${legacy_call_log}"
+    if PATH="${fake_bin}:${PATH}" \
+        DOCKER_CONFIG="${orig_docker_cfg}" \
+        FAKE_CALL_LOG="${legacy_call_log}" \
+        FAKE_TAG="${tag}" \
+        FAKE_D_APP="${d_app}" \
+        FAKE_D_DEMO="${d_demo}" \
+        FAKE_D_LB="${d_lb}" \
+        FAKE_D_LG="${d_lg}" \
+        FAKE_CFG_OK="${cfg_ok}" \
+        FAKE_CFG_BAD="${cfg_bad_arm64}" \
+        FAKE_CFG_MAILPIT_OK="${cfg_mailpit_ok}" \
+        FAKE_CFG_MAILPIT_BAD="${cfg_mailpit_no_arm64}" \
+        FAKE_COMPOSE_JSON="${compose_no_mailpit}" \
+        "${script}" \
+            --namespace "pruizz" \
+            --tags "${tag}" \
+            --commit-sha "${SHA_MAIN_LATEST}" \
+            --app-digest "${d_app}" \
+            --demo-app-digest "${d_demo}" \
+            --load-balancer-digest "${d_lb}" \
+            --load-generator-digest "${d_lg}" >/dev/null 2>&1; then
+        assert_eq "$(wc -l < "${legacy_call_log}" | tr -d ' ')" "9" "verify-published-artifacts.sh remains compatible with older Compose files without platform-mail"
+    else
+        fail "verify-published-artifacts.sh failed on older Compose fixture without platform-mail"
+    fi
+
+    assert_fails "verify-published-artifacts.sh rejects unpinned platform-mail image" \
+        env PATH="${fake_bin}:${PATH}" DOCKER_CONFIG="${orig_docker_cfg}" FAKE_CALL_LOG="${call_log}" \
+            FAKE_TAG="${tag}" FAKE_D_APP="${d_app}" FAKE_D_DEMO="${d_demo}" FAKE_D_LB="${d_lb}" FAKE_D_LG="${d_lg}" \
+            FAKE_CFG_OK="${cfg_ok}" FAKE_CFG_BAD="${cfg_bad_arm64}" \
+            FAKE_CFG_MAILPIT_OK="${cfg_mailpit_ok}" FAKE_CFG_MAILPIT_BAD="${cfg_mailpit_no_arm64}" \
+            FAKE_COMPOSE_JSON="${compose_mailpit_unpinned}" \
+            "${script}" --namespace "pruizz" --tags "${tag}" --commit-sha "${SHA_MAIN_LATEST}" \
+                --app-digest "${d_app}" --demo-app-digest "${d_demo}" --load-balancer-digest "${d_lb}" --load-generator-digest "${d_lg}"
+
+    assert_fails "verify-published-artifacts.sh rejects platform-mail bound outside 127.0.0.1" \
+        env PATH="${fake_bin}:${PATH}" DOCKER_CONFIG="${orig_docker_cfg}" FAKE_CALL_LOG="${call_log}" \
+            FAKE_TAG="${tag}" FAKE_D_APP="${d_app}" FAKE_D_DEMO="${d_demo}" FAKE_D_LB="${d_lb}" FAKE_D_LG="${d_lg}" \
+            FAKE_CFG_OK="${cfg_ok}" FAKE_CFG_BAD="${cfg_bad_arm64}" \
+            FAKE_CFG_MAILPIT_OK="${cfg_mailpit_ok}" FAKE_CFG_MAILPIT_BAD="${cfg_mailpit_no_arm64}" \
+            FAKE_COMPOSE_JSON="${compose_mailpit_exposed}" \
+            "${script}" --namespace "pruizz" --tags "${tag}" --commit-sha "${SHA_MAIN_LATEST}" \
+                --app-digest "${d_app}" --demo-app-digest "${d_demo}" --load-balancer-digest "${d_lb}" --load-generator-digest "${d_lg}"
+
+    assert_fails "verify-published-artifacts.sh rejects missing INFRACTURE_MAIL_* variable in Compose" \
+        env PATH="${fake_bin}:${PATH}" DOCKER_CONFIG="${orig_docker_cfg}" FAKE_CALL_LOG="${call_log}" \
+            FAKE_TAG="${tag}" FAKE_D_APP="${d_app}" FAKE_D_DEMO="${d_demo}" FAKE_D_LB="${d_lb}" FAKE_D_LG="${d_lg}" \
+            FAKE_CFG_OK="${cfg_ok}" FAKE_CFG_BAD="${cfg_bad_arm64}" \
+            FAKE_CFG_MAILPIT_OK="${cfg_mailpit_ok}" FAKE_CFG_MAILPIT_BAD="${cfg_mailpit_no_arm64}" \
+            FAKE_COMPOSE_JSON="${compose_mailpit_missing_env}" \
+            "${script}" --namespace "pruizz" --tags "${tag}" --commit-sha "${SHA_MAIN_LATEST}" \
+                --app-digest "${d_app}" --demo-app-digest "${d_demo}" --load-balancer-digest "${d_lb}" --load-generator-digest "${d_lg}"
+
+    assert_fails "verify-published-artifacts.sh rejects Mailpit missing linux/arm64 platform" \
+        env PATH="${fake_bin}:${PATH}" DOCKER_CONFIG="${orig_docker_cfg}" FAKE_CALL_LOG="${call_log}" \
+            FAKE_TAG="${tag}" FAKE_D_APP="${d_app}" FAKE_D_DEMO="${d_demo}" FAKE_D_LB="${d_lb}" FAKE_D_LG="${d_lg}" \
+            FAKE_CFG_OK="${cfg_ok}" FAKE_CFG_BAD="${cfg_bad_arm64}" \
+            FAKE_CFG_MAILPIT_OK="${cfg_mailpit_ok}" FAKE_CFG_MAILPIT_BAD="${cfg_mailpit_no_arm64}" \
+            FAKE_BAD_MAILPIT="1" FAKE_COMPOSE_JSON="${compose_json}" \
+            "${script}" --namespace "pruizz" --tags "${tag}" --commit-sha "${SHA_MAIN_LATEST}" \
+                --app-digest "${d_app}" --demo-app-digest "${d_demo}" --load-balancer-digest "${d_lb}" --load-generator-digest "${d_lg}"
 
     assert_fails "verify-published-artifacts.sh rejects private/missing demo image" \
         env PATH="${fake_bin}:${PATH}" DOCKER_CONFIG="${orig_docker_cfg}" FAKE_CALL_LOG="${call_log}" \
@@ -1315,7 +1447,7 @@ EOF
             --load-generator-digest "${d_lg}" >/dev/null 2>&1; then
         local rel_calls
         rel_calls="$(wc -l < "${rel_call_log}" | tr -d ' ')"
-        assert_eq "${rel_calls}" "18" "verify-published-artifacts.sh checks 12 image tag digests + 4 multi-arch revisions + 2 Compose OCI tags (0.1, latest)"
+        assert_eq "${rel_calls}" "19" "verify-published-artifacts.sh checks 12 image tag digests + 4 multi-arch revisions + 2 Compose OCI tags (0.1, latest) + 1 Mailpit multi-arch check"
         if grep -Fq "infracture-compose:0.1.0" "${rel_call_log}"; then
             fail "verify-published-artifacts.sh must NOT inspect infracture-compose:0.1.0"
         else

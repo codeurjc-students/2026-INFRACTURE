@@ -39,8 +39,9 @@ class UserServiceTests {
     private final UserRepository repository = mock(UserRepository.class);
     private final PasswordEncoder encoder = mock(PasswordEncoder.class);
     private final AccountExecutionControl executionControl = mock(AccountExecutionControl.class);
-    private final UserService service =
-            new UserService(repository, encoder, VALIDATORS.getValidator(), new PasswordPolicy(), executionControl);
+    private final AccountMailService accountMailService = mock(AccountMailService.class);
+    private final UserService service = new UserService(repository, encoder, VALIDATORS.getValidator(),
+            new PasswordPolicy(), executionControl, accountMailService);
 
     @AfterAll
     static void closeValidatorFactory() {
@@ -263,7 +264,7 @@ class UserServiceTests {
 
         assertThatThrownBy(() -> service.changePassword(7L, null, "Another secure password 2027!"))
                 .isInstanceOf(InvalidDataException.class);
-        verifyNoInteractions(encoder);
+        verifyNoInteractions(encoder, accountMailService);
     }
 
     @Test
@@ -286,6 +287,7 @@ class UserServiceTests {
 
         assertThat(account.getEncodedPassword()).isEqualTo("new-hash");
         assertThat(account.getTokenVersion()).isEqualTo(1);
+        verify(accountMailService).queuePasswordChangedNotice(account);
     }
 
     @Test
@@ -298,6 +300,7 @@ class UserServiceTests {
 
         assertThat(account.getEncodedPassword()).isEqualTo("stored-hash");
         assertThat(account.getTokenVersion()).isZero();
+        verifyNoInteractions(accountMailService);
     }
 
     @Test
@@ -388,6 +391,7 @@ class UserServiceTests {
                 .hasMessage("Account is inactive");
         assertThat(account.getTokenVersion()).isEqualTo(1);
         verify(repository, never()).saveAndFlush(any());
+        verifyNoInteractions(accountMailService);
     }
 
     @Test
