@@ -17,6 +17,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ### Fixed
 
 - **Live** execution views now receive phase changes and events immediately over Server-Sent Events (`GET /api/v1/projects/{projectId}/scenarios/{scenarioId}/executions/{executionId}/events`) instead of polling every 2 seconds, while reading incremental metrics every 5 seconds and fetching logs only when opened.
+- Open run views no longer miss an event when **Stop** arrives while logs are being saved. The event stream of a finished run with nothing left to send now ends with a `reset` carrying its final state, so clients stop reconnecting.
 
 ### Security
 

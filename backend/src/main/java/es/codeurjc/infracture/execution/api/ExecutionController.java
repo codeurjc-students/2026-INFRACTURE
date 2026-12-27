@@ -16,6 +16,7 @@ import jakarta.validation.constraints.Min;
 import java.net.URI;
 import java.security.Principal;
 import java.time.Instant;
+import java.util.function.Supplier;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -120,9 +121,12 @@ public class ExecutionController {
             @RequestParam(required = false) Long after,
             @AuthenticationPrincipal AuthenticatedUser user,
             HttpServletRequest request) {
-        ExecutionView view = service.getOwn(user.getUsername(), projectId, scenarioId, executionId);
+        Supplier<ExecutionView> current =
+                () -> service.getOwn(user.getUsername(), projectId, scenarioId, executionId);
+        // Read once here, so another account gets its 404 before the stream opens.
+        current.get();
         Instant tokenExpiresAt = (Instant) request.getAttribute(JwtRequestFilter.TOKEN_EXPIRES_AT);
-        return stream.open(user.getId(), user.getTokenVersion(), view, lastEventId != null ? lastEventId : after,
-                tokenExpiresAt);
+        return stream.open(user.getId(), user.getTokenVersion(), executionId, current,
+                lastEventId != null ? lastEventId : after, tokenExpiresAt);
     }
 }

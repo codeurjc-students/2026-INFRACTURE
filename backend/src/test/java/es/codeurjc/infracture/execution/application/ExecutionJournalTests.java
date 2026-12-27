@@ -1,6 +1,10 @@
 package es.codeurjc.infracture.execution.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import es.codeurjc.infracture.catalog.domain.ComponentConfiguration;
 import es.codeurjc.infracture.catalog.domain.ComponentTemplate;
@@ -8,6 +12,7 @@ import es.codeurjc.infracture.catalog.domain.ComponentType;
 import es.codeurjc.infracture.execution.domain.Execution;
 import es.codeurjc.infracture.execution.domain.ExecutionEvent;
 import es.codeurjc.infracture.execution.domain.ExecutionEvent.Kind;
+import es.codeurjc.infracture.execution.persistence.ExecutionRepository;
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.identity.domain.UserRole;
 import es.codeurjc.infracture.project.domain.ComponentDraft;
@@ -17,6 +22,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,8 +34,9 @@ class ExecutionJournalTests {
     private static final Instant START = Instant.parse("2026-11-21T10:00:00Z");
 
     private final InMemoryExecutionEvents events = new InMemoryExecutionEvents();
+    private final ExecutionRepository executions = mock(ExecutionRepository.class);
     private final ExecutionJournal journal =
-            new ExecutionJournal(events.repository, new LogRedactor(new ExecutionCredentials(), "", ""));
+            new ExecutionJournal(events.repository, executions, new LogRedactor(new ExecutionCredentials(), "", ""));
     private Execution execution;
 
     @BeforeEach
@@ -122,6 +129,33 @@ class ExecutionJournalTests {
 
         assertThat(events.of(12L)).extracting(ExecutionEvent::getPayload)
                 .containsExactly(Map.of("type", "PHASE", "phase", "STARTING"));
+    }
+
+    // What a write reads before it locks could already be old when it inserts.
+    @Test
+    void locksTheExecutionBeforeEveryWriteReadsOrStoresAnything() {
+        ExecutionJournal.Mark before = ExecutionJournal.mark(execution);
+        execution.requestStop();
+        List<Long> locked = new ArrayList<>();
+        when(executions.findForUpdateById(12L)).thenAnswer(invocation -> {
+            verifyNoInteractions(events.repository);
+            locked.add(12L);
+            return Optional.of(execution);
+        });
+        List<Runnable> writes = List.of(
+                () -> journal.recordReserved(execution, START),
+                () -> journal.recordChanges(before, execution, START),
+                () -> journal.recordStates(12L, Map.of(ORDERS, ComponentStatus.HEALTHY), START),
+                () -> journal.recordResponse(12L, ORDERS, "{}", START),
+                () -> journal.recordLogs(execution, lines(1), null));
+
+        for (Runnable write : writes) {
+            clearInvocations(events.repository);
+            write.run();
+        }
+
+        assertThat(locked).hasSize(writes.size());
+        assertThat(events.of(12L)).hasSize(writes.size());
     }
 
     private static List<LogLine> lines(int count) {

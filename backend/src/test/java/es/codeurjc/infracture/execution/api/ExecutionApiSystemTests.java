@@ -593,6 +593,80 @@ class ExecutionApiSystemTests {
         }
     }
 
+    // The slow trigger keeps the log lines uncommitted, with their ids already taken, while Stop arrives.
+    @Test
+    void sendsEveryStoredEventInOrderWhenStopArrivesDuringALogWrite() throws Exception {
+        ApiSession alice = ApiSession.signUp(port);
+        String scenario = statelessScenario(alice);
+        long id = alice.write().body(run(2)).post(scenario + "/executions").then().statusCode(202)
+                .extract().jsonPath().getLong("id");
+        reconciler.reconcile();
+        when(engine.logs(any(), any())).thenReturn(List.of(
+                new LogLine(ORDERS_KEY, Instant.parse("2026-12-27T10:00:00Z"), "first"),
+                new LogLine(ORDERS_KEY, Instant.parse("2026-12-27T10:00:01Z"), "second")));
+        HttpRequest request = HttpRequest.newBuilder(
+                URI.create("http://localhost:" + port + scenario + "/executions/" + id + "/events"))
+                .header("Accept", "text/event-stream").header("Cookie", alice.cookieHeader()).build();
+        RequestSpecification stop = alice.write();
+        jdbcTemplate.execute("""
+                CREATE FUNCTION slow_log() RETURNS trigger LANGUAGE plpgsql AS
+                $$ BEGIN PERFORM pg_sleep(0.5); RETURN NEW; END $$""");
+        jdbcTemplate.execute("""
+                CREATE TRIGGER tr_slow_log BEFORE INSERT ON execution_events
+                FOR EACH ROW WHEN (NEW.kind = 'LOG') EXECUTE FUNCTION slow_log()""");
+
+        List<String> received = new ArrayList<>();
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
+                HttpClient client = HttpClient.newHttpClient();
+                Stream<String> body = client.send(request, BodyHandlers.ofLines()).body()) {
+            Future<?> tick = executor.submit(reconciler::reconcile);
+            assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+                while (Boolean.FALSE.equals(jdbcTemplate.queryForObject("""
+                        SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                        WHERE datname = current_database() AND wait_event = 'PgSleep')""", Boolean.class))) {
+                    Thread.sleep(10);
+                }
+            });
+            stop.post(scenario + "/executions/" + id + "/stop").then().statusCode(202);
+            tick.get();
+            reconciler.reconcile();
+
+            assertTimeoutPreemptively(Duration.ofSeconds(10), () -> body.forEach(received::add));
+        } finally {
+            jdbcTemplate.execute("DROP FUNCTION slow_log() CASCADE");
+        }
+
+        List<String> stored = jdbcTemplate.queryForList(
+                "SELECT 'id:' || id FROM execution_events WHERE execution_id = ? ORDER BY id", String.class, id);
+        assertThat(received).filteredOn(line -> line.startsWith("id:")).isEqualTo(stored);
+        assertThat(received).filteredOn(line -> line.equals("event:log")).hasSize(2);
+        assertThat(received).noneMatch(line -> line.equals("event:reset"));
+    }
+
+    @Test
+    void endsTheStreamOfAFinishedExecutionWithItsFinalStateWhenThereIsNothingElseToSend() {
+        ApiSession alice = ApiSession.signUp(port);
+        String scenario = statelessScenario(alice);
+        long id = alice.write().body(run(2)).post(scenario + "/executions").then().statusCode(202)
+                .extract().jsonPath().getLong("id");
+        String events = scenario + "/executions/" + id + "/events";
+        alice.write().post(scenario + "/executions/" + id + "/stop").then().statusCode(202);
+        reconciler.reconcile();
+        Long last = jdbcTemplate.queryForObject("SELECT max(id) FROM execution_events WHERE execution_id = ?",
+                Long.class, id);
+
+        String caughtUp = alice.read().accept("text/event-stream").header("Last-Event-ID", last).get(events)
+                .then().statusCode(200).extract().asString();
+        assertThat(messages(caughtUp)).singleElement().asString().startsWith("id:" + last + "\nevent:reset\n")
+                .contains("\"phase\":\"RELEASED\"", "\"outcome\":\"COMPLETED\"");
+
+        jdbcTemplate.update("DELETE FROM execution_events WHERE execution_id = ?", id);
+        String empty = alice.read().accept("text/event-stream").get(events)
+                .then().statusCode(200).extract().asString();
+        assertThat(messages(empty)).singleElement().asString().startsWith("event:reset\n")
+                .contains("\"phase\":\"RELEASED\"", "\"outcome\":\"COMPLETED\"");
+    }
+
     @Test
     void endsAnOpenStreamWhenThePasswordChangeRevokesItsSession() throws Exception {
         ApiSession alice = ApiSession.signUp(port);

@@ -7,6 +7,7 @@ import es.codeurjc.infracture.execution.domain.ExecutionEvent.Kind;
 import es.codeurjc.infracture.execution.domain.Phase;
 import es.codeurjc.infracture.execution.domain.StopCause;
 import es.codeurjc.infracture.execution.persistence.ExecutionEventRepository;
+import es.codeurjc.infracture.execution.persistence.ExecutionRepository;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -26,10 +27,12 @@ public class ExecutionJournal {
     static final int MAX_LINES_PER_TICK = 100;
 
     private final ExecutionEventRepository events;
+    private final ExecutionRepository executions;
     private final LogRedactor redactor;
 
-    public ExecutionJournal(ExecutionEventRepository events, LogRedactor redactor) {
+    public ExecutionJournal(ExecutionEventRepository events, ExecutionRepository executions, LogRedactor redactor) {
         this.events = events;
+        this.executions = executions;
         this.redactor = redactor;
     }
 
@@ -42,8 +45,16 @@ public class ExecutionJournal {
         return new Mark(execution.getPhase(), execution.getStopCause(), execution.getCleanupFailures());
     }
 
+    // Every write takes the row lock first, and keeps it until its transaction ends. PostgreSQL hands out the
+    // id at the insert, not at the commit: without the lock, a later id could become visible before an earlier
+    // one, and an observer already past it would never see the earlier event.
+    private void lock(Long executionId) {
+        executions.findForUpdateById(executionId);
+    }
+
     // Writes the first event of an execution, when Run reserves it
     public void recordReserved(Execution execution, Instant now) {
+        lock(execution.getId());
         events.save(ExecutionEvent.event(execution.getId(), null, ExecutionEvent.PHASE,
                 Map.of("phase", execution.getPhase().name()), now));
     }
@@ -55,6 +66,7 @@ public class ExecutionJournal {
     // The reason goes first, so the page shows why before what it caused.
     public void recordChanges(Mark before, Execution execution, Instant now) {
         Long id = execution.getId();
+        lock(id);
         if (execution.getStopCause() != before.cause()) {
             Map<String, Object> details = new LinkedHashMap<>();
             details.put("cause", execution.getStopCause().name());
@@ -77,6 +89,7 @@ public class ExecutionJournal {
     // only for the nodes whose state changed since the last one stored. A node
     // healthy for ten minutes is one row, not one per tick.
     void recordStates(Long executionId, Map<UUID, ComponentStatus> statuses, Instant now) {
+        lock(executionId);
         Map<UUID, Node> seen = nodes(executionId);
         statuses.forEach((key, status) -> {
             Node node = seen.get(key);
@@ -89,6 +102,7 @@ public class ExecutionJournal {
     // Writes what a node really answered when the backend called it, as
     // evidence that it works.
     void recordResponse(Long executionId, UUID componentKey, String response, Instant now) {
+        lock(executionId);
         events.save(ExecutionEvent.event(executionId, componentKey, ExecutionEvent.RESPONSE,
                 Map.of("response", response), now));
     }
@@ -108,6 +122,7 @@ public class ExecutionJournal {
     // 1000 per node (the rest are only counted in one LOGS_OMITTED). Lines of the
     // load have no component.
     Instant recordLogs(Execution execution, List<LogLine> lines, Instant since) {
+        lock(execution.getId());
         List<LogLine> fresh = lines.stream()
                 .filter(line -> since == null || line.at().isAfter(since))
                 .sorted(Comparator.comparing(LogLine::at))

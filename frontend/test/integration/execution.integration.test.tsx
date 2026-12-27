@@ -1,3 +1,4 @@
+import { renderHook, waitFor } from "@testing-library/react";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
@@ -27,6 +28,7 @@ import {
 import { getWorkloadProfiles } from "~/features/component-catalogue/api/workload-profile-service";
 import { getGraph, saveGraph } from "~/features/scenario-canvas/api/graph-service";
 import type { ExecutionDTO } from "~/features/scenario-canvas/model/ExecutionDTO";
+import { useExecutionEvents } from "~/features/scenario-canvas/use-execution-events";
 import { clientAction as createAction } from "~/routes/new-project";
 import { clientAction as createScenarioAction } from "~/routes/new-scenario";
 import { clientAction as registerAction } from "~/routes/register";
@@ -134,6 +136,125 @@ async function events(url: string) {
         data: JSON.parse(fields.data),
       };
     });
+}
+
+const RECONNECTION_MS = 100;
+
+// Node has no EventSource. This one follows the same rules over the real connection: it reconnects after any
+// stream that ends, with the last id it received, until the page closes it.
+class HttpEventSource extends EventTarget {
+  static readonly CONNECTING = 0;
+  static readonly OPEN = 1;
+  static readonly CLOSED = 2;
+  static latest: HttpEventSource;
+
+  readyState = HttpEventSource.CONNECTING;
+  onopen: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  connections = 0;
+  private lastEventId = "";
+  private reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+
+  constructor(private readonly url: string) {
+    super();
+    HttpEventSource.latest = this;
+    void this.connect();
+  }
+
+  private async connect() {
+    while (this.readyState !== HttpEventSource.CLOSED) {
+      this.connections++;
+      const response = await fetch(this.url, {
+        headers: {
+          Accept: "text/event-stream",
+          ...(this.lastEventId && { "Last-Event-ID": this.lastEventId }),
+        },
+      });
+      if (!response.ok) {
+        this.readyState = HttpEventSource.CLOSED;
+        this.onerror?.();
+        return;
+      }
+      this.readyState = HttpEventSource.OPEN;
+      this.onopen?.();
+      this.reader = response.body!.getReader();
+      await this.read(this.reader);
+      if (this.readyState === HttpEventSource.OPEN) {
+        this.readyState = HttpEventSource.CONNECTING;
+        this.onerror?.();
+        await new Promise((resolve) => setTimeout(resolve, RECONNECTION_MS));
+      }
+    }
+  }
+
+  private async read(reader: ReadableStreamDefaultReader<Uint8Array>) {
+    const decoder = new TextDecoder();
+    let text = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      text += decoder.decode(value, { stream: true });
+      const messages = text.split("\n\n");
+      text = messages.pop()!;
+      for (const message of messages) {
+        if (this.readyState === HttpEventSource.CLOSED) return;
+        this.deliver(message);
+      }
+    }
+  }
+
+  private deliver(message: string) {
+    const field = (name: string) =>
+      message
+        .split("\n")
+        .find((line) => line.startsWith(`${name}:`))
+        ?.slice(name.length + 1);
+    this.lastEventId = field("id") ?? this.lastEventId;
+    const type = field("event");
+    if (type) {
+      this.dispatchEvent(
+        new MessageEvent(type, {
+          data: field("data"),
+          lastEventId: this.lastEventId,
+        }),
+      );
+    }
+  }
+
+  // The network drops: the stream ends without the page asking for it.
+  cut() {
+    void this.reader?.cancel();
+  }
+
+  close() {
+    this.readyState = HttpEventSource.CLOSED;
+    void this.reader?.cancel();
+  }
+}
+
+// Follows an execution as Live and Design do.
+function follow(executionId: number, initialCursor = 0) {
+  const received: number[] = [];
+  const resets: (string | undefined)[] = [];
+  vi.stubGlobal("EventSource", HttpEventSource);
+  renderHook(() =>
+    useExecutionEvents(projectId, scenarioId, executionId, () => {}, {
+      initialCursor,
+      onEvent: (event) => received.push(event.id),
+      onReset: (snapshot) => resets.push(snapshot.phase),
+    }),
+  );
+  return { received, resets, source: HttpEventSource.latest };
+}
+
+// Closed by the page, and still so once the browser would have reconnected.
+async function expectClosedForGood(source: HttpEventSource, connections = 1) {
+  await waitFor(
+    () => expect(source.readyState).toBe(HttpEventSource.CLOSED),
+    { timeout: 10_000 },
+  );
+  await new Promise((resolve) => setTimeout(resolve, 5 * RECONNECTION_MS));
+  expect(source.connections).toBe(connections);
 }
 
 function submit(path: string, fields: Record<string, string>) {
@@ -258,6 +379,11 @@ describe("execution client against the real API", () => {
     expect(unknownExecution).toBeInstanceOf(HttpError);
     expect(unknownExecution).toMatchObject({ status: 404 });
 
+    const live = follow(current.id);
+    await waitFor(() => expect(live.received).not.toHaveLength(0), {
+      timeout: 10_000,
+    });
+    live.source.cut();
     current = await stopExecution(projectId, scenarioId, current.id);
     expect(current).toMatchObject({
       stopCause: "STOP_REQUESTED",
@@ -306,6 +432,17 @@ describe("execution client against the real API", () => {
     expect(resumed.map((message) => message.id)).toEqual(
       history.slice(1).map((message) => message.id),
     );
+
+    // The page that followed the run through a cut got the same events, once each and in order.
+    await expectClosedForGood(live.source, 2);
+    expect(live.received).toEqual(history.map((message) => message.id));
+    expect(live.resets).toEqual([]);
+
+    // Opened again with nothing left to receive, the stream says that the run is over.
+    const caughtUp = follow(current.id, history.at(-1)!.id);
+    await expectClosedForGood(caughtUp.source);
+    expect(caughtUp.received).toEqual([]);
+    expect(caughtUp.resets).toEqual(["RELEASED"]);
   }, 240_000);
 
   it("saves, runs and queries a REPEATED_READ workload against DATABASE_CRUD", async () => {
@@ -1300,6 +1437,11 @@ describe("execution client against the real API", () => {
     );
     expect(expiredEvents.items).toEqual([]);
     expect(expiredEvents.expiredAt).not.toBeNull();
+
+    const purged = follow(runId);
+    await expectClosedForGood(purged.source);
+    expect(purged.received).toEqual([]);
+    expect(purged.resets).toEqual(["RELEASED"]);
   }, 240_000);
 
   it("stops the experiment of a deleted scenario and removes its history", async () => {
