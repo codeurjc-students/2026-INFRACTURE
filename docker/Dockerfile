@@ -3,7 +3,7 @@
 #   docker build -f docker/Dockerfile -t pruizz/infracture:0.1.0 .
 
 # Frontend stage: build the static React Router SPA (ssr: false) without requiring Node on the user's host.
-FROM --platform=$BUILDPLATFORM node:24.19.0-alpine AS frontend-build
+FROM --platform=$BUILDPLATFORM node:24.24.0-alpine AS frontend-build
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci

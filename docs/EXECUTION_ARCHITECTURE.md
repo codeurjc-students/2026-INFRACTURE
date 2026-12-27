@@ -507,7 +507,7 @@ services:
       DOCKER_HOST: tcp://docker-proxy:2375
       INFRACTURE_EXECUTION_BACKEND_CONTAINER: infracture-backend
   docker-proxy:
-    image: haproxy:3.2.26-alpine
+    image: haproxy:3.2.29-alpine
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - ./docker/docker-proxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
@@ -842,7 +842,7 @@ La carga solo conoce `gateway-api` (`DOWNSTREAM_HTTP`). Este conoce `orders-api`
 
 ## 14. Load Balancer
 
-El Load Balancer es el sexto `ComponentType` de 0.1.0 (#144). Se ejecuta con la imagen controlada `infracture/load-balancer:0.1.0` (`load-balancer/`, basada en `haproxy:3.2.26-alpine` fijada por digest y con el usuario no privilegiado `haproxy`), cuya entrada fija `/run.sh` escribe en `/tmp/haproxy.cfg` (`tmpfs`, sin volúmenes) la configuración generada en Java por `LoadBalancerDriver` y lanza `exec haproxy -db -f /tmp/haproxy.cfg`. El usuario nunca aporta configuración libre de HAProxy ni ningún texto libre de usuario entra en la configuración (los servidores se identifican por su nombre interno `c-<uuid>`).
+El Load Balancer es el sexto `ComponentType` de 0.1.0 (#144). Se ejecuta con la imagen controlada `infracture/load-balancer:0.1.0` (`load-balancer/`, basada en `haproxy:3.2.29-alpine` fijada por digest y con el usuario no privilegiado `haproxy`), cuya entrada fija `/run.sh` escribe en `/tmp/haproxy.cfg` (`tmpfs`, sin volúmenes) la configuración generada en Java por `LoadBalancerDriver` y lanza `exec haproxy -db -f /tmp/haproxy.cfg`. El usuario nunca aporta configuración libre de HAProxy ni ningún texto libre de usuario entra en la configuración (los servidores se identifican por su nombre interno `c-<uuid>`).
 
 ![Load Balancer](images/execution-architecture/16-load-balancer.png)
 

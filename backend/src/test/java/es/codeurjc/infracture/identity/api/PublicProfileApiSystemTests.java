@@ -57,7 +57,7 @@ class PublicProfileApiSystemTests {
     }
 
     @Container
-    static final GenericContainer<?> rustfs = new GenericContainer<>("rustfs/rustfs:1.0.6")
+    static final GenericContainer<?> rustfs = new GenericContainer<>("rustfs/rustfs:1.0.7")
             .withEnv("RUSTFS_ACCESS_KEY", "public-profile-test")
             .withEnv("RUSTFS_SECRET_KEY", "public-profile-test-secret")
             .withExposedPorts(9000)

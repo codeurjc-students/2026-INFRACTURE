@@ -34,25 +34,25 @@ Las versiones fijadas en el proyecto provienen de [`.java-version`](../.java-ver
 
 ### Servidor y persistencia
 
-- [Eclipse Temurin (Java)](https://adoptium.net/) 25 LTS y [Spring Boot](https://spring.io/projects/spring-boot/) `4.1.1` implementan el monolito modular (`api`, `application`, `domain`, `persistence`), la seguridad y el servidor HTTPS ([ADR 0018](adr/0018-monolito-modular-con-spring-boot.md)).
-- [Spring Security](https://spring.io/projects/spring-security/), [JJWT](https://github.com/jwtk/jjwt) `0.13.0` y [Bouncy Castle](https://www.bouncycastle.org/) (`bcprov-jdk18on` `1.86`) gestionan las cookies `HttpOnly` de acceso y renovación, CSRF y el cifrado de contraseñas con Argon2id ([ADR 0002](adr/0002-proteccion-csrf-con-jwt-en-cookies.md), [ADR 0006](adr/0006-argon2id-para-contrasenas.md), [ADR 0032](adr/0032-sesiones-por-id-y-version-de-token.md)).
+- [Eclipse Temurin (Java)](https://adoptium.net/) 25 LTS y [Spring Boot](https://spring.io/projects/spring-boot/) `4.2.1` implementan el monolito modular (`api`, `application`, `domain`, `persistence`), la seguridad y el servidor HTTPS ([ADR 0018](adr/0018-monolito-modular-con-spring-boot.md)).
+- [Spring Security](https://spring.io/projects/spring-security/), [JJWT](https://github.com/jwtk/jjwt) `0.13.0` y [Bouncy Castle](https://www.bouncycastle.org/) (`bcprov-jdk18on` `1.87`) gestionan las cookies `HttpOnly` de acceso y renovación, CSRF y el cifrado de contraseñas con Argon2id ([ADR 0002](adr/0002-proteccion-csrf-con-jwt-en-cookies.md), [ADR 0006](adr/0006-argon2id-para-contrasenas.md), [ADR 0032](adr/0032-sesiones-por-id-y-version-de-token.md)).
 - [PostgreSQL](https://www.postgresql.org/) `18.7-alpine` y [Flyway](https://documentation.red-gate.com/fd) mantienen las 37 migraciones SQL (`V1`–`V37`) con `ddl-auto=validate` y `LISTEN`/`NOTIFY` para avisar de eventos SSE ([ADR 0017](adr/0017-eventos-de-ejecucion-por-sse-con-aviso-de-postgresql.md), [ADR 0019](adr/0019-postgresql-y-flyway-para-la-plataforma.md)).
-- [RustFS](https://rustfs.com/) `1.0.6` y [AWS SDK for Java S3](https://aws.amazon.com/sdk-for-java/) `2.59.8` guardan avatares PNG y portadas SVG detrás de la interfaz `ObjectStorage` ([ADR 0033](adr/0033-rustfs-como-almacenamiento-s3.md)).
-- [MapStruct](https://mapstruct.org/) `1.6.3` genera los mappers; [springdoc-openapi](https://springdoc.org/) `3.0.0` y [OpenAPI Generator](https://openapi-generator.tech/) `7.17.0` exportan `docs/api/api-docs.yaml` y `docs/api/api-docs.html` ([ADR 0023](adr/0023-contrato-openapi-generado-desde-el-codigo.md)).
+- [RustFS](https://rustfs.com/) `1.0.7` y [AWS SDK for Java S3](https://aws.amazon.com/sdk-for-java/) `2.61.7` guardan avatares PNG y portadas SVG detrás de la interfaz `ObjectStorage` ([ADR 0033](adr/0033-rustfs-como-almacenamiento-s3.md)).
+- [MapStruct](https://mapstruct.org/) `1.7.0` genera los mappers; [springdoc-openapi](https://springdoc.org/) `3.3.1` y [OpenAPI Generator](https://openapi-generator.tech/) `7.17.0` exportan `docs/api/api-docs.yaml` y `docs/api/api-docs.html` ([ADR 0023](adr/0023-contrato-openapi-generado-desde-el-codigo.md)).
 
 ### Cliente SPA
 
-- [Node.js](https://nodejs.org/) `24.19.0`, [React](https://react.dev/) `^19.2.7`, [TypeScript](https://www.typescriptlang.org/) `^5.9.3`, [React Router](https://reactrouter.com/) `^8` (`ssr: false`, [ADR 0020](adr/0020-react-router-en-modo-spa.md)) y [Vite](https://vite.dev/) `^8.0.3`.
-- [Tailwind CSS](https://tailwindcss.com/) `^4.2.2`, [shadcn/ui](https://ui.shadcn.com/) `^4.22.0` sobre [Base UI](https://base-ui.com/) (`@base-ui/react ^1.9.0`), [Lucide React](https://lucide.dev/) `^1.59.0` y [react-easy-crop](https://github.com/ValentinH/react-easy-crop) `^6.2.5` ([ADR 0021](adr/0021-shadcn-ui-sobre-base-ui-con-tailwind.md)).
-- [React Flow (`@xyflow/react`)](https://reactflow.dev/) `^12.12.0` para el lienzo y el visor público ([ADR 0014](adr/0014-react-flow-para-el-lienzo.md)), y [Recharts](https://recharts.org/) `^3.11.0` para las gráficas de ejecución.
+- [Node.js](https://nodejs.org/) `24.24.0`, [React](https://react.dev/) `^19.3.1`, [TypeScript](https://www.typescriptlang.org/) `^5.9.3`, [React Router](https://reactrouter.com/) `^8.5.5` (`ssr: false`, [ADR 0020](adr/0020-react-router-en-modo-spa.md)) y [Vite](https://vite.dev/) `^8.4.6`.
+- [Tailwind CSS](https://tailwindcss.com/) `^4.3.5`, [shadcn/ui](https://ui.shadcn.com/) `^4.24.1` sobre [Base UI](https://base-ui.com/) (`@base-ui/react ^1.10.0`), [Lucide React](https://lucide.dev/) `^1.96.0` y [react-easy-crop](https://github.com/ValentinH/react-easy-crop) `^6.3.0` ([ADR 0021](adr/0021-shadcn-ui-sobre-base-ui-con-tailwind.md)).
+- [React Flow (`@xyflow/react`)](https://reactflow.dev/) `^12.12.1` para el lienzo y el visor público ([ADR 0014](adr/0014-react-flow-para-el-lienzo.md)), y [Recharts](https://recharts.org/) `^3.11.0` para las gráficas de ejecución.
 
 ### Contenedores, motor de ejecución y pruebas
 
 - [Docker Engine](https://docs.docker.com/) y [Docker Compose](https://docs.docker.com/compose/) (CLI con soporte `oci://`) coordinan la plataforma y ejecutan cada experimento en una red aislada ([ADR 0013](adr/0013-motor-de-ejecucion-con-docker-compose.md)).
-- [HAProxy](https://www.haproxy.org/) `3.2.26-alpine` actúa como proxy del socket Docker (`docker-proxy`) y como balanceador en los experimentos (`load-balancer`).
-- [Grafana k6](https://k6.io/) `2.3.0` ejecuta los cuatro perfiles de carga (`load-generator`, [ADR 0012](adr/0012-la-carga-es-un-workload-del-escenario.md)). `demo-app` corre sobre Java 25 con caché AOT para `HTTP_SERVICE` y `WORKER`.
+- [HAProxy](https://www.haproxy.org/) `3.2.29-alpine` actúa como proxy del socket Docker (`docker-proxy`) y como balanceador en los experimentos (`load-balancer`).
+- [Grafana k6](https://k6.io/) `2.4.0` ejecuta los cuatro perfiles de carga (`load-generator`, [ADR 0012](adr/0012-la-carga-es-un-workload-del-escenario.md)). `demo-app` corre sobre Java 25 con caché AOT para `HTTP_SERVICE` y `WORKER`.
 - Las dependencias temporales de cada ejecución usan `postgres:18.7-alpine`, `redis:8-alpine` y `rabbitmq:4-management-alpine` fijadas por digest SHA-256.
-- Calidad y pruebas: JUnit 5, Mockito, AssertJ, REST Assured `6.0.1`, Testcontainers, JaCoCo `0.8.15`, Spotless `3.12.0`, Vitest `5.0.0`, Testing Library `16.3.3`, Playwright `1.63.0`, ESLint `10.10.0` y SonarQube Cloud.
+- Calidad y pruebas: JUnit 5, Mockito, AssertJ, REST Assured `6.0.1`, Testcontainers, JaCoCo `0.8.16`, Spotless `3.12.0`, Vitest `5.1.2`, Testing Library `16.3.3`, Playwright `1.66.1`, ESLint `10.17.0` y SonarQube Cloud.
 
 ## Herramientas
 
@@ -376,7 +376,7 @@ Las pruebas cubren seis categorías ([ADR 0022](adr/0022-capas-de-prueba.md)):
 
 ![Arquitectura de despliegue de Infracture: aplicación HTTPS local con docker-proxy como única puerta hacia Docker y variante de desarrollo](images/development-guide/01-arquitectura-despliegue.png)
 
-La aplicación se empaqueta en una única imagen Docker multi-etapa ([`docker/Dockerfile`](../docker/Dockerfile)): compila la SPA con `node:24.19.0-alpine`, construye el JAR de Spring Boot con `eclipse-temurin:25-jdk-alpine` y ejecuta sobre `eclipse-temurin:25-jre-alpine` (con `docker-cli`, `docker-cli-compose` y usuario sin privilegios `infracture`).
+La aplicación se empaqueta en una única imagen Docker multi-etapa ([`docker/Dockerfile`](../docker/Dockerfile)): compila la SPA con `node:24.24.0-alpine`, construye el JAR de Spring Boot con `eclipse-temurin:25-jdk-alpine` y ejecuta sobre `eclipse-temurin:25-jre-alpine` (con `docker-cli`, `docker-cli-compose` y usuario sin privilegios `infracture`).
 
 Los ficheros [`docker/docker-compose.yml`](../docker/docker-compose.yml) y [`docker/docker-compose-dev.yml`](../docker/docker-compose-dev.yml) coordinan cuatro contenedores con *healthchecks*: `platform-postgres`, `platform-storage` (RustFS), `docker-proxy` (HAProxy) e `infracture`. El contenedor principal publica HTTPS en `127.0.0.1:443`, corre con sistema de ficheros de solo lectura y sin capacidades Linux ([ADR 0030](adr/0030-contenedores-sin-privilegios.md)), y genera automáticamente un certificado autofirmado persistente si no se monta uno propio.
 
@@ -441,7 +441,7 @@ El lanzamiento de cada versión sigue un procedimiento en dos *pull requests* pa
 
 ### Requisitos y arranque local
 
-Necesitas Git, Docker, Java 25 (`.java-version`) y Node.js `24.19.0` (`.nvmrc`). En desarrollo, el backend usa `localhost:8080`, el cliente `localhost:5173`, PostgreSQL `5432` y RustFS `9000`/`9002`.
+Necesitas Git, Docker, Java 25 (`.java-version`) y Node.js `24.24.0` (`.nvmrc`). En desarrollo, el backend usa `localhost:8080`, el cliente `localhost:5173`, PostgreSQL `5432` y RustFS `9000`/`9002`.
 
 1. Clona el repositorio, copia `.env.example` a `.env` en la raíz y rellena las variables `INFRACTURE_ADMIN_*` (nunca pongas contraseñas reales en ficheros versionados).
 2. Instala las dependencias del cliente y levanta PostgreSQL y RustFS:

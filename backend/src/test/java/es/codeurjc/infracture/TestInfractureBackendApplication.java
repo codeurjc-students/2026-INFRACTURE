@@ -55,7 +55,7 @@ public class TestInfractureBackendApplication {
         // Disposable image storage, so the harness never touches the developer's avatars.
         @Bean
         GenericContainer<?> storageContainer() {
-            return new GenericContainer<>("rustfs/rustfs:1.0.6")
+            return new GenericContainer<>("rustfs/rustfs:1.0.7")
                     .withEnv("RUSTFS_ACCESS_KEY", "harness-storage")
                     .withEnv("RUSTFS_SECRET_KEY", "harness-storage-secret")
                     .withExposedPorts(9000)

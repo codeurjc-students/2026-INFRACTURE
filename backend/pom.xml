@@ -5,7 +5,7 @@
 	<parent>
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
-		<version>4.1.1</version>
+		<version>4.2.1</version>
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
 	<groupId>es.codeurjc</groupId>
@@ -28,15 +28,15 @@
 	</scm>
 	<properties>
 		<argLine></argLine>
-		<aws-sdk.version>2.59.8</aws-sdk.version>
-		<bouncycastle.version>1.86</bouncycastle.version>
-		<jacoco.version>0.8.15</jacoco.version>
+		<aws-sdk.version>2.61.7</aws-sdk.version>
+		<bouncycastle.version>1.87</bouncycastle.version>
+		<jacoco.version>0.8.16</jacoco.version>
 		<java.version>25</java.version>
 		<jjwt.version>0.13.0</jjwt.version>
-		<mapstruct.version>1.6.3</mapstruct.version>
+		<mapstruct.version>1.7.0</mapstruct.version>
 		<openapi-generator.version>7.17.0</openapi-generator.version>
 		<rest-assured.version>6.0.1</rest-assured.version>
-		<springdoc-openapi.version>3.0.0</springdoc-openapi.version>
+		<springdoc-openapi.version>3.3.1</springdoc-openapi.version>
 		<springdoc-openapi-maven-plugin.version>1.5</springdoc-openapi-maven-plugin.version>
 		<spotless.version>3.12.0</spotless.version>
 		<eclipse-jdt-formatter.version>4.41</eclipse-jdt-formatter.version>
