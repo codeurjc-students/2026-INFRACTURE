@@ -32,7 +32,7 @@ export default function LiveStage({
   route: { projectId: string; scenarioId: string };
   scenarioName: string;
 }) {
-  const { run, stop, stopping, error } = useLiveRun(loaded, route);
+  const { run, logPulse, stop, stopping, error } = useLiveRun(loaded, route);
   const { stage, full, toggle } = useFullScreen();
   const [selected, setSelected] = useState<string | null>(null);
   const { execution } = run;
@@ -85,6 +85,7 @@ export default function LiveStage({
           route={route}
           selected={selected}
           onSelect={setSelected}
+          logPulse={logPulse}
         />
       </main>
     </div>
