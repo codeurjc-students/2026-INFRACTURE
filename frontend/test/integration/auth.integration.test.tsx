@@ -9,7 +9,41 @@ import { clientAction as logoutAction } from "~/routes/logout";
 import { clientAction as registerAction } from "~/routes/register";
 
 const nodeFetch = globalThis.fetch;
+const mailpitUrl = "http://127.0.0.1:18025";
 const cookies = new Map<string, string>();
+
+type MailpitSummary = {
+  ID: string;
+  Subject: string;
+  To: Array<{ Address: string }>;
+};
+
+type MailpitMessage = {
+  ID: string;
+  Subject: string;
+  Text: string;
+  HTML: string;
+};
+
+async function waitForMailpitMessage(recipient: string): Promise<MailpitMessage> {
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
+    const listResponse = await nodeFetch(`${mailpitUrl}/api/v1/messages`);
+    if (listResponse.ok) {
+      const payload = (await listResponse.json()) as { messages?: MailpitSummary[] };
+      const match = payload.messages?.find((msg) =>
+        msg.To.some((entry) => entry.Address.toLowerCase() === recipient.toLowerCase()),
+      );
+      if (match) {
+        const detailResponse = await nodeFetch(`${mailpitUrl}/api/v1/message/${match.ID}`);
+        expect(detailResponse.status).toBe(200);
+        return (await detailResponse.json()) as MailpitMessage;
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error(`No Mailpit message arrived for ${recipient}`);
+}
 const suffix = Date.now().toString(36);
 const account = {
   username: `it_${suffix}`,
@@ -186,6 +220,16 @@ describe("auth client against the real API", () => {
         newPassword,
       }) as never)).resolves.toEqual({ saved: true });
       await expect(getCurrentUser()).resolves.toMatchObject({ email: changedEmail });
+
+      const notice = await waitForMailpitMessage(changedEmail);
+      expect(notice.Subject).toBe("Your Infracture password was changed");
+      expect(notice.Text).toContain("Your password was changed");
+      expect(notice.Text).not.toContain(account.password);
+      expect(notice.Text).not.toContain(newPassword);
+      expect(notice.HTML).toContain("Infracture");
+      expect(notice.HTML).toContain("Security notice");
+      expect(notice.HTML).not.toContain(account.password);
+      expect(notice.HTML).not.toContain(newPassword);
 
       await logout();
       await expect(login(changedEmail, account.password)).rejects.toMatchObject({ status: 401 });

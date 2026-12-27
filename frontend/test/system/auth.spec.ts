@@ -169,6 +169,35 @@ test("edits the profile and credentials, then signs in with the new data", async
     });
   });
 
+  await test.step("Open the password-change warning in the Mailpit inbox", async () => {
+    const inboxPage = await browser.newPage();
+    try {
+      await inboxPage.goto("http://127.0.0.1:18025");
+      const row = inboxPage
+        .locator("a.message", { hasText: newEmail })
+        .filter({ hasText: "Your Infracture password was changed" })
+        .first();
+      await expect(row).toBeVisible({ timeout: 10_000 });
+      await row.click();
+
+      await expect(
+        inboxPage.getByRole("cell", { name: "Your Infracture password was changed", exact: true }),
+      ).toBeVisible();
+      const previewFrame = inboxPage.getByRole("tabpanel", { name: "HTML" }).locator("iframe").contentFrame();
+      await expect(previewFrame.getByText("Your password was changed")).toBeVisible();
+      await expect(previewFrame.getByText(`@${person.username}`)).toBeVisible();
+      const bodyText = await previewFrame.locator("body").innerText();
+      expect(bodyText).not.toContain(person.password);
+      expect(bodyText).not.toContain(newPassword);
+      await testInfo.attach("mailpit-password-warning.png", {
+        body: await inboxPage.screenshot({ fullPage: true }),
+        contentType: "image/png",
+      });
+    } finally {
+      await inboxPage.close();
+    }
+  });
+
   await test.step("The other session has ended", async () => {
     await otherPage.goto("/account");
     await expect(otherPage).toHaveURL("/login?redirectTo=%2Faccount");

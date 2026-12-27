@@ -67,6 +67,10 @@
 			<artifactId>spring-boot-starter-security</artifactId>
 		</dependency>
 		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-mail</artifactId>
+		</dependency>
+		<dependency>
 			<groupId>org.bouncycastle</groupId>
 			<artifactId>bcprov-jdk18on</artifactId>
 			<version>${bouncycastle.version}</version>
@@ -248,9 +252,16 @@
 				<configuration>
 					<argLine>@{argLine} -javaagent:${org.mockito:mockito-core:jar}</argLine>
 					<environmentVariables>
-						<!-- Nothing listens here: a test never reaches the developer's image storage and its startup
-						     cleanup. Tests that need storage start their own server. -->
+						<!-- Nothing listens here: a test never reaches the developer's image storage or mail server,
+						     and overrides any real SMTP settings in ../.env. Tests that need them start their own containers. -->
 						<STORAGE_ENDPOINT>http://127.0.0.1:9</STORAGE_ENDPOINT>
+						<INFRACTURE_MAIL_HOST>127.0.0.1</INFRACTURE_MAIL_HOST>
+						<INFRACTURE_MAIL_PORT>9</INFRACTURE_MAIL_PORT>
+						<INFRACTURE_MAIL_ENCRYPTION>none</INFRACTURE_MAIL_ENCRYPTION>
+						<INFRACTURE_MAIL_USERNAME></INFRACTURE_MAIL_USERNAME>
+						<INFRACTURE_MAIL_PASSWORD></INFRACTURE_MAIL_PASSWORD>
+						<INFRACTURE_MAIL_FROM>no-reply@infracture.local</INFRACTURE_MAIL_FROM>
+						<INFRACTURE_MAIL_FROM_NAME>Infracture</INFRACTURE_MAIL_FROM_NAME>
 					</environmentVariables>
 				</configuration>
 			</plugin>

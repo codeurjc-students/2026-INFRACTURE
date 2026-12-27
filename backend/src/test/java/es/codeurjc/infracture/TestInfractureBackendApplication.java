@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -62,13 +63,33 @@ public class TestInfractureBackendApplication {
                     .waitingFor(Wait.forHttp("/health").forPort(9000));
         }
 
+        // Disposable test inbox for client-server integration and Playwright browser tests.
         @Bean
-        DynamicPropertyRegistrar storageProperties(GenericContainer<?> storageContainer) {
+        GenericContainer<?> mailpitContainer() {
+            GenericContainer<?> container = new GenericContainer<>(
+                    "axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721")
+                    .withExposedPorts(1025, 8025)
+                    .waitingFor(Wait.forHttp("/readyz").forPort(8025));
+            container.setPortBindings(List.of("127.0.0.1:18025:8025"));
+            return container;
+        }
+
+        @Bean
+        DynamicPropertyRegistrar storageProperties(
+                @Qualifier("storageContainer") GenericContainer<?> storageContainer,
+                @Qualifier("mailpitContainer") GenericContainer<?> mailpitContainer) {
             return registry -> {
                 registry.add("infracture.storage.endpoint", () -> "http://%s:%d"
                         .formatted(storageContainer.getHost(), storageContainer.getMappedPort(9000)));
                 registry.add("infracture.storage.access-key", () -> "harness-storage");
                 registry.add("infracture.storage.secret-key", () -> "harness-storage-secret");
+                registry.add("infracture.mail.host", mailpitContainer::getHost);
+                registry.add("infracture.mail.port", () -> mailpitContainer.getMappedPort(1025));
+                registry.add("infracture.mail.encryption", () -> "none");
+                registry.add("infracture.mail.username", () -> "");
+                registry.add("infracture.mail.password", () -> "");
+                registry.add("infracture.mail.from", () -> "no-reply@infracture.local");
+                registry.add("infracture.mail.from-name", () -> "Infracture");
             };
         }
 

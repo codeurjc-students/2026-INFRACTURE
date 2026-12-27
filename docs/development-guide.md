@@ -24,7 +24,7 @@ Los documentos de inicio del proyecto ([`state-of-the-art.md`](state-of-the-art.
 
 Infracture Local es una aplicación web **SPA** (*Single Page Application*) con cliente React y servidor Spring Boot (monolito modular) para diseñar arquitecturas de sistemas distribuidos, ejecutarlas en local sobre contenedores Docker aislados y observar sus estados, logs, eventos, métricas e historial.
 
-En desarrollo trabajan como procesos separados: Vite sirve la SPA en `localhost:5173` y reenvía `/api` al backend en `localhost:8080`, mientras Docker Compose levanta PostgreSQL (`5432`) y RustFS (`9000` y consola `9002`, [ADR 0033](adr/0033-rustfs-como-almacenamiento-s3.md)). Con el perfil `app`, el backend también corre en contenedor y accede a Docker únicamente a través de `docker-proxy`. En la distribución final, una sola imagen sirve la SPA compilada y la API `/api/v1` por HTTPS en `https://localhost/` (puerto `443` hacia el `8443` interno).
+En desarrollo trabajan como procesos separados: Vite sirve la SPA en `localhost:5173` y reenvía `/api` al backend en `localhost:8080`, mientras Docker Compose levanta PostgreSQL (`5432`), RustFS (`9000` y consola `9002`, [ADR 0033](adr/0033-rustfs-como-almacenamiento-s3.md)) y Mailpit (`1025` SMTP y web en `127.0.0.1:8025`, [ADR 0036](adr/0036-correo-por-smtp-con-mailpit-en-local.md)). Con el perfil `app`, el backend también corre en contenedor y accede a Docker únicamente a través de `docker-proxy`. En la distribución final, una sola imagen sirve la SPA compilada y la API `/api/v1` por HTTPS en `https://localhost/` (puerto `443` hacia el `8443` interno).
 
 Las funcionalidades previstas para fases posteriores (laboratorios guiados, inyección de fallos en caliente, comparativa de ejecuciones y análisis de impacto) quedan fuera de esta versión y no tienen tablas ni endpoints todavía.
 
@@ -38,6 +38,7 @@ Las versiones fijadas en el proyecto provienen de [`.java-version`](../.java-ver
 - [Spring Security](https://spring.io/projects/spring-security/), [JJWT](https://github.com/jwtk/jjwt) `0.13.0` y [Bouncy Castle](https://www.bouncycastle.org/) (`bcprov-jdk18on` `1.87`) gestionan las cookies `HttpOnly` de acceso y renovación, CSRF y el cifrado de contraseñas con Argon2id ([ADR 0002](adr/0002-proteccion-csrf-con-jwt-en-cookies.md), [ADR 0006](adr/0006-argon2id-para-contrasenas.md), [ADR 0032](adr/0032-sesiones-por-id-y-version-de-token.md)).
 - [PostgreSQL](https://www.postgresql.org/) `18.7-alpine` y [Flyway](https://documentation.red-gate.com/fd) mantienen las 37 migraciones SQL (`V1`–`V37`) con `ddl-auto=validate` y `LISTEN`/`NOTIFY` para avisar de eventos SSE ([ADR 0017](adr/0017-eventos-de-ejecucion-por-sse-con-aviso-de-postgresql.md), [ADR 0019](adr/0019-postgresql-y-flyway-para-la-plataforma.md)).
 - [RustFS](https://rustfs.com/) `1.0.7` y [AWS SDK for Java S3](https://aws.amazon.com/sdk-for-java/) `2.61.7` guardan avatares PNG y portadas SVG detrás de la interfaz `ObjectStorage` ([ADR 0033](adr/0033-rustfs-como-almacenamiento-s3.md)).
+- [Spring Boot Mail (`spring-boot-starter-mail`)](https://docs.spring.io/spring-boot/reference/io/email.html) (Jakarta Mail / Angus Mail) y [Mailpit](https://mailpit.axllent.org/) `v1.35.1` (fijado por digest) envían y reciben correo SMTP estándar en local y en pruebas ([ADR 0036](adr/0036-correo-por-smtp-con-mailpit-en-local.md)).
 - [MapStruct](https://mapstruct.org/) `1.7.0` genera los mappers; [springdoc-openapi](https://springdoc.org/) `3.3.1` y [OpenAPI Generator](https://openapi-generator.tech/) `7.17.0` exportan `docs/api/api-docs.yaml` y `docs/api/api-docs.html` ([ADR 0023](adr/0023-contrato-openapi-generado-desde-el-codigo.md)).
 
 ### Cliente SPA
@@ -311,7 +312,7 @@ Las operaciones largas responden `202 Accepted` sin bloquear el hilo HTTP: el in
 
 ### Arquitectura del servidor
 
-El backend sigue un monolito modular en cuatro capas (`api → application → domain → persistence`), acompañadas por `activity`, `security`, `shared` y el cargador de ejemplos `examples` ([ADR 0018](adr/0018-monolito-modular-con-spring-boot.md)). El detalle clase a clase está en [`docs/CODE_MAP.md`](CODE_MAP.md#backend).
+El backend sigue un monolito modular en cuatro capas (`api → application → domain → persistence`), acompañadas por `activity`, `mail`, `security`, `shared` y el cargador de ejemplos `examples` ([ADR 0018](adr/0018-monolito-modular-con-spring-boot.md)). El detalle clase a clase está en [`docs/CODE_MAP.md`](CODE_MAP.md#backend).
 
 Los dos diagramas siguientes muestran las clases principales y sus dependencias entre capas (sin atributos ni métodos):
 
@@ -378,7 +379,7 @@ Las pruebas cubren seis categorías ([ADR 0022](adr/0022-capas-de-prueba.md)):
 
 La aplicación se empaqueta en una única imagen Docker multi-etapa ([`docker/Dockerfile`](../docker/Dockerfile)): compila la SPA con `node:24.24.0-alpine`, construye el JAR de Spring Boot con `eclipse-temurin:25-jdk-alpine` y ejecuta sobre `eclipse-temurin:25-jre-alpine` (con `docker-cli`, `docker-cli-compose` y usuario sin privilegios `infracture`).
 
-Los ficheros [`docker/docker-compose.yml`](../docker/docker-compose.yml) y [`docker/docker-compose-dev.yml`](../docker/docker-compose-dev.yml) coordinan cuatro contenedores con *healthchecks*: `platform-postgres`, `platform-storage` (RustFS), `docker-proxy` (HAProxy) e `infracture`. El contenedor principal publica HTTPS en `127.0.0.1:443`, corre con sistema de ficheros de solo lectura y sin capacidades Linux ([ADR 0030](adr/0030-contenedores-sin-privilegios.md)), y genera automáticamente un certificado autofirmado persistente si no se monta uno propio.
+Los ficheros [`docker/docker-compose.yml`](../docker/docker-compose.yml) y [`docker/docker-compose-dev.yml`](../docker/docker-compose-dev.yml) coordinan cinco contenedores con *healthchecks*: `platform-postgres`, `platform-storage` (RustFS), `platform-mail` (Mailpit, buzón local en `127.0.0.1:8025`), `docker-proxy` (HAProxy) e `infracture`. El contenedor principal publica HTTPS en `127.0.0.1:443`, corre con sistema de ficheros de solo lectura y sin capacidades Linux ([ADR 0030](adr/0030-contenedores-sin-privilegios.md)), y genera automáticamente un certificado autofirmado persistente si no se monta uno propio.
 
 Para aislar los experimentos, solo `docker-proxy` monta `/var/run/docker.sock:ro` con una lista blanca estricta (`compose up/ps/stop/logs/down`, `stats --no-stream` y limpieza por etiquetas; el resto devuelve `403`). Cada ejecución crea su propia red aislada con contraseñas temporales derivadas en memoria y límites de CPU, memoria, PIDs, componentes y duración máxima ([ADR 0015](adr/0015-una-ejecucion-por-instancia-en-local.md), [ADR 0029](adr/0029-tiempo-limite-fijado-por-el-servidor.md)).
 
@@ -441,10 +442,10 @@ El lanzamiento de cada versión sigue un procedimiento en dos *pull requests* pa
 
 ### Requisitos y arranque local
 
-Necesitas Git, Docker, Java 25 (`.java-version`) y Node.js `24.24.0` (`.nvmrc`). En desarrollo, el backend usa `localhost:8080`, el cliente `localhost:5173`, PostgreSQL `5432` y RustFS `9000`/`9002`.
+Necesitas Git, Docker, Java 25 (`.java-version`) y Node.js `24.24.0` (`.nvmrc`). En desarrollo, el backend usa `localhost:8080`, el cliente `localhost:5173`, PostgreSQL `5432`, RustFS `9000`/`9002` y Mailpit `1025`/`8025`.
 
 1. Clona el repositorio, copia `.env.example` a `.env` en la raíz y rellena las variables `INFRACTURE_ADMIN_*` (nunca pongas contraseñas reales en ficheros versionados).
-2. Instala las dependencias del cliente y levanta PostgreSQL y RustFS:
+2. Instala las dependencias del cliente y levanta PostgreSQL, RustFS y Mailpit:
    ```bash
    git clone https://github.com/codeurjc-students/2026-INFRACTURE.git
    cd 2026-INFRACTURE
@@ -456,7 +457,7 @@ Necesitas Git, Docker, Java 25 (`.java-version`) y Node.js `24.24.0` (`.nvmrc`).
    cd backend && ./mvnw spring-boot:run
    cd frontend && npm run dev
    ```
-   Abre <http://localhost:5173> (salud del backend en <http://localhost:8080/actuator/health>). Al terminar, detén PostgreSQL y RustFS sin borrar datos con `docker compose down`.
+   Abre <http://localhost:5173> (salud del backend en <http://localhost:8080/actuator/health>, buzón de pruebas en <http://127.0.0.1:8025>). Al terminar, detén PostgreSQL, RustFS y Mailpit sin borrar datos con `docker compose down`.
 
 ### Datos de ejemplo
 
@@ -520,11 +521,11 @@ Las pruebas del servidor crean su propio PostgreSQL desechable con Testcontainer
   node --test load-generator/test/*.test.js
   ./scripts/ci/test-publish-distribution.sh
   ```
-- **Integración cliente-servidor** (desde la raíz, usa `localhost:8081`):
+- **Integración cliente-servidor** (desde la raíz, usa `localhost:8081` y `18025` para el buzón Mailpit desechable):
   ```bash
   ./scripts/test-client-server-integration.sh
   ```
-- **Sistema en navegador** (desde `frontend/`, usa `localhost:8081` y `5174`):
+- **Sistema en navegador** (desde `frontend/`, usa `localhost:8081`, `5174` y `18025`):
   ```bash
   npx playwright install chromium
   npm run test:system
