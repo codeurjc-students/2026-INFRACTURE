@@ -854,8 +854,10 @@ describe("LiveRunRoute", () => {
       expect(clock).toHaveTextContent("0:30");
       expect(screen.getByRole("link", { name: "Live" })).toHaveAttribute("aria-current", "page");
       expect(screen.queryByRole("button", { name: "Play" })).not.toBeInTheDocument();
-      expect(FakeEventSource.latest().url).toBe(
-        "/api/v1/projects/1/scenarios/2/executions/42/events?after=4",
+      await waitFor(() =>
+        expect(FakeEventSource.latest()?.url).toBe(
+          "/api/v1/projects/1/scenarios/2/executions/42/events?after=4",
+        ),
       );
 
       // A failed metrics read leaves what was there.
