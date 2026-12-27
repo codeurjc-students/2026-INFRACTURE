@@ -30,10 +30,10 @@ export class FakeEventSource extends EventTarget {
     this.onopen?.(new Event("open"));
   }
 
-  // A named message, with data sent as JSON.
-  emit(type: string, data: unknown) {
+  // A named message, with data sent as JSON and the id: field it carries, if any.
+  emit(type: string, data: unknown, lastEventId = "") {
     this.dispatchEvent(
-      new MessageEvent(type, { data: JSON.stringify(data) }),
+      new MessageEvent(type, { data: JSON.stringify(data), lastEventId }),
     );
   }
 

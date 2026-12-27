@@ -66,7 +66,8 @@ export function useExecutionEvents(
       // The cursor is gone, for example purged: the page reloads the current state.
       // A released execution will never emit again, so close the stream to prevent reconnecting in a loop.
       current.addEventListener("reset", (message) => {
-        cursor = 0;
+        // The snapshot covers every event up to its id, so a reopened stream continues from there.
+        cursor = Number((message as MessageEvent<string>).lastEventId) || 0;
         let snapshot: Partial<ExecutionDTO> = {};
         try {
           snapshot = JSON.parse(

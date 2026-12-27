@@ -83,7 +83,7 @@ class ExecutionServiceTests {
             new ScenarioValidator(contracts), contracts,
             new PlanCompiler(List.of(new HttpServiceDriver("infracture/demo-app:0.1.0")), "local",
                     "infracture/load-generator:0.1.0"),
-            new ExecutionJournal(events.repository, new LogRedactor(new ExecutionCredentials(), "", "")),
+            new ExecutionJournal(events.repository, repository, new LogRedactor(new ExecutionCredentials(), "", "")),
             EvidenceRetentionPolicy.DEFAULT,
             userService,
             Clock.fixed(NOW, ZoneOffset.UTC));
@@ -200,7 +200,8 @@ class ExecutionServiceTests {
                 new ScenarioValidator(contracts), contracts,
                 new PlanCompiler(List.of(new HttpServiceDriver("infracture/demo-app:0.1.0"), new StubRabbitmqDriver()),
                         "local", "infracture/load-generator:0.1.0"),
-                new ExecutionJournal(events.repository, new LogRedactor(new ExecutionCredentials(), "", "")),
+                new ExecutionJournal(events.repository, repository,
+                        new LogRedactor(new ExecutionCredentials(), "", "")),
                 EvidenceRetentionPolicy.DEFAULT,
                 userService,
                 Clock.fixed(NOW, ZoneOffset.UTC));
@@ -247,7 +248,8 @@ class ExecutionServiceTests {
                 new PlanCompiler(List.of(queueOnlyWorkerDriver,
                         new RabbitmqDriver("rabbitmq:test"), new PostgresqlDriver("postgres:test")),
                         "local", "infracture/load-generator:0.1.0"),
-                new ExecutionJournal(events.repository, new LogRedactor(new ExecutionCredentials(), "", "")),
+                new ExecutionJournal(events.repository, repository,
+                        new LogRedactor(new ExecutionCredentials(), "", "")),
                 EvidenceRetentionPolicy.DEFAULT,
                 userService,
                 Clock.fixed(NOW, ZoneOffset.UTC));

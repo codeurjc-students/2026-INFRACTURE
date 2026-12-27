@@ -479,6 +479,33 @@ describe("useLiveRun (SSE events + 5 s incremental metrics)", () => {
     expect(getExecutionEventPage).toHaveBeenCalledTimes(1);
   });
 
+  it("goes to Runs without reopening the stream when a finished run only sends its final state", async () => {
+    const loaded = toRunRecord(makeExecution(), [], {
+      components: makeMetricsPage([]).components,
+      samples: [],
+    });
+    const finished = makeExecution({
+      phase: "RELEASED",
+      outcome: "COMPLETED",
+      releasedAt: "2026-12-27T10:01:00Z",
+    });
+    getExecutionDetail.mockResolvedValue(finished);
+    getExecutionEventPage.mockResolvedValue(emptyPage());
+    getExecutionMetrics.mockResolvedValue(makeMetricsPage([]));
+
+    renderHook(() => useLiveRun(loaded, { projectId: "1", scenarioId: "2" }));
+
+    await act(async () => {
+      FakeEventSource.latest().emit("reset", finished);
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+
+    expect(FakeEventSource.instances).toHaveLength(1);
+    expect(FakeEventSource.latest().readyState).toBe(FakeEventSource.CLOSED);
+    expect(renewSession).not.toHaveBeenCalled();
+    expect(revalidate).toHaveBeenCalledTimes(1);
+  });
+
   it("falls back to full sync after two stream refusals (429) and makes no requests after unmount", async () => {
     const loaded = toRunRecord(makeExecution(), [], {
       components: makeMetricsPage([]).components,

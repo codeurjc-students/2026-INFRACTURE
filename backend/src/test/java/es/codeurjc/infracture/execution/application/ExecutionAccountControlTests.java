@@ -33,7 +33,7 @@ class ExecutionAccountControlTests {
 
     private final ExecutionRepository executions = mock(ExecutionRepository.class);
     private final InMemoryExecutionEvents events = new InMemoryExecutionEvents();
-    private final ExecutionJournal journal = new ExecutionJournal(events.repository,
+    private final ExecutionJournal journal = new ExecutionJournal(events.repository, executions,
             new LogRedactor(new ExecutionCredentials(), "", ""));
     private final ExecutionEventSignal signal = mock(ExecutionEventSignal.class);
     private final ExecutionAccountControl control = new ExecutionAccountControl(executions, journal, signal,

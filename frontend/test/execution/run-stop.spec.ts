@@ -87,12 +87,14 @@ test("runs an HTTP Service from the canvas, watches it and stops it", async ({
     expect(experimentResources().length).toBeGreaterThan(0);
   });
 
+  let followed: string[] = [];
   await test.step("Follow what happens and what the service prints", async () => {
     await page.getByRole("link", { name: "Live", exact: true }).click();
     await page.getByRole("button", { name: "What happened" }).click();
     const events = page.getByRole("region", { name: "What happened" });
     await expect(events).toContainText("Every component is healthy");
     await expect(events).toContainText("orders-api: healthy");
+    followed = await events.getByRole("listitem").allInnerTexts();
     // The demo app's own Spring Boot log, read from Docker and shown as it was printed.
     await events.getByRole("checkbox", { name: "Logs" }).check();
     await expect(events).toContainText("Started DemoApplication", {
@@ -107,9 +109,15 @@ test("runs an HTTP Service from the canvas, watches it and stops it", async ({
     await expect(page).toHaveURL(/\/executions\/\d+$/, { timeout: 120_000 });
     await expect(page.getByText("Stopped by you").first()).toBeVisible();
     await page.getByRole("button", { name: "What happened" }).click();
-    await expect(
-      page.getByRole("region", { name: "What happened" }),
-    ).toContainText("Cleanup finished");
+    const stored = page.getByRole("region", { name: "What happened" });
+    await expect(stored).toContainText("Cleanup finished");
+    // What Live showed is what Runs keeps, in the same order.
+    expect(
+      (await stored.getByRole("listitem").allInnerTexts()).slice(
+        0,
+        followed.length,
+      ),
+    ).toEqual(followed);
     await shot("4-completed");
     await page.getByRole("link", { name: "Design", exact: true }).click();
     await expect(

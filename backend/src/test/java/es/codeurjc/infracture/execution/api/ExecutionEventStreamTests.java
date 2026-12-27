@@ -35,7 +35,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -57,36 +56,26 @@ class ExecutionEventStreamTests {
     private final ExecutionEventStream stream = new ExecutionEventStream(feed, signal, new ExecutionMapperImpl(),
             clock, Duration.ZERO, Duration.ofSeconds(15));
     private final RecordingEmitter emitter = new RecordingEmitter();
-    private ExecutionView view;
-
-    @BeforeEach
-    void reserve() {
-        ComponentTemplate http = new ComponentTemplate("http-service", "HTTP Service", ComponentType.HTTP_SERVICE,
-                true, new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0)));
-        Scenario scenario = new Scenario(new Project(
-                new User("alice", "hash", OWNER, "Alice", UserRole.USER), "Lab", null), "Run", null);
-        scenario.replaceGraph(1, List.of(new ComponentDraft(ORDERS, "http-service", "orders-api", 0, 0,
-                new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0)))), List.of(), null,
-                Map.of("http-service", http));
-        Execution execution = new Execution(scenario, Map.of(ComponentType.HTTP_SERVICE, 1), null);
-        ReflectionTestUtils.setField(execution, "id", 12L);
-        view = new ExecutionView(execution, Map.of(), null, EvidenceRetentionPolicy.DEFAULT);
-    }
+    private ExecutionView view = view(execution());
 
     @Test
     void sendsTheEventsInOrderAndEndsOnceTheExecutionIsReleased() {
         when(feed.next(OWNER_ID, VERSION, 12L, 0)).thenReturn(new Batch(List.of(
                 event(1, ExecutionEvent.event(12L, null, "PHASE", Map.of("phase", "STARTING"), NOW)),
                 event(2, ExecutionEvent.state(12L, ORDERS, "HEALTHY", NOW))), false, true));
-        when(feed.next(OWNER_ID, VERSION, 12L, 2)).thenReturn(new Batch(List.of(), true, true));
+        when(feed.next(OWNER_ID, VERSION, 12L, 2)).thenReturn(new Batch(List.of(
+                event(3, ExecutionEvent.event(12L, null, "PHASE", Map.of("phase", "RELEASED"), NOW))), true, true));
+        when(feed.next(OWNER_ID, VERSION, 12L, 3)).thenReturn(new Batch(List.of(), true, true));
 
-        stream.send(emitter, OWNER_ID, VERSION, view, null, TOKEN_EXPIRES, () -> false);
+        stream.send(emitter, OWNER_ID, VERSION, 12L, () -> view, null, TOKEN_EXPIRES, () -> false);
 
         assertThat(emitter.messages).containsExactly(
                 "id:1|event:event|{id=1, executionId=12, componentKey=null, kind=EVENT, at=" + NOW
                         + ", type=PHASE, phase=STARTING}",
                 "id:2|event:state|{id=2, executionId=12, componentKey=" + ORDERS + ", kind=STATE, at=" + NOW
-                        + ", status=HEALTHY}");
+                        + ", status=HEALTHY}",
+                "id:3|event:event|{id=3, executionId=12, componentKey=null, kind=EVENT, at=" + NOW
+                        + ", type=PHASE, phase=RELEASED}");
         assertThat(emitter.completed).isTrue();
     }
 
@@ -99,7 +88,7 @@ class ExecutionEventStreamTests {
         when(feed.next(OWNER_ID, VERSION, 12L, 3)).thenReturn(new Batch(List.of(), true, true));
 
         assertTimeoutPreemptively(Duration.ofSeconds(5),
-                () -> slow.send(emitter, OWNER_ID, VERSION, view, null, TOKEN_EXPIRES, () -> false));
+                () -> slow.send(emitter, OWNER_ID, VERSION, 12L, () -> view, null, TOKEN_EXPIRES, () -> false));
 
         assertThat(emitter.messages).hasSize(1);
         assertThat(emitter.completed).isTrue();
@@ -111,7 +100,7 @@ class ExecutionEventStreamTests {
                 Duration.ofHours(1), Duration.ofHours(1));
         when(feed.next(OWNER_ID, VERSION, 12L, 0)).thenReturn(new Batch(List.of(), false, true));
         Thread sending = Thread.ofVirtual().start(
-                () -> slow.send(emitter, OWNER_ID, VERSION, view, null, TOKEN_EXPIRES, () -> false));
+                () -> slow.send(emitter, OWNER_ID, VERSION, 12L, () -> view, null, TOKEN_EXPIRES, () -> false));
         verify(feed, timeout(5000)).next(OWNER_ID, VERSION, 12L, 0);
 
         slow.close();
@@ -123,11 +112,13 @@ class ExecutionEventStreamTests {
     @Test
     void resumesAfterTheCursorItWasGiven() {
         when(feed.isKnown(12L, 7)).thenReturn(true);
-        when(feed.next(OWNER_ID, VERSION, 12L, 7)).thenReturn(new Batch(List.of(), true, true));
+        when(feed.next(OWNER_ID, VERSION, 12L, 7)).thenReturn(new Batch(List.of(
+                event(8, ExecutionEvent.event(12L, null, "PHASE", Map.of("phase", "RELEASED"), NOW))), true, true));
+        when(feed.next(OWNER_ID, VERSION, 12L, 8)).thenReturn(new Batch(List.of(), true, true));
 
-        stream.send(emitter, OWNER_ID, VERSION, view, 7L, TOKEN_EXPIRES, () -> false);
+        stream.send(emitter, OWNER_ID, VERSION, 12L, () -> view, 7L, TOKEN_EXPIRES, () -> false);
 
-        assertThat(emitter.messages).isEmpty();
+        assertThat(emitter.messages).singleElement().asString().startsWith("id:8|event:event|");
         verify(feed, never()).next(OWNER_ID, VERSION, 12L, 0);
     }
 
@@ -135,13 +126,74 @@ class ExecutionEventStreamTests {
     void sendsTheWholeStateWhenTheCursorIsGoneAndContinuesFromTheNewestEvent() {
         when(feed.isKnown(12L, 99)).thenReturn(false);
         when(feed.latest(12L)).thenReturn(40L);
+        when(feed.next(OWNER_ID, VERSION, 12L, 40)).thenReturn(new Batch(List.of(
+                event(41, ExecutionEvent.event(12L, null, "PHASE", Map.of("phase", "RELEASED"), NOW))), true, true));
+        when(feed.next(OWNER_ID, VERSION, 12L, 41)).thenReturn(new Batch(List.of(), true, true));
+
+        stream.send(emitter, OWNER_ID, VERSION, 12L, () -> view, 99L, TOKEN_EXPIRES, () -> false);
+
+        assertThat(emitter.messages).hasSize(2);
+        assertThat(emitter.messages.getFirst()).startsWith(
+                "id:40|event:reset|ExecutionDTO[id=12, scenarioId=null, scenarioRevision=2, phase=RESERVED");
+        assertThat(emitter.messages.getLast()).startsWith("id:41|event:event|");
+    }
+
+    // The state is read after the cursor, so it already includes every event the cursor skips.
+    @Test
+    void readsTheStateOfAResetAfterItsCursor() {
+        when(feed.isKnown(12L, 99)).thenReturn(false);
+        when(feed.latest(12L)).thenAnswer(invocation -> {
+            release();
+            return 40L;
+        });
         when(feed.next(OWNER_ID, VERSION, 12L, 40)).thenReturn(new Batch(List.of(), true, true));
 
-        stream.send(emitter, OWNER_ID, VERSION, view, 99L, TOKEN_EXPIRES, () -> false);
+        stream.send(emitter, OWNER_ID, VERSION, 12L, () -> view, 99L, TOKEN_EXPIRES, () -> false);
 
-        assertThat(emitter.messages).singleElement().asString()
-                .startsWith(
-                        "id:40|event:reset|ExecutionDTO[id=12, scenarioId=null, scenarioRevision=2, phase=RESERVED");
+        assertThat(emitter.messages).singleElement().asString().startsWith("id:40|event:reset|")
+                .contains("phase=RELEASED");
+        assertThat(emitter.completed).isTrue();
+    }
+
+    // Without a final message the browser would take the end of the stream for a cut and reconnect forever.
+    @Test
+    void sendsTheFinalStateOfAReleasedExecutionThatHasNoEvents() {
+        release();
+        when(feed.next(OWNER_ID, VERSION, 12L, 0)).thenReturn(new Batch(List.of(), true, true));
+
+        stream.send(emitter, OWNER_ID, VERSION, 12L, () -> view, null, TOKEN_EXPIRES, () -> false);
+
+        assertThat(emitter.messages).singleElement().asString().startsWith("event:reset|ExecutionDTO[id=12")
+                .contains("phase=RELEASED");
+        assertThat(emitter.completed).isTrue();
+    }
+
+    @Test
+    void sendsTheFinalStateWhenThePageAlreadyHasEveryEventOfAReleasedExecution() {
+        release();
+        when(feed.isKnown(12L, 7)).thenReturn(true);
+        when(feed.next(OWNER_ID, VERSION, 12L, 7)).thenReturn(new Batch(List.of(), true, true));
+
+        stream.send(emitter, OWNER_ID, VERSION, 12L, () -> view, 7L, TOKEN_EXPIRES, () -> false);
+
+        assertThat(emitter.messages).singleElement().asString().startsWith("id:7|event:reset|ExecutionDTO[id=12")
+                .contains("phase=RELEASED");
+        assertThat(emitter.completed).isTrue();
+    }
+
+    @Test
+    void readsTheFinalStateWhenTheStreamEndsRatherThanWhenItOpened() {
+        when(feed.next(OWNER_ID, VERSION, 12L, 0)).thenReturn(new Batch(List.of(
+                event(1, ExecutionEvent.log(12L, ORDERS, "bye", NOW))), false, true));
+        when(feed.next(OWNER_ID, VERSION, 12L, 1)).thenAnswer(invocation -> {
+            release();
+            return new Batch(List.of(), true, true);
+        });
+
+        stream.send(emitter, OWNER_ID, VERSION, 12L, () -> view, null, TOKEN_EXPIRES, () -> false);
+
+        assertThat(emitter.messages).hasSize(2);
+        assertThat(emitter.messages.getLast()).startsWith("id:1|event:reset|").contains("phase=RELEASED");
     }
 
     @Test
@@ -149,7 +201,7 @@ class ExecutionEventStreamTests {
         when(feed.isKnown(12L, 5)).thenReturn(true);
         clock.advance(Duration.ofSeconds(300));
 
-        stream.send(emitter, OWNER_ID, VERSION, view, 5L, TOKEN_EXPIRES, () -> false);
+        stream.send(emitter, OWNER_ID, VERSION, 12L, () -> view, 5L, TOKEN_EXPIRES, () -> false);
 
         assertThat(emitter.messages).containsExactly("event:renew|{after=5}");
         assertThat(emitter.completed).isTrue();
@@ -160,7 +212,7 @@ class ExecutionEventStreamTests {
     void endsWhenTheAccountIsNoLongerActive() {
         when(feed.next(OWNER_ID, VERSION, 12L, 0)).thenReturn(new Batch(List.of(), false, false));
 
-        stream.send(emitter, OWNER_ID, VERSION, view, null, TOKEN_EXPIRES, () -> false);
+        stream.send(emitter, OWNER_ID, VERSION, 12L, () -> view, null, TOKEN_EXPIRES, () -> false);
 
         assertThat(emitter.messages).isEmpty();
         assertThat(emitter.completed).isTrue();
@@ -176,9 +228,9 @@ class ExecutionEventStreamTests {
                 .thenReturn(new Batch(List.of(), false, true))
                 .thenReturn(new Batch(List.of(), true, true));
 
-        stream.send(emitter, OWNER_ID, VERSION, view, null, TOKEN_EXPIRES, () -> false);
+        stream.send(emitter, OWNER_ID, VERSION, 12L, () -> view, null, TOKEN_EXPIRES, () -> false);
 
-        assertThat(emitter.messages).containsExactly(":keep-alive");
+        assertThat(emitter.messages).hasSize(2).first().isEqualTo(":keep-alive");
     }
 
     @Test
@@ -188,7 +240,7 @@ class ExecutionEventStreamTests {
                         false, true));
         emitter.failure = new IOException("Broken pipe");
 
-        stream.send(emitter, OWNER_ID, VERSION, view, null, TOKEN_EXPIRES, () -> false);
+        stream.send(emitter, OWNER_ID, VERSION, 12L, () -> view, null, TOKEN_EXPIRES, () -> false);
 
         assertThat(emitter.completed).isFalse();
     }
@@ -197,7 +249,7 @@ class ExecutionEventStreamTests {
     void endsTheStreamWhenTheDatabaseCannotAnswerSoTheBrowserReconnects() {
         when(feed.next(OWNER_ID, VERSION, 12L, 0)).thenThrow(new QueryTimeoutException("statement timeout"));
 
-        stream.send(emitter, OWNER_ID, VERSION, view, null, TOKEN_EXPIRES, () -> false);
+        stream.send(emitter, OWNER_ID, VERSION, 12L, () -> view, null, TOKEN_EXPIRES, () -> false);
 
         assertThat(emitter.messages).isEmpty();
         assertThat(emitter.completed).isTrue();
@@ -211,13 +263,39 @@ class ExecutionEventStreamTests {
                         Duration.ofSeconds(15));
         List<SseEmitter> open = new ArrayList<>();
         for (int tab = 0; tab < ExecutionEventStream.MAX_STREAMS_PER_USER; tab++) {
-            open.add(slow.open(OWNER_ID, VERSION, view, null, TOKEN_EXPIRES));
+            open.add(slow.open(OWNER_ID, VERSION, 12L, () -> view, null, TOKEN_EXPIRES));
         }
 
-        assertThatThrownBy(() -> slow.open(OWNER_ID, VERSION, view, null, TOKEN_EXPIRES))
+        assertThatThrownBy(() -> slow.open(OWNER_ID, VERSION, 12L, () -> view, null, TOKEN_EXPIRES))
                 .isInstanceOf(TooManyStreamsException.class);
-        assertThat(slow.open(8L, 0, view, null, TOKEN_EXPIRES)).isNotNull();
+        assertThat(slow.open(8L, 0, 12L, () -> view, null, TOKEN_EXPIRES)).isNotNull();
         open.forEach(SseEmitter::complete);
+    }
+
+    // A new view, as a new read of the database gives: one read earlier keeps the old phase.
+    private void release() {
+        Execution released = execution();
+        released.requestStop();
+        released.beginStopping();
+        released.release();
+        view = view(released);
+    }
+
+    private static ExecutionView view(Execution execution) {
+        return new ExecutionView(execution, Map.of(), null, EvidenceRetentionPolicy.DEFAULT);
+    }
+
+    private static Execution execution() {
+        ComponentTemplate http = new ComponentTemplate("http-service", "HTTP Service", ComponentType.HTTP_SERVICE,
+                true, new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0)));
+        Scenario scenario = new Scenario(new Project(
+                new User("alice", "hash", OWNER, "Alice", UserRole.USER), "Lab", null), "Run", null);
+        scenario.replaceGraph(1, List.of(new ComponentDraft(ORDERS, "http-service", "orders-api", 0, 0,
+                new ComponentConfiguration("STATELESS", Map.of("responseDelayMs", 0)))), List.of(), null,
+                Map.of("http-service", http));
+        Execution execution = new Execution(scenario, Map.of(ComponentType.HTTP_SERVICE, 1), null);
+        ReflectionTestUtils.setField(execution, "id", 12L);
+        return execution;
     }
 
     private static ExecutionEvent event(long id, ExecutionEvent event) {

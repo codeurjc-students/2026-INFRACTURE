@@ -5,6 +5,7 @@ import es.codeurjc.infracture.execution.application.ExecutionFeed;
 import es.codeurjc.infracture.execution.application.ExecutionFeed.Batch;
 import es.codeurjc.infracture.execution.application.ExecutionView;
 import es.codeurjc.infracture.execution.domain.ExecutionEvent;
+import es.codeurjc.infracture.execution.domain.Phase;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
@@ -14,6 +15,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,7 +31,8 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 // the signal is not listening, it reads once per poll interval instead.
 // The stream ends when the access token it was opened with expires (after a "renew" message, so the page
 // renews the session and reopens from the same cursor), when the account stops being active or its sessions
-// are revoked, when the execution is released and everything was sent, or when the tab goes away.
+// are revoked, when the execution is released and everything was sent (after a "reset" with the final state if
+// the release itself was not among the events sent), or when the tab goes away.
 @Component
 public class ExecutionEventStream {
 
@@ -62,7 +65,10 @@ public class ExecutionEventStream {
         this.heartbeat = heartbeat;
     }
 
-    public SseEmitter open(Long userId, int tokenVersion, ExecutionView view, Long cursor, Instant tokenExpiresAt) {
+    // current reads the execution again each time it is asked, so the page never gets the state it had when the
+    // stream opened.
+    public SseEmitter open(Long userId, int tokenVersion, Long executionId, Supplier<ExecutionView> current,
+            Long cursor, Instant tokenExpiresAt) {
         if (openByUser.merge(userId, 1, Integer::sum) > MAX_STREAMS_PER_USER) {
             release(userId);
             throw new TooManyStreamsException(MAX_STREAMS_PER_USER);
@@ -74,9 +80,9 @@ public class ExecutionEventStream {
         emitter.onCompletion(() -> closed.set(true));
         emitter.onTimeout(() -> closed.set(true));
         emitter.onError(error -> closed.set(true));
-        Thread.ofVirtual().name("execution-events-" + view.execution().getId()).start(() -> {
+        Thread.ofVirtual().name("execution-events-" + executionId).start(() -> {
             try {
-                send(emitter, userId, tokenVersion, view, cursor, expiresAt, closed::get);
+                send(emitter, userId, tokenVersion, executionId, current, cursor, expiresAt, closed::get);
             } finally {
                 release(userId);
             }
@@ -85,22 +91,18 @@ public class ExecutionEventStream {
     }
 
     // Runs until the stream ends. Package-visible so tests can drive it on their own thread.
-    void send(SseEmitter emitter, Long userId, int tokenVersion, ExecutionView view, Long cursor,
-            Instant expiresAt, BooleanSupplier closed) {
-        Long executionId = view.execution().getId();
+    void send(SseEmitter emitter, Long userId, int tokenVersion, Long executionId, Supplier<ExecutionView> current,
+            Long cursor, Instant expiresAt, BooleanSupplier closed) {
         signal.watch(executionId);
         try {
             long after = cursor == null ? 0 : cursor;
+            boolean releaseSent = false;
             // A cursor the database no longer has (purged, or of another execution) cannot be resumed:
-            // the page gets the whole current state and continues from the newest event.
+            // the page gets the whole current state and continues from the newest event. The state is read
+            // after that event, so it includes everything the cursor skips.
             if (after > 0 && !feed.isKnown(executionId, after)) {
                 after = feed.latest(executionId);
-                SseEmitter.SseEventBuilder reset = SseEmitter.event();
-                if (after > 0) {
-                    reset.id(String.valueOf(after));
-                }
-                reset.name("reset").data(mapper.toDTO(view), MediaType.APPLICATION_JSON);
-                emitter.send(reset);
+                releaseSent = sendReset(emitter, after, current.get());
             }
             Instant lastSent = clock.instant();
             while (!closed.getAsBoolean() && !closing) {
@@ -118,10 +120,16 @@ public class ExecutionEventStream {
                 for (ExecutionEvent event : batch.events()) {
                     emitter.send(message(event));
                     after = event.getId();
+                    releaseSent |= isRelease(event);
                 }
                 if (!batch.events().isEmpty()) {
                     lastSent = now;
                 } else if (batch.released()) {
+                    // The browser reconnects after any stream that ends, so the page must learn that this one
+                    // is over: its last events may be purged, or already received before this stream.
+                    if (!releaseSent) {
+                        sendReset(emitter, after, current.get());
+                    }
                     break;
                 } else if (!Duration.between(lastSent, now).minus(heartbeat).isNegative()) {
                     emitter.send(SseEmitter.event().comment("keep-alive"));
@@ -155,6 +163,22 @@ public class ExecutionEventStream {
     void close() {
         closing = true;
         signal.wakeEveryStream();
+    }
+
+    // The whole current state, with the cursor to continue from when there is one. Tells whether it already
+    // says that the execution was released.
+    private boolean sendReset(SseEmitter emitter, long after, ExecutionView view) throws IOException {
+        SseEmitter.SseEventBuilder reset = SseEmitter.event();
+        if (after > 0) {
+            reset.id(String.valueOf(after));
+        }
+        emitter.send(reset.name("reset").data(mapper.toDTO(view), MediaType.APPLICATION_JSON));
+        return view.execution().getPhase() == Phase.RELEASED;
+    }
+
+    private static boolean isRelease(ExecutionEvent event) {
+        return ExecutionEvent.PHASE.equals(event.getType())
+                && Phase.RELEASED.name().equals(event.getPayload().get("phase"));
     }
 
     // id: the event's cursor. event: state, event or log. data: the event with its payload fields.

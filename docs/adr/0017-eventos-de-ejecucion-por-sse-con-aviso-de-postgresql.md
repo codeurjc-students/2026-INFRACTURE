@@ -34,6 +34,12 @@ Cada hecho se guarda en `execution_events` (V16). Cada fila tiene:
 
 El `id` es el cursor. El navegador recuerda el último que recibió y pide solo lo posterior.
 
+Para que ese cursor sea fiable, **las escrituras de una misma ejecución van por turnos**. PostgreSQL reparte el `id` al insertar, no al confirmar: sin turnos, una transacción con un `id` mayor podría confirmar antes que otra con uno menor, y un flujo que ya hubiera leído el mayor nunca enviaría el menor. Por eso cada método de escritura de `ExecutionJournal` bloquea primero la fila de `executions` (`findForUpdateById`) y la retiene hasta el final de su transacción.
+
+- Es el mismo bloqueo que ya usan Stop y el reconciler, y el último del orden `users → projects → scenarios → executions`. Quien ya lo tiene lo vuelve a pedir sin esperar.
+- Docker y HTTP quedan fuera de esas transacciones, así que Stop espera como mucho a la escritura en curso.
+- Los flujos leen sin bloquear.
+
 ### 2. Se envían por Server-Sent Events
 
 `GET …/executions/{id}/events` responde `text/event-stream`. Cada mensaje lleva:
@@ -42,7 +48,9 @@ El `id` es el cursor. El navegador recuerda el último que recibió y pide solo 
 - `event:`, que es `state`, `event` o `log`.
 - `data:`, el evento en JSON.
 
-Para continuar, el navegador envía `Last-Event-ID` al reconectar solo, o `?after=` al reabrir. Si el cursor ya no existe, el servidor envía `reset` con el estado completo y sigue desde el evento más nuevo.
+Para continuar, el navegador envía `Last-Event-ID` al reconectar solo, o `?after=` al reabrir. Si el cursor ya no existe, el servidor envía `reset` con el estado completo y sigue desde el evento más nuevo. El navegador toma el `id:` de ese `reset` como su nuevo cursor.
+
+`EventSource` reconecta siempre que un flujo termina, también cuando la ejecución ha acabado. La página lo cierra al recibir `PHASE: RELEASED`, pero ese evento puede no llegar: los eventos se purgaron, o la página ya los tenía todos. En ese caso el servidor envía, antes de cerrar, un `reset` con el estado final (`phase: RELEASED`), leído en ese momento. No hace falta otro tipo de mensaje: la página ya cierra el flujo con ese `reset`.
 
 ### 3. `SseEmitter` con un hilo virtual por flujo
 
@@ -114,6 +122,15 @@ Al apagarse el backend, cada flujo termina enseguida. Los navegadores reconectan
 | Un broker (Redis Streams, Kafka, RabbitMQ) | Es un servicio más que instalar, vigilar y respaldar en la máquina del usuario. PostgreSQL ya guarda los datos y ya sabe avisar. |
 | Ordenar por la hora `at` en lugar del `id` | Dos eventos pueden tener la misma hora y el reloj puede retroceder. El `id` es único y siempre crece. |
 
+### Cómo se confirman los eventos en orden
+
+| Alternativa | Por qué no |
+| --- | --- |
+| Un trigger `BEFORE INSERT` que bloquee la fila | PostgreSQL calcula el `id` antes de ejecutar el trigger, así que el bloqueo llegaría tarde. |
+| Confiar en la clave ajena de `execution_events` | El bloqueo que toma al insertar (`FOR KEY SHARE`) es compatible con el de Hibernate (`FOR NO KEY UPDATE`): las dos transacciones avanzan a la vez. |
+| Un bloqueo consultivo (`pg_advisory_xact_lock`) | Añade una segunda familia de bloqueos que ordenar con los de fila, sin ganar nada: quien escribe ya bloquea la ejecución o puede hacerlo. |
+| Releer hacia atrás o esperar un margen antes de enviar | Retrasa todos los eventos y solo reduce la probabilidad de saltarse uno. |
+
 ### Cómo se entera el flujo de que hay algo nuevo
 
 | Alternativa | Por qué no |
@@ -168,8 +185,9 @@ Código:
 Pruebas:
 
 - [ExecutionEventSignalIntegrationTests](../../backend/src/test/java/es/codeurjc/infracture/execution/application/ExecutionEventSignalIntegrationTests.java): aviso tras el commit, aislamiento por ejecución, reconexión.
-- [ExecutionEventStreamTests](../../backend/src/test/java/es/codeurjc/infracture/execution/api/ExecutionEventStreamTests.java): orden, cursor, `reset`, `renew`, latido, cierre al apagar.
-- [ExecutionApiSystemTests](../../backend/src/test/java/es/codeurjc/infracture/execution/api/ExecutionApiSystemTests.java): un flujo abierto recibe un evento nuevo sin sondear.
+- [ExecutionJournalIntegrationTests](../../backend/src/test/java/es/codeurjc/infracture/execution/application/ExecutionJournalIntegrationTests.java): dos transacciones simultáneas confirman sus eventos en orden y Stop espera solo a la escritura en curso.
+- [ExecutionEventStreamTests](../../backend/src/test/java/es/codeurjc/infracture/execution/api/ExecutionEventStreamTests.java): orden, cursor, `reset`, estado final, `renew`, latido, cierre al apagar.
+- [ExecutionApiSystemTests](../../backend/src/test/java/es/codeurjc/infracture/execution/api/ExecutionApiSystemTests.java): un flujo abierto recibe un evento nuevo sin sondear, recibe todos los guardados aunque Stop llegue durante una escritura de logs, y el de una ejecución terminada sin eventos acaba con su estado final.
 
 El funcionamiento completo se explica en la [arquitectura de ejecución](../EXECUTION_ARCHITECTURE.md#113-muestras-eventos-y-sse).
 
