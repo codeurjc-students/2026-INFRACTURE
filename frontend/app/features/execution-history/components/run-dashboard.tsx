@@ -183,11 +183,13 @@ export default function RunDashboard({
   route,
   selected,
   onSelect,
+  logPulse = 0,
 }: {
   run: RunRecord;
   route: { projectId: string; scenarioId: string };
   selected: string | null;
   onSelect: (key: string | null) => void;
+  logPulse?: number;
 }) {
   const live = isLive(run);
   const { length } = run;
@@ -204,7 +206,7 @@ export default function RunDashboard({
     route,
     run.execution.id,
     wanted,
-    live ? length : null,
+    live ? logPulse : null,
   );
 
   const measured = run.samples.size > 0;

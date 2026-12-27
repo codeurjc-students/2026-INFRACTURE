@@ -83,11 +83,12 @@ export async function readEvents(
   category: ExecutionEventCategory,
   after = 0,
   onPage?: (items: ExecutionEventDTO[], nextAfter: number) => void,
+  shouldStop?: () => boolean,
 ) {
   const all: ExecutionEventDTO[] = [];
   let cursor = after;
   let more = true;
-  while (more) {
+  while (more && !shouldStop?.()) {
     const page = await getExecutionEventPage(
       projectId,
       scenarioId,
@@ -96,6 +97,7 @@ export async function readEvents(
       cursor,
       EVENTS_PER_PAGE,
     );
+    if (shouldStop?.()) break;
     cursor = page.nextAfter;
     more = page.hasMore;
     all.push(...page.items);
@@ -104,7 +106,7 @@ export async function readEvents(
   return all;
 }
 
-async function readMetrics(
+export async function readMetrics(
   projectId: string,
   scenarioId: string,
   executionId: number,
@@ -144,6 +146,86 @@ export async function loadRunRecord(
   return toRunRecord(execution, events, metrics);
 }
 
+export function lastSampleIdOf(samples: Map<string, RunSample[]>) {
+  let last = 0;
+  for (const own of samples.values()) {
+    const tail = own.at(-1);
+    if (tail && tail.id > last) last = tail.id;
+  }
+  return last;
+}
+
+export function mergeRunMetrics(run: RunRecord, metrics: RunMetrics): RunRecord {
+  if (metrics.samples.length === 0 && run.components.size > 0) return run;
+  const startedAt = Date.parse(run.execution.createdAt);
+  const samples = new Map<string, RunSample[]>();
+  for (const [key, own] of run.samples) samples.set(key, own);
+  let last = run.length;
+  for (const sample of metrics.samples) {
+    const next: RunSample = {
+      ...sample,
+      t: (Date.parse(sample.at) - startedAt) / 1000,
+    };
+    if (next.t > last) last = next.t;
+    const existing = samples.get(sample.componentKey);
+    if (existing) {
+      if (existing.some((item) => item.id === next.id)) continue;
+      const cloned =
+        existing === run.samples.get(sample.componentKey)
+          ? [...existing, next]
+          : (existing.push(next), existing);
+      samples.set(sample.componentKey, cloned);
+    } else {
+      samples.set(sample.componentKey, [next]);
+    }
+  }
+  return {
+    ...run,
+    length:
+      run.execution.phase === "RELEASED"
+        ? Math.max(1, run.execution.durationSeconds ?? last)
+        : Math.max(1, run.execution.durationSeconds ?? 0, last),
+    components: new Map(
+      metrics.components.map((component) => [component.key, component]),
+    ),
+    samples,
+  };
+}
+
+// Appends one non-log event received over SSE, deduplicating by cursor id.
+export function appendRunEvent(
+  run: RunRecord,
+  event: ExecutionEventDTO,
+): RunRecord {
+  if (event.kind === "LOG") return run;
+  if (run.events.some((existing) => existing.id === event.id)) return run;
+  const startedAt = Date.parse(run.execution.createdAt);
+  const timed: RunEvent = {
+    ...event,
+    t: (Date.parse(event.at) - startedAt) / 1000,
+  };
+  return {
+    ...run,
+    length:
+      run.execution.phase === "RELEASED"
+        ? Math.max(run.length, run.execution.durationSeconds ?? timed.t)
+        : Math.max(run.length, run.execution.durationSeconds ?? 0, timed.t),
+    events: [...run.events, timed],
+  };
+}
+
+// Updates the execution snapshot after a lifecycle or state event arrives over SSE.
+export function mergeRunExecution(
+  run: RunRecord,
+  execution: ExecutionDTO,
+): RunRecord {
+  return {
+    ...run,
+    execution,
+    length: Math.max(run.length, execution.durationSeconds ?? run.length),
+  };
+}
+
 // The same run a while later: only what is new is read. The execution goes first, so the last reading of
 // a finished run misses nothing.
 export async function readOn(
@@ -152,11 +234,7 @@ export async function readOn(
 ) {
   const { projectId, scenarioId } = route;
   const { id } = run.execution;
-  let lastSampleId = 0;
-  for (const own of run.samples.values()) {
-    const tail = own.at(-1);
-    if (tail && tail.id > lastSampleId) lastSampleId = tail.id;
-  }
+  const lastSampleId = lastSampleIdOf(run.samples);
   const execution = await getExecutionDetail(projectId, scenarioId, id);
   const [events, metrics] = await Promise.all([
     readEvents(route, id, "EVENTS", run.events.at(-1)?.id),
@@ -175,36 +253,17 @@ export async function readOn(
       samples: [...known, ...metrics.samples],
     });
   }
-  const samples = new Map<string, RunSample[]>();
-  for (const [key, own] of run.samples) samples.set(key, own);
-  for (const sample of metrics.samples) {
-    const next = timed(sample);
-    const existing = samples.get(sample.componentKey);
-    if (existing) {
-      const cloned =
-        existing === run.samples.get(sample.componentKey)
-          ? [...existing, next]
-          : (existing.push(next), existing);
-      samples.set(sample.componentKey, cloned);
-    } else {
-      samples.set(sample.componentKey, [next]);
-    }
-  }
-  const timedEvents =
-    events.length > 0 ? [...run.events, ...events.map(timed)] : run.events;
-  let last = Math.max(1, timedEvents.at(-1)?.t ?? 0);
-  for (const own of samples.values()) {
-    const tail = own.at(-1);
-    if (tail && tail.t > last) last = tail.t;
-  }
+  const merged = mergeRunMetrics(mergeRunExecution(run, execution), metrics);
+  const knownIds = new Set(merged.events.map((item) => item.id));
+  const fresh = events
+    .filter((item) => !knownIds.has(item.id))
+    .map(timed);
+  const timedEvents = fresh.length > 0 ? [...merged.events, ...fresh] : merged.events;
+  const lastEvent = timedEvents.at(-1)?.t ?? 0;
   return {
-    execution,
-    length: Math.max(1, execution.durationSeconds ?? last),
+    ...merged,
+    length: Math.max(1, execution.durationSeconds ?? Math.max(merged.length, lastEvent)),
     events: timedEvents,
-    components: new Map(
-      metrics.components.map((component) => [component.key, component]),
-    ),
-    samples,
     incomplete: false,
   };
 }

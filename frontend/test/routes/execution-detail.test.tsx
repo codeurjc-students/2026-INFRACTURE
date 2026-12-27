@@ -21,6 +21,7 @@ import LiveRunRoute, { clientLoader as liveLoader } from "~/routes/live-run";
 import ScenarioRunsRoute, {
   clientLoader as runsLoader,
 } from "~/routes/scenario-runs";
+import { FakeEventSource } from "../event-source-mock";
 import { HttpError } from "~/shared/api/api-fetch";
 
 const {
@@ -843,9 +844,9 @@ describe("LiveRunRoute", () => {
     getExecutionMetrics.mockResolvedValue(metricsPage(everyFive(10, 30)));
   });
 
-  const step = () => act(() => vi.advanceTimersByTimeAsync(2_000));
+  const stepMetrics = () => act(() => vi.advanceTimersByTimeAsync(5_000));
 
-  it("follows the run by itself, and leaves it in Runs once it is stopped", async () => {
+  it("follows the run via SSE and 5 s metrics, and leaves it in Runs once it is stopped", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       renderDetail(LIVE);
@@ -853,16 +854,19 @@ describe("LiveRunRoute", () => {
       expect(clock).toHaveTextContent("0:30");
       expect(screen.getByRole("link", { name: "Live" })).toHaveAttribute("aria-current", "page");
       expect(screen.queryByRole("button", { name: "Play" })).not.toBeInTheDocument();
+      await waitFor(() =>
+        expect(FakeEventSource.latest()?.url).toBe(
+          "/api/v1/projects/1/scenarios/2/executions/42/events?after=4",
+        ),
+      );
 
-      // A read that fails leaves what was there.
-      getExecutionDetail.mockRejectedValueOnce(new Error("offline"));
-      await step();
+      // A failed metrics read leaves what was there.
+      getExecutionMetrics.mockRejectedValueOnce(new Error("offline"));
+      await stepMetrics();
       expect(clock).toHaveTextContent("0:30");
 
-      getExecutionDetail.mockResolvedValue({ ...running, durationSeconds: 40 });
-      getExecutionEventPage.mockResolvedValue(eventPage([]));
       getExecutionMetrics.mockResolvedValue(metricsPage([35, 40]));
-      await step();
+      await stepMetrics();
       expect(clock).toHaveTextContent("0:40");
       expect(getExecutionMetrics).toHaveBeenLastCalledWith("1", "2", 42, 31);
       expect(board()).toHaveTextContent("Load to orders-api: 10/s requests");
@@ -893,7 +897,12 @@ describe("LiveRunRoute", () => {
       getCurrentExecution.mockResolvedValue(ended);
       getExecutionEventPage.mockResolvedValue(eventPage(FAILURE));
       getExecutionMetrics.mockResolvedValue(metricsPage(everyFive(10, 90)));
-      await step();
+      act(() => {
+        FakeEventSource.latest().emit(
+          "event",
+          event(99, 90, { type: "PHASE", phase: "RELEASED" }),
+        );
+      });
       expect(await screen.findByRole("button", { name: "Play" })).toBeVisible();
       expect(screen.queryByRole("link", { name: "Live" })).not.toBeInTheDocument();
     } finally {
