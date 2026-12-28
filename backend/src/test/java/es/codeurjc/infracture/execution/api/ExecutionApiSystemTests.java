@@ -880,7 +880,8 @@ class ExecutionApiSystemTests {
         // does not bump tokenVersion, so reactivation never revives any pre-deactivation token.
         int versionBefore = users.findById(aliceId).orElseThrow().getTokenVersion();
         assertThatThrownBy(
-                () -> userService.changeEmail(aliceId, "raced@example.com", "A secure integration password 2026!"))
+                () -> userService.changePassword(aliceId, "A secure integration password 2026!",
+                        "Another raced password 2027!"))
                 .isInstanceOf(InsufficientAuthenticationException.class);
         assertThat(users.findById(aliceId).orElseThrow().getTokenVersion()).isEqualTo(versionBefore);
 

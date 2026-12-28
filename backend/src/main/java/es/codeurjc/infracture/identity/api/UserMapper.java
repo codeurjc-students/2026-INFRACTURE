@@ -7,6 +7,7 @@ import org.mapstruct.Named;
 
 import es.codeurjc.infracture.identity.application.AccountExecutionState;
 import es.codeurjc.infracture.identity.application.AvatarService;
+import es.codeurjc.infracture.identity.application.EmailChangeService.EmailChangeStatus;
 import es.codeurjc.infracture.identity.application.EmailVerificationService.EmailVerificationStatus;
 import es.codeurjc.infracture.identity.application.PendingAccountDeletion;
 import es.codeurjc.infracture.identity.domain.User;
@@ -18,6 +19,8 @@ public interface UserMapper {
     UserDTO toDTO(User user);
 
     EmailVerificationStatusDTO toEmailVerificationStatusDTO(EmailVerificationStatus status);
+
+    EmailChangeStatusDTO toEmailChangeStatusDTO(EmailChangeStatus status);
 
     default AdminUserDTO toAdminDTO(User user, AccountExecutionState activeExecution) {
         String avatarUrl = avatarPath("/api/v1/admin/users/" + user.getId() + "/avatar", user.getAvatarKey());

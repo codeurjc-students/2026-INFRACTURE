@@ -269,9 +269,31 @@
           "response": []
         },
         {
-          "name": "Change Own Email",
+          "name": "Get Email Change Status",
           "request": {
-            "method": "PUT",
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/email-change",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me",
+                "email-change"
+              ]
+            },
+            "description": "Authenticated. Returns 200 OK with the pending target email (if any) and resend/lockout countdowns."
+          },
+          "response": []
+        },
+        {
+          "name": "Request Email Change",
+          "request": {
+            "method": "POST",
             "header": [
               {
                 "key": "X-XSRF-TOKEN",
@@ -283,7 +305,7 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/users/me/email",
+              "raw": "{{baseUrl}}/api/v1/users/me/email-change",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -292,10 +314,10 @@
                 "v1",
                 "users",
                 "me",
-                "email"
+                "email-change"
               ]
             },
-            "description": "Authenticated. Returns 200 OK, increments tokenVersion and reissues cookies.",
+            "description": "Authenticated. Verifies the current password and queues a 6-digit confirmation code to the new email address.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"{{newEmail}}\",\n  \"currentPassword\": \"{{userPassword}}\"\n}",
@@ -305,6 +327,102 @@
                 }
               }
             }
+          },
+          "response": []
+        },
+        {
+          "name": "Resend Email Change Code",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/email-change/code",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me",
+                "email-change",
+                "code"
+              ]
+            },
+            "description": "Authenticated. Resends a new 6-digit code to the current pending email address."
+          },
+          "response": []
+        },
+        {
+          "name": "Confirm Email Change",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/email-change/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me",
+                "email-change",
+                "confirm"
+              ]
+            },
+            "description": "Authenticated. Confirms the 6-digit code, updates and verifies the email, rotates sessions and warns the previous address.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"123456\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Cancel Email Change",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/email-change",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me",
+                "email-change"
+              ]
+            },
+            "description": "Authenticated. Idempotently cancels any pending email change (204 No Content)."
           },
           "response": []
         },

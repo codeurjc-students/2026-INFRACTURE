@@ -1,0 +1,316 @@
+.email-dialog-stage {
+  position: relative;
+  overflow: clip;
+  background-color: var(--ground);
+  border-block-end: 1px solid var(--border);
+  padding-block: 1.5rem 1.375rem;
+  padding-inline: 1.5rem;
+  container-type: inline-size;
+}
+
+/* Subtle dot-grid echoing Infracture's canvas and thermal valley, fading toward the center. */
+.email-dialog-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(
+    color-mix(in oklch, var(--ink) 14%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 14px 14px;
+  mask-image: radial-gradient(
+    ellipse 90% 90% at 88% 12%,
+    oklch(0 0 none / 0.9) 0%,
+    oklch(0 0 none / 0.35) 55%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+.email-dialog-header {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding-inline-end: 2.25rem;
+}
+
+.email-dialog-title {
+  font-family: var(--font-display);
+  font-variation-settings: "SHRP" 100, "CRSV" 1;
+  font-size: clamp(1.375rem, 1.2rem + 0.5vw, 1.625rem);
+  line-height: 1.1;
+  font-weight: 680;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  margin: 0;
+}
+
+.email-dialog-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 12.5px;
+  line-height: 16px;
+  color: var(--ink-muted);
+}
+
+.email-dialog-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.email-dialog-step[data-current="true"] {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.email-dialog-step-dot {
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+  background: transparent;
+  border: 1.5px solid var(--connection);
+  flex-shrink: 0;
+}
+
+.email-dialog-step[data-current="true"] .email-dialog-step-dot {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.email-dialog-step-rail {
+  inline-size: 18px;
+  block-size: 1.5px;
+  background: var(--connection);
+  opacity: 0.65;
+  flex-shrink: 0;
+}
+
+/* Live address-routing schematic */
+.email-route {
+  position: relative;
+  margin-block-start: 1.25rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr);
+  align-items: center;
+}
+
+.email-socket {
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding-block: 0.625rem;
+  padding-inline: 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.email-socket[data-role="target"][data-state="idle"] {
+  border-style: dashed;
+  border-color: color-mix(in oklch, var(--ink) 20%, transparent);
+  background: color-mix(in oklch, var(--surface) 45%, transparent);
+}
+
+.email-socket[data-role="target"][data-state="ready"] {
+  border-style: solid;
+  border-color: color-mix(in oklch, var(--recovering-text) 55%, var(--border));
+  background: color-mix(
+    in oklch,
+    var(--recovering-text) 6%,
+    var(--surface)
+  );
+}
+
+.email-socket[data-role="target"][data-state="same"] {
+  border-style: dashed;
+  border-color: color-mix(in oklch, var(--degraded-text) 50%, var(--border));
+  background: color-mix(in oklch, var(--degraded-text) 5%, var(--surface));
+}
+
+.email-socket[data-role="target"][data-state="error"] {
+  border-style: solid;
+  border-color: color-mix(in oklch, var(--failed-text) 55%, var(--border));
+  background: color-mix(in oklch, var(--failed-text) 7%, var(--surface));
+}
+
+.email-socket-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-muted);
+}
+
+.email-socket[data-role="target"][data-state="ready"] .email-socket-meta {
+  color: var(--recovering-text);
+}
+
+.email-socket[data-role="target"][data-state="same"] .email-socket-meta {
+  color: var(--degraded-text);
+}
+
+.email-socket[data-role="target"][data-state="error"] .email-socket-meta {
+  color: var(--failed-text);
+}
+
+.email-socket-indicator {
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--connection);
+}
+
+.email-socket-indicator[data-tone="healthy"] {
+  background: var(--healthy-text);
+}
+
+.email-socket-indicator[data-tone="degraded"] {
+  background: var(--degraded-text);
+}
+
+.email-socket-indicator[data-tone="recovering"] {
+  background: var(--recovering-text);
+}
+
+.email-socket-indicator[data-tone="failed"] {
+  background: var(--failed-text);
+}
+
+.email-socket-value {
+  font-family: var(--font-mono);
+  font-feature-settings: "zero";
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.email-socket[data-role="target"][data-state="idle"] .email-socket-value {
+  color: var(--ink-muted);
+  opacity: 0.7;
+}
+
+.email-wire {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--connection);
+}
+
+.email-wire-vertical {
+  display: none;
+}
+
+.email-wire[data-state="ready"] {
+  color: var(--recovering-text);
+}
+
+.email-wire[data-state="same"] {
+  color: var(--degraded-text);
+}
+
+.email-wire[data-state="error"] {
+  color: var(--failed-text);
+}
+
+.email-wire-pulse {
+  opacity: 0;
+}
+
+.email-wire[data-state="ready"] .email-wire-pulse {
+  opacity: 1;
+}
+
+.email-dialog-body {
+  padding-block: 1.5rem;
+  padding-inline: 1.5rem;
+}
+
+.email-dialog-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-block-start: 0.5rem;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--border);
+}
+
+.email-dialog-note {
+  font-size: 12.5px;
+  line-height: 17px;
+  color: var(--ink-muted);
+  margin: 0;
+  flex: 1 1 13rem;
+}
+
+.email-dialog-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-inline-start: auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .email-socket {
+    transition-property: border-color, background-color;
+    transition-duration: 200ms;
+    transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  .email-socket-meta,
+  .email-socket-indicator,
+  .email-wire {
+    transition-property: color, background-color, opacity;
+    transition-duration: 200ms;
+    transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  .email-wire[data-state="ready"] .email-wire-pulse {
+    animation: email-wire-flow 1.4s linear infinite;
+  }
+
+  .email-dialog-submit {
+    transition-property: transform, opacity, background-color;
+    transition-duration: 160ms;
+    transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  .email-dialog-submit:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+}
+
+@keyframes email-wire-flow {
+  from {
+    stroke-dashoffset: 18;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@container (max-width: 390px) {
+  .email-route {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 26px auto;
+  }
+
+  .email-wire-horizontal {
+    display: none;
+  }
+
+  .email-wire-vertical {
+    display: block;
+  }
+}

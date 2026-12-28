@@ -10,6 +10,7 @@ import es.codeurjc.infracture.identity.domain.UserRole;
 import es.codeurjc.infracture.identity.persistence.UserRepository;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -47,12 +48,12 @@ class RepositoryUserDetailsServiceTests {
     @Test
     void loadsTheSessionByIdEvenAfterTheEmailChanged() {
         User user = storedAccount();
-        user.setEmail("new@example.com");
+        user.confirmEmailChange("new@example.com", Instant.parse("2026-12-28T15:00:00Z"));
 
-        AuthenticatedUser session = service.loadSession(claims("7", 0));
+        AuthenticatedUser session = service.loadSession(claims("7", 1));
 
         assertThat(session.getId()).isEqualTo(7L);
-        assertThat(session.getTokenVersion()).isZero();
+        assertThat(session.getTokenVersion()).isEqualTo(1);
         assertThat(session.getUsername()).isEqualTo("new@example.com");
     }
 

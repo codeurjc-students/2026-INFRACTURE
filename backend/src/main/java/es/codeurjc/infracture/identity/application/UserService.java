@@ -138,27 +138,6 @@ public class UserService {
         return saveValid(user);
     }
 
-    // The password is checked first, so a stolen session cannot find out which emails exist.
-    @Transactional
-    public User changeEmail(Long userId, String email, String currentPassword) {
-        User user = requireActiveLockedUser(userId);
-        requireCurrentPassword(user, currentPassword);
-        String newEmail = email == null ? null : email.trim();
-        boolean addressChanged = newEmail == null || !user.getEmail().equalsIgnoreCase(newEmail);
-        if (!user.getEmail().equals(newEmail)) {
-            user.setEmail(newEmail);
-            user.revokeSessions();
-        }
-        if (addressChanged) {
-            user.clearEmailVerification();
-        }
-        User saved = saveValid(user);
-        if (addressChanged) {
-            verificationCodeService.cancelAllPending(saved.getId());
-        }
-        return saved;
-    }
-
     @Transactional
     public User changePassword(Long userId, String currentPassword, String newPassword) {
         User user = requireActiveLockedUser(userId);
@@ -236,8 +215,15 @@ public class UserService {
                 .orElseThrow(() -> new NotFoundException("User not found"));
     }
 
+    void validateEmail(String email) {
+        Set<ConstraintViolation<User>> violations = validator.validateValue(User.class, "email", email);
+        if (!violations.isEmpty()) {
+            throw new ConstraintViolationException(violations);
+        }
+    }
+
     // Any exception rolls the transaction back, so a rejected change is never stored.
-    private User saveValid(User user) {
+    User saveValid(User user) {
         Set<ConstraintViolation<User>> violations = validator.validate(user);
         if (!violations.isEmpty()) {
             throw new ConstraintViolationException(violations);
@@ -257,7 +243,7 @@ public class UserService {
     }
 
     // Not an authentication error: the session is fine, and the client would try to renew it on a 401.
-    private void requireCurrentPassword(User user, String currentPassword) {
+    void requireCurrentPassword(User user, String currentPassword) {
         if (currentPassword == null || !passwordEncoder.matches(
                 Normalizer.normalize(currentPassword, Normalizer.Form.NFC), user.getEncodedPassword())) {
             throw new InvalidDataException("Current password is incorrect");

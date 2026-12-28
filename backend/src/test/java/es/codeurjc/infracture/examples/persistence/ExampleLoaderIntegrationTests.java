@@ -10,8 +10,11 @@ import es.codeurjc.infracture.examples.application.ExampleMode;
 import es.codeurjc.infracture.identity.TestImages;
 import es.codeurjc.infracture.identity.application.AccountDeletionService;
 import es.codeurjc.infracture.identity.application.AvatarService;
+import es.codeurjc.infracture.identity.application.EmailChangeService;
 import es.codeurjc.infracture.identity.application.UserService;
+import es.codeurjc.infracture.identity.application.VerificationCodeService;
 import es.codeurjc.infracture.identity.domain.User;
+import es.codeurjc.infracture.identity.domain.VerificationCodePurpose;
 import es.codeurjc.infracture.project.application.DeletionService;
 import es.codeurjc.infracture.project.application.ProjectCoverService;
 import es.codeurjc.infracture.project.application.ProjectImporter;
@@ -35,6 +38,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
@@ -42,7 +46,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 // Calls the loader as each startup does, against real PostgreSQL and image storage.
 @SpringBootTest
-@TestPropertySource("classpath:admin-test.properties")
+@TestPropertySource(locations = "classpath:admin-test.properties", properties = "infracture.verification.resend-cooldown=0s")
 @Testcontainers
 class ExampleLoaderIntegrationTests {
 
@@ -80,6 +84,12 @@ class ExampleLoaderIntegrationTests {
 
     @Autowired
     private UserService userService;
+
+    @Autowired
+    private EmailChangeService emailChangeService;
+
+    @Autowired
+    private VerificationCodeService verificationCodeService;
 
     @Autowired
     private AvatarService avatarService;
@@ -166,7 +176,7 @@ class ExampleLoaderIntegrationTests {
         User marta = userService.getUserByEmail("marta@example.com");
         userService.changePassword(marta.getId(), PASSWORD, "Another owner password 2026!");
         userService.updateProfile(marta.getId(), "Marta Renamed", "marta_two", null);
-        userService.changeEmail(marta.getId(), "marta.two@example.com", "Another owner password 2026!");
+        changeEmail(marta.getId(), "marta.two@example.com", "Another owner password 2026!");
         avatarService.replace(marta.getId(), TestImages.png(200, 200));
         Long crud = projectId("CRUD API");
         projectService.updateProject("marta.two@example.com", crud, "My own name", null);
@@ -211,7 +221,7 @@ class ExampleLoaderIntegrationTests {
         startWithExamples();
         Long example = userService.getUserByEmail("marta@example.com").getId();
         userService.updateProfile(example, "Marta Renamed", "marta_two", null);
-        userService.changeEmail(example, "marta.two@example.com", PASSWORD);
+        changeEmail(example, "marta.two@example.com", PASSWORD);
         Long real = userService.registerUser("marta", "Real Marta", "marta@example.com", "A real user password 2026!")
                 .getId();
 
@@ -321,6 +331,16 @@ class ExampleLoaderIntegrationTests {
 
     private Long projectId(String name) {
         return jdbc.queryForObject("SELECT id FROM projects WHERE name = ?", Long.class, name);
+    }
+
+    private void changeEmail(Long userId, String newEmail, String password) {
+        emailChangeService.requestChange(userId, newEmail, password);
+        String code = new TransactionTemplate(transactionManager).execute(status -> {
+            User locked = userService.requireActiveLockedUser(userId);
+            return verificationCodeService.issueCode(
+                    locked.getId(), VerificationCodePurpose.EMAIL_CHANGE, newEmail);
+        });
+        emailChangeService.confirmChange(userId, code);
     }
 
     private int count(String from) {
