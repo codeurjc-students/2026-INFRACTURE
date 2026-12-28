@@ -56,6 +56,34 @@ type SettingsNavigationState = {
   emailChangeCancelled?: boolean;
 } | null;
 
+type EmailSectionMode =
+  | "closed"
+  | "verify"
+  | "changed"
+  | "change-cancelled"
+  | "verified"
+  | "cancelled";
+
+function initialEmailMode(navState: SettingsNavigationState): EmailSectionMode {
+  if (navState?.emailChanged) {
+    return "changed";
+  }
+  if (navState?.emailChangeCancelled) {
+    return "change-cancelled";
+  }
+  return "closed";
+}
+
+function emailStatusLabel(mode: EmailSectionMode): string {
+  if (mode === "verified") {
+    return "Email verified";
+  }
+  if (mode === "change-cancelled") {
+    return "Email change cancelled";
+  }
+  return "Email changed";
+}
+
 function CurrentPassword({
   id,
   autoFocus,
@@ -89,20 +117,9 @@ function EmailSettingsSection({
   const navigate = useNavigate();
 
   const navState = location.state as SettingsNavigationState;
-  const initialMode = navState?.emailChanged
-    ? "changed"
-    : navState?.emailChangeCancelled
-      ? "change-cancelled"
-      : "closed";
-
-  const [mode, setMode] = useState<
-    | "closed"
-    | "verify"
-    | "changed"
-    | "change-cancelled"
-    | "verified"
-    | "cancelled"
-  >(initialMode);
+  const [mode, setMode] = useState<EmailSectionMode>(() =>
+    initialEmailMode(navState),
+  );
   const [verificationStatus, setVerificationStatus] =
     useState<EmailVerificationStatusDTO | null>(null);
   const [loadingStatus, setLoadingStatus] = useState(false);
@@ -221,11 +238,7 @@ function EmailSettingsSection({
                 aria-hidden="true"
                 className="size-4 text-healthy-text"
               />
-              {mode === "verified"
-                ? "Email verified"
-                : mode === "change-cancelled"
-                  ? "Email change cancelled"
-                  : "Email changed"}
+              {emailStatusLabel(mode)}
             </p>
           )}
         </div>

@@ -16,7 +16,17 @@ import { FormResult } from "./account-form";
 import PasswordInput from "./password-input";
 import "./change-email-dialog.css";
 
-const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+function hasPlausibleEmailShape(value: string): boolean {
+  if (/\s/.test(value)) {
+    return false;
+  }
+  const at = value.indexOf("@");
+  if (at <= 0 || at !== value.lastIndexOf("@")) {
+    return false;
+  }
+  const dot = value.indexOf(".", at + 2);
+  return dot > at + 1 && dot < value.length - 1;
+}
 
 type RouteState = "idle" | "ready" | "same" | "error";
 
@@ -35,7 +45,7 @@ function deriveRouteState(
   if (trimmed.toLowerCase() === currentEmail.toLowerCase()) {
     return "same";
   }
-  return EMAIL_SHAPE.test(trimmed) ? "ready" : "idle";
+  return hasPlausibleEmailShape(trimmed) ? "ready" : "idle";
 }
 
 function targetLabel(state: RouteState): string {
@@ -147,12 +157,12 @@ export default function ChangeEmailDialog({
             <div className="email-dialog-steps" aria-hidden="true">
               <span className="email-dialog-step" data-current="true">
                 <span className="email-dialog-step-dot" />
-                New address
+                <span>New address</span>
               </span>
               <span className="email-dialog-step-rail" />
               <span className="email-dialog-step" data-current="false">
                 <span className="email-dialog-step-dot" />
-                6-digit code
+                <span>6-digit code</span>
               </span>
             </div>
           </div>
@@ -164,7 +174,7 @@ export default function ChangeEmailDialog({
                   className="email-socket-indicator"
                   data-tone={user.emailVerified ? "healthy" : "degraded"}
                 />
-                Current
+                <span>Current</span>
               </span>
               <span className="email-socket-value" title={user.email}>
                 {user.email}
@@ -257,7 +267,7 @@ export default function ChangeEmailDialog({
                   className="email-socket-indicator"
                   data-tone={targetIndicatorTone(routeState)}
                 />
-                {targetLabel(routeState)}
+                <span>{targetLabel(routeState)}</span>
               </span>
               <span
                 className="email-socket-value"

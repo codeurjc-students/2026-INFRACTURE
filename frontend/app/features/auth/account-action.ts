@@ -34,7 +34,7 @@ function saveAccount(form: FormData) {
 
 // Messages the server writes for the user: invalid data, a taken name or email, an image too large,
 // verification rate limits and the image storage being down.
-const USER_ERRORS = [400, 409, 413, 429, 503];
+const USER_ERRORS = new Set([400, 409, 413, 429, 503]);
 
 // Action of the profile and settings pages. Both revalidate after it, so they and the header show the
 // stored account.
@@ -65,7 +65,7 @@ export async function accountAction({
     }
     return {
       error:
-        error instanceof HttpError && USER_ERRORS.includes(error.status)
+        error instanceof HttpError && USER_ERRORS.has(error.status)
           ? error.message
           : "Something went wrong. Try again in a moment.",
     };

@@ -27,7 +27,7 @@ export async function clientLoader() {
 
 export default function ConfirmEmailChangeRoute({
   loaderData,
-}: Pick<Route.ComponentProps, "loaderData">) {
+}: Readonly<Pick<Route.ComponentProps, "loaderData">>) {
   const { status } = loaderData;
   const pendingEmail = status.pendingEmail!;
   const navigate = useNavigate();

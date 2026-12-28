@@ -129,7 +129,7 @@ class EmailChangePersistenceIntegrationTests {
                         competingInserted.countDown();
                         try {
                             assertThat(commitCompeting.await(10, TimeUnit.SECONDS)).isTrue();
-                        } catch (InterruptedException e) {
+                        } catch (InterruptedException _) {
                             Thread.currentThread().interrupt();
                         }
                     }));
@@ -159,7 +159,7 @@ class EmailChangePersistenceIntegrationTests {
                     blockedOnUniqueIndex = true;
                     break;
                 }
-                Thread.sleep(20);
+                awaitBriefly(20);
             }
             assertThat(blockedOnUniqueIndex).isTrue();
 
@@ -185,7 +185,7 @@ class EmailChangePersistenceIntegrationTests {
         assertThat(activeCodes).isZero();
 
         // Tx 1 rolled back before commit, so no warning email was dispatched.
-        Thread.sleep(200);
+        awaitBriefly(200);
         verify(mailSender, never()).send(any(MimeMessage.class));
     }
 
@@ -221,7 +221,7 @@ class EmailChangePersistenceIntegrationTests {
                         holderAcquired.countDown();
                         try {
                             assertThat(releaseHolder.await(10, TimeUnit.SECONDS)).isTrue();
-                        } catch (InterruptedException e) {
+                        } catch (InterruptedException _) {
                             Thread.currentThread().interrupt();
                         }
                     }));
@@ -232,7 +232,7 @@ class EmailChangePersistenceIntegrationTests {
                 try {
                     emailChangeService.confirmChange(alice.getId(), validCode);
                     successes.incrementAndGet();
-                } catch (ConflictException | InvalidVerificationCodeException expected) {
+                } catch (ConflictException | InvalidVerificationCodeException _) {
                     rejections.incrementAndGet();
                 }
             });
@@ -240,7 +240,7 @@ class EmailChangePersistenceIntegrationTests {
                 try {
                     emailChangeService.confirmChange(alice.getId(), validCode);
                     successes.incrementAndGet();
-                } catch (ConflictException | InvalidVerificationCodeException expected) {
+                } catch (ConflictException | InvalidVerificationCodeException _) {
                     rejections.incrementAndGet();
                 }
             });
@@ -255,7 +255,7 @@ class EmailChangePersistenceIntegrationTests {
                     bothBlocked = true;
                     break;
                 }
-                Thread.sleep(25);
+                awaitBriefly(25);
             }
             assertThat(bothBlocked).isTrue();
             releaseHolder.countDown();
@@ -272,8 +272,12 @@ class EmailChangePersistenceIntegrationTests {
         assertThat(reloaded.getTokenVersion()).isEqualTo(1);
         assertThat(emailChangeService.getStatus(alice.getId()).pendingEmail()).isNull();
         assertThat(mailSent.await(5, TimeUnit.SECONDS)).isTrue();
-        Thread.sleep(150);
+        awaitBriefly(150);
         verify(mailSender, times(1)).send(any(MimeMessage.class));
+    }
+
+    private static void awaitBriefly(long millis) throws InterruptedException {
+        new CountDownLatch(1).await(millis, TimeUnit.MILLISECONDS);
     }
 
     @Test

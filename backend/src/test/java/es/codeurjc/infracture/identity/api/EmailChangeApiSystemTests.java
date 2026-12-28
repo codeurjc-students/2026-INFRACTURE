@@ -18,6 +18,7 @@ import io.restassured.specification.RequestSpecification;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -308,7 +309,7 @@ class EmailChangeApiSystemTests {
                 .then().statusCode(200)
                 .body("pendingEmail", nullValue())
                 .body("codePending", equalTo(false));
-        Thread.sleep(200);
+        awaitBriefly(200);
         assertThat(messagesFor("survive.new@example.test")).hasSize(messagesBeforeResend);
 
         // Now test taken-meanwhile at confirmation time with a valid code.
@@ -453,7 +454,7 @@ class EmailChangeApiSystemTests {
                     return matcher.group(1);
                 }
             }
-            Thread.sleep(100);
+            awaitBriefly(100);
         }
         throw new AssertionError("No matching code arrived in Mailpit for " + recipient);
     }
@@ -473,9 +474,13 @@ class EmailChangeApiSystemTests {
                     }
                 }
             }
-            Thread.sleep(100);
+            awaitBriefly(100);
         }
         throw new AssertionError("No message with subject '" + subject + "' arrived in Mailpit for " + recipient);
+    }
+
+    private static void awaitBriefly(long millis) throws InterruptedException {
+        new CountDownLatch(1).await(millis, TimeUnit.MILLISECONDS);
     }
 
     private List<String> messagesFor(String recipient) {

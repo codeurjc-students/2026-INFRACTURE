@@ -69,7 +69,7 @@ public class EmailChangeService {
         User user = userService.requireActiveLockedUser(userId);
         userService.requireCurrentPassword(user, currentPassword);
 
-        String trimmed = email == null ? null : email.trim();
+        String trimmed = email == null ? "" : email.trim();
         userService.validateEmail(trimmed);
 
         if (user.getEmail().equalsIgnoreCase(trimmed)) {
