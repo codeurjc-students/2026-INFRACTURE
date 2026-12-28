@@ -100,8 +100,10 @@ class AccountMailServiceTests {
         assertThat(mail.htmlBody())
                 .contains("<!DOCTYPE html>")
                 .contains("Email verification")
-                .contains("048291")
-                .contains("10 minutes")
+                .contains("Hi Alice (@alice_42),")
+                .contains("font-size:42px")
+                .contains("<strong>048291</strong>")
+                .contains("expires in 10 minutes")
                 .doesNotContain("encoded-hash-secret");
         assertThat(mail.toString())
                 .isEqualTo("OutgoingMail[kind=email_verification, userId=7]")
