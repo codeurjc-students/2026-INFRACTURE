@@ -25,6 +25,7 @@ import es.codeurjc.infracture.project.domain.Project;
 import es.codeurjc.infracture.project.domain.Scenario;
 import es.codeurjc.infracture.project.domain.Workload;
 import es.codeurjc.infracture.security.MutableClock;
+import es.codeurjc.infracture.shared.DeletionWorkEvent;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
@@ -38,6 +39,7 @@ import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 
@@ -69,9 +71,12 @@ class ExecutionReconcilerTests {
             new ExecutionJournal(events.repository, repository, new LogRedactor(new ExecutionCredentials(),
                     "db-password-2026", "admin-password-2026"));
     private final ServiceProbe probe = mock(ServiceProbe.class);
+    private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
     private static final Instant STARTED = Instant.parse("2026-11-13T10:00:00Z");
     private static final Instant DEADLINE = Instant.parse("2026-11-13T10:30:00Z");
     private static final Instant RESTARTED = Instant.parse("2026-11-13T10:05:00Z");
+    private static final Duration ACTIVE = Duration.ofSeconds(2);
+    private static final Duration IDLE = Duration.ofSeconds(60);
     // One reconciler is one backend process; a restart builds a new one later on the same clock.
     private final MutableClock clock = new MutableClock(STARTED);
     private final ExecutionReconciler reconciler = reconciler(Duration.ZERO, clock);
@@ -698,8 +703,56 @@ class ExecutionReconcilerTests {
     }
 
     private ExecutionReconciler reconciler(Duration cleanupPause, Clock clock) {
-        return new ExecutionReconciler(repository, engine, journal, probe, Duration.ofMinutes(30),
-                cleanupPause, clock, mock(PlatformTransactionManager.class));
+        return new ExecutionReconciler(repository, engine, journal, probe, eventPublisher, Duration.ofMinutes(30),
+                cleanupPause, ACTIVE, IDLE, clock, mock(PlatformTransactionManager.class));
+    }
+
+    @Test
+    void returnsActiveAndIdleWaitDurationsUpdatesSamplingGuardAndPublishesDeletionWorkOnRelease() {
+        assertThat(reconciler.isSampling()).isFalse();
+
+        assertThat(reconciler.reconcile()).isEqualTo(ACTIVE);
+        assertThat(reconciler.isSampling()).isTrue();
+
+        assertThat(reconciler.reconcile()).isEqualTo(ACTIVE);
+        assertThat(reconciler.isSampling()).isTrue();
+
+        execution.requestStop();
+        assertThat(reconciler.reconcile()).isEqualTo(IDLE);
+        assertThat(reconciler.isSampling()).isFalse();
+        org.mockito.Mockito.verify(eventPublisher).publishEvent(new DeletionWorkEvent());
+
+        assertThat(reconciler.reconcile()).isEqualTo(IDLE);
+        assertThat(reconciler.isSampling()).isFalse();
+    }
+
+    @Test
+    void restsAtIdleIntervalOnceCleanupRetriesAreExhaustedAndResumesOnRetryStop() {
+        ExecutionReconciler paused = reconciler(Duration.ofSeconds(10), clock);
+        paused.reconcile();
+        execution.requestStop();
+        engine.downFailure = new RuntimeEngineException("volume busy");
+
+        assertThat(paused.reconcile()).isEqualTo(ACTIVE);
+        assertThat(execution.isCleanupRetryNeeded()).isFalse();
+
+        clock.advance(Duration.ofSeconds(5));
+        assertThat(paused.reconcile()).isEqualTo(ACTIVE);
+
+        clock.advance(Duration.ofSeconds(5));
+        assertThat(paused.reconcile()).isEqualTo(ACTIVE);
+        assertThat(execution.isCleanupRetryNeeded()).isFalse();
+
+        clock.advance(Duration.ofSeconds(20));
+        assertThat(paused.reconcile()).isEqualTo(IDLE);
+        assertThat(execution.isCleanupRetryNeeded()).isTrue();
+        assertThat(paused.reconcile()).isEqualTo(IDLE);
+
+        execution.requestStop();
+        engine.downFailure = null;
+        assertThat(paused.reconcile()).isEqualTo(IDLE);
+        assertThat(execution.getPhase()).isEqualTo(Phase.RELEASED);
+        org.mockito.Mockito.verify(eventPublisher).publishEvent(new DeletionWorkEvent());
     }
 
     private static Scenario statelessScenario(Workload load) {

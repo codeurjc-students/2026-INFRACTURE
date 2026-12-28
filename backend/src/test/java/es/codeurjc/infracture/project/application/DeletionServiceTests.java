@@ -23,6 +23,7 @@ import es.codeurjc.infracture.project.domain.Project;
 import es.codeurjc.infracture.project.domain.Scenario;
 import es.codeurjc.infracture.project.persistence.ProjectRepository;
 import es.codeurjc.infracture.project.persistence.ScenarioRepository;
+import es.codeurjc.infracture.shared.DeletionWorkEvent;
 import es.codeurjc.infracture.shared.NotFoundException;
 import es.codeurjc.infracture.shared.storage.ObjectStorage;
 import es.codeurjc.infracture.shared.storage.StorageUnavailableException;
@@ -36,6 +37,7 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -52,9 +54,10 @@ class DeletionServiceTests {
     private final UserService users = mock(UserService.class);
     private final ScenarioExecutionControl executions = mock(ScenarioExecutionControl.class);
     private final ObjectStorage storage = mock(ObjectStorage.class);
+    private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
     private final PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
     private final DeletionService service = new DeletionService(projects, scenarios, projectService, covers, users,
-            executions, storage, Clock.fixed(NOW, ZoneOffset.UTC), transactionManager);
+            executions, storage, eventPublisher, Clock.fixed(NOW, ZoneOffset.UTC), transactionManager);
 
     private final User alice = new User("alice", "hash", "alice@example.com", "Alice", UserRole.USER);
     private final Project project = new Project(alice, "Cache lab", null);
@@ -263,6 +266,32 @@ class DeletionServiceTests {
 
         assertThat(service.getAdminPendingProjects()).isSameAs(pendingProjects);
         assertThat(service.getAdminPendingScenarios(5L)).isSameAs(pendingScenarios);
+    }
+
+    @Test
+    void publishesDeletionWorkOnScenarioAndProjectRequestsAndReportsActionableWork() {
+        when(scenarios.findAllForDeletion(5L)).thenReturn(List.of(first));
+
+        service.requestScenarioDeletion(7L, 5L, 2L);
+        service.requestProjectDeletion(7L, 5L);
+
+        verify(eventPublisher, org.mockito.Mockito.times(2)).publishEvent(new DeletionWorkEvent());
+
+        pending();
+        assertThat(service.completePending()).isFalse();
+
+        pending(first);
+        when(executions.isReserved(1L)).thenReturn(true);
+        when(executions.blockedCleanup(1L)).thenReturn(Optional.empty());
+        assertThat(service.completePending()).isTrue();
+
+        when(executions.blockedCleanup(1L)).thenReturn(Optional.of("volume in use"));
+        assertThat(service.completePending()).isFalse();
+
+        when(executions.isReserved(1L)).thenReturn(false);
+        ReflectionTestUtils.setField(first, "retiredCoverKey", COVER_KEY);
+        doThrow(new StorageUnavailableException(new RuntimeException("down"))).when(storage).delete(COVER_KEY);
+        assertThat(service.completePending()).isTrue();
     }
 
     private void pending(Scenario... found) {

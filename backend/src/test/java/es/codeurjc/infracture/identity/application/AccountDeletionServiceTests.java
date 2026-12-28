@@ -16,6 +16,7 @@ import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.identity.domain.UserRole;
 import es.codeurjc.infracture.identity.persistence.UserRepository;
 import es.codeurjc.infracture.shared.ConflictException;
+import es.codeurjc.infracture.shared.DeletionWorkEvent;
 import es.codeurjc.infracture.shared.InvalidDataException;
 import es.codeurjc.infracture.shared.NotFoundException;
 import es.codeurjc.infracture.shared.storage.ObjectStorage;
@@ -28,6 +29,7 @@ import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -44,8 +46,9 @@ class AccountDeletionServiceTests {
     private final VerificationCodeService verificationCodeService = mock(VerificationCodeService.class);
     private final PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
     private final ObjectStorage storage = mock(ObjectStorage.class);
+    private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
     private final AccountDeletionService service = new AccountDeletionService(
-            users, projects, executions, verificationCodeService, passwordEncoder, storage,
+            users, projects, executions, verificationCodeService, passwordEncoder, storage, eventPublisher,
             Clock.fixed(NOW, ZoneOffset.UTC), mock(PlatformTransactionManager.class));
 
     @Test
@@ -173,18 +176,38 @@ class AccountDeletionServiceTests {
                 .when(storage).delete("avatars/1/a.png");
         doThrow(new QueryTimeoutException("slow")).doNothing().when(users).deleteRow(2L);
 
-        service.completePending();
+        assertThat(service.completePending()).isTrue();
 
         verify(users).recordDeletionError(1L, AccountDeletionService.INCOMPLETE);
         verify(users).recordDeletionError(2L, AccountDeletionService.INCOMPLETE);
         verify(users, never()).deleteRow(1L);
         verify(users).deleteRow(3L);
 
-        service.completePending();
+        assertThat(service.completePending()).isFalse();
 
         verify(users).deleteRow(1L);
         verify(users, times(2)).deleteRow(2L);
         verify(storage, times(2)).delete("avatars/1/a.png");
+    }
+
+    @Test
+    void publishesDeletionWorkOnAccountDeletionAndReturnsFalseWhenIdleOrWaitingOnProjects() {
+        User alice = user(7L, "alice", UserRole.USER, null);
+        when(users.findForDeletion(7L)).thenReturn(Optional.of(alice));
+
+        service.requestAccountDeletion(7L);
+
+        verify(eventPublisher).publishEvent(new DeletionWorkEvent());
+
+        when(users.findAllByDeletionRequestedAtIsNotNullOrderByDeletionRequestedAtAscIdAsc()).thenReturn(List.of());
+        assertThat(service.completePending()).isFalse();
+
+        User waiting = pendingUser(7L, "alice", null, null);
+        when(users.findAllByDeletionRequestedAtIsNotNullOrderByDeletionRequestedAtAscIdAsc())
+                .thenReturn(List.of(waiting));
+        when(projects.pendingDeletionSummaries(List.of(7L)))
+                .thenReturn(Map.of(7L, new OwnerDeletionSummary(1L, "volume in use")));
+        assertThat(service.completePending()).isFalse();
     }
 
     private User user(Long id, String username, UserRole role, String avatarKey) {

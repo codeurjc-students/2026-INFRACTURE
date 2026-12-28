@@ -6,6 +6,7 @@ import es.codeurjc.infracture.project.application.ScenarioExecutionControl;
 import java.time.Clock;
 import java.util.Collection;
 import java.util.Optional;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,11 +16,14 @@ class ExecutionScenarioControl implements ScenarioExecutionControl {
 
     private final ExecutionRepository executions;
     private final ExecutionJournal journal;
+    private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
 
-    ExecutionScenarioControl(ExecutionRepository executions, ExecutionJournal journal, Clock clock) {
+    ExecutionScenarioControl(ExecutionRepository executions, ExecutionJournal journal,
+            ApplicationEventPublisher eventPublisher, Clock clock) {
         this.executions = executions;
         this.journal = journal;
+        this.eventPublisher = eventPublisher;
         this.clock = clock;
     }
 
@@ -37,6 +41,7 @@ class ExecutionScenarioControl implements ScenarioExecutionControl {
                     ExecutionJournal.Mark before = ExecutionJournal.mark(execution);
                     execution.requestStop();
                     journal.recordChanges(before, execution, clock.instant());
+                    eventPublisher.publishEvent(new ExecutionWorkEvent());
                 });
     }
 

@@ -13,6 +13,8 @@ Hay varios actores a la vez. El usuario pulsa Run, Stop o guarda el grafo desde 
 
 ## Decisión
 
+> **Actualización ([ADR 0038](0038-despertar-por-avisos-y-reposo-sin-sondeo.md)):** la cadencia fija de `@Scheduled` cada 2 s se ha sustituido por `ExecutionReconcilerLoop` (`ReviewLoop`), que despierta al instante mediante eventos de Spring en `AFTER_COMMIT`, mantiene la revisión cada 2 s mientras hay un experimento activo que puede avanzar y descansa a 5 min en reposo o con una limpieza agotada esperando acción humana. El patrón de transacciones cortas con `FOR UPDATE` y el apagado en pruebas (`infracture.execution.reconciler.enabled=false`) siguen vigentes.
+
 - **Una sola vuelta programada.** `reconcile()` lleva `@Scheduled(fixedDelayString = "${infracture.execution.reconcile-interval:2s}")`. Con `fixedDelay`, la siguiente vuelta empieza 2 s después de que termine la anterior, así que dos vueltas nunca se solapan y el bucle no necesita bloqueos en memoria.
 - **Cada vuelta tiene tres tiempos.** (1) Una transacción corta bloquea la fila de la ejecución activa (`findForUpdateByReleasedAtIsNull`, `PESSIMISTIC_WRITE`, que en PostgreSQL es `SELECT … FOR UPDATE`), decide el siguiente paso y confirma. (2) Como mucho un paso de Docker, fuera de cualquier transacción. (3) Otra transacción corta vuelve a bloquear la fila por su id y guarda el resultado.
 - **Stop solo apunta la causa.** Bloquea la misma fila, registra la causa y responde enseguida. Si el bucle está en medio de una transacción, Stop espera a que termine, y al revés.

@@ -19,9 +19,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-// Samples the CPU and memory of each node while the experiment runs (#93). It runs beside the reconciler, so
-// neither waits for the other's Docker calls, and Docker is read outside any transaction. Metrics are
-// evidence, not health: a failed read leaves a gap and the experiment goes on.
+// Metrics are evidence, not health: a failed read leaves a gap and the experiment continues.
 @Component
 public class TelemetryCollector {
 
@@ -29,20 +27,31 @@ public class TelemetryCollector {
     private final MetricSampleRepository samples;
     private final RuntimeEngine engine;
     private final CounterScraper scraper;
+    private final ExecutionReconciler reconciler;
     private final Clock clock;
     private final TransactionTemplate transactions;
 
     public TelemetryCollector(ExecutionRepository executions, MetricSampleRepository samples, RuntimeEngine engine,
-            CounterScraper scraper, Clock clock, PlatformTransactionManager transactionManager) {
+            CounterScraper scraper, ExecutionReconciler reconciler, Clock clock,
+            PlatformTransactionManager transactionManager) {
         this.executions = executions;
         this.samples = samples;
         this.engine = engine;
         this.scraper = scraper;
+        this.reconciler = reconciler;
         this.clock = clock;
         this.transactions = new TransactionTemplate(transactionManager);
     }
 
+    // Keeps fixedRate so intervalSeconds does not drift by Docker latency.
     @Scheduled(fixedRateString = "${infracture.execution.metrics-interval:5s}")
+    void collectScheduled() {
+        if (!reconciler.isSampling()) {
+            return;
+        }
+        collect();
+    }
+
     public void collect() {
         Target target = transactions.execute(status -> executions.findByReleasedAtIsNull()
                 .filter(TelemetryCollector::isSampled).map(Target::of).orElse(null));

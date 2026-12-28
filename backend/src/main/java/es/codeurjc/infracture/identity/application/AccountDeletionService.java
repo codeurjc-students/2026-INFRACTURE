@@ -3,6 +3,7 @@ package es.codeurjc.infracture.identity.application;
 import es.codeurjc.infracture.identity.application.AccountProjectControl.OwnerDeletionSummary;
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.identity.persistence.UserRepository;
+import es.codeurjc.infracture.shared.DeletionWorkEvent;
 import es.codeurjc.infracture.shared.InvalidDataException;
 import es.codeurjc.infracture.shared.NotFoundException;
 import es.codeurjc.infracture.shared.storage.ObjectStorage;
@@ -13,7 +14,7 @@ import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -21,10 +22,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-// Deletes accounts in two steps (ADR 0034). The request hides and deactivates the account, marks all of its
-// projects and scenarios for deletion, and stops any active experiment. The scheduled step removes the
-// avatar objects and the user row once no owned projects remain. Everything needed to recover lives in the
-// marked rows, so failures and restarts continue without resuming experiments.
 @Service
 public class AccountDeletionService {
 
@@ -38,19 +35,21 @@ public class AccountDeletionService {
     private final VerificationCodeService verificationCodeService;
     private final PasswordEncoder passwordEncoder;
     private final ObjectStorage storage;
+    private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
     private final TransactionTemplate transactions;
 
     public AccountDeletionService(UserRepository userRepository, AccountProjectControl projectControl,
             AccountExecutionControl executionControl, VerificationCodeService verificationCodeService,
-            PasswordEncoder passwordEncoder, ObjectStorage storage, Clock clock,
-            PlatformTransactionManager transactionManager) {
+            PasswordEncoder passwordEncoder, ObjectStorage storage, ApplicationEventPublisher eventPublisher,
+            Clock clock, PlatformTransactionManager transactionManager) {
         this.userRepository = userRepository;
         this.projectControl = projectControl;
         this.executionControl = executionControl;
         this.verificationCodeService = verificationCodeService;
         this.passwordEncoder = passwordEncoder;
         this.storage = storage;
+        this.eventPublisher = eventPublisher;
         this.clock = clock;
         this.transactions = new TransactionTemplate(transactionManager);
     }
@@ -83,6 +82,7 @@ public class AccountDeletionService {
         verificationCodeService.cancelAllPending(user.getId());
         projectControl.requestDeletionForOwner(user.getId(), now);
         executionControl.stopActiveForAccount(user.getId());
+        eventPublisher.publishEvent(new DeletionWorkEvent());
     }
 
     @Transactional(readOnly = true)
@@ -97,32 +97,38 @@ public class AccountDeletionService {
         return pending.stream().map(user -> toPending(user, summaries, activeExecution)).toList();
     }
 
-    @Scheduled(fixedDelay = 2000)
-    public void completePending() {
+    // Returns true only on transient failures; accounts waiting on projects follow DeletionService.
+    public boolean completePending() {
         List<User> pending = userRepository.findAllByDeletionRequestedAtIsNotNullOrderByDeletionRequestedAtAscIdAsc();
         if (pending.isEmpty()) {
-            return;
+            return false;
         }
         Map<Long, OwnerDeletionSummary> summaries = projectControl.pendingDeletionSummaries(
                 pending.stream().map(User::getId).toList());
+        boolean actionable = false;
         for (User user : pending) {
-            complete(user, summaries.getOrDefault(user.getId(), new OwnerDeletionSummary(0L, null)));
+            if (complete(user, summaries.getOrDefault(user.getId(), new OwnerDeletionSummary(0L, null)))) {
+                actionable = true;
+            }
         }
+        return actionable;
     }
 
-    private void complete(User user, OwnerDeletionSummary summary) {
+    private boolean complete(User user, OwnerDeletionSummary summary) {
         if (summary.remainingProjects() > 0) {
-            return;
+            return false;
         }
         Long id = user.getId();
         try {
             deleteAvatarObjects(id);
             transactions.executeWithoutResult(status -> userRepository.deleteRow(id));
+            return false;
         } catch (RuntimeException exception) {
             if (!INCOMPLETE.equals(user.getDeletionError())) {
                 log.warn("The deletion of account {} did not finish; it is retried", id, exception);
                 userRepository.recordDeletionError(id, INCOMPLETE);
             }
+            return true;
         }
     }
 

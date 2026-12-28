@@ -6,6 +6,7 @@ import es.codeurjc.infracture.identity.application.AccountExecutionControl;
 import es.codeurjc.infracture.identity.application.AccountExecutionState;
 import java.time.Clock;
 import java.util.Optional;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,13 +19,15 @@ public class ExecutionAccountControl implements AccountExecutionControl {
     private final ExecutionRepository executions;
     private final ExecutionJournal journal;
     private final ExecutionEventSignal signal;
+    private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
 
     public ExecutionAccountControl(ExecutionRepository executions, ExecutionJournal journal,
-            ExecutionEventSignal signal, Clock clock) {
+            ExecutionEventSignal signal, ApplicationEventPublisher eventPublisher, Clock clock) {
         this.executions = executions;
         this.journal = journal;
         this.signal = signal;
+        this.eventPublisher = eventPublisher;
         this.clock = clock;
     }
 
@@ -43,6 +46,7 @@ public class ExecutionAccountControl implements AccountExecutionControl {
         ExecutionJournal.Mark before = ExecutionJournal.mark(execution);
         execution.stopForAccountDeactivation();
         journal.recordChanges(before, execution, clock.instant());
+        eventPublisher.publishEvent(new ExecutionWorkEvent());
         return Optional.of(toState(execution));
     }
 

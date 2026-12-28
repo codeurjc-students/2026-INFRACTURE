@@ -2,7 +2,7 @@
 
 [Volver al README principal](../README.md)
 
-Este documento es la referencia técnica de extremo a extremo de cómo funciona Infracture por dentro: cómo arranca la plataforma, cómo se validan y compilan los escenarios del lienzo, cómo el backend orquesta contenedores Docker a través de un proxy restringido, qué hace cada bucle programado (`@Scheduled`), cómo avisa PostgreSQL mediante `LISTEN`/`NOTIFY`, qué consume cada vista del frontend y qué ejecuta realmente cada imagen del experimento.
+Este documento es la referencia técnica de extremo a extremo de cómo funciona Infracture por dentro: cómo arranca la plataforma, cómo se validan y compilan los escenarios del lienzo, cómo el backend orquesta contenedores Docker a través de un proxy restringido, qué hace cada bucle despertable y tarea `@Scheduled`, cómo avisa PostgreSQL mediante `LISTEN`/`NOTIFY`, qué consume cada vista del frontend y qué ejecuta realmente cada imagen del experimento.
 
 Describe la implementación actual en el repositorio (rama `main`, `0.2.0-SNAPSHOT` sobre lo publicado en **Infracture Local `0.1.0`**: catálogo de seis tipos, cuatro perfiles de carga, motor Docker Compose, observabilidad, historial y borrado en dos pasos). Las piezas de la Fase 4 —inyección de fallos controlados con Toxiproxy y análisis de impacto— todavía no están implementadas; su alcance figura en la [spec de la Fase 4](PHASE_4_SPEC.md) y aquí solo se indica qué deja preparado el diseño actual. El vocabulario sigue el [glosario](../GLOSSARY.md), las decisiones de arquitectura viven en [`docs/adr/`](adr/) y el índice clase por clase está en el [mapa del código](CODE_MAP.md).
 
@@ -15,7 +15,7 @@ Describe la implementación actual en el repositorio (rama `main`, `0.2.0-SNAPSH
 - [3. El catálogo controlado: contratos, perfiles, puertos, capacidades y carga](#3-el-catálogo-controlado-contratos-perfiles-puertos-capacidades-y-carga)
 - [4. Escenario, guardado concurrente y algoritmos de validación](#4-escenario-guardado-concurrente-y-algoritmos-de-validación)
 - [5. Compilación del plan, drivers, secretos efímeros y confinamiento](#5-compilación-del-plan-drivers-secretos-efímeros-y-confinamiento)
-- [6. Orquestación: quién avisa a quién, `Run`, hilos `@Scheduled` y `ExecutionReconciler`](#6-orquestación-quién-avisa-a-quién-run-hilos-scheduled-y-executionreconciler)
+- [6. Orquestación: quién avisa a quién, `Run`, bucles despertables y `ExecutionReconciler`](#6-orquestación-quién-avisa-a-quién-run-bucles-despertables-y-executionreconciler)
 - [7. Ciclo de vida, causas de parada, recuperación y borrado en dos pasos](#7-ciclo-de-vida-causas-de-parada-recuperación-y-borrado-en-dos-pasos)
 - [8. Observabilidad: eventos, `LISTEN`/`NOTIFY`, SSE, métricas y vistas del frontend](#8-observabilidad-eventos-listennotify-sse-métricas-y-vistas-del-frontend)
 - [9. Anatomía interna de las imágenes del experimento (plano de datos)](#9-anatomía-interna-de-las-imágenes-del-experimento-plano-de-datos)
@@ -36,9 +36,9 @@ Antes de entrar en cada pieza, conviene seguir un ejemplo real desde el clic has
 
 1. **Guardar y validar.** El usuario coloca `orders-api` (`HTTP_SERVICE`, perfil `DATABASE_CRUD`), lo conecta por su puerto `database` a `orders-db` (`POSTGRESQL`) y configura una carga `REPEATED_READ` de 10 req/s sobre `orders-api`. Al guardar (`PUT .../graph`), PostgreSQL incrementa `scenarios.revision` y `ScenarioValidator` confirma que no hay ningún `ERROR`.
 2. **Pulsar `Run`.** El navegador envía `POST .../executions` con esa revisión exacta. `ExecutionService.run` bloquea la cuenta y el escenario, vuelve a validar, congela el escenario en `executed_components`, `executed_connections` y `executed_workloads`, compila el `ExecutionPlan` en JSONB (sin contraseñas) y responde **`202 Accepted`** en fase `RESERVED`. **Todavía no existe ningún contenedor.**
-3. **El navegador abre `Live` y el reconciler arranca Docker.** El navegador pasa a `/scenarios/:id/live`, carga el estado inicial y abre un flujo SSE (`GET .../executions/{id}/events`). En menos de 2 s, `ExecutionReconciler` detecta la fila `RESERVED`, pasa a `STARTING`, deriva en memoria la contraseña temporal de PostgreSQL, envía el manifiesto Compose por entrada estándar a `docker compose up -d --wait` (vía `docker-proxy`) y espera a que arranque primero `orders-db` (`pg_isready`) y después `orders-api` (`GET /health`).
-4. **Carga, observación y tiempo real.** Cuando ambos están sanos, el reconciler conecta el backend a la red del experimento, lanza el contenedor `workload` (k6), guarda `RUNNING` con el plazo de 30 minutos y hace una sonda `GET /` a `orders-api`. Al confirmarse cada evento en `execution_events`, un trigger de PostgreSQL despierta al SSE y la vista `Live` muestra los cambios de fase y estado. En paralelo, `TelemetryCollector` recoge cada 5 s CPU, memoria (`docker stats`) y contadores Prometheus (`requests`, `database_queries`), que `Live` consulta incrementalmente cada 5 s.
-5. **Pulsar `Stop` e historial.** `POST .../stop` solo escribe `STOP_REQUESTED` en la fila. En la siguiente vuelta (≤ 2 s), el reconciler detiene k6 para leer su línea `INFRACTURE_SUMMARY`, ejecuta `down -v`, barre cualquier resto por etiquetas y marca la ejecución `RELEASED` (`COMPLETED`). El SSE envía `PHASE/RELEASED` y cierra; `Live` redirige automáticamente a `Runs`, donde queda el historial inmutable, y el escenario vuelve a ser editable.
+3. **El navegador abre `Live` y el reconciler arranca Docker.** El navegador pasa a `/scenarios/:id/live`, carga el estado inicial y abre un flujo SSE (`GET .../executions/{id}/events`). Al confirmarse el *commit* de `Run`, un evento de Spring (`ExecutionWorkEvent`) despierta al instante a `ExecutionReconcilerLoop`, que detecta la fila `RESERVED`, pasa a `STARTING`, deriva en memoria la contraseña temporal de PostgreSQL, envía el manifiesto Compose por entrada estándar a `docker compose up -d --wait` (vía `docker-proxy`) y espera a que arranque primero `orders-db` (`pg_isready`) y después `orders-api` (`GET /health`).
+4. **Carga, observación y tiempo real.** Cuando ambos están sanos, el reconciler conecta el backend a la red del experimento, lanza el contenedor `workload` (k6), guarda `RUNNING` con el plazo de 30 minutos y hace una sonda `GET /` a `orders-api`. Al confirmarse cada evento en `execution_events`, un trigger de PostgreSQL despierta al SSE y la vista `Live` muestra los cambios de fase y estado. En paralelo, `TelemetryCollector` recoge cada 5 s CPU, memoria (`docker stats`) y contadores Prometheus (`requests`, `database_queries`) solo mientras `ExecutionReconciler` indica que hay muestreo activo, y `Live` los consulta incrementalmente cada 5 s.
+5. **Pulsar `Stop` e historial.** `POST .../stop` solo escribe `STOP_REQUESTED` en la fila y publica `ExecutionWorkEvent` tras el *commit*. El reconciler despierta al instante, detiene k6 para leer su línea `INFRACTURE_SUMMARY`, ejecuta `down -v`, barre cualquier resto por etiquetas, marca la ejecución `RELEASED` (`COMPLETED`) y publica `DeletionWorkEvent`. El SSE envía `PHASE/RELEASED` y cierra; `Live` redirige automáticamente a `Runs`, donde queda el historial inmutable, y el escenario vuelve a ser editable.
 
 ### Dos planos y tres garantías
 
@@ -156,8 +156,8 @@ Al levantar Infracture, el arranque sigue un orden estricto para que no haya con
 2. **Entrada y TLS (`docker/entrypoint.sh`):** si `SERVER_SSL_ENABLED=true`, prepara el certificado PEM o el PKCS#12 autofirmado en `/var/lib/infracture/tls` y lanza `exec java -jar /app/app.jar`.
 3. **Esquema y catálogo:** Flyway aplica las migraciones pendientes y Hibernate valida el esquema (`ddl-auto=validate`). A continuación, `ContractCatalog` verifica que cada `ComponentType` tenga exactamente una definición y que ningún perfil de carga esté duplicado; si algo falla, Spring aborta el arranque.
 4. **Claves y marcas de proceso:** `ExecutionCredentials` genera en memoria la clave aleatoria HMAC-SHA256 de 32 bytes; `ExecutionReconciler` registra `processStartedAt = clock.instant()`; `AdminInitializer` asegura el administrador inicial; `AvatarService` y `ProjectCoverService` limpian objetos huérfanos en S3; `ExampleLoader` carga ejemplos si está activado.
-5. **Hilos de escucha y bucles programados:** `ExecutionEventSignal` abre su hilo virtual y su conexión JDBC dedicada ejecutando `LISTEN execution_events`, y Spring activa los cinco hilos `@Scheduled` (`pool.size=5`).
-6. **Primera vuelta de recuperación:** en su primer tick (≤ 2 s), `ExecutionReconciler` detecta cualquier ejecución abierta con `createdAt < processStartedAt`, la marca `INTERRUPTION` y la limpia sin reanudarla.
+5. **Hilos de escucha, bucles despertables y tareas programadas:** `ExecutionEventSignal` abre su hilo virtual y su conexión JDBC dedicada ejecutando `LISTEN execution_events`; `ExecutionReconcilerLoop` y `DeletionReviewLoop` arrancan sus hilos virtuales despertables (`ReviewLoop`, `SmartLifecycle`); y Spring activa el planificador de dos hilos (`pool.size=2`) para `TelemetryCollector` (con guarda en memoria) y `EvidenceRetentionService`.
+6. **Primera vuelta de recuperación:** al arrancar, `ExecutionReconcilerLoop` y `DeletionReviewLoop` ejecutan una revisión inmediata sin esperar plazo alguno; `ExecutionReconciler` detecta cualquier ejecución abierta con `createdAt < processStartedAt`, la marca `INTERRUPTION` y la limpia sin reanudarla, y `DeletionReviewLoop` retoma cualquier borrado pendiente.
 
 ---
 
@@ -363,23 +363,23 @@ Con `12` componentes como máximo, el techo teórico absoluto con todos pesados 
 
 ---
 
-## 6. Orquestación: quién avisa a quién, `Run`, hilos `@Scheduled` y `ExecutionReconciler`
+## 6. Orquestación: quién avisa a quién, `Run`, bucles despertables y `ExecutionReconciler`
 
 <a id="92-qué-ocurre-al-pulsar-run"></a>
 <a id="95-fase-deseada-y-limpieza-por-etiqueta"></a>
 
 ### 6.1 Quién avisa a quién (mapa de coordinación)
 
-Una idea clave para entender todo el backend es que **`Run` y `Stop` nunca llaman a Docker directamente**: solo escriben una fila en PostgreSQL, y el bucle `ExecutionReconciler` la descubre en su siguiente vuelta (≤ 2 s). A su vez, los eventos no llegan al navegador mediante polling del backend, sino por un trigger de PostgreSQL que despierta al servidor SSE al confirmar cada transacción:
+Una idea clave para entender todo el backend es que **`Run` y `Stop` nunca llaman a Docker directamente**: solo escriben el estado en PostgreSQL y publican un evento interno de Spring tras el *commit* (`AFTER_COMMIT`) que despierta al instante al bucle `ExecutionReconcilerLoop`, con una red de seguridad periódica (2 s en activo, 5 min en reposo) por si un aviso se perdiera ([ADR 0038](adr/0038-despertar-por-avisos-y-reposo-sin-sondeo.md)). A su vez, los eventos no llegan al navegador mediante polling del backend, sino por un trigger de PostgreSQL que despierta al servidor SSE al confirmar cada transacción:
 
 | Acción o evento | Quién actúa | Qué escribe en PostgreSQL | Quién reacciona y cómo |
 | --- | --- | --- | --- |
-| Usuario pulsa **Run** | `ExecutionService.run` | Inserta `executions` (`RESERVED`), snapshot `executed_*`, `plan` JSONB y `PHASE/RESERVED`. | `ExecutionReconciler` lo ve en su siguiente vuelta (≤ 2 s) y pasa a `STARTING`. |
-| Usuario pulsa **Stop** (o borra escenario/cuenta) | `ExecutionService.stop` / `DeletionService` / `ExecutionAccountControl` | Escribe `stop_cause` (p. ej. `STOP_REQUESTED`) y `STOP` en `execution_events`. | Si Docker está en `up --wait`, el sondeo de cancelación lo corta en ≤ 1 s; si está en `RUNNING`, `ExecutionReconciler` pasa a `STOPPING` en ≤ 2 s. |
+| Usuario pulsa **Run** | `ExecutionService.run` | Inserta `executions` (`RESERVED`), snapshot `executed_*`, `plan` JSONB y `PHASE/RESERVED`. | `ExecutionWorkEvent` (`AFTER_COMMIT`) despierta al instante a `ExecutionReconcilerLoop`, que pasa a `STARTING`. |
+| Usuario pulsa **Stop** / **Retry cleanup** (o borra escenario/cuenta) | `ExecutionService.stop` / `ExecutionScenarioControl` / `ExecutionAccountControl` | Escribe `stop_cause` (o reinicia `cleanupFailures` en *Retry cleanup*) y `STOP` en `execution_events`. | Si Docker está en `up --wait`, el sondeo de cancelación lo corta en ≤ 1 s; en `RUNNING` o limpieza agotada, `ExecutionWorkEvent` (`AFTER_COMMIT`) despierta al instante a `ExecutionReconcilerLoop`. |
 | Se inserta un `ExecutionEvent` | Trigger `tr_execution_events_notify` (`V17`) | Al hacer `COMMIT`, ejecuta `pg_notify('execution_events', executionId)`. | `ExecutionEventSignal` despierta a `ExecutionEventStream` (SSE), que lee las filas nuevas de la tabla y las envía a **Live** y **Design**. |
 | Vence el plazo de 30 min | `ExecutionReconciler` (TX 1) | Registra `TIME_LIMIT` y avanza a `STOPPING`. | El mismo tick limpia Docker y libera la reserva. |
-| Se muestrea telemetría | `TelemetryCollector` (cada 5 s) | Inserta `execution_metric_samples` + `execution_counter_samples`. | **Live** pide solo las muestras nuevas cada 5 s (`GET .../metrics?after=...`). |
-| Limpieza terminada (`RELEASED`) | `ExecutionReconciler` (TX 2) | Fija `phase=RELEASED`, `outcome`, `released_at` y `PHASE/RELEASED`. | El SSE envía `PHASE/RELEASED` y cierra; **Live** redirige a **Runs**, **Design** desbloquea el lienzo y `DeletionService` completa borrados pendientes. |
+| Se muestrea telemetría | `TelemetryCollector` (cada 5 s solo en `RUNNING`) | Inserta `execution_metric_samples` + `execution_counter_samples`. | **Live** pide solo las muestras nuevas cada 5 s (`GET .../metrics?after=...`). |
+| Limpieza terminada (`RELEASED`) | `ExecutionReconciler` (TX 2) | Fija `phase=RELEASED`, `outcome`, `released_at` y `PHASE/RELEASED`. | El SSE envía `PHASE/RELEASED` y cierra; **Live** redirige a **Runs**, **Design** desbloquea el lienzo y `DeletionWorkEvent` (`AFTER_COMMIT`) despierta al instante a `DeletionReviewLoop`. |
 
 ### 6.2 Qué ocurre exactamente al pulsar `Run`
 
@@ -400,19 +400,18 @@ En el frontend, pulsar **Run** guarda primero los cambios pendientes del lienzo 
    Si dos peticiones compiten a la vez, la segunda recibe `DataIntegrityViolationException` sobre ese índice y devuelve `409 Conflict`.
 5. **Compilación y respuesta:** compila y adjunta `ExecutionPlan`, escribe `PHASE/RESERVED` en `ExecutionJournal`, inicializa las relaciones necesarias dentro de la transacción (`spring.jpa.open-in-view=false`) y responde **`202 Accepted`** con cabecera `Location`.
 
-### 6.3 Los cinco bucles `@Scheduled` y cada fase de `ExecutionReconciler`
+### 6.3 Bucles despertables, tareas `@Scheduled` y cada fase de `ExecutionReconciler`
 
-`ExecutionScheduling` habilita `@EnableScheduling` (desactivable en pruebas de API con `infracture.execution.reconciler.enabled=false`) sobre un pool de **cinco hilos dedicados** (`spring.task.scheduling.pool.size=5`) para que ningún trabajo frene a otro:
+`infracture.execution.reconciler.enabled=false` desactiva tanto los dos bucles despertables (`ExecutionReconcilerLoop` y `DeletionReviewLoop`, basados en `ReviewLoop`) como `ExecutionScheduling` (`@EnableScheduling` sobre un pool de **dos hilos**, `spring.task.scheduling.pool.size=2`, para telemetría y purga de retención) ([ADR 0038](adr/0038-despertar-por-avisos-y-reposo-sin-sondeo.md)):
 
-![Bucles @Scheduled, patrón de transacciones cortas del reconciler y orden de bloqueos](images/execution-architecture/06-bucle-reconciler-y-concurrencia.png)
+![Bucles despertables, tareas @Scheduled, patrón de transacciones cortas del reconciler y orden de bloqueos](images/execution-architecture/06-bucle-reconciler-y-concurrencia.png)
 
-| Bucle `@Scheduled` | Cadencia | Responsabilidad |
+| Bucle o tarea | Activación y cadencia | Responsabilidad |
 | --- | --- | --- |
-| `ExecutionReconciler.reconcile()` | `fixedDelay = 2s` (`reconcile-interval`) | Máquina de control de Docker: arrancar, sondear, vigilar, cancelar, aplicar plazo y limpiar. No solapa vueltas. |
-| `TelemetryCollector.collect()` | `fixedRate = 5s` (`metrics-interval`) | Recoger `docker stats` y `/metrics` Prometheus en `RUNNING` sin `stopCause`. |
-| `EvidenceRetentionService.purgeScheduled()` | `fixedDelay = 1h` (`retention.purge-interval`) | Purgar por lotes SQL las evidencias caducadas de ejecuciones liberadas. |
-| `DeletionService.completePending()` | `fixedDelay = 2s` | Completar el borrado de escenarios y proyectos cuando su ejecución pasa a `RELEASED`. |
-| `AccountDeletionService.completePending()` | `fixedDelay = 2s` | Completar el borrado de cuentas al quedar 0 proyectos y borrar `avatars/{userId}/` en S3. |
+| `ExecutionReconcilerLoop` (`ReviewLoop`) | Inmediato al arrancar y en `ExecutionWorkEvent` (`AFTER_COMMIT`); `2 s` en activo; `5 min` en reposo o con limpieza agotada. | Máquina de control de Docker: arrancar, sondear, vigilar, cancelar, aplicar plazo y limpiar. Un solo hilo virtual, sin solapes y apagado sin `interrupt()`. |
+| `DeletionReviewLoop` (`ReviewLoop`) | Inmediato al arrancar y en `DeletionWorkEvent` (`AFTER_COMMIT`, incluidos borrados y `RELEASED`); `2 s` con trabajo accionable; `5 min` en reposo o bloqueado por limpieza agotada. | Completa `DeletionService` (escenarios/proyectos) y a continuación `AccountDeletionService` (cuentas y `avatars/{userId}/`) en la misma vuelta, aislando errores por paso. |
+| `TelemetryCollector.collectScheduled()` | `@Scheduled(fixedRate = 5s)` (`metrics-interval`) detrás de la guarda en memoria `reconciler.isSampling()` (0 consultas en reposo, `STARTING` y `STOPPING`). | Recoger `docker stats` y `/metrics` Prometheus en `RUNNING` sin `stopCause`, manteniendo `intervalSeconds = 5` sin deriva. |
+| `EvidenceRetentionService.purgeScheduled()` | `@Scheduled(fixedDelay = 1h)` (`retention.purge-interval`) | Purgar por lotes SQL las evidencias caducadas de ejecuciones liberadas. |
 
 Cada vuelta de `ExecutionReconciler` sigue el patrón **TX 1 corta (`FOR UPDATE` → decide qué toca) → máximo 1 paso de Docker fuera de transacción → TX 2 corta (`FOR UPDATE` → guarda resultado y diario)** ([ADR 0025](adr/0025-bucle-de-reconciliacion-con-bloqueo-de-fila.md)).
 
@@ -564,7 +563,7 @@ stateDiagram-v2
 Borrar un escenario, un proyecto o una cuenta nunca elimina filas con contenedores activos ([ADR 0034](adr/0034-borrado-en-dos-pasos-con-la-fila-como-trabajo.md); `executions.scenario_id` no lleva `ON DELETE CASCADE`):
 
 1. **Petición (`202 Accepted`):** siguiendo el orden `users → projects → scenarios → executions`, marca `deletion_requested_at` (ocultando el recurso), solicita `Stop` (o `ACCOUNT_DEACTIVATED` si es cuenta) y, al desactivar o borrar una cuenta, registra un `afterCommit` que llama a `signal.wakeEveryStream()` para cerrar de inmediato los flujos SSE con sesiones revocadas.
-2. **Finalización asíncrona (`DeletionService` y `AccountDeletionService`, cada 2 s):** mientras el escenario siga reservado, espera y copia cualquier `cleanupError` bloqueado en `deletion_error`. Al llegar `RELEASED`, `DeletionService` borra la portada en S3 fuera de transacción, elimina el historial liberado, la fila del escenario y proyectos vacíos. Al llegar a cero proyectos, `AccountDeletionService` barre `avatars/{userId}/` en S3 y borra la fila de `users`.
+2. **Finalización asíncrona (`DeletionReviewLoop` → `DeletionService` y `AccountDeletionService`):** despierta al instante tras el *commit* de la solicitud o al pasar una ejecución a `RELEASED` (`2 s` mientras el trabajo puede avanzar; `5 min` en reposo o con limpieza agotada). Mientras el escenario siga reservado, espera y copia cualquier `cleanupError` bloqueado en `deletion_error`. Al llegar `RELEASED`, `DeletionService` borra la portada en S3 fuera de transacción, elimina el historial liberado, la fila del escenario y proyectos vacíos; inmediatamente en la misma vuelta, al quedar cero proyectos, `AccountDeletionService` barre `avatars/{userId}/` en S3 y borra la fila de `users`.
 
 ---
 

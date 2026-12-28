@@ -4,8 +4,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
-// Starts the reconciler loop. Tests that drive the reconciler by hand turn it off with
-// infracture.execution.reconciler.enabled=false, so no tick changes a phase behind their back.
+// Disabled in tests that drive the reconciler and deletions manually.
 @Configuration
 @EnableScheduling
 @ConditionalOnProperty(name = "infracture.execution.reconciler.enabled", havingValue = "true", matchIfMissing = true)

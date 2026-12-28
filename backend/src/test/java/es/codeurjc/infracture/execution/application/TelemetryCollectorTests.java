@@ -49,9 +49,10 @@ class TelemetryCollectorTests {
     private final MetricSampleRepository samples = mock(MetricSampleRepository.class);
     private final RuntimeEngine engine = mock(RuntimeEngine.class);
     private final CounterScraper scraper = mock(CounterScraper.class);
+    private final ExecutionReconciler reconciler = mock(ExecutionReconciler.class);
     private final List<MetricSample> stored = new ArrayList<>();
     private final TelemetryCollector collector = new TelemetryCollector(executions, samples, engine, scraper,
-            Clock.fixed(NOW, ZoneOffset.UTC), mock(PlatformTransactionManager.class));
+            reconciler, Clock.fixed(NOW, ZoneOffset.UTC), mock(PlatformTransactionManager.class));
     private Execution execution;
 
     @BeforeEach
@@ -146,6 +147,27 @@ class TelemetryCollectorTests {
 
         verify(engine, never()).usage(any());
         assertThat(stored).isEmpty();
+    }
+
+    @Test
+    void skipsDatabaseQueriesOnScheduledTickWhenReconcilerIsNotSampling() {
+        when(reconciler.isSampling()).thenReturn(false);
+
+        collector.collectScheduled();
+
+        verify(executions, never()).findByReleasedAtIsNull();
+        verify(engine, never()).usage(any());
+    }
+
+    @Test
+    void collectsSamplesOnScheduledTickWhenReconcilerIsSampling() {
+        when(reconciler.isSampling()).thenReturn(true);
+        when(engine.usage(any())).thenReturn(Map.of(ORDERS, new ResourceUsage(12.0, 512L)));
+
+        collector.collectScheduled();
+
+        verify(executions).findByReleasedAtIsNull();
+        assertThat(stored).hasSize(2);
     }
 
     @Test

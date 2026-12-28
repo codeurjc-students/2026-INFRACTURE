@@ -63,8 +63,8 @@ class PasswordChangeMailTransactionIntegrationTests {
     private JavaMailSender mailSender;
 
     @Test
-    void preservesSpringBootsFiveThreadTaskScheduler() {
-        assertThat(taskScheduler.getScheduledThreadPoolExecutor().getCorePoolSize()).isEqualTo(5);
+    void preservesSpringBootsTwoThreadTaskScheduler() {
+        assertThat(taskScheduler.getScheduledThreadPoolExecutor().getCorePoolSize()).isEqualTo(2);
     }
 
     @Test
