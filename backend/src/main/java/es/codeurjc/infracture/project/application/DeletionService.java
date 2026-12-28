@@ -8,6 +8,7 @@ import es.codeurjc.infracture.project.domain.Project;
 import es.codeurjc.infracture.project.domain.Scenario;
 import es.codeurjc.infracture.project.persistence.ProjectRepository;
 import es.codeurjc.infracture.project.persistence.ScenarioRepository;
+import es.codeurjc.infracture.shared.DeletionWorkEvent;
 import es.codeurjc.infracture.shared.NotFoundException;
 import es.codeurjc.infracture.shared.storage.ObjectStorage;
 import java.time.Clock;
@@ -17,20 +18,17 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-// Deletes scenarios and projects in two steps. The request hides them and stops their experiment; the
-// scheduled step removes images, history and rows once Docker is clean. Everything it needs is in the
-// marked rows, so it continues after a failure or a restart. A cleanup that Docker keeps refusing waits for
-// the owner or the administrator to repeat the request.
 @Service
 public class DeletionService implements AccountProjectControl {
 
@@ -44,13 +42,14 @@ public class DeletionService implements AccountProjectControl {
     private final UserService userService;
     private final ScenarioExecutionControl executions;
     private final ObjectStorage storage;
+    private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
     private final TransactionTemplate transactions;
 
     public DeletionService(ProjectRepository projectRepository, ScenarioRepository scenarioRepository,
             ProjectService projectService, ProjectCoverService coverService, UserService userService,
-            ScenarioExecutionControl executions, ObjectStorage storage, Clock clock,
-            PlatformTransactionManager transactionManager) {
+            ScenarioExecutionControl executions, ObjectStorage storage, ApplicationEventPublisher eventPublisher,
+            Clock clock, PlatformTransactionManager transactionManager) {
         this.projectRepository = projectRepository;
         this.scenarioRepository = scenarioRepository;
         this.projectService = projectService;
@@ -58,6 +57,7 @@ public class DeletionService implements AccountProjectControl {
         this.userService = userService;
         this.executions = executions;
         this.storage = storage;
+        this.eventPublisher = eventPublisher;
         this.clock = clock;
         this.transactions = new TransactionTemplate(transactionManager);
     }
@@ -94,6 +94,7 @@ public class DeletionService implements AccountProjectControl {
                 .orElseThrow(() -> new NotFoundException("Scenario not found"));
         scenario.requestDeletion(clock.instant());
         executions.requestStop(Set.of(scenarioId));
+        eventPublisher.publishEvent(new DeletionWorkEvent());
         if (!scenarioId.equals(project.getCoverScenarioId())) {
             return null;
         }
@@ -123,6 +124,7 @@ public class DeletionService implements AccountProjectControl {
                 .orElseThrow(() -> new NotFoundException("Project not found"));
         List<Scenario> scenarios = markProjectForDeletion(project, clock.instant());
         executions.requestStop(scenarios.stream().map(Scenario::getId).toList());
+        eventPublisher.publishEvent(new DeletionWorkEvent());
     }
 
     @Override
@@ -173,18 +175,27 @@ public class DeletionService implements AccountProjectControl {
         return scenarioRepository.findPendingDeletions(projectService.getAdminProject(projectId).getId());
     }
 
-    @Scheduled(fixedDelay = 2000)
-    public void completePending() {
-        scenarioRepository.findAllByDeletionRequestedAtIsNotNullOrderById().forEach(this::complete);
+    // Returns true while actionable work remains; exhausted cleanups rest until woken.
+    public boolean completePending() {
+        boolean actionable = false;
+        for (Scenario scenario : scenarioRepository.findAllByDeletionRequestedAtIsNotNullOrderById()) {
+            if (complete(scenario)) {
+                actionable = true;
+            }
+        }
         projectRepository.deletePendingWithoutScenarios();
+        return actionable;
     }
 
-    private void complete(Scenario scenario) {
+    private boolean complete(Scenario scenario) {
         Long id = scenario.getId();
         String error = null;
+        boolean actionable = false;
         try {
             if (executions.isReserved(id)) {
-                error = executions.blockedCleanup(id).orElse(null);
+                Optional<String> blocked = executions.blockedCleanup(id);
+                error = blocked.orElse(null);
+                actionable = blocked.isEmpty();
             } else {
                 if (scenario.getRetiredCoverKey() != null) {
                     storage.delete(scenario.getRetiredCoverKey());
@@ -196,6 +207,7 @@ public class DeletionService implements AccountProjectControl {
             }
         } catch (RuntimeException exception) {
             error = INCOMPLETE;
+            actionable = true;
             if (!INCOMPLETE.equals(scenario.getDeletionError())) {
                 log.warn("The deletion of scenario {} did not finish; it is retried", id, exception);
             }
@@ -203,5 +215,6 @@ public class DeletionService implements AccountProjectControl {
         if (!Objects.equals(error, scenario.getDeletionError())) {
             scenarioRepository.recordDeletionError(id, error);
         }
+        return actionable;
     }
 }

@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,11 +44,13 @@ public class ExecutionService {
     private final ExecutionJournal journal;
     private final EvidenceRetentionPolicy retention;
     private final UserService userService;
+    private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
 
     public ExecutionService(ExecutionRepository repository, ScenarioService scenarioService,
             ScenarioValidator validator, ContractCatalog contracts, PlanCompiler planCompiler,
-            ExecutionJournal journal, EvidenceRetentionPolicy retention, UserService userService, Clock clock) {
+            ExecutionJournal journal, EvidenceRetentionPolicy retention, UserService userService,
+            ApplicationEventPublisher eventPublisher, Clock clock) {
         this.repository = repository;
         this.scenarioService = scenarioService;
         this.validator = validator;
@@ -56,6 +59,7 @@ public class ExecutionService {
         this.journal = journal;
         this.retention = retention;
         this.userService = userService;
+        this.eventPublisher = eventPublisher;
         this.clock = clock;
     }
 
@@ -108,6 +112,7 @@ public class ExecutionService {
         // Saved with the reservation when the transaction commits.
         execution.attachPlan(planCompiler.compile(execution));
         journal.recordReserved(execution, clock.instant());
+        eventPublisher.publishEvent(new ExecutionWorkEvent());
         return view(execution);
     }
 
@@ -132,6 +137,8 @@ public class ExecutionService {
         ExecutionJournal.Mark before = ExecutionJournal.mark(execution);
         execution.requestStop();
         journal.recordChanges(before, execution, clock.instant());
+        // Always published: Retry cleanup in STOPPING resets cleanupFailures without changing phase or cause.
+        eventPublisher.publishEvent(new ExecutionWorkEvent());
         return view(execution);
     }
 

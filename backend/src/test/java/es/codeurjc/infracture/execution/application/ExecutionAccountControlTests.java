@@ -23,6 +23,7 @@ import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -36,8 +37,9 @@ class ExecutionAccountControlTests {
     private final ExecutionJournal journal = new ExecutionJournal(events.repository, executions,
             new LogRedactor(new ExecutionCredentials(), "", ""));
     private final ExecutionEventSignal signal = mock(ExecutionEventSignal.class);
+    private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
     private final ExecutionAccountControl control = new ExecutionAccountControl(executions, journal, signal,
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            eventPublisher, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     void stopsOwnedExecutionWithoutDuplicatingStopEventsAndWakesStreamsAfterCommit() {
@@ -61,6 +63,7 @@ class ExecutionAccountControlTests {
 
             TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
             verify(signal, times(2)).wakeEveryStream();
+            verify(eventPublisher, times(2)).publishEvent(new ExecutionWorkEvent());
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
         }
@@ -81,6 +84,7 @@ class ExecutionAccountControlTests {
 
             TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
             verify(signal).wakeEveryStream();
+            verify(eventPublisher, never()).publishEvent(new ExecutionWorkEvent());
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
         }

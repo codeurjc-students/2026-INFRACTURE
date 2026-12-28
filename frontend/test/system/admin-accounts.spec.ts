@@ -311,6 +311,7 @@ test("admin deactivates and reactivates a published, executing account with revo
 
     await test.step("Admin deactivates ordinary user; the active execution stops and sessions, login and public pages are invalidated", async () => {
       await adminPage.getByLabel("Search accounts").fill(member.username);
+      await expect(adminPage).toHaveURL(new RegExp(`q=${member.username}`));
       const row = adminPage.getByRole("article", {
         name: `Account ${member.username}`,
       });

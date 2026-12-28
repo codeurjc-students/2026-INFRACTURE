@@ -9,6 +9,8 @@ import es.codeurjc.infracture.execution.domain.ExecutionPlan;
 import es.codeurjc.infracture.execution.domain.Phase;
 import es.codeurjc.infracture.execution.persistence.ExecutionRepository;
 import es.codeurjc.infracture.project.domain.Connection;
+import es.codeurjc.infracture.shared.DeletionWorkEvent;
+import es.codeurjc.infracture.shared.ReviewLoop;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -26,16 +28,15 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataAccessException;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-// The control loop of section 9.5 in EXECUTION_ARCHITECTURE: it compares what the active execution
-// asks for with what Docker should hold, and takes the next step. Each tick does at most one Docker
-// step, outside any transaction. The phase changes around it are short transactions on the locked row.
+// Advances the active execution one Docker step at a time outside database transactions.
 @Component
 public class ExecutionReconciler {
 
@@ -43,58 +44,77 @@ public class ExecutionReconciler {
     private final RuntimeEngine engine;
     private final ExecutionJournal journal;
     private final ServiceProbe probe;
+    private final ApplicationEventPublisher eventPublisher;
     private final Duration maxDuration;
     private final Duration cleanupPause;
+    private final Duration activeInterval;
+    private final Duration idleInterval;
     private final Clock clock;
     private final TransactionTemplate transactions;
     private final Instant processStartedAt;
     private final Set<Long> recovered = new HashSet<>();
     // Until when the logs of each running execution were read. Only the ticks use it, one at a time.
     private final Map<Long, Instant> logsReadUntil = new HashMap<>();
+    // Lets TelemetryCollector skip queries outside RUNNING.
+    private volatile boolean sampling;
 
     public ExecutionReconciler(ExecutionRepository repository, RuntimeEngine engine, ExecutionJournal journal,
-            ServiceProbe probe,
+            ServiceProbe probe, ApplicationEventPublisher eventPublisher,
             @Value("${infracture.execution.max-duration:30m}") Duration maxDuration,
             @Value("${infracture.execution.cleanup-retry-pause:10s}") Duration cleanupPause,
+            @Value("${infracture.execution.reconcile-interval:2s}") Duration activeInterval,
+            @Value("${infracture.execution.idle-review-interval:5m}") Duration idleInterval,
             Clock clock, PlatformTransactionManager transactionManager) {
         this.repository = repository;
         this.engine = engine;
         this.journal = journal;
         this.probe = probe;
+        this.eventPublisher = eventPublisher;
         this.maxDuration = maxDuration;
         this.cleanupPause = cleanupPause;
+        this.activeInterval = ReviewLoop.requirePositive(activeInterval, "reconcile-interval");
+        this.idleInterval = ReviewLoop.requirePositive(idleInterval, "idle-review-interval");
         this.clock = clock;
         this.transactions = new TransactionTemplate(transactionManager);
         this.processStartedAt = clock.instant();
     }
 
-    // Spring never runs a scheduled method twice at once, so two ticks never overlap.
-    @Scheduled(fixedDelayString = "${infracture.execution.reconcile-interval:2s}")
-    public void reconcile() {
+    boolean isSampling() {
+        return sampling;
+    }
+
+    public Duration reconcile() {
         Step step = transactions.execute(status -> nextStep());
-        if (step == null) {
-            return;
-        }
         Execution execution = step.execution();
+        sampling = execution != null && TelemetryCollector.isSampled(execution);
+        if (execution == null) {
+            return step.nextWait();
+        }
         // Marked once the interruption is committed, so a failed transaction finds the leftover again.
         if (isLeftover(execution)) {
             recovered.add(execution.getId());
         }
-        switch (execution.getPhase()) {
-            case STARTING -> start(execution);
-            case RUNNING -> watch(execution, step.connections());
+        return switch (execution.getPhase()) {
+            case STARTING -> {
+                start(execution);
+                yield activeInterval;
+            }
+            case RUNNING -> {
+                watch(execution, step.connections());
+                yield activeInterval;
+            }
             default -> stop(execution);
-        }
+        };
     }
 
-    private record Step(Execution execution, List<Connection> connections) {
+    private record Step(Execution execution, List<Connection> connections, Duration nextWait) {
     }
 
     // Records the next phase and returns the execution when that phase needs Docker.
     private Step nextStep() {
         Optional<Execution> active = repository.findForUpdateByReleasedAtIsNull();
         if (active.isEmpty()) {
-            return null;
+            return new Step(null, List.of(), idleInterval);
         }
         Execution execution = active.get();
         Instant now = clock.instant();
@@ -102,7 +122,11 @@ public class ExecutionReconciler {
         boolean needsDocker = advance(execution, now);
         journal.recordChanges(before, execution, now);
         if (!needsDocker) {
-            return null;
+            // Exhausted cleanups and aborted starts wait for manual Stop/Retry.
+            Duration nextWait = execution.getPhase() == Phase.STOPPING && !execution.isCleanupRetryNeeded()
+                    ? activeInterval
+                    : idleInterval;
+            return new Step(null, List.of(), nextWait);
         }
         // The steps below run after this transaction ends, so the frozen load (and connections while watching
         // executions with a Load Balancer, so redundant backend checks work without a session) are copied now.
@@ -112,7 +136,7 @@ public class ExecutionReconciler {
                         .anyMatch(component -> component.getType() == ComponentType.LOAD_BALANCER)
                                 ? List.copyOf(execution.getConnections())
                                 : List.of();
-        return new Step(execution, connections);
+        return new Step(execution, connections, activeInterval);
     }
 
     // Takes the next phase on the locked row and tells whether that phase needs Docker now.
@@ -158,7 +182,10 @@ public class ExecutionReconciler {
             update(execution.getId(), locked -> locked.fail(exception.getMessage()));
             return;
         }
-        update(execution.getId(), locked -> locked.markRunning(clock.instant(), maxDuration));
+        sampling = updateAndReturn(execution.getId(), locked -> {
+            locked.markRunning(clock.instant(), maxDuration);
+            return TelemetryCollector.isSampled(locked);
+        });
         probeEvidenceInParallel(execution);
     }
 
@@ -205,6 +232,7 @@ public class ExecutionReconciler {
         try {
             statuses = engine.status(execution.getPlan());
         } catch (RuntimeEngineException exception) {
+            sampling = false;
             update(execution.getId(), locked -> locked.fail(exception.getMessage()));
             return;
         }
@@ -213,6 +241,7 @@ public class ExecutionReconciler {
                 ? collectEndedLoad(execution)
                 : nodeDown;
         if (broken != null) {
+            sampling = false;
             update(execution.getId(), locked -> locked.fail(broken));
         }
         readLogs(execution);
@@ -327,7 +356,7 @@ public class ExecutionReconciler {
     // A failed cleanup leaves the execution in STOPPING, so Run stays blocked until a later attempt
     // succeeds. It is recorded apart from the cause, so it does not change how the execution ended.
     // The load stops first, so it generates no more work, and its summary is kept before the rest goes.
-    private void stop(Execution execution) {
+    private Duration stop(Execution execution) {
         ExecutedWorkload load = execution.getWorkload();
         if (load != null && !load.hasSummary()) {
             try {
@@ -339,11 +368,18 @@ public class ExecutionReconciler {
         try {
             engine.down(execution.getPlan());
         } catch (RuntimeEngineException exception) {
-            update(execution.getId(), locked -> locked.recordCleanupFailure(exception.getMessage(), clock.instant()));
-            return;
+            boolean exhausted = updateAndReturn(execution.getId(), locked -> {
+                locked.recordCleanupFailure(exception.getMessage(), clock.instant());
+                return locked.isCleanupRetryNeeded();
+            });
+            return exhausted ? idleInterval : activeInterval;
         }
-        update(execution.getId(), Execution::release);
+        update(execution.getId(), locked -> {
+            locked.release();
+            eventPublisher.publishEvent(new DeletionWorkEvent());
+        });
         logsReadUntil.remove(execution.getId());
+        return idleInterval;
     }
 
     // A load that never started left no container and nothing to record.
@@ -369,11 +405,19 @@ public class ExecutionReconciler {
 
     // Each change is recorded as events in its own transaction.
     private void update(Long id, Consumer<Execution> change) {
-        transactions.executeWithoutResult(status -> {
+        updateAndReturn(id, locked -> {
+            change.accept(locked);
+            return null;
+        });
+    }
+
+    private <T> T updateAndReturn(Long id, Function<Execution, T> change) {
+        return transactions.execute(status -> {
             Execution locked = repository.findForUpdateById(id).orElseThrow();
             ExecutionJournal.Mark before = ExecutionJournal.mark(locked);
-            change.accept(locked);
+            T result = change.apply(locked);
             journal.recordChanges(before, locked, clock.instant());
+            return result;
         });
     }
 }

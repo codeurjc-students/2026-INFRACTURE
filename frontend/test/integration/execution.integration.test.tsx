@@ -95,7 +95,7 @@ let projectId = "";
 let scenarioId = "";
 let current: ExecutionDTO | null = null;
 
-// Waits for the reconciler (every 2 s) to clean up and release the execution.
+// Waits for the reconciler to clean up and release the execution.
 async function released(targetScenarioId = scenarioId) {
   for (let attempt = 0; attempt < 90; attempt++) {
     current = await getCurrentExecution(projectId, targetScenarioId);

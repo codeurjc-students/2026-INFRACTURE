@@ -46,6 +46,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -79,6 +80,7 @@ class ExecutionServiceTests {
     private final ContractCatalog contracts = ContractCatalogs.standard();
     private static final Instant NOW = Instant.parse("2026-11-21T10:00:00Z");
     private final InMemoryExecutionEvents events = new InMemoryExecutionEvents();
+    private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
     private final ExecutionService service = new ExecutionService(repository, scenarioService,
             new ScenarioValidator(contracts), contracts,
             new PlanCompiler(List.of(new HttpServiceDriver("infracture/demo-app:0.1.0")), "local",
@@ -86,6 +88,7 @@ class ExecutionServiceTests {
             new ExecutionJournal(events.repository, repository, new LogRedactor(new ExecutionCredentials(), "", "")),
             EvidenceRetentionPolicy.DEFAULT,
             userService,
+            eventPublisher,
             Clock.fixed(NOW, ZoneOffset.UTC));
     private final User alice = new User("alice", "hash", OWNER, "Alice", UserRole.USER);
     private final Project project = new Project(alice, "Lab", null);
@@ -110,6 +113,7 @@ class ExecutionServiceTests {
         Execution execution = service.run(OWNER_ID, 5L, 3L, 2).execution();
 
         assertThat(execution.getPhase()).isEqualTo(Phase.RESERVED);
+        verify(eventPublisher).publishEvent(new ExecutionWorkEvent());
         assertThat(events.of(12L)).singleElement().satisfies(event -> {
             assertThat(event.getPayload()).isEqualTo(Map.of("type", "PHASE", "phase", "RESERVED"));
             assertThat(event.getAt()).isEqualTo(NOW);
@@ -204,6 +208,7 @@ class ExecutionServiceTests {
                         new LogRedactor(new ExecutionCredentials(), "", "")),
                 EvidenceRetentionPolicy.DEFAULT,
                 userService,
+                eventPublisher,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         when(scenarioService.lockOwnScenario(OWNER, 5L, 3L)).thenReturn(scenario(3L, stateless(), rabbitmq()));
         when(repository.findByReleasedAtIsNull()).thenReturn(Optional.empty());
@@ -252,6 +257,7 @@ class ExecutionServiceTests {
                         new LogRedactor(new ExecutionCredentials(), "", "")),
                 EvidenceRetentionPolicy.DEFAULT,
                 userService,
+                eventPublisher,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         Scenario scenario = new Scenario(project, "Run", null);
         ReflectionTestUtils.setField(scenario, "id", 3L);
@@ -350,6 +356,27 @@ class ExecutionServiceTests {
         when(repository.findFirstByScenarioIdOrderByCreatedAtDescIdDesc(3L)).thenReturn(Optional.of(latest));
 
         assertThat(service.getCurrent(OWNER, 5L, 3L)).get().extracting(ExecutionView::execution).isSameAs(latest);
+    }
+
+    @Test
+    void publishesExecutionWorkEvenWhenRepeatingStopToRetryExhaustedCleanup() {
+        Scenario scenario = scenario(3L, stateless());
+        Execution execution = new Execution(scenario, Map.of(ComponentType.HTTP_SERVICE, 1), null);
+        ReflectionTestUtils.setField(execution, "id", 12L);
+        execution.requestStop();
+        execution.beginStopping();
+        execution.recordCleanupFailure("busy", NOW);
+        execution.recordCleanupFailure("busy", NOW.plusSeconds(10));
+        execution.recordCleanupFailure("busy", NOW.plusSeconds(30));
+        assertThat(execution.isCleanupRetryNeeded()).isTrue();
+
+        when(scenarioService.getScenario(OWNER, 5L, 3L)).thenReturn(scenario);
+        when(repository.findForUpdateById(12L)).thenReturn(Optional.of(execution));
+
+        service.stop(OWNER, 5L, 3L, 12L);
+
+        assertThat(execution.isCleanupRetryNeeded()).isFalse();
+        verify(eventPublisher).publishEvent(new ExecutionWorkEvent());
     }
 
     private Scenario scenario(Long id, ComponentDraft... nodes) {
