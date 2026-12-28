@@ -1,16 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  changeEmail,
+  cancelEmailChange,
   changePassword,
+  confirmEmailChange,
   deleteOwnAccount,
   getCurrentUser,
+  getEmailChangeStatus,
   getEmailVerificationStatus,
   login,
   logout,
   register,
   removeAvatar,
+  requestEmailChange,
   requestEmailVerificationCode,
+  resendEmailChangeCode,
   updateProfile,
   uploadAvatar,
   verifyEmailCode,
@@ -119,12 +123,6 @@ describe("auth service", () => {
     ["PATCH", "/api/v1/users/me", () => updateProfile({ displayName: "Alice" }), { displayName: "Alice" }],
     [
       "PUT",
-      "/api/v1/users/me/email",
-      () => changeEmail({ email: "new@example.com", currentPassword: "secret" }),
-      { email: "new@example.com", currentPassword: "secret" },
-    ],
-    [
-      "PUT",
       "/api/v1/users/me/password",
       () => changePassword({ currentPassword: "secret", newPassword: "new secret" }),
       { currentPassword: "secret", newPassword: "new secret" },
@@ -215,6 +213,59 @@ describe("auth service", () => {
     expect(fetch.mock.calls[2]).toMatchObject([
       "/api/v1/users/me/email-verification/verify",
       { method: "POST", body: JSON.stringify({ code: "123456" }) },
+    ]);
+  });
+
+  it("manages the full email-change lifecycle over /api/v1/users/me/email-change", async () => {
+    const status = {
+      pendingEmail: "new@example.com",
+      codePending: true,
+      resendAvailableAt: "2026-12-28T15:01:00Z",
+      lockedUntil: null,
+      resendAfterSeconds: 60,
+      lockedForSeconds: 0,
+    };
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(status))
+      .mockResolvedValueOnce(Response.json(status))
+      .mockResolvedValueOnce(Response.json(status))
+      .mockResolvedValueOnce(
+        Response.json({ ...user, email: "new@example.com", emailVerified: true }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(getEmailChangeStatus()).resolves.toEqual(status);
+    await expect(
+      requestEmailChange({ email: "new@example.com", currentPassword: "secret" }),
+    ).resolves.toEqual(status);
+    await expect(resendEmailChangeCode()).resolves.toEqual(status);
+    await expect(confirmEmailChange("123456")).resolves.toMatchObject({
+      email: "new@example.com",
+      emailVerified: true,
+    });
+    await expect(cancelEmailChange()).resolves.toBeUndefined();
+
+    expect(fetch.mock.calls[0][0]).toBe("/api/v1/users/me/email-change");
+    expect(fetch.mock.calls[1]).toMatchObject([
+      "/api/v1/users/me/email-change",
+      {
+        method: "POST",
+        body: JSON.stringify({ email: "new@example.com", currentPassword: "secret" }),
+      },
+    ]);
+    expect(fetch.mock.calls[2]).toMatchObject([
+      "/api/v1/users/me/email-change/code",
+      { method: "POST" },
+    ]);
+    expect(fetch.mock.calls[3]).toMatchObject([
+      "/api/v1/users/me/email-change/confirm",
+      { method: "POST", body: JSON.stringify({ code: "123456" }) },
+    ]);
+    expect(fetch.mock.calls[4]).toMatchObject([
+      "/api/v1/users/me/email-change",
+      { method: "DELETE" },
     ]);
   });
 });

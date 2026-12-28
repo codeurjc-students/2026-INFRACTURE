@@ -1,10 +1,10 @@
 import { redirect, type ClientActionFunctionArgs } from "react-router";
 import { HttpError } from "~/shared/api/api-fetch";
 import {
-  changeEmail,
   changePassword,
   deleteOwnAccount,
   removeAvatar,
+  requestEmailChange,
   updateProfile,
   uploadAvatar,
 } from "./api/auth-service";
@@ -24,11 +24,6 @@ function saveAccount(form: FormData) {
       return uploadAvatar(form.get("avatar") as Blob);
     case "remove-avatar":
       return removeAvatar();
-    case "email":
-      return changeEmail({
-        email: field("email"),
-        currentPassword: field("currentPassword"),
-      });
     default:
       return changePassword({
         currentPassword: field("currentPassword"),
@@ -37,9 +32,9 @@ function saveAccount(form: FormData) {
   }
 }
 
-// Messages the server writes for the user: invalid data, a taken name or email, an image too large and
-// the image storage being down.
-const USER_ERRORS = [400, 409, 413, 503];
+// Messages the server writes for the user: invalid data, a taken name or email, an image too large,
+// verification rate limits and the image storage being down.
+const USER_ERRORS = [400, 409, 413, 429, 503];
 
 // Action of the profile and settings pages. Both revalidate after it, so they and the header show the
 // stored account.
@@ -53,6 +48,13 @@ export async function accountAction({
     if (form.get("intent") === "delete-account") {
       await deleteOwnAccount(String(form.get("currentPassword") ?? ""));
       return redirect("/login");
+    }
+    if (form.get("intent") === "email-change") {
+      await requestEmailChange({
+        email: String(form.get("email") ?? ""),
+        currentPassword: String(form.get("currentPassword") ?? ""),
+      });
+      return redirect("/account/confirm-email-change");
     }
     await saveAccount(form);
     return { saved: true };

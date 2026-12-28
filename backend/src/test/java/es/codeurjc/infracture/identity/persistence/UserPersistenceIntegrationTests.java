@@ -109,7 +109,7 @@ class UserPersistenceIntegrationTests {
         entityManager.persist(new User("bob", "encoded-password", "bob@example.com", "Bob", UserRole.USER));
         entityManager.flush();
 
-        alice.setEmail("BOB@example.com");
+        alice.confirmEmailChange("BOB@example.com", Instant.parse("2026-12-28T15:00:00Z"));
 
         assertThatThrownBy(() -> entityManager.flush())
                 .isInstanceOf(PersistenceException.class).hasMessageContaining("uk_users_email_normalized");

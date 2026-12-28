@@ -2,7 +2,10 @@ import { Blob as NodeBlob, File as NodeFile } from "node:buffer";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
+  cancelEmailChange,
+  confirmEmailChange,
   getCurrentUser,
+  getEmailChangeStatus,
   getEmailVerificationStatus,
   login,
   logout,
@@ -252,8 +255,8 @@ describe("auth client against the real API", () => {
     });
 
     it("represents a wrong current password and a taken email", async () => {
-      await expect(accountAction(submit("/account", {
-        intent: "email",
+      await expect(accountAction(submit("/account/settings", {
+        intent: "email-change",
         email: changedEmail,
         currentPassword: "Wrong integration password 2026!",
       }) as never)).resolves.toEqual({ error: "Current password is incorrect" });
@@ -265,8 +268,8 @@ describe("auth client against the real API", () => {
         username: other,
         email: `${other}@example.test`,
       }) as never);
-      await expect(accountAction(submit("/account", {
-        intent: "email",
+      await expect(accountAction(submit("/account/settings", {
+        intent: "email-change",
         email: account.email,
         currentPassword: account.password,
       }) as never)).resolves.toEqual({ error: "Email is already in use" });
@@ -274,18 +277,66 @@ describe("auth client against the real API", () => {
       await login(account.email, account.password);
     });
 
-    it("changes the email and password and keeps this session", async () => {
-      await expect(accountAction(submit("/account", {
-        intent: "email",
-        email: changedEmail,
+    it("requests, cancels, confirms the email change via Mailpit, warns the old inbox and changes password", async () => {
+      const requested = await accountAction(submit("/account/settings", {
+        intent: "email-change",
+        email: `cancelled.${account.email}`,
         currentPassword: account.password,
-      }) as never)).resolves.toEqual({ saved: true });
-      await expect(getCurrentUser()).resolves.toMatchObject({
-        email: changedEmail,
-        emailVerified: false,
+      }) as never);
+      expect(requested).toBeInstanceOf(Response);
+      expect((requested as Response).headers.get("Location")).toBe("/account/confirm-email-change");
+
+      await expect(getEmailChangeStatus()).resolves.toMatchObject({
+        pendingEmail: `cancelled.${account.email}`,
+        codePending: true,
       });
 
-      await expect(accountAction(submit("/account", {
+      await cancelEmailChange();
+      await expect(getEmailChangeStatus()).resolves.toMatchObject({
+        pendingEmail: null,
+        codePending: false,
+      });
+
+      // Wait out the 2 s integration cooldown before requesting the real target address.
+      await new Promise((resolve) => setTimeout(resolve, 2100));
+      const requestedReal = await accountAction(submit("/account/settings", {
+        intent: "email-change",
+        email: changedEmail,
+        currentPassword: account.password,
+      }) as never);
+      expect(requestedReal).toBeInstanceOf(Response);
+      expect((requestedReal as Response).headers.get("Location")).toBe("/account/confirm-email-change");
+
+      // Previous email stays active until confirmed.
+      await expect(getCurrentUser()).resolves.toMatchObject({ email: account.email });
+
+      const codeMail = await waitForMailpitMessage(
+        changedEmail,
+        "Confirm your new Infracture email address",
+        1,
+      );
+      const codeMatch = codeMail.Text.match(/Confirmation code:\s*(\d{6})/);
+      expect(codeMatch).not.toBeNull();
+
+      await expect(confirmEmailChange(codeMatch![1])).resolves.toMatchObject({
+        email: changedEmail,
+        emailVerified: true,
+      });
+      await expect(getCurrentUser()).resolves.toMatchObject({
+        email: changedEmail,
+        emailVerified: true,
+      });
+
+      const oldInboxWarning = await waitForMailpitMessage(
+        account.email,
+        "Your Infracture email address was changed",
+        1,
+      );
+      expect(oldInboxWarning.Text).toContain("c***@e***.test");
+      expect(oldInboxWarning.Text).not.toContain(changedEmail);
+      expect(oldInboxWarning.HTML).not.toContain(changedEmail);
+
+      await expect(accountAction(submit("/account/settings", {
         intent: "password",
         currentPassword: account.password,
         newPassword,

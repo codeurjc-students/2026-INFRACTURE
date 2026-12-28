@@ -50,7 +50,7 @@ export function FormResult({
 }
 
 type AccountFormProps = {
-  intent: "profile" | "email" | "password" | "delete-account";
+  intent: "profile" | "email-change" | "password" | "delete-account";
   submitLabel: string;
   pendingLabel: string;
   errorTitle?: string;

@@ -36,6 +36,7 @@ class AccountMailNonBlockingApiSystemTests {
     private static final ServerSocket hangingSmtp = startHangingServer();
     private static final CountDownLatch firstConnectionReceived = new CountDownLatch(1);
     private static final CountDownLatch secondConnectionReceived = new CountDownLatch(2);
+    private static final CountDownLatch thirdConnectionReceived = new CountDownLatch(3);
     private static final List<Socket> acceptedSockets = new CopyOnWriteArrayList<>();
 
     private static ServerSocket startHangingServer() {
@@ -48,6 +49,7 @@ class AccountMailNonBlockingApiSystemTests {
                         acceptedSockets.add(client);
                         firstConnectionReceived.countDown();
                         secondConnectionReceived.countDown();
+                        thirdConnectionReceived.countDown();
                     } catch (IOException ignored) {
                         // Server closed in @AfterAll.
                     }
@@ -115,6 +117,15 @@ class AccountMailNonBlockingApiSystemTests {
         // The SMTP read timeout is 30 s; returning well under 5 s proves delivery runs off the HTTP request thread.
         assertThat(elapsedMs).isLessThan(5_000L);
         assertThat(secondConnectionReceived.await(5, TimeUnit.SECONDS)).isTrue();
+
+        long emailChangeStarted = System.nanoTime();
+        write(cookies).body("""
+                {"email":"stalled.new@example.test","currentPassword":"%s"}
+                """.formatted(NEW_PASSWORD)).post("/api/v1/users/me/email-change")
+                .then().statusCode(200);
+        long emailChangeElapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - emailChangeStarted);
+        assertThat(emailChangeElapsedMs).isLessThan(5_000L);
+        assertThat(thirdConnectionReceived.await(5, TimeUnit.SECONDS)).isTrue();
     }
 
     private RequestSpecification write(CookieFilter cookies) {

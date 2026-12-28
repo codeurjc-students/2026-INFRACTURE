@@ -26,11 +26,34 @@ const REDIRECT_DELAY_MS = 650;
 
 type VisualState = "idle" | "verifying" | "valid" | "invalid";
 
+export type VerificationCodeStatus = Pick<
+  EmailVerificationStatusDTO,
+  | "codePending"
+  | "resendAvailableAt"
+  | "lockedUntil"
+  | "resendAfterSeconds"
+  | "lockedForSeconds"
+> & {
+  emailVerified?: boolean;
+};
+
+export type VerificationCodeCopy = {
+  label?: string;
+  subtitle?: ReactNode;
+  successLabel?: string;
+};
+
 export type VerificationCodePanelProps = {
   email: string;
-  initialStatus: EmailVerificationStatusDTO;
+  initialStatus: VerificationCodeStatus;
   variant: "valley" | "inline";
   onVerified: () => void;
+  submitCode?: (code: string) => Promise<unknown>;
+  requestCode?: () => Promise<VerificationCodeStatus>;
+  // Custom handler for 409 Conflict (e.g. target address taken in email change).
+  // Defaults to treating 409 as already verified (email verification flow).
+  onConflict?: (error: HttpError) => void;
+  copy?: VerificationCodeCopy;
   // Fresh object per failure so AuthLayout re-opens the fracture and heats the valley on repeat errors.
   onFailureChange?: (failure?: object) => void;
   onPendingChange?: (pending: boolean) => void;
@@ -107,6 +130,10 @@ export default function VerificationCodePanel({
   initialStatus,
   variant,
   onVerified,
+  submitCode: submitCodeAction = verifyEmailCode,
+  requestCode: requestCodeAction = requestEmailVerificationCode,
+  onConflict,
+  copy,
   onFailureChange,
   onPendingChange,
   secondaryAction,
@@ -259,7 +286,7 @@ export default function VerificationCodePanel({
     onPendingChange?.(true);
 
     try {
-      await verifyEmailCode(candidate);
+      await submitCodeAction(candidate);
       if (!mountedRef.current) {
         return;
       }
@@ -274,6 +301,10 @@ export default function VerificationCodePanel({
         return;
       }
       if (error instanceof HttpError && error.status === 409) {
+        if (onConflict) {
+          onConflict(error);
+          return;
+        }
         completeVerification();
         return;
       }
@@ -328,7 +359,7 @@ export default function VerificationCodePanel({
     setRetryableCode(null);
     setResentNotice(false);
     try {
-      const next = await requestEmailVerificationCode();
+      const next = await requestCodeAction();
       if (!mountedRef.current) {
         return;
       }
@@ -355,6 +386,10 @@ export default function VerificationCodePanel({
         return;
       }
       if (error instanceof HttpError && error.status === 409) {
+        if (onConflict) {
+          onConflict(error);
+          return;
+        }
         completeVerification();
         return;
       }
@@ -400,21 +435,22 @@ export default function VerificationCodePanel({
       {codePending || isLocked ? (
         <>
           <p className="verify-subtitle">
-            {variant === "valley" ? (
-              <>
-                We sent a 6-digit code to <strong>{email}</strong>. Type or
-                paste it below.
-              </>
-            ) : (
-              <>
-                Enter the 6-digit code sent to <strong>{email}</strong>.
-              </>
-            )}
+            {copy?.subtitle ??
+              (variant === "valley" ? (
+                <>
+                  We sent a 6-digit code to <strong>{email}</strong>. Type or
+                  paste it below.
+                </>
+              ) : (
+                <>
+                  Enter the 6-digit code sent to <strong>{email}</strong>.
+                </>
+              ))}
           </p>
 
           <div className="verify-field">
             <label htmlFor={inputId} className="verify-label">
-              Verification code
+              {copy?.label ?? "Verification code"}
             </label>
             <div
               className="otp-shell"
@@ -498,7 +534,7 @@ export default function VerificationCodePanel({
                   />
                 </svg>
                 <span>
-                  <strong>Email verified</strong>
+                  <strong>{copy?.successLabel ?? "Email verified"}</strong>
                   {variant === "valley" ? " · Redirecting…" : ""}
                 </span>
               </span>

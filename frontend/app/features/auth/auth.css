@@ -35,6 +35,7 @@
     position: relative;
     align-self: center;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: clamp(20px, 3svh, 32px);
     inline-size: min(100% - 2rem, 27rem);
     margin-block: 24px clamp(88px, 12svh, 160px);
@@ -50,6 +51,9 @@
     font-variation-settings:
       "SHRP" 100,
       "CRSV" 1;
+  }
+  &:has(.verify-code) h1 {
+    font-size: clamp(2.5rem, min(1.5rem + 7vw, 12.5svh), 7rem);
   }
   form {
     display: grid;

@@ -24,6 +24,7 @@ export default [
     route("account", "routes/account.tsx"),
     route("account/settings", "routes/account-settings.tsx"),
     route("account/verify-email", "routes/verify-email.tsx"),
+    route("account/confirm-email-change", "routes/confirm-email-change.tsx"),
     route("admin/accounts", "routes/admin-accounts.tsx"),
     route("admin/projects", "routes/admin-projects.tsx"),
     route("admin/projects/:projectId", "routes/admin-project.tsx"),

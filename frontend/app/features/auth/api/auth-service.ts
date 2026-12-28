@@ -1,4 +1,5 @@
 import { apiFetch } from "~/shared/api/api-fetch";
+import type { EmailChangeStatusDTO } from "../model/EmailChangeStatusDTO";
 import type { EmailVerificationStatusDTO } from "../model/EmailVerificationStatusDTO";
 import type { RegisterUserDTO } from "../model/RegisterUserDTO";
 import type { UserDTO } from "../model/UserDTO";
@@ -36,13 +37,36 @@ export function updateProfile(profile: {
   });
 }
 
-export function changeEmail(change: {
+export function getEmailChangeStatus(): Promise<EmailChangeStatusDTO> {
+  return apiFetch<EmailChangeStatusDTO>("/api/v1/users/me/email-change");
+}
+
+export function requestEmailChange(change: {
   email: string;
   currentPassword: string;
-}): Promise<UserDTO> {
-  return apiFetch<UserDTO>("/api/v1/users/me/email", {
-    method: "PUT",
+}): Promise<EmailChangeStatusDTO> {
+  return apiFetch<EmailChangeStatusDTO>("/api/v1/users/me/email-change", {
+    method: "POST",
     body: JSON.stringify(change),
+  });
+}
+
+export function resendEmailChangeCode(): Promise<EmailChangeStatusDTO> {
+  return apiFetch<EmailChangeStatusDTO>("/api/v1/users/me/email-change/code", {
+    method: "POST",
+  });
+}
+
+export function confirmEmailChange(code: string): Promise<UserDTO> {
+  return apiFetch<UserDTO>("/api/v1/users/me/email-change/confirm", {
+    method: "POST",
+    body: JSON.stringify({ code }),
+  });
+}
+
+export function cancelEmailChange(): Promise<void> {
+  return apiFetch<void>("/api/v1/users/me/email-change", {
+    method: "DELETE",
   });
 }
 

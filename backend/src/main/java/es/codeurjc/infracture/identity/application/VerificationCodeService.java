@@ -155,6 +155,31 @@ public class VerificationCodeService {
         throw new InvalidVerificationCodeException();
     }
 
+    public Optional<String> activeTargetEmail(Long userId, VerificationCodePurpose purpose) {
+        Instant now = clock.instant();
+        return codeRepository
+                .findFirstByUserIdAndPurposeAndConsumedAtIsNullAndCancelledAtIsNull(userId, purpose)
+                .filter(code -> code.isActiveAt(now))
+                .map(AccountVerificationCode::getTargetEmail);
+    }
+
+    public Optional<String> unclosedTargetEmail(Long userId, VerificationCodePurpose purpose) {
+        return codeRepository
+                .findFirstByUserIdAndPurposeAndConsumedAtIsNullAndCancelledAtIsNull(userId, purpose)
+                .map(AccountVerificationCode::getTargetEmail);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void cancelPending(Long userId, VerificationCodePurpose purpose) {
+        Instant now = clock.instant();
+        codeRepository.findFirstByUserIdAndPurposeAndConsumedAtIsNullAndCancelledAtIsNull(userId, purpose)
+                .ifPresent(active -> {
+                    active.cancel(now);
+                    codeRepository.saveAndFlush(active);
+                });
+        cleanStale(userId, now);
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public void cancelAllPending(Long userId) {
         Instant now = clock.instant();

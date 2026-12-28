@@ -5,6 +5,7 @@ import static org.springframework.web.servlet.support.ServletUriComponentsBuilde
 import es.codeurjc.infracture.identity.application.AccountDeletionService;
 import es.codeurjc.infracture.identity.application.AvatarService;
 import es.codeurjc.infracture.identity.application.AvatarService.Avatar;
+import es.codeurjc.infracture.identity.application.EmailChangeService;
 import es.codeurjc.infracture.identity.application.EmailVerificationService;
 import es.codeurjc.infracture.identity.application.UserService;
 import es.codeurjc.infracture.identity.domain.User;
@@ -44,16 +45,18 @@ public class UserController {
     private final AvatarService avatarService;
     private final AccountDeletionService accountDeletionService;
     private final EmailVerificationService emailVerificationService;
+    private final EmailChangeService emailChangeService;
 
     public UserController(UserService userService, UserMapper userMapper, UserLoginService userLoginService,
             AvatarService avatarService, AccountDeletionService accountDeletionService,
-            EmailVerificationService emailVerificationService) {
+            EmailVerificationService emailVerificationService, EmailChangeService emailChangeService) {
         this.userService = userService;
         this.userMapper = userMapper;
         this.userLoginService = userLoginService;
         this.avatarService = avatarService;
         this.accountDeletionService = accountDeletionService;
         this.emailVerificationService = emailVerificationService;
+        this.emailChangeService = emailChangeService;
     }
 
     @PostMapping
@@ -82,13 +85,36 @@ public class UserController {
                 profile.username(), profile.bio()));
     }
 
-    // The change ends every other session; this one continues with the new cookies.
-    @PutMapping("/me/email")
-    public UserDTO changeEmail(@AuthenticationPrincipal AuthenticatedUser principal,
-            @RequestBody ChangeEmailDTO change, HttpServletResponse response) {
-        User user = userService.changeEmail(principal.getId(), change.email(), change.currentPassword());
+    @GetMapping("/me/email-change")
+    public EmailChangeStatusDTO getEmailChangeStatus(@AuthenticationPrincipal AuthenticatedUser principal) {
+        return userMapper.toEmailChangeStatusDTO(emailChangeService.getStatus(principal.getId()));
+    }
+
+    @PostMapping("/me/email-change")
+    public EmailChangeStatusDTO requestEmailChange(@AuthenticationPrincipal AuthenticatedUser principal,
+            @RequestBody ChangeEmailDTO change) {
+        return userMapper.toEmailChangeStatusDTO(
+                emailChangeService.requestChange(principal.getId(), change.email(), change.currentPassword()));
+    }
+
+    @PostMapping("/me/email-change/code")
+    public EmailChangeStatusDTO resendEmailChangeCode(@AuthenticationPrincipal AuthenticatedUser principal) {
+        return userMapper.toEmailChangeStatusDTO(emailChangeService.resendCode(principal.getId()));
+    }
+
+    // Confirming ends every other session; this one continues with the new cookies.
+    @PostMapping("/me/email-change/confirm")
+    public UserDTO confirmEmailChange(@AuthenticationPrincipal AuthenticatedUser principal,
+            @RequestBody(required = false) VerifyEmailCodeDTO body, HttpServletResponse response) {
+        User user = emailChangeService.confirmChange(principal.getId(), body == null ? null : body.code());
         userLoginService.issueSession(response, AuthenticatedUser.from(user));
         return userMapper.toDTO(user);
+    }
+
+    @DeleteMapping("/me/email-change")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cancelEmailChange(@AuthenticationPrincipal AuthenticatedUser principal) {
+        emailChangeService.cancelChange(principal.getId());
     }
 
     @PutMapping("/me/password")

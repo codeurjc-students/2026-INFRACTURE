@@ -16,6 +16,9 @@ export function shouldRevalidate({
   nextUrl,
   defaultShouldRevalidate,
 }: ShouldRevalidateFunctionArgs) {
+  if (currentUrl.pathname === "/account/confirm-email-change") {
+    return true;
+  }
   if (formAction || actionResult || currentUrl.pathname === nextUrl.pathname) {
     return defaultShouldRevalidate;
   }
