@@ -6,11 +6,15 @@ import {
   getAllProjects,
   getPinnedProjects,
   getProject,
+  getProjectStar,
   getPublicPinnedProjects,
   getPublicProject,
   getPublicProjects,
+  getStarredProjects,
   pinProjects,
   selectProjectCoverScenario,
+  starProject,
+  unstarProject,
   updateProject,
 } from "~/features/projects/api/project-service";
 import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
@@ -28,6 +32,7 @@ const project: ProjectDTO = {
     username: "alice",
     displayName: "Alice",
   },
+  starCount: 0,
   createdAt: "2026-10-20T10:00:00Z",
   updatedAt: "2026-10-20T10:00:00Z",
 };
@@ -222,6 +227,34 @@ describe("project service", () => {
       ["/api/v1/projects/pinned", undefined, undefined],
       ["/api/v1/projects/pinned", "PUT", '{"projectIds":[7,3]}'],
       ["/api/v1/public/users/alice/pinned-projects", undefined, undefined],
+    ]);
+  });
+
+  it("reads, adds, removes stars and lists own starred projects", async () => {
+    const fetch = vi.fn().mockImplementation(async () =>
+      Response.json({ starCount: 3, starred: true }),
+    );
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(getProjectStar("7")).resolves.toEqual({
+      starCount: 3,
+      starred: true,
+    });
+    await expect(starProject("7")).resolves.toEqual({
+      starCount: 3,
+      starred: true,
+    });
+    await expect(unstarProject("7")).resolves.toEqual({
+      starCount: 3,
+      starred: true,
+    });
+    await getStarredProjects({ page: 2, q: "  cache  ", sort: "stars" });
+
+    expect(fetch.mock.calls.map(([path, init]) => [path, init?.method])).toEqual([
+      ["/api/v1/projects/7/star", undefined],
+      ["/api/v1/projects/7/star", "PUT"],
+      ["/api/v1/projects/7/star", "DELETE"],
+      ["/api/v1/projects/starred?page=2&q=cache&sort=stars", undefined],
     ]);
   });
 });

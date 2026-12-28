@@ -52,6 +52,7 @@ function project(id: number, name: string): PublicProjectDTO {
     shownScenario: null,
     coverUrl: null,
     author: { username: "alice", displayName: "Alice Author" },
+    starCount: id,
     createdAt: "2026-10-19T10:00:00Z",
     updatedAt: "2026-10-20T10:00:00Z",
   };
@@ -398,5 +399,30 @@ describe("PublicProfileRoute", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Alice Author" }),
     ).toBeInTheDocument();
+  });
+
+  it("sorts public profile projects by most stars", async () => {
+    getPublicProfileMock.mockResolvedValue(aliceProfile);
+    getPublicProjectsMock.mockResolvedValue(pageOf([project(1, "Cache lab")]));
+
+    renderPublicProfile("/users/alice");
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Alice Author" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Sort by" }));
+    const mostStars = await screen.findByRole("option", { name: "Most stars" });
+    fireEvent.pointerDown(mostStars);
+    fireEvent.click(mostStars);
+
+    await vi.waitFor(() =>
+      expect(getPublicProjectsMock).toHaveBeenLastCalledWith({
+        author: "alice",
+        page: 0,
+        q: "",
+        sort: "stars",
+      }),
+    );
   });
 });

@@ -45,6 +45,7 @@ function project(id: number, fields: Partial<ProjectDTO> = {}): ProjectDTO {
     coverScenarioId: null,
     coverUrl: null,
     author: { username: "alice", displayName: "Alice Smith" },
+    starCount: 0,
     createdAt: "2026-10-20T10:00:00Z",
     updatedAt: "2026-10-20T10:00:00Z",
     ...fields,

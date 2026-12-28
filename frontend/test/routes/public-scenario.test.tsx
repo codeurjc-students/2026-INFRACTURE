@@ -61,6 +61,7 @@ const publicProject: ProjectDTO = {
     username: "alice",
     displayName: "Alice",
   },
+  starCount: 0,
   createdAt: "2026-10-18T10:00:00Z",
   updatedAt: "2026-10-21T10:00:00Z",
 };

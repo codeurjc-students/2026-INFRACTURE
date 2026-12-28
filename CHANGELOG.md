@@ -10,6 +10,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 - Standard SMTP email with a local Mailpit inbox on `127.0.0.1:8025` (`INFRACTURE_MAIL_UI_PORT`) and real provider configuration (`INFRACTURE_MAIL_*`), delivering password-change security warnings (`PUT /api/v1/users/me/password`) and 6-digit email verification codes. By default, messages stay inside Mailpit and never reach real inboxes.
 - Email verification with 6-digit single-use codes (`/account/verify-email`, `/account/settings` and `/api/v1/users/me/email-verification/*`), auto-sent on sign-up with a postpone option, rate limits and temporary lockout after repeated failures. Existing 0.1, administrator and example accounts are marked verified automatically.
+- Project stars on other accounts' public projects (`/discover/{id}`, Discover `For you` and `GET`/`PUT`/`DELETE /api/v1/projects/{id}/star`), **Most stars** sorting in `/discover` and `/users/{username}`, and a private searchable **Starred projects** list on `/account` (`GET /api/v1/projects/starred`). Stars stay hidden while a project is private or an account is deactivated.
 
 ### Changed
 

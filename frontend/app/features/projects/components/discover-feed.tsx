@@ -7,7 +7,8 @@ import {
   ShapesIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, useRouteLoaderData } from "react-router";
+import type { clientLoader as publicLayoutLoader } from "~/routes/public-layout";
 import Notice, { NoticeAction } from "~/components/notice";
 import type { PageDTO } from "~/shared/model/PageDTO";
 import { usePagedItems } from "~/shared/use-paged-items";
@@ -21,6 +22,7 @@ import type {
 import { useGraph } from "../use-graph";
 import { LoadMeter } from "./architecture-sketch";
 import ArchitectureStage from "./architecture-stage";
+import { RailStarAction } from "./star-button";
 import "./discover.css";
 
 const SHARP = { fontVariationSettings: '"SHRP" 100, "CRSV" 1' };
@@ -110,17 +112,20 @@ function Reel({
   near,
   blocks,
   onSimilar,
+  viewerUsername,
 }: {
   project: PublicProjectDTO;
   active: boolean;
   near: boolean;
   blocks: string[];
   onSimilar: (blocks: string[]) => void;
+  viewerUsername: string | null;
 }) {
   const scenarios = useScenarios(project.id, project.shownScenario, active);
   const [scenarioId, setScenarioId] = useState(
     project.shownScenario?.id ?? null,
   );
+  const [starError, setStarError] = useState<string | null>(null);
   const graph = useGraph(project.id, scenarioId, near);
   const scenario = scenarios?.find((s) => s.id === scenarioId);
 
@@ -195,6 +200,9 @@ function Reel({
                 {project.description}
               </p>
             )}
+            {starError && (
+              <Notice title="Could not update star" detail={starError} />
+            )}
           </div>
           <div className="relative flex items-center gap-2 type-small text-muted-foreground">
             <span
@@ -216,6 +224,19 @@ function Reel({
         </div>
       </article>
       <div className="flex shrink-0 justify-around gap-3 sm:flex-col sm:justify-end">
+        <RailStarAction
+          key={project.id}
+          projectId={project.id}
+          projectName={project.name}
+          initialCount={project.starCount}
+          signedIn={viewerUsername !== null}
+          canStar={
+            viewerUsername !== null &&
+            viewerUsername !== project.author.username
+          }
+          active={active}
+          onError={setStarError}
+        />
         <RailButton
           label="Similar"
           disabled={!graph?.components.length}
@@ -250,6 +271,10 @@ export default function DiscoverFeed({
   blocks: string[];
   onSimilar: (blocks: string[]) => void;
 }) {
+  const layoutData = useRouteLoaderData<typeof publicLayoutLoader>(
+    "routes/public-layout",
+  );
+  const viewerUsername = layoutData?.user?.username ?? null;
   const { items, total, hasMore, loading, error, loadMore } = usePagedItems(
     firstPage,
     loadPage,
@@ -324,6 +349,7 @@ export default function DiscoverFeed({
               near={Math.abs(index - active) <= 1}
               blocks={blocks}
               onSimilar={onSimilar}
+              viewerUsername={viewerUsername}
             />
             {items[index + 1] && (
               <button

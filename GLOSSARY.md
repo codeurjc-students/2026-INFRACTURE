@@ -101,7 +101,7 @@ Copia independiente de un Scenario o de un Project, propio o público, sin sus E
 _Avoid_: Fork, import
 
 **Star**:
-Marca pública con la que una cuenta señala un Project ajeno que le interesa.
+Marca con la que una cuenta señala un Project público ajeno que le interesa. Su recuento agregado es público, pero la lista de proyectos marcados es privada para cada cuenta.
 _Avoid_: Like, favourite, pin
 
 **Follow**:

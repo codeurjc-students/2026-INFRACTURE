@@ -2,6 +2,7 @@ package es.codeurjc.infracture.project.api;
 
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.project.application.ProjectCoverService;
+import es.codeurjc.infracture.project.application.ProjectStarState;
 import es.codeurjc.infracture.project.domain.AdminPendingProjectDeletion;
 import es.codeurjc.infracture.project.domain.PendingDeletion;
 import es.codeurjc.infracture.project.domain.Project;
@@ -12,19 +13,21 @@ import org.mapstruct.MappingConstants;
 @Mapper(componentModel = MappingConstants.ComponentModel.SPRING)
 public interface ProjectMapper {
 
-    default ProjectDTO toDTO(Project project) {
-        return toDTO(project, "/api/v1/projects/" + project.getId() + "/cover");
+    default ProjectDTO toDTO(Project project, long starCount) {
+        return toDTO(project, "/api/v1/projects/" + project.getId() + "/cover", starCount);
     }
 
-    default ProjectDTO toPublicDTO(Project project) {
-        return toDTO(project, "/api/v1/public/projects/" + project.getId() + "/cover");
+    default ProjectDTO toPublicDTO(Project project, long starCount) {
+        return toDTO(project, "/api/v1/public/projects/" + project.getId() + "/cover", starCount);
     }
 
-    default PublicProjectDTO toPublicDTO(PublicProject found) {
-        return new PublicProjectDTO(toPublicDTO(found.project()), found.scenarioId() == null
+    default PublicProjectDTO toPublicDTO(PublicProject found, long starCount) {
+        return new PublicProjectDTO(toPublicDTO(found.project(), starCount), found.scenarioId() == null
                 ? null
                 : new PublicProjectDTO.ShownScenarioDTO(found.scenarioId(), found.scenarioName()));
     }
+
+    ProjectStarDTO toDTO(ProjectStarState state);
 
     default AdminProjectDTO toAdminDTO(Project project) {
         String coverUrl = project.getCoverImageKey() == null
@@ -52,7 +55,7 @@ public interface ProjectMapper {
 
     AdminPendingProjectDeletionDTO toDTO(AdminPendingProjectDeletion deletion);
 
-    private ProjectDTO toDTO(Project project, String coverBasePath) {
+    private ProjectDTO toDTO(Project project, String coverBasePath, long starCount) {
         String coverUrl = project.getCoverImageKey() == null
                 ? null
                 : coverBasePath + "?v=" + ProjectCoverService.version(project.getCoverImageKey());
@@ -65,6 +68,7 @@ public interface ProjectMapper {
                 project.getCoverScenarioId(),
                 coverUrl,
                 toAuthorDTO(project.getOwner()),
+                starCount,
                 project.getCreatedAt(),
                 project.getUpdatedAt());
     }

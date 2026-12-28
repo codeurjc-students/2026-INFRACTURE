@@ -5,6 +5,7 @@ import es.codeurjc.infracture.project.domain.PendingDeletion;
 import es.codeurjc.infracture.project.domain.Project;
 import es.codeurjc.infracture.project.domain.ProjectVisibility;
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -83,6 +84,12 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM Project p WHERE p.id = :id AND p.deletionRequestedAt IS NULL")
     Optional<Project> findWithLockByIdAndDeletionRequestedAtIsNull(@Param("id") Long id);
+
+    // Locks only the projects row in shared mode so concurrent stars run in parallel while waiting on
+    // visibility changes or deletion requests.
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("SELECT p FROM Project p WHERE p.id = :id AND p.deletionRequestedAt IS NULL")
+    Optional<Project> findWithShareLockById(@Param("id") Long id);
 
     @EntityGraph(attributePaths = "owner")
     @Query("SELECT p FROM Project p WHERE p.id = :id AND p.deletionRequestedAt IS NULL")
@@ -201,12 +208,20 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
         String getScenarioName();
     }
 
-    // The published projects anyone can list, each with the scenario to show for it. That one has every block (a
-    // repeated block asks for that many) and, unless the project itself matches the text, the text in its name.
-    // Among several, first the drawn ones, then the ones named like the text, then the cover, then the oldest.
-    String PUBLIC_PROJECTS = """
-            FROM projects p
-            JOIN users u ON u.id = p.owner_id AND u.active
+    interface ProjectStarCountRow {
+        Long getProjectId();
+
+        long getStarCount();
+    }
+
+    String ACTIVE_STAR_COUNT = """
+            (SELECT COUNT(*)
+             FROM project_stars ps_cnt
+             JOIN users su ON su.id = ps_cnt.user_id AND su.active
+             WHERE ps_cnt.project_id = p.id)
+            """;
+
+    String SHOWN_SCENARIO_LATERAL = """
             CROSS JOIN LATERAL (
                 SELECT LOWER(p.name) LIKE :pattern ESCAPE '\\'
                     OR LOWER(COALESCE(p.description, '')) LIKE :pattern ESCAPE '\\' AS matches
@@ -224,6 +239,15 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
                 ORDER BY drawn DESC, LOWER(s.name) LIKE :pattern ESCAPE '\\' DESC, s.id = p.cover_scenario_id DESC, s.id
                 LIMIT 1
             ) shown ON TRUE
+            """;
+
+    // The published projects anyone can list, each with the scenario to show for it. That one has every block (a
+    // repeated block asks for that many) and, unless the project itself matches the text, the text in its name.
+    // Among several, first the drawn ones, then the ones named like the text, then the cover, then the oldest.
+    String PUBLIC_PROJECTS = """
+            FROM projects p
+            JOIN users u ON u.id = p.owner_id AND u.active
+            """ + SHOWN_SCENARIO_LATERAL + """
             WHERE p.visibility = 'PUBLIC' AND p.deletion_requested_at IS NULL
               AND (:author = '' OR LOWER(u.username) = :author)
               AND CASE
@@ -234,6 +258,17 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
               END
             """;
 
+    // Public projects starred by an account, including those with nothing drawn so they can always be found.
+    String STARRED_PROJECTS = """
+            FROM project_stars ps
+            JOIN projects p ON p.id = ps.project_id
+            JOIN users u ON u.id = p.owner_id AND u.active
+            """ + SHOWN_SCENARIO_LATERAL + """
+            WHERE ps.user_id = :userId
+              AND p.visibility = 'PUBLIC' AND p.deletion_requested_at IS NULL
+              AND (:pattern = '' OR project_text.matches OR shown.id IS NOT NULL)
+            """;
+
     // Needs an unsorted Pageable: the order comes in sort.
     @Query(value = """
             SELECT p.id AS "projectId", shown.id AS "scenarioId", shown.name AS "scenarioName"
@@ -241,6 +276,10 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
             ORDER BY
                 CASE WHEN :sort = 'NAME' THEN LOWER(p.name) END,
                 CASE WHEN :sort = 'NAME' THEN p.id END,
+                CASE WHEN :sort = 'STARS' THEN
+            """ + ACTIVE_STAR_COUNT + """
+                END DESC,
+                CASE WHEN :sort = 'STARS' THEN p.published_at END DESC,
                 CASE WHEN :sort = 'LOAD' THEN (
                     SELECT CAST(w.parameters ->> 'requestsPerSecond' AS INTEGER)
                     FROM scenario_workload w WHERE w.scenario_id = shown.id) END DESC NULLS LAST,
@@ -249,6 +288,60 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
             """, countQuery = "SELECT COUNT(*) " + PUBLIC_PROJECTS, nativeQuery = true)
     Page<PublicProjectRow> searchPublicProjects(@Param("author") String author, @Param("pattern") String pattern,
             @Param("blocks") String blocks, @Param("sort") String sort, Pageable pageable);
+
+    @Query(value = """
+            SELECT p.id AS "projectId", shown.id AS "scenarioId", shown.name AS "scenarioName"
+            """ + STARRED_PROJECTS + """
+            ORDER BY
+                CASE WHEN :sort = 'NAME' THEN LOWER(p.name) END,
+                CASE WHEN :sort = 'NAME' THEN p.id END,
+                CASE WHEN :sort = 'STARS' THEN
+            """ + ACTIVE_STAR_COUNT + """
+                END DESC,
+                CASE WHEN :sort = 'STARS' THEN p.published_at END DESC,
+                CASE WHEN :sort = 'STARRED' THEN ps.created_at END DESC,
+                p.id DESC
+            """, countQuery = "SELECT COUNT(*) " + STARRED_PROJECTS, nativeQuery = true)
+    Page<PublicProjectRow> searchStarredProjects(@Param("userId") Long userId, @Param("pattern") String pattern,
+            @Param("blocks") String blocks, @Param("sort") String sort, Pageable pageable);
+
+    @Modifying
+    @Query(value = """
+            INSERT INTO project_stars (user_id, project_id, created_at)
+            VALUES (:userId, :projectId, :createdAt)
+            ON CONFLICT (user_id, project_id) DO NOTHING
+            """, nativeQuery = true)
+    int insertStarIfAbsent(@Param("userId") Long userId, @Param("projectId") Long projectId,
+            @Param("createdAt") Instant createdAt);
+
+    @Modifying
+    @Query(value = "DELETE FROM project_stars WHERE user_id = :userId AND project_id = :projectId", nativeQuery = true)
+    int deleteStar(@Param("userId") Long userId, @Param("projectId") Long projectId);
+
+    @Query(value = """
+            SELECT EXISTS (
+                SELECT 1 FROM project_stars
+                WHERE user_id = :userId AND project_id = :projectId
+            )
+            """, nativeQuery = true)
+    boolean hasStar(@Param("userId") Long userId, @Param("projectId") Long projectId);
+
+    @Query(value = """
+            SELECT COUNT(*)
+            FROM project_stars ps
+            JOIN users u ON u.id = ps.user_id AND u.active
+            WHERE ps.project_id = :projectId
+            """, nativeQuery = true)
+    long countActiveStars(@Param("projectId") Long projectId);
+
+    @Query(value = """
+            SELECT ps.project_id AS "projectId", COUNT(*) AS "starCount"
+            FROM project_stars ps
+            JOIN users u ON u.id = ps.user_id AND u.active
+            WHERE ps.project_id IN (:projectIds)
+            GROUP BY ps.project_id
+            """, nativeQuery = true)
+    List<ProjectStarCountRow> countActiveStarsByProjectIds(@Param("projectIds") Collection<Long> projectIds);
 
     @EntityGraph(attributePaths = "owner")
     @Query("""

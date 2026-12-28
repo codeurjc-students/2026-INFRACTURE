@@ -8,6 +8,7 @@ import type { PublicProjectDTO } from "../model/PublicProjectDTO";
 import { useGraph } from "../use-graph";
 import ArchitectureSketch, { LoadMeter } from "./architecture-sketch";
 import FoundScenario from "./found-scenario";
+import { StarCount } from "./star-button";
 
 // A published project as one line of the list: its design, what it uses and the load it takes.
 export default function DiscoverRow({
@@ -64,6 +65,7 @@ export default function DiscoverRow({
           </span>
         )}
         <LoadMeter graph={graph} className="text-muted-foreground" />
+        <StarCount count={project.starCount} />
       </span>
       <span className="hidden flex-col items-end type-small text-muted-foreground md:flex">
         <span className="max-w-full truncate">

@@ -7,7 +7,12 @@ import {
 } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getPublicProject } from "~/features/projects/api/project-service";
+import {
+  getProjectStar,
+  getPublicProject,
+  starProject,
+} from "~/features/projects/api/project-service";
+import type { UserDTO } from "~/features/auth/model/UserDTO";
 import { getAllPublicScenarios } from "~/features/projects/api/scenario-service";
 import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
 import type { ScenarioDTO } from "~/features/projects/model/ScenarioDTO";
@@ -35,6 +40,7 @@ const publicProject: ProjectDTO = {
     username: "alice",
     displayName: "Alice",
   },
+  starCount: 4,
   createdAt: "2026-10-18T10:00:00Z",
   updatedAt: "2026-10-21T10:00:00Z",
 };
@@ -77,12 +83,12 @@ function PublicProjectTestRoute() {
   return <PublicProjectRoute loaderData={loaderData} />;
 }
 
-function renderPublicProject(id = "7") {
+function renderPublicProject(id = "7", user: UserDTO | null = null) {
   const router = createMemoryRouter(
     [
       {
         id: "routes/public-layout",
-        loader: () => ({ user: null }),
+        loader: () => ({ user }),
         Component: Outlet,
         children: [
           {
@@ -92,6 +98,7 @@ function renderPublicProject(id = "7") {
             ErrorBoundary,
           },
           { path: "/discover", Component: () => <p>Discover page</p> },
+          { path: "/login", Component: () => <p>Login page</p> },
         ],
       },
     ],
@@ -237,5 +244,34 @@ describe("public project route", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Cache lab" }),
     ).toBeInTheDocument();
+  });
+
+  it("shows a sign-in star link for visitors, a toggle button for other accounts, and a read-only counter for the owner", async () => {
+    vi.mocked(getPublicProject).mockResolvedValue(publicProject);
+    vi.mocked(getAllPublicScenarios).mockResolvedValue([]);
+    vi.mocked(getProjectStar).mockResolvedValue({ starCount: 4, starred: false });
+    vi.mocked(starProject).mockResolvedValue({ starCount: 5, starred: true });
+
+    // Visitor sees sign-in link pointing back to /discover/7.
+    renderPublicProject("7", null);
+    const visitorLink = await screen.findByRole("link", {
+      name: "Sign in to star Cache lab, 4 stars",
+    });
+    expect(visitorLink).toHaveAttribute("href", "/login?redirectTo=%2Fdiscover%2F7");
+
+    // Another registered user gets the interactive split Star button.
+    renderPublicProject("7", { username: "bob", displayName: "Bob", avatarUrl: null } as UserDTO);
+    const starBtn = await screen.findByRole("button", {
+      name: "Star Cache lab, 4 stars",
+    });
+    await vi.waitFor(() => expect(starBtn).toHaveAttribute("aria-disabled", "false"));
+    fireEvent.click(starBtn);
+    expect(
+      await screen.findByRole("button", { name: "Star Cache lab, 5 stars" }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    // Project owner sees a read-only count (no button, no getProjectStar call for owner).
+    renderPublicProject("7", { username: "alice", displayName: "Alice", avatarUrl: null } as UserDTO);
+    expect(await screen.findByText("4 stars")).toBeInTheDocument();
   });
 });

@@ -25,6 +25,7 @@ import ProjectCard from "./project-card";
 
 const SORT_LABELS: Record<PublicProjectSort, string> = {
   recent: "Recently published",
+  stars: "Most stars",
   name: "Name (A–Z)",
   load: "Highest load",
 };
@@ -34,7 +35,7 @@ const SEARCH_DEBOUNCE_MS = 220;
 export function parsePublicProjectSort(
   value: string | null,
 ): PublicProjectSort {
-  return value === "name" ? "name" : "recent";
+  return value === "name" || value === "stars" ? value : "recent";
 }
 
 export function publicProjectsPath(

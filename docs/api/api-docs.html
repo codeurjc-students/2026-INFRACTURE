@@ -275,8 +275,12 @@ font-style: italic;
   <li><a href="#getOwnProjects"><code><span class="http-method">get</span> /api/v1/projects</code></a></li>
   <li><a href="#getPinnedProjects"><code><span class="http-method">get</span> /api/v1/projects/pinned</code></a></li>
   <li><a href="#getProjectDeletions"><code><span class="http-method">get</span> /api/v1/projects/deletions</code></a></li>
+  <li><a href="#getStar"><code><span class="http-method">get</span> /api/v1/projects/{id}/star</code></a></li>
+  <li><a href="#getStarredProjects"><code><span class="http-method">get</span> /api/v1/projects/starred</code></a></li>
   <li><a href="#pinProjects"><code><span class="http-method">put</span> /api/v1/projects/pinned</code></a></li>
   <li><a href="#selectCoverScenario"><code><span class="http-method">put</span> /api/v1/projects/{id}/cover-scenario</code></a></li>
+  <li><a href="#starProject"><code><span class="http-method">put</span> /api/v1/projects/{id}/star</code></a></li>
+  <li><a href="#unstarProject"><code><span class="http-method">delete</span> /api/v1/projects/{id}/star</code></a></li>
   <li><a href="#updateProject"><code><span class="http-method">put</span> /api/v1/projects/{id}</code></a></li>
   </ul>
   <h4><a href="#PublicProjectController">PublicProjectController</a></h4>
@@ -6125,6 +6129,7 @@ font-style: italic;
   "coverUrl" : "coverUrl",
   "createdAt" : "2000-01-23T04:56:07.000+00:00",
   "coverScenarioId" : 6,
+  "starCount" : 1,
   "visibility" : "PRIVATE",
   "publishedAt" : "2000-01-23T04:56:07.000+00:00",
   "author" : {
@@ -6244,6 +6249,7 @@ font-style: italic;
   "coverUrl" : "coverUrl",
   "createdAt" : "2000-01-23T04:56:07.000+00:00",
   "coverScenarioId" : 6,
+  "starCount" : 1,
   "visibility" : "PRIVATE",
   "publishedAt" : "2000-01-23T04:56:07.000+00:00",
   "author" : {
@@ -6549,6 +6555,7 @@ font-style: italic;
   "coverUrl" : "coverUrl",
   "createdAt" : "2000-01-23T04:56:07.000+00:00",
   "coverScenarioId" : 6,
+  "starCount" : 1,
   "visibility" : "PRIVATE",
   "publishedAt" : "2000-01-23T04:56:07.000+00:00",
   "author" : {
@@ -6671,6 +6678,7 @@ font-style: italic;
     "coverUrl" : "coverUrl",
     "createdAt" : "2000-01-23T04:56:07.000+00:00",
     "coverScenarioId" : 6,
+    "starCount" : 1,
     "visibility" : "PRIVATE",
     "publishedAt" : "2000-01-23T04:56:07.000+00:00",
     "author" : {
@@ -6685,6 +6693,7 @@ font-style: italic;
     "coverUrl" : "coverUrl",
     "createdAt" : "2000-01-23T04:56:07.000+00:00",
     "coverScenarioId" : 6,
+    "starCount" : 1,
     "visibility" : "PRIVATE",
     "publishedAt" : "2000-01-23T04:56:07.000+00:00",
     "author" : {
@@ -6793,6 +6802,7 @@ font-style: italic;
   "coverUrl" : "coverUrl",
   "createdAt" : "2000-01-23T04:56:07.000+00:00",
   "coverScenarioId" : 6,
+  "starCount" : 1,
   "visibility" : "PRIVATE",
   "publishedAt" : "2000-01-23T04:56:07.000+00:00",
   "author" : {
@@ -6807,6 +6817,7 @@ font-style: italic;
   "coverUrl" : "coverUrl",
   "createdAt" : "2000-01-23T04:56:07.000+00:00",
   "coverScenarioId" : 6,
+  "starCount" : 1,
   "visibility" : "PRIVATE",
   "publishedAt" : "2000-01-23T04:56:07.000+00:00",
   "author" : {
@@ -6961,6 +6972,259 @@ font-style: italic;
 
   </div> <!-- method -->
   <hr/>
+  <div class="method"><a name="getStar"/>
+    <div class="method-path">
+    <a class="up" href="#__Methods">Up</a>
+    <pre class="get"><code class="huge"><span class="http-method">get</span> /api/v1/projects/{id}/star</code></pre></div>
+    <div class="method-summary"> (<span class="nickname">getStar</span>)</div>
+    <div class="method-notes"></div>
+
+    <h3 class="field-label">Path parameters</h3>
+    <div class="field-items">
+      <div class="param">id (required)</div>
+
+      <div class="param-desc"><span class="param-type">Path Parameter</span> &mdash;  default: null format: int64</div>
+    </div>  <!-- field-items -->
+
+
+
+
+
+
+    <h3 class="field-label">Return type</h3>
+    <div class="return-type">
+      <a href="#ProjectStarDTO">ProjectStarDTO</a>
+
+    </div>
+
+    <!--Todo: process Response Object and its headers, schema, examples -->
+
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: */*</div>
+    <pre class="example"><code>{
+  "starCount" : 0,
+  "starred" : true
+}</code></pre>
+
+    <h3 class="field-label">Produces</h3>
+    This API call produces the following media types according to the <span class="header">Accept</span> request header;
+    the media type will be conveyed by the <span class="header">Content-Type</span> response header.
+    <ul>
+      <li><code>application/problem+json</code></li>
+      <li><code>*/*</code></li>
+    </ul>
+
+    <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">422</h4>
+    Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">400</h4>
+    Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">404</h4>
+    Not Found
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">403</h4>
+    Forbidden
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">500</h4>
+    Internal Server Error
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">200</h4>
+    OK
+        <a href="#ProjectStarDTO">ProjectStarDTO</a>
+  </div> <!-- method -->
+  <hr/>
+  <div class="method"><a name="getStarredProjects"/>
+    <div class="method-path">
+    <a class="up" href="#__Methods">Up</a>
+    <pre class="get"><code class="huge"><span class="http-method">get</span> /api/v1/projects/starred</code></pre></div>
+    <div class="method-summary"> (<span class="nickname">getStarredProjects</span>)</div>
+    <div class="method-notes"></div>
+
+
+
+
+
+    <h3 class="field-label">Query parameters</h3>
+    <div class="field-items">
+      <div class="param">page (optional)</div>
+
+      <div class="param-desc"><span class="param-type">Query Parameter</span> &mdash;  default: 0 format: int32</div><div class="param">size (optional)</div>
+
+      <div class="param-desc"><span class="param-type">Query Parameter</span> &mdash;  default: 10 format: int32</div><div class="param">q (optional)</div>
+
+      <div class="param-desc"><span class="param-type">Query Parameter</span> &mdash;  default: null </div><div class="param">sort (optional)</div>
+
+      <div class="param-desc"><span class="param-type">Query Parameter</span> &mdash;  default: starred </div>
+    </div>  <!-- field-items -->
+
+
+    <h3 class="field-label">Return type</h3>
+    <div class="return-type">
+      <a href="#PagedModelPublicProjectDTO">PagedModelPublicProjectDTO</a>
+
+    </div>
+
+    <!--Todo: process Response Object and its headers, schema, examples -->
+
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: */*</div>
+    <pre class="example"><code>{
+  "page" : {
+    "number" : 6,
+    "size" : 0,
+    "totalPages" : 5,
+    "totalElements" : 1
+  },
+  "content" : [ {
+    "coverUrl" : "coverUrl",
+    "createdAt" : "2000-01-23T04:56:07.000+00:00",
+    "coverScenarioId" : 6,
+    "starCount" : 1,
+    "visibility" : "PRIVATE",
+    "publishedAt" : "2000-01-23T04:56:07.000+00:00",
+    "author" : {
+      "displayName" : "displayName",
+      "username" : "username"
+    },
+    "name" : "name",
+    "description" : "description",
+    "shownScenario" : {
+      "name" : "name",
+      "id" : 5
+    },
+    "id" : 0,
+    "updatedAt" : "2000-01-23T04:56:07.000+00:00"
+  }, {
+    "coverUrl" : "coverUrl",
+    "createdAt" : "2000-01-23T04:56:07.000+00:00",
+    "coverScenarioId" : 6,
+    "starCount" : 1,
+    "visibility" : "PRIVATE",
+    "publishedAt" : "2000-01-23T04:56:07.000+00:00",
+    "author" : {
+      "displayName" : "displayName",
+      "username" : "username"
+    },
+    "name" : "name",
+    "description" : "description",
+    "shownScenario" : {
+      "name" : "name",
+      "id" : 5
+    },
+    "id" : 0,
+    "updatedAt" : "2000-01-23T04:56:07.000+00:00"
+  } ]
+}</code></pre>
+
+    <h3 class="field-label">Produces</h3>
+    This API call produces the following media types according to the <span class="header">Accept</span> request header;
+    the media type will be conveyed by the <span class="header">Content-Type</span> response header.
+    <ul>
+      <li><code>application/problem+json</code></li>
+      <li><code>*/*</code></li>
+    </ul>
+
+    <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">422</h4>
+    Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">400</h4>
+    Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">404</h4>
+    Not Found
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">403</h4>
+    Forbidden
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">500</h4>
+    Internal Server Error
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">200</h4>
+    OK
+        <a href="#PagedModelPublicProjectDTO">PagedModelPublicProjectDTO</a>
+  </div> <!-- method -->
+  <hr/>
   <div class="method"><a name="pinProjects"/>
     <div class="method-path">
     <a class="up" href="#__Methods">Up</a>
@@ -7027,6 +7291,7 @@ font-style: italic;
   "coverUrl" : "coverUrl",
   "createdAt" : "2000-01-23T04:56:07.000+00:00",
   "coverScenarioId" : 6,
+  "starCount" : 1,
   "visibility" : "PRIVATE",
   "publishedAt" : "2000-01-23T04:56:07.000+00:00",
   "author" : {
@@ -7041,6 +7306,7 @@ font-style: italic;
   "coverUrl" : "coverUrl",
   "createdAt" : "2000-01-23T04:56:07.000+00:00",
   "coverScenarioId" : 6,
+  "starCount" : 1,
   "visibility" : "PRIVATE",
   "publishedAt" : "2000-01-23T04:56:07.000+00:00",
   "author" : {
@@ -7166,6 +7432,7 @@ font-style: italic;
   "coverUrl" : "coverUrl",
   "createdAt" : "2000-01-23T04:56:07.000+00:00",
   "coverScenarioId" : 6,
+  "starCount" : 1,
   "visibility" : "PRIVATE",
   "publishedAt" : "2000-01-23T04:56:07.000+00:00",
   "author" : {
@@ -7217,6 +7484,210 @@ font-style: italic;
     <h4 class="field-label">200</h4>
     OK
         <a href="#ProjectDTO">ProjectDTO</a>
+  </div> <!-- method -->
+  <hr/>
+  <div class="method"><a name="starProject"/>
+    <div class="method-path">
+    <a class="up" href="#__Methods">Up</a>
+    <pre class="put"><code class="huge"><span class="http-method">put</span> /api/v1/projects/{id}/star</code></pre></div>
+    <div class="method-summary"> (<span class="nickname">starProject</span>)</div>
+    <div class="method-notes"></div>
+
+    <h3 class="field-label">Path parameters</h3>
+    <div class="field-items">
+      <div class="param">id (required)</div>
+
+      <div class="param-desc"><span class="param-type">Path Parameter</span> &mdash;  default: null format: int64</div>
+    </div>  <!-- field-items -->
+
+
+
+
+
+
+    <h3 class="field-label">Return type</h3>
+    <div class="return-type">
+      <a href="#ProjectStarDTO">ProjectStarDTO</a>
+
+    </div>
+
+    <!--Todo: process Response Object and its headers, schema, examples -->
+
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: */*</div>
+    <pre class="example"><code>{
+  "starCount" : 0,
+  "starred" : true
+}</code></pre>
+
+    <h3 class="field-label">Produces</h3>
+    This API call produces the following media types according to the <span class="header">Accept</span> request header;
+    the media type will be conveyed by the <span class="header">Content-Type</span> response header.
+    <ul>
+      <li><code>application/problem+json</code></li>
+      <li><code>*/*</code></li>
+    </ul>
+
+    <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">422</h4>
+    Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">400</h4>
+    Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">404</h4>
+    Not Found
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">403</h4>
+    Forbidden
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">500</h4>
+    Internal Server Error
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">200</h4>
+    OK
+        <a href="#ProjectStarDTO">ProjectStarDTO</a>
+  </div> <!-- method -->
+  <hr/>
+  <div class="method"><a name="unstarProject"/>
+    <div class="method-path">
+    <a class="up" href="#__Methods">Up</a>
+    <pre class="delete"><code class="huge"><span class="http-method">delete</span> /api/v1/projects/{id}/star</code></pre></div>
+    <div class="method-summary"> (<span class="nickname">unstarProject</span>)</div>
+    <div class="method-notes"></div>
+
+    <h3 class="field-label">Path parameters</h3>
+    <div class="field-items">
+      <div class="param">id (required)</div>
+
+      <div class="param-desc"><span class="param-type">Path Parameter</span> &mdash;  default: null format: int64</div>
+    </div>  <!-- field-items -->
+
+
+
+
+
+
+    <h3 class="field-label">Return type</h3>
+    <div class="return-type">
+      <a href="#ProjectStarDTO">ProjectStarDTO</a>
+
+    </div>
+
+    <!--Todo: process Response Object and its headers, schema, examples -->
+
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: */*</div>
+    <pre class="example"><code>{
+  "starCount" : 0,
+  "starred" : true
+}</code></pre>
+
+    <h3 class="field-label">Produces</h3>
+    This API call produces the following media types according to the <span class="header">Accept</span> request header;
+    the media type will be conveyed by the <span class="header">Content-Type</span> response header.
+    <ul>
+      <li><code>application/problem+json</code></li>
+      <li><code>*/*</code></li>
+    </ul>
+
+    <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">422</h4>
+    Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">400</h4>
+    Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">404</h4>
+    Not Found
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">403</h4>
+    Forbidden
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">500</h4>
+    Internal Server Error
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">200</h4>
+    OK
+        <a href="#ProjectStarDTO">ProjectStarDTO</a>
   </div> <!-- method -->
   <hr/>
   <div class="method"><a name="updateProject"/>
@@ -7291,6 +7762,7 @@ font-style: italic;
   "coverUrl" : "coverUrl",
   "createdAt" : "2000-01-23T04:56:07.000+00:00",
   "coverScenarioId" : 6,
+  "starCount" : 1,
   "visibility" : "PRIVATE",
   "publishedAt" : "2000-01-23T04:56:07.000+00:00",
   "author" : {
@@ -7405,6 +7877,7 @@ font-style: italic;
   "coverUrl" : "coverUrl",
   "createdAt" : "2000-01-23T04:56:07.000+00:00",
   "coverScenarioId" : 6,
+  "starCount" : 1,
   "visibility" : "PRIVATE",
   "publishedAt" : "2000-01-23T04:56:07.000+00:00",
   "author" : {
@@ -7419,6 +7892,7 @@ font-style: italic;
   "coverUrl" : "coverUrl",
   "createdAt" : "2000-01-23T04:56:07.000+00:00",
   "coverScenarioId" : 6,
+  "starCount" : 1,
   "visibility" : "PRIVATE",
   "publishedAt" : "2000-01-23T04:56:07.000+00:00",
   "author" : {
@@ -7628,6 +8102,7 @@ font-style: italic;
   "coverUrl" : "coverUrl",
   "createdAt" : "2000-01-23T04:56:07.000+00:00",
   "coverScenarioId" : 6,
+  "starCount" : 1,
   "visibility" : "PRIVATE",
   "publishedAt" : "2000-01-23T04:56:07.000+00:00",
   "author" : {
@@ -7758,6 +8233,7 @@ font-style: italic;
     "coverUrl" : "coverUrl",
     "createdAt" : "2000-01-23T04:56:07.000+00:00",
     "coverScenarioId" : 6,
+    "starCount" : 1,
     "visibility" : "PRIVATE",
     "publishedAt" : "2000-01-23T04:56:07.000+00:00",
     "author" : {
@@ -7768,7 +8244,7 @@ font-style: italic;
     "description" : "description",
     "shownScenario" : {
       "name" : "name",
-      "id" : 1
+      "id" : 5
     },
     "id" : 0,
     "updatedAt" : "2000-01-23T04:56:07.000+00:00"
@@ -7776,6 +8252,7 @@ font-style: italic;
     "coverUrl" : "coverUrl",
     "createdAt" : "2000-01-23T04:56:07.000+00:00",
     "coverScenarioId" : 6,
+    "starCount" : 1,
     "visibility" : "PRIVATE",
     "publishedAt" : "2000-01-23T04:56:07.000+00:00",
     "author" : {
@@ -7786,7 +8263,7 @@ font-style: italic;
     "description" : "description",
     "shownScenario" : {
       "name" : "name",
-      "id" : 1
+      "id" : 5
     },
     "id" : 0,
     "updatedAt" : "2000-01-23T04:56:07.000+00:00"
@@ -11001,6 +11478,7 @@ font-style: italic;
     <li><a href="#ProblemDetail"><code>ProblemDetail</code> - </a></li>
     <li><a href="#ProfileDTO"><code>ProfileDTO</code> - </a></li>
     <li><a href="#ProjectDTO"><code>ProjectDTO</code> - </a></li>
+    <li><a href="#ProjectStarDTO"><code>ProjectStarDTO</code> - </a></li>
     <li><a href="#PublicProfileDTO"><code>PublicProfileDTO</code> - </a></li>
     <li><a href="#PublicProjectDTO"><code>PublicProjectDTO</code> - </a></li>
     <li><a href="#PublicScenarioGraphDTO"><code>PublicScenarioGraphDTO</code> - </a></li>
@@ -11774,8 +12252,17 @@ font-style: italic;
 <div class="param">coverScenarioId (optional)</div><div class="param-desc"><span class="param-type"><a href="#long">Long</a></span>  format: int64</div>
 <div class="param">coverUrl (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
 <div class="param">author (optional)</div><div class="param-desc"><span class="param-type"><a href="#AuthorDTO">AuthorDTO</a></span>  </div>
+<div class="param">starCount (optional)</div><div class="param-desc"><span class="param-type"><a href="#long">Long</a></span>  format: int64</div>
 <div class="param">createdAt (optional)</div><div class="param-desc"><span class="param-type"><a href="#DateTime">Date</a></span>  format: date-time</div>
 <div class="param">updatedAt (optional)</div><div class="param-desc"><span class="param-type"><a href="#DateTime">Date</a></span>  format: date-time</div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="ProjectStarDTO"><code>ProjectStarDTO</code> - </a> <a class="up" href="#__Models">Up</a></h3>
+    <div class='model-description'></div>
+    <div class="field-items">
+      <div class="param">starCount (optional)</div><div class="param-desc"><span class="param-type"><a href="#long">Long</a></span>  format: int64</div>
+<div class="param">starred (optional)</div><div class="param-desc"><span class="param-type"><a href="#boolean">Boolean</a></span>  </div>
     </div>  <!-- field-items -->
   </div>
   <div class="model">
@@ -11802,6 +12289,7 @@ font-style: italic;
 <div class="param">coverScenarioId (optional)</div><div class="param-desc"><span class="param-type"><a href="#long">Long</a></span>  format: int64</div>
 <div class="param">coverUrl (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
 <div class="param">author (optional)</div><div class="param-desc"><span class="param-type"><a href="#AuthorDTO">AuthorDTO</a></span>  </div>
+<div class="param">starCount (optional)</div><div class="param-desc"><span class="param-type"><a href="#long">Long</a></span>  format: int64</div>
 <div class="param">createdAt (optional)</div><div class="param-desc"><span class="param-type"><a href="#DateTime">Date</a></span>  format: date-time</div>
 <div class="param">updatedAt (optional)</div><div class="param-desc"><span class="param-type"><a href="#DateTime">Date</a></span>  format: date-time</div>
 <div class="param">shownScenario (optional)</div><div class="param-desc"><span class="param-type"><a href="#ShownScenarioDTO">ShownScenarioDTO</a></span>  </div>

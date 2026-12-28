@@ -10,6 +10,7 @@ import type { ShownScenarioDTO } from "../model/PublicProjectDTO";
 import { useGraph } from "../use-graph";
 import ArchitectureSketch, { LoadMeter } from "./architecture-sketch";
 import FoundScenario from "./found-scenario";
+import { StarCount } from "./star-button";
 
 // A project on a profile: the design Discover shows, at rest until it is pointed at. Its owner opens it to
 // work on it, and anyone else to look.
@@ -73,7 +74,12 @@ export default function ProjectCard({
           {project.publishedAt && (
             <span>Published {formatDate(project.publishedAt)}</span>
           )}
-          <LoadMeter graph={graph} />
+          <span className="flex items-center gap-3">
+            <LoadMeter graph={graph} />
+            {project.visibility === "PUBLIC" && (
+              <StarCount count={project.starCount} />
+            )}
+          </span>
         </div>
       </div>
     </Link>
