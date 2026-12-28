@@ -19,13 +19,27 @@ public final class MailLayout {
     public record DetailRow(String label, String value) {
     }
 
+    public record CodeBlock(String label, String code, String note) {
+    }
+
     public record EmailContent(
             String category,
             String title,
             String greeting,
             List<String> paragraphs,
+            CodeBlock codeBlock,
             List<DetailRow> details,
             String callout) {
+
+        public EmailContent(
+                String category,
+                String title,
+                String greeting,
+                List<String> paragraphs,
+                List<DetailRow> details,
+                String callout) {
+            this(category, title, greeting, paragraphs, null, details, callout);
+        }
     }
 
     public record RenderedEmail(String textBody, String htmlBody) {
@@ -42,6 +56,13 @@ public final class MailLayout {
         text.append(content.greeting()).append("\n\n");
         for (String paragraph : content.paragraphs()) {
             text.append(paragraph).append("\n\n");
+        }
+        if (content.codeBlock() != null) {
+            text.append(content.codeBlock().label()).append(": ").append(content.codeBlock().code()).append("\n");
+            if (content.codeBlock().note() != null && !content.codeBlock().note().isBlank()) {
+                text.append(content.codeBlock().note()).append("\n");
+            }
+            text.append("\n");
         }
         if (!content.details().isEmpty()) {
             for (DetailRow detail : content.details()) {
@@ -128,6 +149,40 @@ public final class MailLayout {
                     .append(escape(paragraph))
                     .append("</td>\n")
                     .append("                </tr>\n");
+        }
+
+        if (content.codeBlock() != null) {
+            CodeBlock codeBlock = content.codeBlock();
+            String blockBottomPadding = (codeBlock.note() != null && !codeBlock.note().isBlank()) ? "18px" : "24px";
+            body.append("                <tr>\n")
+                    .append("                  <td style=\"padding:2px 0 ").append(blockBottomPadding)
+                    .append(" 0;\">\n")
+                    .append("""
+                                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#0F0F19" style="background-color:#0F0F19;border-top:2px solid #B20D8F;border-right:1px solid #3C2F66;border-bottom:1px solid #3C2F66;border-left:1px solid #3C2F66;">
+                                      <tr>
+                                        <td align="center" style="padding:26px 24px 26px 38px;font-size:42px;line-height:48px;letter-spacing:14px;color:#F3F3F7;font-family:""")
+                    .append(FONT_MONO)
+                    .append("""
+                ;"><strong>""")
+                    .append(escape(codeBlock.code()))
+                    .append("""
+                </strong></td>
+                                      </tr>
+                                    </table>
+                                  </td>
+                                </tr>
+                """);
+            if (codeBlock.note() != null && !codeBlock.note().isBlank()) {
+                body.append(
+                        """
+                                <tr>
+                                  <td style="padding:0 0 18px 0;font-size:14px;line-height:22px;color:#A6A7B0;">""")
+                        .append(escape(codeBlock.note()))
+                        .append("""
+                </td>
+                                </tr>
+                """);
+            }
         }
 
         if (!content.details().isEmpty()) {

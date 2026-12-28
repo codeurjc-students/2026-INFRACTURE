@@ -2,6 +2,7 @@ package es.codeurjc.infracture.identity.application;
 
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.mail.application.MailLayout;
+import es.codeurjc.infracture.mail.application.MailLayout.CodeBlock;
 import es.codeurjc.infracture.mail.application.MailLayout.DetailRow;
 import es.codeurjc.infracture.mail.application.MailLayout.EmailContent;
 import es.codeurjc.infracture.mail.application.MailLayout.RenderedEmail;
@@ -60,14 +61,11 @@ public class AccountMailService {
         EmailContent content = new EmailContent(
                 "Email verification",
                 "Verify your email address",
-                "Hi " + user.getDisplayName() + ",",
-                List.of(
-                        "Enter the 6-digit code below in Infracture to verify your email address.",
-                        "This code expires in 10 minutes and can be used once."),
-                List.of(
-                        new DetailRow("Account", "@" + user.getUsername()),
-                        new DetailRow("Verification code", rawCode),
-                        new DetailRow("Expires in", "10 minutes")),
+                "Hi " + user.getDisplayName() + " (@" + user.getUsername() + "),",
+                List.of("Enter this 6-digit code in Infracture to verify your email address."),
+                new CodeBlock("Verification code", rawCode,
+                        "This code expires in 10 minutes and can only be used once."),
+                List.of(),
                 "If you did not create an Infracture account or request this code, you can ignore this email.");
 
         RenderedEmail rendered = MailLayout.render(content);
