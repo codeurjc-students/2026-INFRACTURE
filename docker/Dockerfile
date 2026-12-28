@@ -25,17 +25,6 @@ RUN ./mvnw -q package -DskipTests -Djacoco.skip=true
 # execution engine runs. The CLI reaches Docker only through DOCKER_HOST.
 FROM eclipse-temurin:25-jre-alpine
 
-ARG APP_VERSION=0.1.0
-ARG GIT_COMMIT=unknown
-ARG BUILD_DATE=unknown
-
-LABEL org.opencontainers.image.title="Infracture" \
-      org.opencontainers.image.description="Local distributed-systems architecture designer and Docker experiment runner" \
-      org.opencontainers.image.version="${APP_VERSION}" \
-      org.opencontainers.image.revision="${GIT_COMMIT}" \
-      org.opencontainers.image.created="${BUILD_DATE}" \
-      org.opencontainers.image.source="https://github.com/codeurjc-students/2026-INFRACTURE"
-
 RUN apk add --no-cache docker-cli docker-cli-compose curl \
     && addgroup -S infracture && adduser -S infracture -G infracture \
     && mkdir -p /app/static /var/lib/infracture/tls \
@@ -49,3 +38,15 @@ COPY --chmod=755 docker/entrypoint.sh /app/entrypoint.sh
 USER infracture
 EXPOSE 8080 8443
 ENTRYPOINT ["/app/entrypoint.sh"]
+
+# Last, because they change in every commit and would rebuild the layers after them.
+ARG APP_VERSION=0.1.0
+ARG GIT_COMMIT=unknown
+ARG BUILD_DATE=unknown
+
+LABEL org.opencontainers.image.title="Infracture" \
+      org.opencontainers.image.description="Local distributed-systems architecture designer and Docker experiment runner" \
+      org.opencontainers.image.version="${APP_VERSION}" \
+      org.opencontainers.image.revision="${GIT_COMMIT}" \
+      org.opencontainers.image.created="${BUILD_DATE}" \
+      org.opencontainers.image.source="https://github.com/codeurjc-students/2026-INFRACTURE"

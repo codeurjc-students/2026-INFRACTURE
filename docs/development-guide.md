@@ -418,10 +418,20 @@ Los flujos de GitHub Actions viven en `.github/workflows/` y comparten la lógic
 | Workflow | Disparador | Función |
 | --- | --- | --- |
 | `development-ci.yml` | `push` en ramas de trabajo | Comprobaciones rápidas: unitarias de backend, `lint`, `typecheck`, tests de frontend y `load-generator`, y `build`. |
-| `pull-request-ci.yml` | `pull_request` y `push` a `main` | Suite completa de backend, frontend con cobertura, scripts de distribución, integración cliente-servidor, pruebas de sistema y 8 shards de experimentos Docker en Chromium (construyendo las imágenes una sola vez), y análisis en SonarQube Cloud. |
+| `pull-request-ci.yml` | `pull_request` y `push` a `main` | Suite completa de backend (2 máquinas), frontend con cobertura, scripts de distribución, integración cliente-servidor, pruebas de sistema (2 máquinas), experimentos Docker en Chromium (8 máquinas) y análisis en SonarQube Cloud. |
 | `publish-dev.yml` | `workflow_run` tras `Full CI` en `main` | Publica las cuatro imágenes y el Compose OCI con la etiqueta `dev` sin modificar `latest`. |
 | `publish-release.yml` | `release` (`published`) | Comprueba que `pom.xml`, `package.json` y `docker-compose.yml` coinciden con el tag y publica las imágenes (`X.Y.0`, `X.Y` y `latest`) y el Compose OCI (`X.Y` y `latest`). |
 | `publish-manual.yml` | `workflow_dispatch` | Publica bajo demanda una rama y commit concretos con etiqueta `<rama>-<fechaUTC>-<commit>` sin tocar `dev` ni `latest`. |
+
+`Full CI` decide primero qué hace falta ejecutar ([`plan-checks.sh`](../scripts/ci/plan-checks.sh)):
+
+- **Solo documentación** (`docs/`, `*.md` o `LICENSE`): se omiten las suites de backend, frontend, integración, navegador y experimentos. `Development CI` tampoco se lanza. Basta un fichero fuera de esa lista para que se ejecute todo.
+- **`main` tras integrar una PR:** si los ficheros son exactamente los que probó la PR, no se repiten las suites y SonarQube Cloud analiza `main` con la cobertura de aquella ejecución. Si difieren, o si esa cobertura ya no existe (se guarda 7 días), se ejecutan las de backend y frontend.
+- **Cualquier otro caso, o si la decisión falla:** se ejecuta todo.
+
+Las suites repartidas terminan en un único check con el nombre que exige la protección de rama, que falla si falla cualquiera de sus partes. El backend junta la cobertura de sus dos partes antes de exigir el 70 %. [`split-tests.mjs`](../scripts/ci/split-tests.mjs) reparte los experimentos por duración, con los segundos de `frontend/test/execution/durations.json`; una prueba que no esté en ese fichero también se ejecuta. En CI, una prueba de navegador que falla se repite una vez y el informe la marca como *flaky*: hay que corregirla, no ignorarla.
+
+Las capas de Docker se guardan en caché solo al publicar desde `main`, porque una PR no puede leer la caché de otra.
 
 ### Versionado y publicación de releases
 
@@ -525,12 +535,12 @@ Las pruebas del servidor crean su propio PostgreSQL desechable con Testcontainer
   ```bash
   ./scripts/test-client-server-integration.sh
   ```
-- **Sistema en navegador** (desde `frontend/`, usa `localhost:8081`, `5174` y `18025`):
+- **Sistema en navegador** (desde `frontend/`, compila la aplicación y la sirve desde el backend en `localhost:8081`; usa también `18025`):
   ```bash
   npx playwright install chromium
   npm run test:system
   ```
-- **Experimentos reales en navegador** (desde `frontend/`, levanta un stack Docker propio en `8080` y `5175` y no puede correr a la vez que el backend local):
+- **Experimentos reales en navegador** (desde `frontend/`, levanta un stack Docker propio en `8080`, con la aplicación compilada dentro, y no puede correr a la vez que el backend local):
   ```bash
   npm run test:execution
   ```

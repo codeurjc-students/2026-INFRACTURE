@@ -23,7 +23,7 @@ Las herramientas se cerraron al terminar la Fase 1 (entrada AI-2026-08-07-009 de
 | Sistema en navegador | Playwright con Chromium | La SPA real contra el backend real. Para los experimentos, toda la plataforma en contenedores con Docker real ([`test-execution-stack.sh`](../../scripts/test-execution-stack.sh)). |
 
 - **Cobertura por separado.** JaCoCo exige el 70 % de líneas al backend en `./mvnw verify`, y Vitest exige el 70 % al frontend en `npm run test:coverage`. Uno no compensa al otro.
-- **CI en dos niveles.** Cada push a una rama de trabajo pasa lint, tipos, pruebas unitarias y build. Cada PR a `main`, y `main` tras integrarla, pasa todas las suites y SonarQube Cloud.
+- **CI en dos niveles.** Cada push a una rama de trabajo pasa lint, tipos, pruebas unitarias y build. Cada PR a `main` pasa todas las suites y SonarQube Cloud, salvo si solo cambia documentación. `main` no repite las pruebas cuando sus ficheros son los mismos que probó la PR.
 
 ## Motivo y consecuencias
 
@@ -36,7 +36,7 @@ Las herramientas se cerraron al terminar la Fase 1 (entrada AI-2026-08-07-009 de
 | Simular Docker en todas las pruebas del motor | El adaptador de Compose solo se puede comprobar contra Docker. Las pruebas unitarias del reconciler sí usan un `RuntimeEngine` simulado; [`ComposeRuntimeEngineIntegrationTests`](../../backend/src/test/java/es/codeurjc/infracture/execution/application/ComposeRuntimeEngineIntegrationTests.java) usa Docker real. |
 | Un único umbral de cobertura conjunto | Un backend muy probado podría tapar un frontend sin pruebas. |
 
-Se acepta que las suites de integración y de sistema necesitan Docker, tardan más y no pueden correr a la vez cuando comparten puertos (8081, 5174 y 8080), como explica la [guía de desarrollo](../development-guide.md#ejecución-de-pruebas). A cambio, los fallos que solo aparecen con PostgreSQL, el navegador o Docker reales se detectan antes de integrar el cambio.
+Se acepta que las suites de integración y de sistema necesitan Docker, tardan más y no pueden correr a la vez cuando comparten puertos (8081 y 8080), como explica la [guía de desarrollo](../development-guide.md#ejecución-de-pruebas). A cambio, los fallos que solo aparecen con PostgreSQL, el navegador o Docker reales se detectan antes de integrar el cambio.
 
 ## Aplicación
 

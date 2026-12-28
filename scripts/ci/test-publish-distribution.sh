@@ -1502,6 +1502,55 @@ EOF
                 --app-digest "${d_app}" --demo-app-digest "${d_demo}" --load-balancer-digest "${d_lb}" --load-generator-digest "${d_lg}"
 }
 
+# A fake gh answers from files named after what was asked, so no case needs the network.
+test_plan_checks() {
+    local bin="${TMP_ROOT}/plan-bin" answers="${TMP_ROOT}/plan-answers" out="${TMP_ROOT}/plan-out"
+    mkdir -p "${bin}"
+    cat > "${bin}/gh" <<'GH'
+#!/usr/bin/env bash
+url=""
+for arg in "$@"; do case "${arg}" in repos/*) url="${arg}" ;; esac; done
+case "${url}" in
+    */files\?*|repos/o/r/commits/*) name=files ;;
+    */git/commits/merge) name=merge ;;
+    */git/commits/head) name=head_tree ;;
+    */workflows/pull-request-ci.yml/runs*) name=run ;;
+    */artifacts*) name=artifacts ;;
+esac
+cat "${PLAN_ANSWERS}/${name}"
+GH
+    chmod +x "${bin}/gh"
+
+    # plan <event> <files> [merge "tree head"] [head tree] [run] [coverage artifacts]
+    plan() {
+        rm -rf "${answers}" "${out}"
+        mkdir -p "${answers}"
+        printf '%b' "$2" > "${answers}/files"
+        printf '%s\n' "${3:-}" > "${answers}/merge"
+        printf '%s\n' "${4:-}" > "${answers}/head_tree"
+        printf '%s\n' "${5:-}" > "${answers}/run"
+        printf '%s\n' "${6:-0}" > "${answers}/artifacts"
+        PATH="${bin}:${PATH}" PLAN_ANSWERS="${answers}" "${SCRIPTS_DIR}/plan-checks.sh" \
+            --repo o/r --event "$1" --sha merge --pr 1 --github-output "${out}" 2>/dev/null
+        paste -sd' ' "${out}"
+    }
+
+    local all="tests=true reuse_run=" none="tests=false reuse_run="
+    assert_eq "$(plan pull_request 'docs/a.png\nREADME.md\n')" "${none}" "plan-checks skips the suites of a documentation PR"
+    assert_eq "$(plan pull_request 'docs/a.md\nbackend/pom.xml\n')" "${all}" "plan-checks runs the suites when a PR also changes code"
+    assert_eq "$(plan pull_request 'docs/A.java\nbackend/A.java\n')" "${all}" "plan-checks counts the old name of a file moved to docs"
+    assert_eq "$(plan pull_request '')" "${all}" "plan-checks runs the suites when it sees no files"
+    assert_eq "$(plan push 'a.ts\n' 'T head' T 77 2)" "tests=false reuse_run=77" "plan-checks reuses the PR run of the same tree on main"
+    assert_eq "$(plan push 'a.ts\n' 'T head' OTHER 77 2)" "${all}" "plan-checks runs the suites on main when the tree differs"
+    assert_eq "$(plan push 'a.ts\n' 'T' T 77 2)" "${all}" "plan-checks runs the suites of a direct commit to main"
+    assert_eq "$(plan push 'a.ts\n' 'T head' T '' 2)" "${all}" "plan-checks runs the suites on main without a successful PR run"
+    assert_eq "$(plan push 'a.ts\n' 'T head' T 77 1)" "${all}" "plan-checks runs the suites on main when some coverage is gone"
+
+    printf '#!/usr/bin/env bash\nexit 1\n' > "${bin}/gh"
+    assert_fails "plan-checks fails, and so runs the suites, when GitHub does not answer" \
+        env PATH="${bin}:${PATH}" "${SCRIPTS_DIR}/plan-checks.sh" --repo o/r --event pull_request --sha merge --pr 1 --github-output "${out}"
+}
+
 test_workflows_security_and_structure() {
     ruby -ryaml -rjson -e '
 root = ARGV[0]
@@ -1679,6 +1728,23 @@ abort "publish-release must not duplicate docker compose publish" if rel_text.in
 pr_dist_job = pr_ci.dig("jobs", "distribution-scripts") || {}
 abort "pull-request-ci distribution-scripts must run on push to main as well (remove pull_request-only if)" if pr_dist_job.key?("if")
 
+# 3c. branch protection requires these names, and a skipped job counts as passed: only the plan may skip them
+{
+  "backend" => ["Backend full tests", "backend-tests"],
+  "browser" => ["Browser system tests", "browser-tests"],
+  "execution-result" => ["Experiment browser test", "execution"]
+}.each do |id, (name, tests)|
+  result_job = pr_ci.dig("jobs", id) || {}
+  abort "pull-request-ci #{id} must keep the name #{name}" unless result_job["name"] == name
+  abort "pull-request-ci #{id} must run even when #{tests} fails" unless result_job["if"].to_s.include?("always()")
+  abort "pull-request-ci #{id} must run unless the plan answers false" unless result_job["if"].to_s.include?("needs.plan.outputs.tests != '\''false'\''")
+  first_step = (result_job["steps"] || []).first || {}
+  abort "pull-request-ci #{id} must first require #{tests} to pass" unless first_step.dig("env", "RESULT") == "${{ needs.#{tests}.result }}" && first_step["run"] == "test \"${RESULT}\" = success"
+end
+{ "frontend" => "Frontend full tests", "client-server" => "Client-server integration" }.each do |id, name|
+  abort "pull-request-ci #{id} must keep the name #{name}" unless pr_ci.dig("jobs", id, "name") == name
+end
+
 # 4. B1: explicit Compose v5.8.1 in publish-distribution.yml and pull-request-ci.yml
 dist_steps = dist.dig("jobs", "build-and-publish", "steps") || []
 compose_step = dist_steps.find { |s| s["uses"].to_s.start_with?("docker/setup-compose-action@") }
@@ -1791,6 +1857,7 @@ test_assert_tag_commit
 test_validate_publish_inputs
 test_render_oci_compose
 test_verify_published_artifacts_logic
+test_plan_checks
 test_workflows_security_and_structure
 
 printf '\nSummary: %d passed, %d failed\n' "${PASS_COUNT}" "${FAIL_COUNT}"

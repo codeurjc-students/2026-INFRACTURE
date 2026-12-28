@@ -4,6 +4,11 @@ on:
   push:
     branches-ignore:
       - main
+    # The same documentation that scripts/ci/plan-checks.sh leaves out of Full CI.
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+      - LICENSE
 
 permissions:
   contents: read

@@ -16,9 +16,53 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  backend:
-    name: Backend full tests
+  plan:
+    name: Choose the checks
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      tests: ${{ steps.plan.outputs.tests }}
+      reuse_run: ${{ steps.plan.outputs.reuse_run }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/ci
+          persist-credentials: false
+
+      - name: Look at what changed
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          ./scripts/ci/plan-checks.sh \
+            --repo "${GITHUB_REPOSITORY}" \
+            --event "${GITHUB_EVENT_NAME}" \
+            --sha "${GITHUB_SHA}" \
+            --pr "${PR}" \
+            --github-output "${GITHUB_OUTPUT}"
+
+  # The suites below run unless the plan says no. A plan that fails leaves its answer empty, and they run too:
+  # a skipped job counts as passed when the check is required.
+  backend-tests:
+    name: Backend tests (${{ matrix.group }})
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.tests != 'false' }}
+    runs-on: ubuntu-latest
+    # About half of the time each. A new package goes to the second group on its own.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: projects
+            tests: es/codeurjc/infracture/project/**/*Tests
+          - group: everything else
+            tests: "*Tests,!es/codeurjc/infracture/project/**/*Tests"
     defaults:
       run:
         working-directory: backend
@@ -35,8 +79,68 @@ jobs:
           cache: maven
           cache-dependency-path: backend/pom.xml
 
-      - name: Run backend test suite
-        run: ./mvnw verify -DforkCount=3
+      - name: Run the backend tests of this group
+        env:
+          TESTS: ${{ matrix.tests }}
+        run: ./mvnw test -DforkCount=3 "-Dtest=${TESTS}"
+
+      - name: Upload the coverage of this group
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-coverage-${{ strategy.job-index }}
+          path: backend/target/jacoco.exec
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload backend failure reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-failure-reports-${{ strategy.job-index }}
+          path: backend/target/surefire-reports
+          if-no-files-found: ignore
+          retention-days: 7
+
+  backend:
+    name: Backend full tests
+    needs:
+      - plan
+      - backend-tests
+    if: ${{ always() && needs.plan.outputs.tests != 'false' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Require every backend test to pass
+        working-directory: .
+        env:
+          RESULT: ${{ needs.backend-tests.result }}
+        run: test "${RESULT}" = success
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version-file: .java-version
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+
+      - name: Download the coverage of every group
+        uses: actions/download-artifact@v8
+        with:
+          pattern: backend-coverage-*
+          path: backend/target/coverage
+
+      # JaCoCo reads several recordings from one file, one after another.
+      - name: Check the format and the coverage of all the tests together
+        run: |
+          cat target/coverage/*/jacoco.exec > target/jacoco.exec
+          ./mvnw verify -DskipTests
 
       - name: Upload backend analysis inputs
         uses: actions/upload-artifact@v7
@@ -47,21 +151,13 @@ jobs:
             backend/target/test-classes
             backend/target/site/jacoco/jacoco.xml
           if-no-files-found: error
-          retention-days: 1
-
-      - name: Upload backend failure reports
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: backend-failure-reports
-          path: |
-            backend/target/surefire-reports
-            backend/target/site/jacoco
-          if-no-files-found: ignore
+          # main reads them after the merge instead of testing the same code again.
           retention-days: 7
 
   frontend:
     name: Frontend full tests
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.tests != 'false' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -96,7 +192,7 @@ jobs:
           name: frontend-sonar-inputs
           path: frontend/coverage/lcov.info
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
       - name: Upload frontend failure reports
         if: failure()
@@ -128,8 +224,8 @@ jobs:
 
   client-server:
     name: Client-server integration
-    # The PR already ran these on the same code.
-    if: github.event_name == 'pull_request'
+    needs: plan
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.plan.outputs.tests != 'false' }}
     runs-on: ubuntu-latest
 
     steps:
@@ -163,10 +259,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  browser:
-    name: Browser system tests
-    if: github.event_name == 'pull_request'
+  browser-tests:
+    name: Browser tests (${{ matrix.shard }}/2)
+    needs: plan
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.plan.outputs.tests != 'false' }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
 
     steps:
       - name: Checkout repository
@@ -187,23 +288,38 @@ jobs:
 
       - name: Run browser system tests
         working-directory: frontend
-        run: npm run test:system
+        run: npm run test:system -- --shard=${{ matrix.shard }}/2
 
       - name: Upload browser failure reports
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: browser-failure-reports
+          name: browser-failure-reports-${{ matrix.shard }}
           path: |
             frontend/playwright-report
             frontend/test-results
           if-no-files-found: ignore
           retention-days: 7
 
+  browser:
+    name: Browser system tests
+    needs:
+      - plan
+      - browser-tests
+    if: ${{ always() && github.event_name == 'pull_request' && needs.plan.outputs.tests != 'false' }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Require every browser test to pass
+        env:
+          RESULT: ${{ needs.browser-tests.result }}
+        run: test "${RESULT}" = success
+
   execution-images:
     name: Experiment images
     # Built once for the eight machines: Maven Central refuses the downloads of some of them (HTTP 429).
-    if: github.event_name == 'pull_request'
+    needs: plan
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.plan.outputs.tests != 'false' }}
     runs-on: ubuntu-latest
 
     steps:
@@ -213,7 +329,7 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
-      # The cache keeps the Maven dependencies until a pom.xml changes.
+      # Publish Dev Channel writes this cache from main, the only place where every PR can read it.
       - name: Build the backend image
         uses: docker/build-push-action@v7
         with:
@@ -222,7 +338,6 @@ jobs:
           load: true
           tags: infracture/backend:0.1.0
           cache-from: type=gha,scope=backend
-          cache-to: type=gha,scope=backend,mode=max,ignore-error=true
 
       - name: Build the demo-app image
         uses: docker/build-push-action@v7
@@ -231,7 +346,6 @@ jobs:
           load: true
           tags: infracture/demo-app:0.1.0
           cache-from: type=gha,scope=demo-app
-          cache-to: type=gha,scope=demo-app,mode=max,ignore-error=true
 
       - name: Save the images
         run: |
@@ -249,8 +363,8 @@ jobs:
 
   execution:
     name: Experiment tests (${{ matrix.shard }}/8)
-    if: github.event_name == 'pull_request'
     needs: execution-images
+    if: ${{ !cancelled() && needs.execution-images.result == 'success' }}
     runs-on: ubuntu-latest
     # One platform runs one experiment at a time, so each machine starts its own and takes some of the tests.
     strategy:
@@ -283,7 +397,10 @@ jobs:
         working-directory: frontend
         env:
           INFRACTURE_E2E_IMAGES: prebuilt
-        run: npm run test:execution -- --shard=${{ matrix.shard }}/8
+          MACHINE: ${{ matrix.shard }}/8
+        run: |
+          ../scripts/ci/split-tests.mjs "${MACHINE}" "${RUNNER_TEMP}/tests.txt"
+          npm run test:execution -- --test-list "${RUNNER_TEMP}/tests.txt"
 
       - name: Upload experiment test reports
         if: always()
@@ -298,21 +415,32 @@ jobs:
 
   execution-result:
     name: Experiment browser test
-    # Always, because a skipped job counts as passed when the check is required.
-    if: always() && github.event_name == 'pull_request'
-    needs: execution
+    needs:
+      - plan
+      - execution
+    if: ${{ always() && github.event_name == 'pull_request' && needs.plan.outputs.tests != 'false' }}
     runs-on: ubuntu-latest
 
     steps:
       - name: Require every experiment test to pass
-        run: test "${{ needs.execution.result }}" = success
+        env:
+          RESULT: ${{ needs.execution.result }}
+        run: test "${RESULT}" = success
 
   sonarqube:
     name: SonarQube Cloud
     needs:
+      - plan
       - backend
       - frontend
+    # On main the coverage can come from the PR that tested the same code.
+    if: >-
+      ${{ !cancelled() && (needs.plan.outputs.reuse_run != ''
+      || (needs.backend.result == 'success' && needs.frontend.result == 'success')) }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
 
     steps:
       - name: Checkout repository
@@ -325,14 +453,48 @@ jobs:
         with:
           name: backend-sonar-inputs
           path: backend/target
+          run-id: ${{ needs.plan.outputs.reuse_run || github.run_id }}
+          github-token: ${{ github.token }}
 
       - name: Download frontend analysis inputs
         uses: actions/download-artifact@v8
         with:
           name: frontend-sonar-inputs
           path: frontend/coverage
+          run-id: ${{ needs.plan.outputs.reuse_run || github.run_id }}
+          github-token: ${{ github.token }}
 
       - name: Analyze code and check Quality Gate
         uses: SonarSource/sonarqube-scan-action@v8
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  # A PR only reads the caches of its own branch and of main, and main may not run the jobs that fill them.
+  dependency-caches:
+    name: Dependency caches
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Java
+        id: java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version-file: .java-version
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+
+      # Maven only downloads what runs the tests when it runs one.
+      - name: Download the Maven dependencies
+        if: steps.java.outputs.cache-hit != 'true'
+        working-directory: backend
+        run: ./mvnw verify -Dtest=EncoderConfigTests -Djacoco.skip=true
+
+      - name: Set up the frontend
+        uses: ./.github/actions/setup-frontend
+        with:
+          chromium: "true"
