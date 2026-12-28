@@ -86,6 +86,8 @@ if [[ "${INFRACTURE_E2E_IMAGES:-}" != prebuilt ]]; then
   retry "${COMPOSE[@]}" build &
   jobs+=($!)
 fi
+retry "${COMPOSE[@]}" pull --quiet --policy missing --ignore-buildable &
+jobs+=($!)
 for image in "${builds[@]}"; do
   retry docker build -t "infracture/${image}:0.1.0" "${REPOSITORY_ROOT}/${image}" &
   jobs+=($!)

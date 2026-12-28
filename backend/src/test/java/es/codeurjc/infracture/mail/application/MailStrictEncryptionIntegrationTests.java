@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import java.security.KeyStore;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
@@ -50,6 +51,8 @@ class MailStrictEncryptionIntegrationTests {
     void attachAppender() {
         deliveryLogger = (Logger) LoggerFactory.getLogger(MailDeliveryService.class);
         appender = new ListAppender<>();
+        // The mail thread can write while the test reads.
+        appender.list = new CopyOnWriteArrayList<>();
         appender.start();
         deliveryLogger.addAppender(appender);
     }

@@ -1,0 +1,22 @@
+{
+  "deletes a running scenario and its project through a failed cleanup and a backend restart": 128,
+  "admin deletes a published, running account through a failed cleanup and a backend restart": 98,
+  "browses the examples, keeps them and own data through two restarts and runs one": 84,
+  "runs a ROUND_ROBIN Load Balancer over two CACHE_ASIDE backends with REPEATED_READ, survives stopping one backend, and restores it": 83,
+  "runs QUEUE_PRODUCER with temporary RabbitMQ without Worker, warns, accumulates real tasks, shows what waits, and cleans up": 54,
+  "keeps Run blocked while a cleanup fails and finishes it with Retry cleanup": 52,
+  "runs Worker -> Redis result store, verifies real result:* keys with TTL, shows result counters, and cleans up": 49,
+  "interrupts the experiment after a backend restart, removes only its containers and unlocks Run": 48,
+  "runs TASK_PRODUCER -> QUEUE_PRODUCER -> RabbitMQ <- Worker with bounded retries, clears NO_CONSUMER, observes real outcomes, and cleans up": 47,
+  "runs TASK_PRODUCER against QUEUE_PRODUCER and RabbitMQ, accumulates real tasks, reports summary, and cleans up": 46,
+  "runs REPEATED_READ against CACHE_ASIDE with Redis and PostgreSQL, shows cache counters, and cleans up": 44,
+  "runs WEIGHTED_CRUD against DATABASE_CRUD, rejects invalid weights, and shows per-operation summary": 43,
+  "runs Worker -> PostgreSQL result store, rejects dual destinations, verifies real task_results isolation, shows result counters, and cleans up": 41,
+  "ends the experiment at its time limit with the tab closed and shows why on return": 36,
+  "runs an HTTP DATABASE_CRUD service on its own temporary PostgreSQL and removes it on Stop": 33,
+  "sends real traffic with a constant load, stops it first and keeps its summary": 28,
+  "measures the real CPU and memory of every component, live and after Stop": 26,
+  "runs an HTTP Service from the canvas, watches it and stops it": 26,
+  "runs the revision this tab saves and locks another tab without losing its work": 13,
+  "stops an experiment that is still starting and leaves nothing behind": 12
+}

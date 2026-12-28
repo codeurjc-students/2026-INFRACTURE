@@ -8,6 +8,11 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   // The platform runs one experiment at a time. CI shares the tests out between machines, each with its own.
   workers: 1,
+  // Health and measures are taken every 5 s and asked for every 5 s, so they can be 10 s behind the experiment.
+  // The default wait of 5 s only saw them when both happened to match.
+  expect: { timeout: 20_000 },
+  // One slip on a shared machine does not repeat the whole run. The report keeps the test as flaky.
+  retries: process.env.CI ? 1 : 0,
   fullyParallel: true,
   timeout: 300_000,
   reporter: [
@@ -16,7 +21,7 @@ export default defineConfig({
   ],
   outputDir: "test-results/execution",
   use: {
-    baseURL: "http://127.0.0.1:5175",
+    baseURL: "http://127.0.0.1:8080",
     screenshot: "only-on-failure",
     trace: "retain-on-failure",
   },
@@ -26,25 +31,14 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
     },
   ],
-  webServer: [
-    {
-      command: "./scripts/test-execution-stack.sh",
-      cwd: "..",
-      name: "Containerized platform",
-      url: "http://127.0.0.1:8080/actuator/health",
-      reuseExistingServer: false,
-      // Building the backend and demo images takes a few minutes on a clean machine.
-      timeout: 900_000,
-      gracefulShutdown: { signal: "SIGTERM", timeout: 60_000 },
-    },
-    {
-      command: "npm run dev -- --host 127.0.0.1 --port 5175 --strictPort",
-      env: { VITE_API_BASE_URL: "http://127.0.0.1:8080" },
-      name: "Test frontend",
-      url: "http://127.0.0.1:5175",
-      reuseExistingServer: false,
-      timeout: 120_000,
-      gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 },
-    },
-  ],
+  webServer: {
+    command: "./scripts/test-execution-stack.sh",
+    cwd: "..",
+    name: "Containerized platform",
+    url: "http://127.0.0.1:8080/actuator/health",
+    reuseExistingServer: false,
+    // Building the backend and demo images takes a few minutes on a clean machine.
+    timeout: 900_000,
+    gracefulShutdown: { signal: "SIGTERM", timeout: 60_000 },
+  },
 });

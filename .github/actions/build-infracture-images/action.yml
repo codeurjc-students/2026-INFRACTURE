@@ -56,6 +56,7 @@ outputs:
 runs:
   using: composite
   steps:
+    # The first build of a publication from main saves the layers, and Full CI reads them in every PR.
     - name: Build combined Infracture image
       id: app
       uses: docker/build-push-action@v7
@@ -65,6 +66,8 @@ runs:
         platforms: ${{ inputs.platforms }}
         push: ${{ inputs.push }}
         tags: ${{ inputs.app_refs }}
+        cache-from: type=gha,scope=backend
+        cache-to: ${{ inputs.push == 'false' && github.ref == 'refs/heads/main' && 'type=gha,scope=backend,mode=max,ignore-error=true' || '' }}
         build-args: |
           APP_VERSION=${{ inputs.app_version }}
           GIT_COMMIT=${{ inputs.commit_sha }}
@@ -87,6 +90,8 @@ runs:
         platforms: ${{ inputs.platforms }}
         push: ${{ inputs.push }}
         tags: ${{ inputs.demo_app_refs }}
+        cache-from: type=gha,scope=demo-app
+        cache-to: ${{ inputs.push == 'false' && github.ref == 'refs/heads/main' && 'type=gha,scope=demo-app,mode=max,ignore-error=true' || '' }}
         labels: |
           org.opencontainers.image.title=Infracture Demo App
           org.opencontainers.image.source=https://github.com/codeurjc-students/2026-INFRACTURE
@@ -105,6 +110,8 @@ runs:
         platforms: ${{ inputs.platforms }}
         push: ${{ inputs.push }}
         tags: ${{ inputs.load_balancer_refs }}
+        cache-from: type=gha,scope=load-balancer
+        cache-to: ${{ inputs.push == 'false' && github.ref == 'refs/heads/main' && 'type=gha,scope=load-balancer,mode=max,ignore-error=true' || '' }}
         labels: |
           org.opencontainers.image.title=Infracture Load Balancer
           org.opencontainers.image.source=https://github.com/codeurjc-students/2026-INFRACTURE
@@ -123,6 +130,8 @@ runs:
         platforms: ${{ inputs.platforms }}
         push: ${{ inputs.push }}
         tags: ${{ inputs.load_generator_refs }}
+        cache-from: type=gha,scope=load-generator
+        cache-to: ${{ inputs.push == 'false' && github.ref == 'refs/heads/main' && 'type=gha,scope=load-generator,mode=max,ignore-error=true' || '' }}
         labels: |
           org.opencontainers.image.title=Infracture Load Generator
           org.opencontainers.image.source=https://github.com/codeurjc-students/2026-INFRACTURE

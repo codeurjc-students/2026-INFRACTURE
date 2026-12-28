@@ -58,13 +58,25 @@ export async function register(page: Page, user = "runner") {
   await expect(page).toHaveURL("/");
 }
 
-// Run leads to the live view, where the experiment is followed until it ends. Its code is loaded first, because
-// Docker adds the networks of the experiment meanwhile and Chromium then cancels what it is loading
-// (ERR_NETWORK_CHANGED). The development server, unlike the built application, does not reload the page.
+// Run leads to the live view, where the experiment is followed until it ends. The code of every page is loaded
+// first, because Docker adds and removes the networks of the experiment meanwhile and Chromium then cancels what
+// it is loading (ERR_NETWORK_CHANGED), which makes the application reload the page.
 export async function run(page: Page) {
-  await page.evaluate(
-    'import("/app/routes/live-run.tsx?import").then(() => undefined)',
-  );
+  await page.evaluate(async () => {
+    const { routes } = (
+      window as unknown as {
+        __reactRouterManifest: {
+          routes: Record<string, { module: string; css?: string[] }>;
+        };
+      }
+    ).__reactRouterManifest;
+    await Promise.all(
+      Object.values(routes).flatMap(({ module, css = [] }) => [
+        import(module),
+        ...css.map((file) => fetch(file).then((response) => response.text())),
+      ]),
+    );
+  });
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(page).toHaveURL(/\/live$/);
 }
