@@ -35,7 +35,7 @@ test("admin modifies an account's display name and removes its avatar while ordi
     await page.getByLabel("Email", { exact: true }).fill(member.email);
     await page.getByLabel("Password", { exact: true }).fill(member.password);
     await page.getByRole("button", { name: "Create account" }).click();
-    await expect(page).toHaveURL("/");
+    await expect(page).toHaveURL("/account/verify-email");
 
     // Upload avatar via own account page.
     await page.goto("/account");
@@ -178,7 +178,7 @@ test("admin deactivates and reactivates a published, executing account with revo
     await page.getByLabel("Email", { exact: true }).fill(member.email);
     await page.getByLabel("Password", { exact: true }).fill(member.password);
     await page.getByRole("button", { name: "Create account" }).click();
-    await expect(page).toHaveURL("/");
+    await expect(page).toHaveURL("/account/verify-email");
 
     const pubResp = await page.request.post("/api/v1/projects", {
       headers: { "X-XSRF-TOKEN": await csrf() },
@@ -452,7 +452,7 @@ test("admin permanently deletes a published account with avatar and projects whi
       await page.getByLabel("Email", { exact: true }).fill(victim.email);
       await page.getByLabel("Password", { exact: true }).fill(victim.password);
       await page.getByRole("button", { name: "Create account" }).click();
-      await expect(page).toHaveURL("/");
+      await expect(page).toHaveURL("/account/verify-email");
 
       await page.goto("/account");
       await page.getByRole("button", { name: "Edit profile" }).click();
@@ -491,7 +491,7 @@ test("admin permanently deletes a published account with avatar and projects whi
         .getByLabel("Password", { exact: true })
         .fill(keeper.password);
       await keeperPage.getByRole("button", { name: "Create account" }).click();
-      await expect(keeperPage).toHaveURL("/");
+      await expect(keeperPage).toHaveURL("/account/verify-email");
 
       const keeperProjectResp = await keeperPage.request.post(
         "/api/v1/projects",

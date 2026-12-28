@@ -4,6 +4,7 @@ export interface UserDTO {
   displayName: string;
   bio: string | null;
   email: string;
+  emailVerified: boolean;
   role: "USER" | "ADMIN";
   active: boolean;
   // Null without an avatar; served by the backend (the storage key never leaves it).

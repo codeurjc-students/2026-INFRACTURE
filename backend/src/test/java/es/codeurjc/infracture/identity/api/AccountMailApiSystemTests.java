@@ -70,7 +70,7 @@ class AccountMailApiSystemTests {
                 """.formatted(PASSWORD, NEW_PASSWORD)).put("/api/v1/users/me/password")
                 .then().statusCode(200);
 
-        String messageId = awaitMessageIdFor("mailuser@example.test");
+        String messageId = awaitMessageIdFor("mailuser@example.test", "Your Infracture password was changed");
         JsonPath detail = given().baseUri(mailpitBaseUrl()).get("/api/v1/message/" + messageId)
                 .then().statusCode(200).extract().jsonPath();
 
@@ -120,23 +120,25 @@ class AccountMailApiSystemTests {
         return "http://%s:%d".formatted(mailpit.getHost(), mailpit.getMappedPort(8025));
     }
 
-    private String awaitMessageIdFor(String recipient) throws InterruptedException {
+    private String awaitMessageIdFor(String recipient, String subject) throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         while (System.nanoTime() < deadline) {
-            String id = findMessageIdFor(recipient);
+            String id = findMessageIdFor(recipient, subject);
             if (id != null) {
                 return id;
             }
             Thread.sleep(100);
         }
-        throw new AssertionError("No Mailpit message arrived for " + recipient);
+        throw new AssertionError("No Mailpit message arrived for " + recipient + " with subject " + subject);
     }
 
-    private String findMessageIdFor(String recipient) {
+    private String findMessageIdFor(String recipient, String subject) {
         JsonPath messages = given().baseUri(mailpitBaseUrl()).get("/api/v1/messages")
                 .then().statusCode(200).extract().jsonPath();
         List<String> ids = messages.getList(
-                "messages.findAll { it.To.any { t -> t.Address == '" + recipient + "' } }.ID", String.class);
+                "messages.findAll { it.Subject == '" + subject
+                        + "' && it.To.any { t -> t.Address == '" + recipient + "' } }.ID",
+                String.class);
         return ids == null || ids.isEmpty() ? null : ids.getFirst();
     }
 

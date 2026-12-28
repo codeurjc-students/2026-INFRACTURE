@@ -18,6 +18,8 @@ public class AccountMailService {
 
     static final String PASSWORD_CHANGED_KIND = "password_changed";
     static final String PASSWORD_CHANGED_SUBJECT = "Your Infracture password was changed";
+    static final String EMAIL_VERIFICATION_KIND = "email_verification";
+    static final String EMAIL_VERIFICATION_SUBJECT = "Verify your Infracture email address";
     private static final DateTimeFormatter UTC_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss 'UTC'")
             .withZone(ZoneOffset.UTC);
 
@@ -50,6 +52,30 @@ public class AccountMailService {
                 user.getId(),
                 user.getEmail(),
                 PASSWORD_CHANGED_SUBJECT,
+                rendered.textBody(),
+                rendered.htmlBody()));
+    }
+
+    public void queueEmailVerificationCode(User user, String rawCode) {
+        EmailContent content = new EmailContent(
+                "Email verification",
+                "Verify your email address",
+                "Hi " + user.getDisplayName() + ",",
+                List.of(
+                        "Enter the 6-digit code below in Infracture to verify your email address.",
+                        "This code expires in 10 minutes and can be used once."),
+                List.of(
+                        new DetailRow("Account", "@" + user.getUsername()),
+                        new DetailRow("Verification code", rawCode),
+                        new DetailRow("Expires in", "10 minutes")),
+                "If you did not create an Infracture account or request this code, you can ignore this email.");
+
+        RenderedEmail rendered = MailLayout.render(content);
+        eventPublisher.publishEvent(new OutgoingMail(
+                EMAIL_VERIFICATION_KIND,
+                user.getId(),
+                user.getEmail(),
+                EMAIL_VERIFICATION_SUBJECT,
                 rendered.textBody(),
                 rendered.htmlBody()));
     }

@@ -9,10 +9,12 @@ import {
   changePassword,
   deleteOwnAccount,
   getCurrentUser,
+  getEmailVerificationStatus,
   logout,
   removeAvatar,
   updateProfile,
   uploadAvatar,
+  verifyEmailCode,
 } from "~/features/auth/api/auth-service";
 import { cropToSquare } from "~/features/auth/crop-image";
 import type { UserDTO } from "~/features/auth/model/UserDTO";
@@ -125,6 +127,7 @@ const account = {
   displayName: "Alice",
   bio: null,
   email: "alice@example.com",
+  emailVerified: true,
   role: "USER",
   avatarUrl: null,
   createdAt: "2026-11-24T10:00:00Z",
@@ -471,6 +474,42 @@ describe("account settings", () => {
     fireEvent.click(email.getByRole("button", { name: "Save email" }));
 
     expect(await screen.findByText("Login page /account/settings")).toBeInTheDocument();
+  });
+
+  it("shows unverified notice on profile and inline email verification in settings", async () => {
+    const unverified = { ...account, emailVerified: false };
+    const verified = { ...account, emailVerified: true };
+    vi.mocked(getCurrentUser).mockResolvedValueOnce(unverified).mockResolvedValue(verified);
+    vi.mocked(getEmailVerificationStatus).mockResolvedValue({
+      emailVerified: false,
+      codePending: true,
+      resendAvailableAt: null,
+      lockedUntil: null,
+      resendAfterSeconds: 0,
+      lockedForSeconds: 0,
+    });
+    vi.mocked(verifyEmailCode).mockResolvedValue(verified);
+
+    renderAccount("/account");
+    expect(await screen.findByText("Email not verified")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Verify email" })).toHaveAttribute(
+      "href",
+      "/account/verify-email",
+    );
+
+    vi.mocked(getCurrentUser).mockResolvedValueOnce(unverified).mockResolvedValue(verified);
+    renderAccount("/account/settings");
+    const emailRow = await section("Email");
+    expect(emailRow.getByText("Not verified")).toBeInTheDocument();
+
+    fireEvent.click(emailRow.getByRole("button", { name: "Verify email" }));
+    const codeInput = await emailRow.findByLabelText("Verification code");
+    fireEvent.change(codeInput, { target: { value: "123456" } });
+
+    expect(await emailRow.findByText("Email verified", {}, { timeout: 2000 })).toBeInTheDocument();
+    await waitFor(() => expect(emailRow.queryByText("Not verified")).not.toBeInTheDocument());
+    expect(emailRow.queryByText("Verified")).not.toBeInTheDocument();
+    expect(verifyEmailCode).toHaveBeenCalledWith("123456");
   });
 });
 

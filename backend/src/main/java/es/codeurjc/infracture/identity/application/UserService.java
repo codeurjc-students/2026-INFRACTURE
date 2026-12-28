@@ -2,6 +2,7 @@ package es.codeurjc.infracture.identity.application;
 
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.identity.domain.UserRole;
+import es.codeurjc.infracture.identity.domain.VerificationCodePurpose;
 import es.codeurjc.infracture.identity.persistence.UserRepository;
 import es.codeurjc.infracture.shared.InvalidDataException;
 import es.codeurjc.infracture.shared.NotFoundException;
@@ -9,6 +10,7 @@ import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
 import java.text.Normalizer;
+import java.time.Clock;
 import java.util.Locale;
 import java.util.Set;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -30,16 +32,20 @@ public class UserService {
     private final PasswordPolicy passwordPolicy;
     private final AccountExecutionControl executionControl;
     private final AccountMailService accountMailService;
+    private final VerificationCodeService verificationCodeService;
+    private final Clock clock;
 
     public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder,
             Validator validator, PasswordPolicy passwordPolicy, AccountExecutionControl executionControl,
-            AccountMailService accountMailService) {
+            AccountMailService accountMailService, VerificationCodeService verificationCodeService, Clock clock) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.validator = validator;
         this.passwordPolicy = passwordPolicy;
         this.executionControl = executionControl;
         this.accountMailService = accountMailService;
+        this.verificationCodeService = verificationCodeService;
+        this.clock = clock;
     }
 
     public record AccountDeactivationResult(User user, AccountExecutionState activeExecution) {
@@ -67,20 +73,36 @@ public class UserService {
         return userRepository.existsByEmailIgnoreCase(normalizeIdentifier(email));
     }
 
+    @Transactional
     public User registerUser(String username, String displayName, String email, String password) {
-        return createUser(username, displayName, email, password, UserRole.USER);
+        User saved = createUser(username, displayName, email, password, UserRole.USER, false);
+        String rawCode = verificationCodeService.issueCode(
+                saved.getId(), VerificationCodePurpose.EMAIL_VERIFICATION, saved.getEmail());
+        accountMailService.queueEmailVerificationCode(saved, rawCode);
+        return saved;
     }
 
+    // Used for example accounts seeded at startup: verified immediately without sending email.
+    @Transactional
+    public User createVerifiedUser(String username, String displayName, String email, String password) {
+        return createUser(username, displayName, email, password, UserRole.USER, true);
+    }
+
+    @Transactional
     public void initializeAdmin(String username, String displayName, String email, String password) {
         if (!userRepository.existsByRole(UserRole.ADMIN)) {
-            createUser(username, displayName, email, password, UserRole.ADMIN);
+            createUser(username, displayName, email, password, UserRole.ADMIN, true);
         }
     }
 
-    private User createUser(String username, String displayName, String email, String rawPassword, UserRole role) {
+    private User createUser(String username, String displayName, String email, String rawPassword, UserRole role,
+            boolean verified) {
         // The entity receives only the hash, once the account and the password are valid.
         User user = new User(normalizeIdentifier(username), null, email == null ? null : email.trim(),
                 normalizeDisplayName(displayName), role);
+        if (verified) {
+            user.markEmailVerified(clock.instant());
+        }
 
         Set<ConstraintViolation<User>> violations = validator.validate(user);
         if (!violations.isEmpty()) {
@@ -97,17 +119,7 @@ public class UserService {
         }
 
         user.setEncodedPassword(passwordEncoder.encode(password));
-        try {
-            return userRepository.save(user);
-        } catch (DataIntegrityViolationException exception) {
-            if (existsByUsername(user.getUsername())) {
-                throw new UserAlreadyExistsException("Username is already in use");
-            }
-            if (existsByEmail(user.getEmail())) {
-                throw new UserAlreadyExistsException("Email is already in use");
-            }
-            throw exception;
-        }
+        return saveValid(user);
     }
 
     // A field that is not sent keeps its value, and a blank bio removes it. The sessions stay valid.
@@ -132,11 +144,19 @@ public class UserService {
         User user = requireActiveLockedUser(userId);
         requireCurrentPassword(user, currentPassword);
         String newEmail = email == null ? null : email.trim();
+        boolean addressChanged = newEmail == null || !user.getEmail().equalsIgnoreCase(newEmail);
         if (!user.getEmail().equals(newEmail)) {
             user.setEmail(newEmail);
             user.revokeSessions();
         }
-        return saveValid(user);
+        if (addressChanged) {
+            user.clearEmailVerification();
+        }
+        User saved = saveValid(user);
+        if (addressChanged) {
+            verificationCodeService.cancelAllPending(saved.getId());
+        }
+        return saved;
     }
 
     @Transactional
@@ -148,6 +168,7 @@ public class UserService {
         user.setEncodedPassword(passwordEncoder.encode(password));
         user.revokeSessions();
         User saved = saveValid(user);
+        verificationCodeService.cancelAllPending(saved.getId());
         accountMailService.queuePasswordChangedNotice(saved);
         return saved;
     }
@@ -180,6 +201,7 @@ public class UserService {
         User user = lockedUser(userId);
         user.deactivate();
         User saved = userRepository.saveAndFlush(user);
+        verificationCodeService.cancelAllPending(saved.getId());
         AccountExecutionState activeExecution = executionControl.stopActiveForAccount(saved.getId()).orElse(null);
         return new AccountDeactivationResult(saved, activeExecution);
     }

@@ -39,7 +39,7 @@ test("an account writes its bio, pins public projects and shows them to visitors
     await page.getByLabel("Email", { exact: true }).fill(author.email);
     await page.getByLabel("Password", { exact: true }).fill(author.password);
     await page.getByRole("button", { name: "Create account" }).click();
-    await expect(page).toHaveURL("/");
+    await expect(page).toHaveURL("/account/verify-email");
     await page.goto("/account");
     await expect(section("Pinned projects")).toContainText(
       "You have no projects yet",

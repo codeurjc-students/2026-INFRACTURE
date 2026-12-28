@@ -5,12 +5,15 @@ import {
   changePassword,
   deleteOwnAccount,
   getCurrentUser,
+  getEmailVerificationStatus,
   login,
   logout,
   register,
   removeAvatar,
+  requestEmailVerificationCode,
   updateProfile,
   uploadAvatar,
+  verifyEmailCode,
 } from "~/features/auth/api/auth-service";
 import type { UserDTO } from "~/features/auth/model/UserDTO";
 
@@ -20,6 +23,7 @@ const user: UserDTO = {
   displayName: "Alice",
   bio: null,
   email: "alice@example.com",
+  emailVerified: false,
   role: "USER",
   active: true,
   avatarUrl: null,
@@ -179,5 +183,38 @@ describe("auth service", () => {
       method: "DELETE",
       body: JSON.stringify({ currentPassword: "secret" }),
     });
+  });
+
+  it("reads email verification status, requests a new code and verifies a 6-digit code", async () => {
+    const status = {
+      emailVerified: false,
+      codePending: true,
+      resendAvailableAt: "2026-12-27T12:01:00Z",
+      lockedUntil: null,
+      resendAfterSeconds: 45,
+      lockedForSeconds: 0,
+    };
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(status))
+      .mockResolvedValueOnce(Response.json(status))
+      .mockResolvedValueOnce(Response.json({ ...user, emailVerified: true }));
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(getEmailVerificationStatus()).resolves.toEqual(status);
+    await expect(requestEmailVerificationCode()).resolves.toEqual(status);
+    await expect(verifyEmailCode("123456")).resolves.toMatchObject({
+      emailVerified: true,
+    });
+
+    expect(fetch.mock.calls[0][0]).toBe("/api/v1/users/me/email-verification");
+    expect(fetch.mock.calls[1]).toMatchObject([
+      "/api/v1/users/me/email-verification/code",
+      { method: "POST" },
+    ]);
+    expect(fetch.mock.calls[2]).toMatchObject([
+      "/api/v1/users/me/email-verification/verify",
+      { method: "POST", body: JSON.stringify({ code: "123456" }) },
+    ]);
   });
 });

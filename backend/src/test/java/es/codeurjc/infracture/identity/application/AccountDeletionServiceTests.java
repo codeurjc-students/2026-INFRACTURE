@@ -41,11 +41,12 @@ class AccountDeletionServiceTests {
     private final UserRepository users = mock(UserRepository.class);
     private final AccountProjectControl projects = mock(AccountProjectControl.class);
     private final AccountExecutionControl executions = mock(AccountExecutionControl.class);
+    private final VerificationCodeService verificationCodeService = mock(VerificationCodeService.class);
     private final PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
     private final ObjectStorage storage = mock(ObjectStorage.class);
     private final AccountDeletionService service = new AccountDeletionService(
-            users, projects, executions, passwordEncoder, storage, Clock.fixed(NOW, ZoneOffset.UTC),
-            mock(PlatformTransactionManager.class));
+            users, projects, executions, verificationCodeService, passwordEncoder, storage,
+            Clock.fixed(NOW, ZoneOffset.UTC), mock(PlatformTransactionManager.class));
 
     @Test
     void rejectsUnknownAccountAndSoleAdministratorBeforeTouchingProjectsOrExecutions() {
@@ -77,8 +78,9 @@ class AccountDeletionServiceTests {
         assertThat(alice.getTokenVersion()).isEqualTo(1);
         assertThat(alice.getDeletionRequestedAt()).isEqualTo(NOW);
         assertThat(alice.getDeletionError()).isNull();
-        InOrder order = inOrder(users, projects, executions);
+        InOrder order = inOrder(users, verificationCodeService, projects, executions);
         order.verify(users).findForDeletion(7L);
+        order.verify(verificationCodeService).cancelAllPending(7L);
         order.verify(projects).requestDeletionForOwner(7L, NOW);
         order.verify(executions).stopActiveForAccount(7L);
     }

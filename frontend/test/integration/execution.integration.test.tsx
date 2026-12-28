@@ -272,7 +272,9 @@ async function signUp(name: string) {
   const registered = await registerAction(
     submit("/register", account(name)) as never,
   );
-  expect((registered as Response).headers.get("Location")).toBe("/");
+  expect((registered as Response).headers.get("Location")).toBe(
+    "/account/verify-email",
+  );
 }
 
 async function create(name: string, description = "") {

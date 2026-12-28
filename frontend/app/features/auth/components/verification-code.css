@@ -1,0 +1,389 @@
+/* Animated 6-square (3 - 3) verification code panel, shared by /account/verify-email and Settings. */
+.verify-code {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-spring: cubic-bezier(0.22, 1.15, 0.36, 1);
+  display: grid;
+  gap: 16px;
+}
+
+.verify-code[data-variant="valley"] {
+  justify-items: center;
+  text-align: center;
+}
+
+.verify-code[data-variant="inline"] {
+  justify-items: start;
+  text-align: start;
+}
+
+.verify-code .verify-subtitle {
+  margin: 0;
+  max-width: 38ch;
+  color: var(--ink-muted);
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.verify-code .verify-subtitle strong {
+  color: var(--ink);
+  font-weight: 550;
+}
+
+.verify-code .verify-field {
+  display: grid;
+  gap: 10px;
+}
+
+.verify-code[data-variant="valley"] .verify-field {
+  justify-items: center;
+}
+
+.verify-code .verify-label {
+  color: var(--ink-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.verify-code .otp-shell {
+  display: inline-flex;
+  align-items: center;
+  gap: clamp(5px, 1.8vw, 8px);
+}
+
+.verify-code .otp-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: clamp(5px, 1.8vw, 8px);
+}
+
+.verify-code .otp-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: clamp(34px, 11vw, 48px);
+  block-size: clamp(44px, 13vw, 58px);
+  border: 1.5px solid var(--input);
+  border-radius: 6px;
+  background: color-mix(in oklch, var(--surface) 92%, transparent);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-feature-settings: "zero";
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(20px, 5.5vw, 24px);
+  font-weight: 550;
+  transition:
+    border-color 160ms ease,
+    background-color 180ms ease,
+    color 160ms ease,
+    transform 180ms var(--ease-out),
+    box-shadow 160ms ease;
+}
+
+.verify-code[data-variant="inline"] .otp-cell {
+  inline-size: clamp(32px, 9.5vw, 44px);
+  block-size: 48px;
+  font-size: 20px;
+}
+
+.verify-code .otp-cell[data-filled="true"] {
+  border-color: color-mix(in oklch, var(--ink) 38%, transparent);
+  background: var(--surface);
+}
+
+.verify-code .otp-cell[data-active="true"] {
+  z-index: 2;
+  border-color: var(--ink);
+  background: var(--surface-selected);
+  box-shadow: 0 0 0 2px color-mix(in oklch, var(--ink) 26%, transparent);
+}
+
+.verify-code .otp-dash {
+  inline-size: 10px;
+  block-size: 2px;
+  border-radius: 1px;
+  background: var(--connection);
+  transition: background-color 180ms ease;
+}
+
+.verify-code .otp-caret {
+  inline-size: 1.5px;
+  block-size: 22px;
+  border-radius: 1px;
+  background: var(--ink);
+  animation: verify-caret-blink 1.05s steps(1, end) infinite;
+}
+
+.verify-code .otp-digit {
+  display: inline-block;
+  line-height: 1;
+}
+
+.verify-code .otp-shell[data-state="invalid"] .otp-cell {
+  border-color: var(--failed-text);
+  background: color-mix(in oklch, var(--failed-fill) 16%, var(--surface));
+  color: var(--failed-text);
+  box-shadow: 0 0 0 1px color-mix(in oklch, var(--failed-fill) 32%, transparent);
+}
+
+.verify-code .otp-shell[data-state="invalid"] .otp-dash {
+  background: var(--failed-text);
+}
+
+.verify-code .otp-shell[data-state="valid"] .otp-cell {
+  border-color: var(--healthy-text);
+  background: color-mix(in oklch, var(--healthy-text) 14%, var(--surface));
+  color: var(--healthy-text);
+}
+
+.verify-code .otp-shell[data-state="valid"] .otp-dash {
+  background: var(--healthy-text);
+}
+
+.verify-code .verify-status {
+  min-block-size: 28px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.verify-code[data-variant="valley"] .verify-status {
+  justify-content: center;
+}
+
+.verify-code .verify-status-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-muted);
+}
+
+.verify-code .verify-status-line strong {
+  color: var(--ink);
+  font-weight: 560;
+}
+
+.verify-code .verify-status-line[data-tone="valid"] strong {
+  color: var(--healthy-text);
+}
+
+.verify-code .verify-tick {
+  inline-size: 18px;
+  block-size: 18px;
+  flex: none;
+  fill: none;
+  stroke: var(--healthy-text);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.verify-code .verify-tick-circle {
+  stroke-dasharray: 63;
+  stroke-dashoffset: 63;
+}
+
+.verify-code .verify-tick-check {
+  stroke-dasharray: 20;
+  stroke-dashoffset: 20;
+}
+
+.verify-code .verify-footer {
+  inline-size: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+  padding-block-start: 14px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.verify-code .verify-link {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 4px 2px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklch, var(--ink) 32%, transparent);
+  text-underline-offset: 4px;
+  cursor: pointer;
+  transition:
+    color 140ms ease,
+    text-decoration-color 140ms ease,
+    transform 120ms var(--ease-out);
+}
+
+.verify-code .verify-link:disabled {
+  color: var(--ink-muted);
+  text-decoration: none;
+  cursor: default;
+}
+
+.verify-code .verify-link[data-quiet="true"] {
+  color: var(--ink-muted);
+  text-decoration-color: transparent;
+}
+
+.verify-code .verify-link:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .verify-code .verify-link:hover:not(:disabled) {
+    color: var(--ink);
+    text-decoration-color: var(--ink);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .verify-code .otp-cell[data-active="true"] {
+    transform: translateY(-1px);
+  }
+
+  .verify-code .verify-link:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  .verify-code .otp-digit {
+    animation: verify-digit-in 190ms var(--ease-spring) both;
+  }
+
+  .verify-code .otp-shell[data-state="verifying"] .otp-cell {
+    animation: verify-wave 640ms var(--ease-out) infinite;
+    animation-delay: calc(var(--slot-index, 0) * 55ms);
+  }
+
+  .verify-code .otp-shell[data-shake="1"] {
+    animation: verify-shake-a 380ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  }
+
+  .verify-code .otp-shell[data-shake="2"] {
+    animation: verify-shake-b 380ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  }
+
+  .verify-code .otp-shell[data-state="valid"] .otp-cell {
+    animation: verify-success-pop 340ms var(--ease-spring) both;
+    animation-delay: calc(var(--slot-index, 0) * 42ms);
+  }
+
+  .verify-code .verify-tick-circle {
+    animation: verify-draw 280ms var(--ease-out) forwards;
+  }
+
+  .verify-code .verify-tick-check {
+    animation: verify-draw 240ms var(--ease-out) 140ms forwards;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .verify-code .verify-tick-circle,
+  .verify-code .verify-tick-check {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes verify-caret-blink {
+  0%,
+  48% {
+    opacity: 1;
+  }
+  52%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes verify-digit-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.86);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes verify-wave {
+  0%,
+  100% {
+    transform: translateY(0);
+    border-color: color-mix(in oklch, var(--ink) 30%, transparent);
+  }
+  40% {
+    transform: translateY(-2.5px);
+    border-color: var(--ink);
+  }
+}
+
+@keyframes verify-shake-a {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  16% {
+    transform: translateX(-7px);
+  }
+  34% {
+    transform: translateX(7px);
+  }
+  52% {
+    transform: translateX(-5px);
+  }
+  70% {
+    transform: translateX(4px);
+  }
+  86% {
+    transform: translateX(-2px);
+  }
+}
+
+@keyframes verify-shake-b {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  16% {
+    transform: translateX(-7px);
+  }
+  34% {
+    transform: translateX(7px);
+  }
+  52% {
+    transform: translateX(-5px);
+  }
+  70% {
+    transform: translateX(4px);
+  }
+  86% {
+    transform: translateX(-2px);
+  }
+}
+
+@keyframes verify-success-pop {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  45% {
+    transform: translateY(-3px) scale(1.04);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes verify-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}

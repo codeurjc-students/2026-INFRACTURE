@@ -9,6 +9,8 @@ async function register(page: Page, name: string) {
   await page.getByLabel("Email", { exact: true }).fill(`cov.${name}.${suffix}@example.test`);
   await page.getByLabel("Password", { exact: true }).fill("A secure browser password 2026!");
   await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL("/account/verify-email");
+  await page.getByRole("link", { name: "Verify later" }).click();
   await expect(page).toHaveURL("/");
 }
 

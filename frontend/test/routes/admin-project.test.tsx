@@ -35,6 +35,7 @@ const adminUser: UserDTO = {
   displayName: "Platform Admin",
   bio: null,
   email: "admin@example.com",
+  emailVerified: true,
   role: "ADMIN",
   active: true,
   avatarUrl: null,

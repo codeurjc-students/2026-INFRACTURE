@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.identity.domain.UserRole;
+import es.codeurjc.infracture.identity.domain.VerificationCodePurpose;
 import es.codeurjc.infracture.identity.persistence.UserRepository;
 import es.codeurjc.infracture.shared.ConflictException;
 import es.codeurjc.infracture.shared.InvalidDataException;
@@ -18,6 +19,9 @@ import es.codeurjc.infracture.shared.NotFoundException;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validation;
 import jakarta.validation.ValidatorFactory;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
@@ -35,13 +39,16 @@ class UserServiceTests {
 
     private static final ValidatorFactory VALIDATORS = Validation.buildDefaultValidatorFactory();
     private static final String PASSWORD = "  A secure passphrase 2026!  ";
+    private static final Instant NOW = Instant.parse("2026-12-27T12:00:00Z");
 
     private final UserRepository repository = mock(UserRepository.class);
     private final PasswordEncoder encoder = mock(PasswordEncoder.class);
     private final AccountExecutionControl executionControl = mock(AccountExecutionControl.class);
     private final AccountMailService accountMailService = mock(AccountMailService.class);
+    private final VerificationCodeService verificationCodeService = mock(VerificationCodeService.class);
     private final UserService service = new UserService(repository, encoder, VALIDATORS.getValidator(),
-            new PasswordPolicy(), executionControl, accountMailService);
+            new PasswordPolicy(), executionControl, accountMailService, verificationCodeService,
+            Clock.fixed(NOW, ZoneOffset.UTC));
 
     @AfterAll
     static void closeValidatorFactory() {
@@ -60,13 +67,30 @@ class UserServiceTests {
     @Test
     void createsInitialAdministratorWithEncodedPassword() {
         when(encoder.encode(PASSWORD)).thenReturn("encoded-admin-hash");
+        when(repository.saveAndFlush(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         service.initializeAdmin("alice", "Alice", "alice@example.com", PASSWORD);
 
         ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
-        verify(repository).save(saved.capture());
+        verify(repository).saveAndFlush(saved.capture());
         assertThat(saved.getValue().getRole()).isEqualTo(UserRole.ADMIN);
         assertThat(saved.getValue().getEncodedPassword()).isEqualTo("encoded-admin-hash");
+        assertThat(saved.getValue().isEmailVerified()).isTrue();
+        assertThat(saved.getValue().getEmailVerifiedAt()).isEqualTo(NOW);
+        verifyNoInteractions(accountMailService, verificationCodeService);
+    }
+
+    @Test
+    void createsVerifiedExampleAccountWithoutSendingMail() {
+        when(encoder.encode(PASSWORD)).thenReturn("encoded-example-hash");
+        when(repository.saveAndFlush(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        User saved = service.createVerifiedUser("marta", "Marta", "marta@example.com", PASSWORD);
+
+        assertThat(saved.getRole()).isEqualTo(UserRole.USER);
+        assertThat(saved.isEmailVerified()).isTrue();
+        assertThat(saved.getEmailVerifiedAt()).isEqualTo(NOW);
+        verifyNoInteractions(accountMailService, verificationCodeService);
     }
 
     @Test
@@ -82,21 +106,29 @@ class UserServiceTests {
     @Test
     void normalizesRegistrationAndAssignsServerControlledFields() {
         when(encoder.encode(PASSWORD)).thenReturn("encoded-hash");
-        when(repository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(repository.saveAndFlush(any(User.class))).thenAnswer(invocation -> {
+            User user = invocation.getArgument(0);
+            user.setId(42L);
+            return user;
+        });
+        when(verificationCodeService.issueCode(42L, VerificationCodePurpose.EMAIL_VERIFICATION, "ALICE@EXAMPLE.COM"))
+                .thenReturn("654321");
 
         User saved = service.registerUser(" ALICE ", "  A\u0301lice O’Neill-Sáez  ", " ALICE@EXAMPLE.COM ", PASSWORD);
 
-        assertThat(saved.getId()).isNull();
+        assertThat(saved.getId()).isEqualTo(42L);
         assertThat(saved.getUsername()).isEqualTo("alice");
         assertThat(saved.getEmail()).isEqualTo("ALICE@EXAMPLE.COM");
         assertThat(saved.getDisplayName()).isEqualTo("Álice O’Neill-Sáez");
         assertThat(saved.getEncodedPassword()).isEqualTo("encoded-hash");
         assertThat(saved.getRole()).isEqualTo(UserRole.USER);
         assertThat(saved.isActive()).isTrue();
+        assertThat(saved.isEmailVerified()).isFalse();
         assertThat(saved.getAvatarKey()).isNull();
-        verify(repository).save(saved);
+        verify(repository).saveAndFlush(saved);
         verify(repository).existsByUsernameIgnoreCase("alice");
         verify(repository).existsByEmailIgnoreCase("alice@example.com");
+        verify(accountMailService).queueEmailVerificationCode(saved, "654321");
     }
 
     @ParameterizedTest
@@ -134,7 +166,7 @@ class UserServiceTests {
     @Test
     void preservesIntegrityFailuresUnrelatedToDuplicateIdentifiers() {
         DataIntegrityViolationException failure = new DataIntegrityViolationException("Other database constraint");
-        when(repository.save(any(User.class))).thenThrow(failure);
+        when(repository.saveAndFlush(any(User.class))).thenThrow(failure);
 
         assertThatThrownBy(() -> registerValidUser()).isSameAs(failure);
     }
@@ -226,22 +258,41 @@ class UserServiceTests {
     @Test
     void changesTheEmailOnceTheCurrentPasswordIsConfirmedAndRevokesSessionsOnce() {
         User account = storedAccount();
+        account.markEmailVerified(NOW);
         when(encoder.matches("current", "stored-hash")).thenReturn(true);
 
         service.changeEmail(7L, " New@Example.com ", "current");
 
         assertThat(account.getEmail()).isEqualTo("New@Example.com");
         assertThat(account.getTokenVersion()).isEqualTo(1);
+        assertThat(account.isEmailVerified()).isFalse();
+        verify(verificationCodeService).cancelAllPending(7L);
+        verifyNoInteractions(accountMailService);
+    }
+
+    @Test
+    void keepsVerificationWhenOnlyEmailCasingChanges() {
+        User account = storedAccount();
+        account.markEmailVerified(NOW);
+        when(encoder.matches("current", "stored-hash")).thenReturn(true);
+
+        service.changeEmail(7L, "ALICE@example.com", "current");
+
+        assertThat(account.isEmailVerified()).isTrue();
+        verifyNoInteractions(verificationCodeService);
     }
 
     @Test
     void keepsTheSessionsWhenTheEmailIsTheSame() {
         User account = storedAccount();
+        account.markEmailVerified(NOW);
         when(encoder.matches("current", "stored-hash")).thenReturn(true);
 
         service.changeEmail(7L, "alice@example.com", "current");
 
         assertThat(account.getTokenVersion()).isZero();
+        assertThat(account.isEmailVerified()).isTrue();
+        verifyNoInteractions(verificationCodeService);
     }
 
     // Checking the password first keeps a stolen session from probing which emails exist.
@@ -287,6 +338,7 @@ class UserServiceTests {
 
         assertThat(account.getEncodedPassword()).isEqualTo("new-hash");
         assertThat(account.getTokenVersion()).isEqualTo(1);
+        verify(verificationCodeService).cancelAllPending(7L);
         verify(accountMailService).queuePasswordChangedNotice(account);
     }
 
@@ -342,6 +394,7 @@ class UserServiceTests {
         assertThat(result.user().getTokenVersion()).isEqualTo(1);
         assertThat(result.activeExecution()).isEqualTo(stopping);
         verify(repository).saveAndFlush(account);
+        verify(verificationCodeService).cancelAllPending(7L);
         verify(executionControl).stopActiveForAccount(7L);
     }
 

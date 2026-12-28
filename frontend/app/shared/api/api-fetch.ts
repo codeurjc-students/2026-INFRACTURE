@@ -7,12 +7,18 @@ const SAFE_METHODS = ["GET", "HEAD", "OPTIONS"];
 const GENERIC_ERROR = "Something went wrong. Try again in a moment.";
 
 export class HttpError extends Error {
+  readonly retryAfterSeconds?: number;
+
   constructor(
     readonly status: number,
     message: string,
+    retryAfterSeconds?: number,
   ) {
     super(message);
     this.name = "HttpError";
+    if (retryAfterSeconds !== undefined) {
+      this.retryAfterSeconds = retryAfterSeconds;
+    }
   }
 }
 
@@ -23,14 +29,20 @@ function readCookie(name: string) {
     ?.slice(name.length + 1);
 }
 
-// Errors come as ProblemDetail JSON with the detail field
-function problemDetail(response: Response, text: string): string | undefined {
+// Errors come as ProblemDetail JSON with the detail field and optional structured properties.
+function problemPayload(
+  response: Response,
+  text: string,
+): Record<string, unknown> | undefined {
   const contentType = response.headers.get("Content-Type") ?? "";
   if (!contentType.startsWith("application/problem+json")) {
     return undefined;
   }
   try {
-    return JSON.parse(text).detail;
+    const parsed = JSON.parse(text);
+    return parsed && typeof parsed === "object"
+      ? (parsed as Record<string, unknown>)
+      : undefined;
   } catch {
     return undefined;
   }
@@ -73,12 +85,30 @@ export async function apiFetch<T>(
   const text = await response.text();
 
   if (!response.ok) {
-    throw new HttpError(
-      response.status,
-      problemDetail(response, text) ?? GENERIC_ERROR,
-    );
+    const problem = problemPayload(response, text);
+    const detail = typeof problem?.detail === "string" ? problem.detail : undefined;
+    const retryAfter = parseRetryAfterSeconds(response, problem);
+    throw new HttpError(response.status, detail ?? GENERIC_ERROR, retryAfter);
   }
   return (text ? JSON.parse(text) : undefined) as T;
+}
+
+function parseRetryAfterSeconds(
+  response: Response,
+  problem?: Record<string, unknown>,
+): number | undefined {
+  const fromBody = problem?.retryAfterSeconds;
+  if (typeof fromBody === "number" && Number.isFinite(fromBody) && fromBody > 0) {
+    return Math.ceil(fromBody);
+  }
+  const header = response.headers.get("Retry-After");
+  if (header) {
+    const parsed = Number.parseInt(header, 10);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      return parsed;
+    }
+  }
+  return undefined;
 }
 
 async function send(path: string, init: RequestInit): Promise<Response> {

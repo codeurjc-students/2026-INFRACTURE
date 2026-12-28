@@ -35,17 +35,20 @@ public class AccountDeletionService {
     private final UserRepository userRepository;
     private final AccountProjectControl projectControl;
     private final AccountExecutionControl executionControl;
+    private final VerificationCodeService verificationCodeService;
     private final PasswordEncoder passwordEncoder;
     private final ObjectStorage storage;
     private final Clock clock;
     private final TransactionTemplate transactions;
 
     public AccountDeletionService(UserRepository userRepository, AccountProjectControl projectControl,
-            AccountExecutionControl executionControl, PasswordEncoder passwordEncoder, ObjectStorage storage,
-            Clock clock, PlatformTransactionManager transactionManager) {
+            AccountExecutionControl executionControl, VerificationCodeService verificationCodeService,
+            PasswordEncoder passwordEncoder, ObjectStorage storage, Clock clock,
+            PlatformTransactionManager transactionManager) {
         this.userRepository = userRepository;
         this.projectControl = projectControl;
         this.executionControl = executionControl;
+        this.verificationCodeService = verificationCodeService;
         this.passwordEncoder = passwordEncoder;
         this.storage = storage;
         this.clock = clock;
@@ -77,6 +80,7 @@ public class AccountDeletionService {
     private void markAccountForDeletion(User user) {
         Instant now = clock.instant();
         user.requestDeletion(now);
+        verificationCodeService.cancelAllPending(user.getId());
         projectControl.requestDeletionForOwner(user.getId(), now);
         executionControl.stopActiveForAccount(user.getId());
     }

@@ -8,7 +8,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Added
 
-- Standard SMTP email with a local Mailpit inbox on `127.0.0.1:8025` (`INFRACTURE_MAIL_UI_PORT`) and real provider configuration (`INFRACTURE_MAIL_*`), starting with a password-change security warning (`PUT /api/v1/users/me/password`). By default, messages stay inside Mailpit and never reach real inboxes.
+- Standard SMTP email with a local Mailpit inbox on `127.0.0.1:8025` (`INFRACTURE_MAIL_UI_PORT`) and real provider configuration (`INFRACTURE_MAIL_*`), delivering password-change security warnings (`PUT /api/v1/users/me/password`) and 6-digit email verification codes. By default, messages stay inside Mailpit and never reach real inboxes.
+- Email verification with 6-digit single-use codes (`/account/verify-email`, `/account/settings` and `/api/v1/users/me/email-verification/*`), auto-sent on sign-up with a postpone option, rate limits and temporary lockout after repeated failures. Existing 0.1, administrator and example accounts are marked verified automatically.
 
 ### Changed
 

@@ -1,7 +1,14 @@
 import { Blob as NodeBlob, File as NodeFile } from "node:buffer";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { getCurrentUser, login, logout } from "~/features/auth/api/auth-service";
+import {
+  getCurrentUser,
+  getEmailVerificationStatus,
+  login,
+  logout,
+  requestEmailVerificationCode,
+  verifyEmailCode,
+} from "~/features/auth/api/auth-service";
 import { requireUser } from "~/features/auth/session";
 import { clientAction as accountAction } from "~/routes/account";
 import { clientAction as loginAction } from "~/routes/login";
@@ -25,17 +32,25 @@ type MailpitMessage = {
   HTML: string;
 };
 
-async function waitForMailpitMessage(recipient: string): Promise<MailpitMessage> {
+async function waitForMailpitMessage(
+  recipient: string,
+  subject?: string,
+  expectedCount = 1,
+): Promise<MailpitMessage> {
   const deadline = Date.now() + 10_000;
   while (Date.now() < deadline) {
     const listResponse = await nodeFetch(`${mailpitUrl}/api/v1/messages`);
     if (listResponse.ok) {
       const payload = (await listResponse.json()) as { messages?: MailpitSummary[] };
-      const match = payload.messages?.find((msg) =>
-        msg.To.some((entry) => entry.Address.toLowerCase() === recipient.toLowerCase()),
+      const matches = (payload.messages ?? []).filter(
+        (msg) =>
+          (!subject || msg.Subject === subject) &&
+          msg.To.some(
+            (entry) => entry.Address.toLowerCase() === recipient.toLowerCase(),
+          ),
       );
-      if (match) {
-        const detailResponse = await nodeFetch(`${mailpitUrl}/api/v1/message/${match.ID}`);
+      if (matches.length >= expectedCount) {
+        const detailResponse = await nodeFetch(`${mailpitUrl}/api/v1/message/${matches[0].ID}`);
         expect(detailResponse.status).toBe(200);
         return (await detailResponse.json()) as MailpitMessage;
       }
@@ -101,15 +116,68 @@ function submit(path: string, fields: Record<string, string> = {}) {
 }
 
 describe("auth client against the real API", () => {
-  it("registers, signs in automatically, reads the account and signs out", async () => {
+  it("registers, signs in automatically, verifies email via Mailpit code, reads the account and signs out", async () => {
     const registered = await registerAction(submit("/register", account) as never);
     expect(registered).toBeInstanceOf(Response);
-    expect((registered as Response).headers.get("Location")).toBe("/");
+    expect((registered as Response).headers.get("Location")).toBe("/account/verify-email");
 
     await expect(getCurrentUser()).resolves.toMatchObject({
       username: account.username,
       email: account.email,
+      emailVerified: false,
       role: "USER",
+    });
+
+    await expect(getEmailVerificationStatus()).resolves.toMatchObject({
+      emailVerified: false,
+      codePending: true,
+    });
+
+    const verificationMail = await waitForMailpitMessage(
+      account.email,
+      "Verify your Infracture email address",
+      1,
+    );
+    const firstMatch = verificationMail.Text.match(/Verification code:\s*(\d{6})/);
+    expect(firstMatch).not.toBeNull();
+    const firstCode = firstMatch![1];
+    const wrongCode = firstCode === "000000" ? "111111" : "000000";
+
+    await expect(verifyEmailCode(wrongCode)).rejects.toMatchObject({
+      status: 400,
+      message: "The code is invalid or has expired.",
+    });
+
+    // Wait out the 2 s integration cooldown, request a new code and verify immediate 429 cooldown parsing.
+    await new Promise((resolve) => setTimeout(resolve, 2100));
+    await expect(requestEmailVerificationCode()).resolves.toMatchObject({
+      emailVerified: false,
+      codePending: true,
+    });
+    await expect(requestEmailVerificationCode()).rejects.toMatchObject({
+      status: 429,
+      retryAfterSeconds: expect.any(Number),
+    });
+
+    const resentMail = await waitForMailpitMessage(
+      account.email,
+      "Verify your Infracture email address",
+      2,
+    );
+    const secondMatch = resentMail.Text.match(/Verification code:\s*(\d{6})/);
+    expect(secondMatch).not.toBeNull();
+    const realCode = secondMatch![1];
+
+    // Previous code was cancelled by requesting a new one.
+    await expect(verifyEmailCode(firstCode)).rejects.toMatchObject({
+      status: 400,
+      message: "The code is invalid or has expired.",
+    });
+    await expect(verifyEmailCode(realCode)).resolves.toMatchObject({
+      emailVerified: true,
+    });
+    await expect(verifyEmailCode(realCode)).rejects.toMatchObject({
+      status: 409,
     });
 
     const signedOut = (await logoutAction()) as Response;
@@ -212,7 +280,10 @@ describe("auth client against the real API", () => {
         email: changedEmail,
         currentPassword: account.password,
       }) as never)).resolves.toEqual({ saved: true });
-      await expect(getCurrentUser()).resolves.toMatchObject({ email: changedEmail });
+      await expect(getCurrentUser()).resolves.toMatchObject({
+        email: changedEmail,
+        emailVerified: false,
+      });
 
       await expect(accountAction(submit("/account", {
         intent: "password",
@@ -221,7 +292,10 @@ describe("auth client against the real API", () => {
       }) as never)).resolves.toEqual({ saved: true });
       await expect(getCurrentUser()).resolves.toMatchObject({ email: changedEmail });
 
-      const notice = await waitForMailpitMessage(changedEmail);
+      const notice = await waitForMailpitMessage(
+        changedEmail,
+        "Your Infracture password was changed",
+      );
       expect(notice.Subject).toBe("Your Infracture password was changed");
       expect(notice.Text).toContain("Your password was changed");
       expect(notice.Text).not.toContain(account.password);

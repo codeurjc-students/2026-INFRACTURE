@@ -1,11 +1,17 @@
 import type { Route } from "./+types/account";
-import { CircleCheckIcon, SettingsIcon, ShieldIcon } from "lucide-react";
+import {
+  CircleCheckIcon,
+  SettingsIcon,
+  ShieldIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import { useState } from "react";
 import {
   Link,
   useRouteLoaderData,
   type ClientActionFunctionArgs,
 } from "react-router";
+import Notice, { noticeAction } from "~/components/notice";
 import { buttonVariants } from "~/components/ui/button";
 import { accountAction } from "~/features/auth/account-action";
 import EditProfileDialog from "~/features/auth/components/edit-profile-dialog";
@@ -133,6 +139,20 @@ export default function AccountRoute({
         </>
       }
     >
+      {!user.emailVerified && (
+        <Notice
+          tone="warn"
+          icon={TriangleAlertIcon}
+          title="Email not verified"
+          detail="Confirm your email address so your account is ready."
+          actions={
+            <Link to="/account/verify-email" className={noticeAction}>
+              Verify email
+            </Link>
+          }
+          className="mb-8"
+        />
+      )}
       <ProfileSection
         id="profile-pinned"
         title="Pinned projects"

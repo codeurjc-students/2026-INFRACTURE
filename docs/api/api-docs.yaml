@@ -1354,6 +1354,143 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/UserDTO"
+  /api/v1/users/me/email-verification/verify:
+    post:
+      tags:
+      - user-controller
+      operationId: verifyEmail
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyEmailCodeDTO"
+      responses:
+        "429":
+          description: Too Many Requests
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "422":
+          description: Unprocessable Content
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "400":
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "503":
+          description: Service Unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "500":
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/UserDTO"
+  /api/v1/users/me/email-verification/code:
+    post:
+      tags:
+      - user-controller
+      operationId: requestEmailVerificationCode
+      responses:
+        "429":
+          description: Too Many Requests
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "422":
+          description: Unprocessable Content
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "400":
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "503":
+          description: Service Unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "500":
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/EmailVerificationStatusDTO"
   /api/v1/projects:
     get:
       tags:
@@ -2841,6 +2978,72 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/WorkloadProfileDTO"
+  /api/v1/users/me/email-verification:
+    get:
+      tags:
+      - user-controller
+      operationId: getEmailVerificationStatus
+      responses:
+        "429":
+          description: Too Many Requests
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "422":
+          description: Unprocessable Content
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "400":
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "503":
+          description: Service Unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "500":
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/EmailVerificationStatusDTO"
   /api/v1/users/me/activity:
     get:
       tags:
@@ -5989,6 +6192,8 @@ components:
           type: string
         email:
           type: string
+        emailVerified:
+          type: boolean
         role:
           type: string
           enum:
@@ -6279,6 +6484,30 @@ components:
           type: string
         password:
           type: string
+    VerifyEmailCodeDTO:
+      type: object
+      properties:
+        code:
+          type: string
+    EmailVerificationStatusDTO:
+      type: object
+      properties:
+        emailVerified:
+          type: boolean
+        codePending:
+          type: boolean
+        resendAvailableAt:
+          type: string
+          format: date-time
+        lockedUntil:
+          type: string
+          format: date-time
+        resendAfterSeconds:
+          type: integer
+          format: int64
+        lockedForSeconds:
+          type: integer
+          format: int64
     RunExecutionDTO:
       type: object
       properties:
@@ -6966,6 +7195,11 @@ components:
         totalPages:
           type: integer
           format: int64
+      required:
+      - number
+      - size
+      - totalElements
+      - totalPages
     PagedModelPublicProjectDTO:
       type: object
       properties:
@@ -6975,6 +7209,9 @@ components:
             $ref: "#/components/schemas/PublicProjectDTO"
         page:
           $ref: "#/components/schemas/PageMetadata"
+      required:
+      - content
+      - page
     PublicProjectDTO:
       type: object
       properties:
@@ -7025,6 +7262,9 @@ components:
             $ref: "#/components/schemas/ScenarioDTO"
         page:
           $ref: "#/components/schemas/PageMetadata"
+      required:
+      - content
+      - page
     PublicScenarioGraphDTO:
       type: object
       properties:
@@ -7050,6 +7290,9 @@ components:
             $ref: "#/components/schemas/ProjectDTO"
         page:
           $ref: "#/components/schemas/PageMetadata"
+      required:
+      - content
+      - page
     ExecutionMetricsDTO:
       type: object
       properties:
@@ -7242,6 +7485,9 @@ components:
             $ref: "#/components/schemas/ExecutionSummaryDTO"
         page:
           $ref: "#/components/schemas/PageMetadata"
+      required:
+      - content
+      - page
     ComponentTemplateDTO:
       type: object
       properties:
@@ -7271,6 +7517,9 @@ components:
             $ref: "#/components/schemas/ComponentTemplateDTO"
         page:
           $ref: "#/components/schemas/PageMetadata"
+      required:
+      - content
+      - page
     PortDTO:
       type: object
       properties:
@@ -7361,6 +7610,9 @@ components:
             $ref: "#/components/schemas/AdminUserDTO"
         page:
           $ref: "#/components/schemas/PageMetadata"
+      required:
+      - content
+      - page
     PendingAccountDeletionDTO:
       type: object
       properties:
@@ -7390,6 +7642,9 @@ components:
             $ref: "#/components/schemas/AdminProjectDTO"
         page:
           $ref: "#/components/schemas/PageMetadata"
+      required:
+      - content
+      - page
     AdminPendingProjectDeletionDTO:
       type: object
       properties:

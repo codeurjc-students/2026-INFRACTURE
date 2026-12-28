@@ -71,7 +71,7 @@ class PasswordChangeMailTransactionIntegrationTests {
     void sendsPasswordWarningOnlyAfterCommitAndNeverOnRollback() throws Exception {
         when(mailSender.createMimeMessage()).thenAnswer(inv -> new MimeMessage(Session.getInstance(new Properties())));
 
-        User user = userService.registerUser("txmail", "Tx Mail User", "txmail@example.com", PASSWORD);
+        User user = userService.createVerifiedUser("txmail", "Tx Mail User", "txmail@example.com", PASSWORD);
         String originalHash = jdbc.queryForObject(
                 "SELECT encoded_password FROM users WHERE id = ?", String.class, user.getId());
 

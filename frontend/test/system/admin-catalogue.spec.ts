@@ -54,6 +54,8 @@ test("admin manages fixed catalogue names and reversible availability while keep
     await page.getByLabel("Email", { exact: true }).fill(member.email);
     await page.getByLabel("Password", { exact: true }).fill(member.password);
     await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page).toHaveURL("/account/verify-email");
+    await page.getByRole("link", { name: "Verify later" }).click();
     await expect(page).toHaveURL("/");
 
     await expect(page.getByRole("link", { name: "Admin" })).toHaveCount(0);

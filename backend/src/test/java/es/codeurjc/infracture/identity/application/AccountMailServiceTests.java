@@ -73,6 +73,43 @@ class AccountMailServiceTests {
     }
 
     @Test
+    void buildsEnglishBrandedEmailVerificationCodeMessageWithoutLeakingCodeInToString() {
+        ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
+        Clock fixedClock = Clock.fixed(Instant.parse("2026-12-27T14:05:09Z"), ZoneOffset.UTC);
+        AccountMailService service = new AccountMailService(publisher, fixedClock);
+
+        User user = new User("alice_42", "encoded-hash-secret", "alice@example.com", "Alice", UserRole.USER);
+        user.setId(7L);
+
+        service.queueEmailVerificationCode(user, "048291");
+
+        ArgumentCaptor<OutgoingMail> captor = ArgumentCaptor.forClass(OutgoingMail.class);
+        verify(publisher).publishEvent(captor.capture());
+        OutgoingMail mail = captor.getValue();
+
+        assertThat(mail.kind()).isEqualTo("email_verification");
+        assertThat(mail.userId()).isEqualTo(7L);
+        assertThat(mail.to()).isEqualTo("alice@example.com");
+        assertThat(mail.subject()).isEqualTo("Verify your Infracture email address");
+        assertThat(mail.textBody())
+                .contains("INFRACTURE - Email verification")
+                .contains("Verification code: 048291")
+                .contains("10 minutes")
+                .contains("@alice_42")
+                .doesNotContain("encoded-hash-secret");
+        assertThat(mail.htmlBody())
+                .contains("<!DOCTYPE html>")
+                .contains("Email verification")
+                .contains("048291")
+                .contains("10 minutes")
+                .doesNotContain("encoded-hash-secret");
+        assertThat(mail.toString())
+                .isEqualTo("OutgoingMail[kind=email_verification, userId=7]")
+                .doesNotContain("048291")
+                .doesNotContain("alice@example.com");
+    }
+
+    @Test
     void rejectsHeaderInjectionInOutgoingMail() {
         assertThatThrownBy(() -> new OutgoingMail(
                 "password_changed", 7L, "alice@example.com\r\nBcc: evil@example.com",

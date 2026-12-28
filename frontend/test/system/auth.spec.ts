@@ -30,6 +30,8 @@ test("registers, signs out and returns to a private page after signing in again"
     await page.getByLabel("Password", { exact: true }).fill(account.password);
     await page.getByRole("button", { name: "Create account" }).click();
 
+    await expect(page).toHaveURL("/account/verify-email");
+    await page.getByRole("link", { name: "Verify later" }).click();
     await expect(page).toHaveURL("/");
     await expect(page.getByRole("link", { name: "Your account" })).toBeVisible();
     expect((await sessionCookies(page)).map(({ name, httpOnly }) => [name, httpOnly]).sort())
@@ -106,6 +108,8 @@ test("edits the profile and credentials, then signs in with the new data", async
   await page.getByLabel("Email", { exact: true }).fill(person.email);
   await page.getByLabel("Password", { exact: true }).fill(person.password);
   await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL("/account/verify-email");
+  await page.getByRole("link", { name: "Verify later" }).click();
   await expect(page).toHaveURL("/");
 
   const otherDevice = await browser.newContext({ baseURL: testInfo.project.use.baseURL });
@@ -237,6 +241,8 @@ test("deletes the own account from the settings after confirming with the curren
   await page.getByLabel("Email", { exact: true }).fill(person.email);
   await page.getByLabel("Password", { exact: true }).fill(person.password);
   await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL("/account/verify-email");
+  await page.getByRole("link", { name: "Verify later" }).click();
   await expect(page).toHaveURL("/");
 
   await page.goto("/account/settings");
@@ -258,5 +264,120 @@ test("deletes the own account from the settings after confirming with the curren
     expect(await sessionCookies(page)).toEqual([]);
     expect((await page.request.get("/api/v1/users/me")).status()).toBe(401);
     expect((await page.request.get(`/api/v1/public/users/${person.username}`)).status()).toBe(404);
+  });
+});
+
+async function waitForVerificationCode(
+  page: Page,
+  recipient: string,
+  expectedCount: number,
+): Promise<string> {
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
+    const list = await page.request.get("http://127.0.0.1:18025/api/v1/messages");
+    if (list.ok()) {
+      const payload = (await list.json()) as {
+        messages?: Array<{ ID: string; Subject: string; To: Array<{ Address: string }> }>;
+      };
+      const matches = (payload.messages ?? []).filter(
+        (m) =>
+          m.Subject === "Verify your Infracture email address" &&
+          m.To.some((t) => t.Address.toLowerCase() === recipient.toLowerCase()),
+      );
+      if (matches.length >= expectedCount) {
+        const detail = await page.request.get(
+          `http://127.0.0.1:18025/api/v1/message/${matches[0].ID}`,
+        );
+        const body = (await detail.json()) as { Text: string };
+        const found = body.Text.match(/Verification code:\s*(\d{6})/);
+        if (found) return found[1];
+      }
+    }
+    await page.waitForTimeout(100);
+  }
+  throw new Error(`Expected ${expectedCount} verification emails for ${recipient}`);
+}
+
+test("postpones email verification, fails a code, requests a new one and verifies with Mailpit", async ({
+  page,
+}, testInfo) => {
+  const id = `${Date.now().toString(36)}`;
+  const person = {
+    displayName: "Verify User",
+    username: `ver_${id}`,
+    email: `ver.${id}@example.test`,
+    password: "A secure browser password 2026!",
+  };
+  const emailSection = page.getByRole("region", { name: "Email" });
+
+  await test.step("Register, see the thermal valley verification screen and postpone", async () => {
+    await page.goto("/register");
+    await page.getByLabel("Name", { exact: true }).fill(person.displayName);
+    await page.getByLabel("Username", { exact: true }).fill(person.username);
+    await page.getByLabel("Email", { exact: true }).fill(person.email);
+    await page.getByLabel("Password", { exact: true }).fill(person.password);
+    await page.getByRole("button", { name: "Create account" }).click();
+
+    await expect(page).toHaveURL("/account/verify-email");
+    await expect(page.getByRole("heading", { level: 1, name: "Verify email" })).toBeVisible();
+    await expect(page.getByLabel("Verification code")).toBeVisible();
+    await testInfo.attach("verify-email-valley.png", {
+      body: await page.screenshot({ fullPage: true }),
+      contentType: "image/png",
+    });
+
+    await page.getByRole("link", { name: "Verify later" }).click();
+    await expect(page).toHaveURL("/");
+  });
+
+  await test.step("See unverified reminder on Profile and open inline verification in Settings", async () => {
+    await page.goto("/account");
+    await expect(page.getByText("Email not verified")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Verify email" })).toHaveAttribute(
+      "href",
+      "/account/verify-email",
+    );
+
+    await page.getByRole("link", { name: "Settings" }).click();
+    await expect(emailSection.getByText("Not verified")).toBeVisible();
+    await emailSection.getByRole("button", { name: "Verify email" }).click();
+    await expect(emailSection.getByLabel("Verification code")).toBeVisible();
+  });
+
+  await test.step("Fail three times, request a new code after cooldown and verify with the real Mailpit code", async () => {
+    const firstCode = await waitForVerificationCode(page, person.email, 1);
+    const wrong = firstCode === "000000" ? "111111" : "000000";
+    const input = emailSection.getByLabel("Verification code");
+
+    await input.focus();
+    for (let attempt = 0; attempt < 3; attempt++) {
+      // Typing directly via keyboard proves focus is restored automatically after each 400 error.
+      await page.keyboard.type(wrong);
+      await expect(emailSection.getByRole("alert")).toContainText(
+        "The code is invalid or has expired.",
+      );
+      await expect(input).toHaveValue("");
+      await expect(input).toBeFocused();
+    }
+
+    const resend = emailSection.getByRole("button", { name: "Send a new code" });
+    await expect(resend).toBeEnabled({ timeout: 5_000 });
+    await resend.click();
+    await expect(emailSection.getByText("New code sent")).toBeVisible();
+
+    const secondCode = await waitForVerificationCode(page, person.email, 2);
+    await input.fill(secondCode);
+    await expect(emailSection.getByText("Email verified")).toBeVisible({ timeout: 5_000 });
+    await expect(emailSection.getByText("Not verified")).toHaveCount(0);
+    await expect(emailSection.getByText("Verified", { exact: true })).toHaveCount(0);
+    await testInfo.attach("settings-email-verified.png", {
+      body: await page.screenshot({ fullPage: true }),
+      contentType: "image/png",
+    });
+
+    await page.reload();
+    await expect(emailSection.getByText("Not verified")).toHaveCount(0);
+    await expect(emailSection.getByText("Verified", { exact: true })).toHaveCount(0);
+    await expect(emailSection.getByRole("button", { name: "Verify email" })).toHaveCount(0);
   });
 });

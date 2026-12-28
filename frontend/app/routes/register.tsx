@@ -47,7 +47,7 @@ export async function clientAction({ request }: Route.ClientActionArgs) {
   } catch {
     return redirect("/login");
   }
-  return redirect("/");
+  return redirect("/account/verify-email");
 }
 
 export default function RegisterRoute({
