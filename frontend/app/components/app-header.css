@@ -24,9 +24,6 @@
     column-gap: 0;
     block-size: 44px;
   }
-  .app-bar svg {
-    block-size: 15px;
-  }
   .app-bar nav {
     gap: 0;
   }
