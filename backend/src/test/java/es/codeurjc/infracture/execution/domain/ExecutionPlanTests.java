@@ -12,6 +12,8 @@ import es.codeurjc.infracture.execution.domain.ExecutionPlan.MetricKind;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.MetricSeries;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Node;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.RunAs;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.Storage;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.StorageKind;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Wiring;
 import java.io.IOException;
 import java.io.InputStream;
@@ -40,9 +42,10 @@ class ExecutionPlanTests {
     }
 
     @Test
-    void keepsACommandProbeAndTypedMetricSeriesThroughStorage() {
+    void keepsACommandProbeTypedStorageAndTypedMetricSeriesThroughStorage() {
         Node node = new Node(ORDERS, "c-1", new Container("postgres", null, new RunAs(70, 70),
-                List.of("/var/lib/postgresql")), new Wiring(Map.of(), Map.of("POSTGRES_PASSWORD", ORDERS), List.of()),
+                List.of(Storage.persistent("/var/lib/postgresql"), Storage.ephemeral("/var/run/postgresql"))),
+                new Wiring(Map.of(), Map.of("POSTGRES_PASSWORD", ORDERS), List.of()),
                 new CommandProbe(List.of("pg_isready"), 2, 2, 15, 60), null,
                 new Counters(URI.create("http://c-1:15692/metrics"), Map.of(
                         "requests", MetricSeries.counter("infracture_requests_total"),
@@ -51,10 +54,14 @@ class ExecutionPlanTests {
         ExecutionPlan plan = new ExecutionPlan("p", Map.of(), List.of(node), null);
 
         String serialized = json.writeValueAsString(plan);
+        assertThat(serialized).contains("\"kind\":\"PERSISTENT\"", "\"kind\":\"EPHEMERAL\"");
         assertThat(serialized).contains("\"kind\":\"GAUGE\"");
         assertThat(serialized).contains("\"unit\":\"messages\"");
         ExecutionPlan roundTripped = json.readValue(serialized, ExecutionPlan.class);
         assertThat(roundTripped).isEqualTo(plan);
+        assertThat(roundTripped.node(ORDERS).container().storage())
+                .containsExactly(new Storage("/var/lib/postgresql", StorageKind.PERSISTENT),
+                        new Storage("/var/run/postgresql", StorageKind.EPHEMERAL));
         assertThat(roundTripped.node(ORDERS).counters().series().get("messages_ready").kind())
                 .isEqualTo(MetricKind.GAUGE);
     }
@@ -88,8 +95,13 @@ class ExecutionPlanTests {
 
     // Docker would create the directory as root, and the service could not write to it.
     @Test
-    void refusesStorageWithoutAUserToOwnIt() {
+    void refusesStorageWithoutAUserToOwnItOrWithARelativePath() {
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> new Container("postgres", null, null, List.of("/var/lib/postgresql")));
+                .isThrownBy(() -> new Container("postgres", null, null,
+                        List.of(Storage.persistent("/var/lib/postgresql"))));
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> Storage.persistent("var/lib/postgresql"));
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> Storage.ephemeral(""));
     }
 }

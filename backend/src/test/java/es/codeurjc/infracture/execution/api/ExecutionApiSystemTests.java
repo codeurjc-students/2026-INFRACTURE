@@ -1147,7 +1147,8 @@ class ExecutionApiSystemTests {
                         equalTo("postgresql://c-" + DATABASE + ":5432/app"))
                 .body("plan.nodes[0].wiring.secrets.DATABASE_PASSWORD", equalTo(DATABASE))
                 .body("plan.nodes[1].container.image", startsWith("postgres:18.7-alpine@sha256:"))
-                .body("plan.nodes[1].container.storage", contains("/var/lib/postgresql", "/var/run/postgresql"))
+                .body("plan.nodes[1].container.storage.path", contains("/var/lib/postgresql", "/var/run/postgresql"))
+                .body("plan.nodes[1].container.storage.kind", contains("PERSISTENT", "EPHEMERAL"))
                 .body("plan.nodes[1].wiring.secrets.POSTGRES_PASSWORD", equalTo(DATABASE))
                 .body("plan.nodes[1].wiring.environment", not(hasKey("POSTGRES_PASSWORD")));
     }
@@ -1270,7 +1271,8 @@ class ExecutionApiSystemTests {
                 .body("plan.nodes[1].container.image", startsWith("rabbitmq:4-management-alpine@sha256:"))
                 .body("plan.nodes[1].container.user.uid", equalTo(100))
                 .body("plan.nodes[1].container.user.gid", equalTo(101))
-                .body("plan.nodes[1].container.storage", contains("/var/lib/rabbitmq"))
+                .body("plan.nodes[1].container.storage.path", contains("/var/lib/rabbitmq"))
+                .body("plan.nodes[1].container.storage.kind", contains("PERSISTENT"))
                 .body("plan.nodes[1].wiring.environment.RABBITMQ_DEFAULT_USER", equalTo("app"))
                 .body("plan.nodes[1].wiring.secrets.RABBITMQ_DEFAULT_PASS", equalTo(CACHE))
                 .body("plan.nodes[1].wiring.environment", not(hasKey("RABBITMQ_DEFAULT_PASS")))

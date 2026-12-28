@@ -157,6 +157,13 @@
         "retries": 15,
         "start_period": "60s"
       },
+      "volumes": [
+        {
+          "type": "volume",
+          "source": "c-7c2e4a6b-8d0f-4b1c-9e3a-5f7b9d1c3e5a-0",
+          "target": "/var/lib/postgresql"
+        }
+      ],
       "networks": [
         "exec"
       ],
@@ -168,7 +175,6 @@
       "read_only": true,
       "tmpfs": [
         "/tmp",
-        "/var/lib/postgresql:uid=70,gid=70,mode=0700",
         "/var/run/postgresql:uid=70,gid=70,mode=0700"
       ],
       "cap_drop": [
@@ -185,6 +191,15 @@
             "pids": 200
           }
         }
+      }
+    }
+  },
+  "volumes": {
+    "c-7c2e4a6b-8d0f-4b1c-9e3a-5f7b9d1c3e5a-0": {
+      "labels": {
+        "io.infracture.instance": "local",
+        "io.infracture.execution": "12",
+        "io.infracture.component": "7c2e4a6b-8d0f-4b1c-9e3a-5f7b9d1c3e5a"
       }
     }
   }

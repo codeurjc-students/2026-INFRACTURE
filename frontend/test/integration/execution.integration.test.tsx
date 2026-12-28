@@ -509,6 +509,17 @@ describe("execution client against the real API", () => {
     });
 
     current = await runScenario(projectId, scenarioId, savedCrud.revision);
+    expect(current.components.map((component) => component.key)).toEqual([
+      ordersKey,
+      databaseKey,
+    ]);
+    const dbPlanNode = current.plan?.nodes.find(
+      (node) => node.key === databaseKey,
+    ) as { container: { storage?: unknown } } | undefined;
+    expect(dbPlanNode?.container.storage).toEqual([
+      { path: "/var/lib/postgresql", kind: "PERSISTENT" },
+      { path: "/var/run/postgresql", kind: "EPHEMERAL" },
+    ]);
     expect(current.workload).toMatchObject({
       targetKey: ordersKey,
       profile: "REPEATED_READ",
@@ -695,6 +706,22 @@ describe("execution client against the real API", () => {
     expect(saved.issues).toEqual([]);
 
     current = await runScenario(projectId, scenarioId, saved.revision);
+    expect(current.components.map((component) => component.key)).toEqual([
+      ordersKey,
+      cacheKey,
+      dbKey,
+    ]);
+    const cachePlanNode = current.plan?.nodes.find(
+      (node) => node.key === cacheKey,
+    ) as { container: { storage?: unknown } } | undefined;
+    const dbPlanNode = current.plan?.nodes.find(
+      (node) => node.key === dbKey,
+    ) as { container: { storage?: unknown } } | undefined;
+    expect(cachePlanNode?.container.storage).toEqual([]);
+    expect(dbPlanNode?.container.storage).toEqual([
+      { path: "/var/lib/postgresql", kind: "PERSISTENT" },
+      { path: "/var/run/postgresql", kind: "EPHEMERAL" },
+    ]);
     await expect(
       getExecutionMetrics(projectId, scenarioId, current.id),
     ).resolves.toMatchObject({
@@ -774,6 +801,16 @@ describe("execution client against the real API", () => {
     );
 
     current = await runScenario(projectId, scenarioId, saved.revision);
+    expect(current.components.map((component) => component.key)).toEqual([
+      ordersKey,
+      brokerKey,
+    ]);
+    const brokerPlanNode = current.plan?.nodes.find(
+      (node) => node.key === brokerKey,
+    ) as { container: { storage?: unknown } } | undefined;
+    expect(brokerPlanNode?.container.storage).toEqual([
+      { path: "/var/lib/rabbitmq", kind: "PERSISTENT" },
+    ]);
     await expect(
       getExecutionMetrics(projectId, scenarioId, current.id),
     ).resolves.toMatchObject({

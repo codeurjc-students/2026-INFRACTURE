@@ -4267,7 +4267,13 @@ font-style: italic;
     "nodes" : [ {
       "container" : {
         "image" : "image",
-        "storage" : [ "storage", "storage" ],
+        "storage" : [ {
+          "path" : "path",
+          "kind" : "EPHEMERAL"
+        }, {
+          "path" : "path",
+          "kind" : "EPHEMERAL"
+        } ],
         "user" : {
           "uid" : 5,
           "gid" : 9
@@ -4316,7 +4322,13 @@ font-style: italic;
     }, {
       "container" : {
         "image" : "image",
-        "storage" : [ "storage", "storage" ],
+        "storage" : [ {
+          "path" : "path",
+          "kind" : "EPHEMERAL"
+        }, {
+          "path" : "path",
+          "kind" : "EPHEMERAL"
+        } ],
         "user" : {
           "uid" : 5,
           "gid" : 9
@@ -4480,7 +4492,13 @@ font-style: italic;
     "nodes" : [ {
       "container" : {
         "image" : "image",
-        "storage" : [ "storage", "storage" ],
+        "storage" : [ {
+          "path" : "path",
+          "kind" : "EPHEMERAL"
+        }, {
+          "path" : "path",
+          "kind" : "EPHEMERAL"
+        } ],
         "user" : {
           "uid" : 5,
           "gid" : 9
@@ -4529,7 +4547,13 @@ font-style: italic;
     }, {
       "container" : {
         "image" : "image",
-        "storage" : [ "storage", "storage" ],
+        "storage" : [ {
+          "path" : "path",
+          "kind" : "EPHEMERAL"
+        }, {
+          "path" : "path",
+          "kind" : "EPHEMERAL"
+        } ],
         "user" : {
           "uid" : 5,
           "gid" : 9
@@ -4919,7 +4943,13 @@ font-style: italic;
     "nodes" : [ {
       "container" : {
         "image" : "image",
-        "storage" : [ "storage", "storage" ],
+        "storage" : [ {
+          "path" : "path",
+          "kind" : "EPHEMERAL"
+        }, {
+          "path" : "path",
+          "kind" : "EPHEMERAL"
+        } ],
         "user" : {
           "uid" : 5,
           "gid" : 9
@@ -4968,7 +4998,13 @@ font-style: italic;
     }, {
       "container" : {
         "image" : "image",
-        "storage" : [ "storage", "storage" ],
+        "storage" : [ {
+          "path" : "path",
+          "kind" : "EPHEMERAL"
+        }, {
+          "path" : "path",
+          "kind" : "EPHEMERAL"
+        } ],
         "user" : {
           "uid" : 5,
           "gid" : 9
@@ -5242,7 +5278,13 @@ font-style: italic;
     "nodes" : [ {
       "container" : {
         "image" : "image",
-        "storage" : [ "storage", "storage" ],
+        "storage" : [ {
+          "path" : "path",
+          "kind" : "EPHEMERAL"
+        }, {
+          "path" : "path",
+          "kind" : "EPHEMERAL"
+        } ],
         "user" : {
           "uid" : 5,
           "gid" : 9
@@ -5291,7 +5333,13 @@ font-style: italic;
     }, {
       "container" : {
         "image" : "image",
-        "storage" : [ "storage", "storage" ],
+        "storage" : [ {
+          "path" : "path",
+          "kind" : "EPHEMERAL"
+        }, {
+          "path" : "path",
+          "kind" : "EPHEMERAL"
+        } ],
         "user" : {
           "uid" : 5,
           "gid" : 9
@@ -5555,7 +5603,13 @@ font-style: italic;
     "nodes" : [ {
       "container" : {
         "image" : "image",
-        "storage" : [ "storage", "storage" ],
+        "storage" : [ {
+          "path" : "path",
+          "kind" : "EPHEMERAL"
+        }, {
+          "path" : "path",
+          "kind" : "EPHEMERAL"
+        } ],
         "user" : {
           "uid" : 5,
           "gid" : 9
@@ -5604,7 +5658,13 @@ font-style: italic;
     }, {
       "container" : {
         "image" : "image",
-        "storage" : [ "storage", "storage" ],
+        "storage" : [ {
+          "path" : "path",
+          "kind" : "EPHEMERAL"
+        }, {
+          "path" : "path",
+          "kind" : "EPHEMERAL"
+        } ],
         "user" : {
           "uid" : 5,
           "gid" : 9
@@ -11494,6 +11554,7 @@ font-style: italic;
     <li><a href="#SelectCoverScenarioDTO"><code>SelectCoverScenarioDTO</code> - </a></li>
     <li><a href="#ShownScenarioDTO"><code>ShownScenarioDTO</code> - </a></li>
     <li><a href="#SseEmitter"><code>SseEmitter</code> - </a></li>
+    <li><a href="#Storage"><code>Storage</code> - </a></li>
     <li><a href="#TargetDTO"><code>TargetDTO</code> - </a></li>
     <li><a href="#TemplateContractDTO"><code>TemplateContractDTO</code> - </a></li>
     <li><a href="#UpdateProfileDTO"><code>UpdateProfileDTO</code> - </a></li>
@@ -11736,7 +11797,7 @@ font-style: italic;
       <div class="param">image (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
 <div class="param">command (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">array[String]</a></span>  </div>
 <div class="param">user (optional)</div><div class="param-desc"><span class="param-type"><a href="#RunAs">RunAs</a></span>  </div>
-<div class="param">storage (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">array[String]</a></span>  </div>
+<div class="param">storage (optional)</div><div class="param-desc"><span class="param-type"><a href="#Storage">array[Storage]</a></span>  </div>
     </div>  <!-- field-items -->
   </div>
   <div class="model">
@@ -12411,6 +12472,16 @@ font-style: italic;
     <div class='model-description'></div>
     <div class="field-items">
       <div class="param">timeout (optional)</div><div class="param-desc"><span class="param-type"><a href="#long">Long</a></span>  format: int64</div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="Storage"><code>Storage</code> - </a> <a class="up" href="#__Models">Up</a></h3>
+    <div class='model-description'></div>
+    <div class="field-items">
+      <div class="param">path (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+<div class="param">kind (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+        <div class="param-enum-header">Enum:</div>
+        <div class="param-enum">EPHEMERAL</div><div class="param-enum">PERSISTENT</div>
     </div>  <!-- field-items -->
   </div>
   <div class="model">

@@ -149,7 +149,7 @@ class ComposeRuntimeEngineIntegrationTests {
     }
 
     @Test
-    void runsATemporaryPostgresqlInMemoryThatItsConsumerReachesWithTheSamePassword() {
+    void runsAPersistentPostgresqlWithLabelledVolumeAndCleansItOnDown() {
         ExecutionPlan plan = databasePlan();
 
         engine.up(plan, NEVER);
@@ -162,7 +162,24 @@ class ComposeRuntimeEngineIntegrationTests {
         assertThat(docker("exec", "-e", "PGPASSWORD=" + password, database, "psql", "-h", "127.0.0.1", "-U", "app",
                 "-d", "app", "-tAc", "select current_user")).containsExactly("app");
         assertThat(docker("container", "inspect", "-f", "{{.Config.User}} {{len .Mounts}}", database))
-                .containsExactly("70:70 0");
+                .containsExactly("70:70 1");
+        String mount = docker("container", "inspect", "-f",
+                "{{range .Mounts}}{{.Type}} {{.Name}} {{.Destination}}{{end}}", database).getFirst();
+        String[] parts = mount.split(" ");
+        assertThat(parts).hasSize(3);
+        assertThat(parts[0]).isEqualTo("volume");
+        String volumeName = parts[1];
+        assertThat(parts[2]).isEqualTo("/var/lib/postgresql");
+        assertThat(docker("volume", "inspect", "-f",
+                "{{index .Labels \"" + PlanCompiler.INSTANCE_LABEL + "\"}} "
+                        + "{{index .Labels \"" + PlanCompiler.EXECUTION_LABEL + "\"}} "
+                        + "{{index .Labels \"" + PlanCompiler.COMPONENT_LABEL + "\"}}",
+                volumeName)).containsExactly(instance + " 1 " + PlanCompilerTests.DATABASE);
+
+        long usedKb = Long.parseLong(docker("exec", database, "du", "-sk", "/var/lib/postgresql")
+                .getFirst().split("\\s+")[0]);
+        assertThat(usedKb).isLessThanOrEqualTo(150L * 1024);
+
         assertThat(JsonMapper.builder().build().writeValueAsString(plan)).doesNotContain(password);
         assertThat(engine.status(plan).nodes()).containsOnly(
                 Map.entry(PlanCompilerTests.DATABASE, ComponentStatus.HEALTHY),
@@ -171,6 +188,31 @@ class ComposeRuntimeEngineIntegrationTests {
         engine.down(plan);
 
         assertThat(labelled()).isEmpty();
+        assertThat(docker("volume", "ls", "-q", "--filter", "name=^" + volumeName + "$")).isEmpty();
+    }
+
+    @Test
+    void removesLabelledVolumesWhenStartFails() {
+        ExecutionPlan plan = databasePlan(new HttpProbe(8080, "/missing", 1, 2, 1, 0));
+
+        assertThatThrownBy(() -> engine.up(plan, NEVER))
+                .isInstanceOf(RuntimeEngineException.class)
+                .hasMessageStartingWith("docker compose up failed:")
+                .hasMessageContaining("unhealthy");
+
+        List<String> createdVolumes = docker("volume", "ls", "-q", "--filter", label());
+        assertThat(createdVolumes).hasSize(1);
+        String volumeName = createdVolumes.getFirst();
+        assertThat(docker("volume", "inspect", "-f",
+                "{{index .Labels \"" + PlanCompiler.INSTANCE_LABEL + "\"}} "
+                        + "{{index .Labels \"" + PlanCompiler.EXECUTION_LABEL + "\"}} "
+                        + "{{index .Labels \"" + PlanCompiler.COMPONENT_LABEL + "\"}}",
+                volumeName)).containsExactly(instance + " 1 " + PlanCompilerTests.DATABASE);
+
+        engine.down(plan);
+
+        assertThat(labelled()).isEmpty();
+        assertThat(docker("volume", "ls", "-q", "--filter", "name=^" + volumeName + "$")).isEmpty();
     }
 
     private static String environment(String container, String name) {
@@ -181,13 +223,17 @@ class ComposeRuntimeEngineIntegrationTests {
     }
 
     private ExecutionPlan databasePlan() {
+        return databasePlan(new HttpProbe(8080, "/health", 1, 2, 1, 10));
+    }
+
+    private ExecutionPlan databasePlan(HttpProbe consumerHealth) {
         ExecutionPlan compiled = new PlanCompiler(List.of(new HttpServiceDriver("unused"),
                 new PostgresqlDriver("postgres:18.7-alpine")), instance, "unused")
                 .compile(PlanCompilerTests.databaseExecution(1L));
         Node orders = compiled.nodes().getFirst();
         Node consumer = new Node(orders.key(), orders.host(),
                 new Container("busybox:1.37", List.of("sh", "-c", SERVE), null, List.of()), orders.wiring(),
-                new HttpProbe(8080, "/health", 1, 2, 1, 10), null, null, LIMITS);
+                consumerHealth, null, null, LIMITS);
         return new ExecutionPlan(plan().project(), labels, List.of(consumer, compiled.nodes().getLast()), null);
     }
 

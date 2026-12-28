@@ -184,13 +184,14 @@ test("runs an HTTP DATABASE_CRUD service on its own temporary PostgreSQL and rem
     await shot("2-running");
   });
 
-  await test.step("Read and create items through the service; the data lives only in the experiment", async () => {
+  let pgVolume = "";
+  await test.step("Read and create items through the service; PostgreSQL uses a labelled volume isolated from the platform", async () => {
     const [service] = containers(DEMO_APP);
     const [database] = containers("postgres:18.7-alpine");
     expect(
       docker("exec", service, "wget", "-qO-", "http://127.0.0.1:8080/items/7"),
     ).toContain('"name":"item-007"');
-    expect(
+    const created = JSON.parse(
       docker(
         "exec",
         service,
@@ -202,7 +203,8 @@ test("runs an HTTP DATABASE_CRUD service on its own temporary PostgreSQL and rem
         '{"name":"browser crate","quantity":3}',
         "http://127.0.0.1:8080/items",
       ),
-    ).toContain('"name":"browser crate"');
+    ) as { id: number; name: string };
+    expect(created.name).toBe("browser crate");
     expect(
       docker(
         "exec",
@@ -213,10 +215,31 @@ test("runs an HTTP DATABASE_CRUD service on its own temporary PostgreSQL and rem
           "\"select quantity from items where name = 'browser crate'\"",
       ),
     ).toBe("3");
-    // In memory, not in a volume, and the platform's own database never got the table.
+
+    // Execution-scoped labelled named volume on /var/lib/postgresql, isolated from platform PostgreSQL.
     expect(
       docker("container", "inspect", "-f", "{{len .Mounts}}", database),
-    ).toBe("0");
+    ).toBe("1");
+    const [mountType, volumeName, destination] = docker(
+      "container",
+      "inspect",
+      "-f",
+      "{{range .Mounts}}{{.Type}} {{.Name}} {{.Destination}}{{end}}",
+      database,
+    ).split(" ");
+    expect(mountType).toBe("volume");
+    expect(destination).toBe("/var/lib/postgresql");
+    pgVolume = volumeName;
+    const volumeLabels = docker(
+      "volume",
+      "inspect",
+      "-f",
+      '{{index .Labels "io.infracture.instance"}} {{index .Labels "io.infracture.execution"}} {{index .Labels "io.infracture.component"}}',
+      pgVolume,
+    ).split(" ");
+    expect(volumeLabels[0]).toBe("e2e");
+    expect(volumeLabels[1]).toMatch(/^\d+$/);
+    expect(volumeLabels[2]).toMatch(/^[0-9a-f-]{36}$/);
     expect(platformSql("select to_regclass('items') is null")).toBe("t");
   });
 
@@ -231,7 +254,7 @@ test("runs an HTTP DATABASE_CRUD service on its own temporary PostgreSQL and rem
     await shot("2b-counters");
   });
 
-  await test.step("Stop it: the REPEATED_READ summary is kept and everything is gone", async () => {
+  await test.step("Stop it: the REPEATED_READ summary is kept and the volume is gone", async () => {
     await stop(page);
     await openPiece(page, "Load");
     await expect(line(page, "Profile")).toHaveText("Repeated read");
@@ -240,8 +263,106 @@ test("runs an HTTP DATABASE_CRUD service on its own temporary PostgreSQL and rem
     await expect(line(page, "Requests")).toHaveText(/^[1-9]/);
     await expect(line(page, "Failed")).toHaveText("0");
     expect(loadContainers()).toEqual([]);
+    expect(
+      docker("volume", "ls", "-q", "--filter", `name=^${pgVolume}$`),
+    ).toBe("");
     expect(experimentResources()).toEqual([]);
     await shot("3-completed");
+  });
+
+  await test.step("Run again: identical initial data, and service recovers without restart after PostgreSQL kill", async () => {
+    await page.getByRole("link", { name: "Design", exact: true }).click();
+    await runUntilHealthy(page);
+    await openPiece(page, "orders-api");
+    const answer = line(page, "Last answer");
+    await expect(answer).toContainText('"items":1000', { timeout: 30_000 });
+    const [freshService] = containers(DEMO_APP);
+    const [freshDatabase] = containers("postgres:18.7-alpine");
+    expect(
+      docker(
+        "exec",
+        freshDatabase,
+        "sh",
+        "-c",
+        'PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U app -d app -tAc ' +
+          "\"select count(*) from items where name = 'browser crate'\"",
+      ),
+    ).toBe("0");
+
+    const created = JSON.parse(
+      docker(
+        "exec",
+        freshService,
+        "wget",
+        "-qO-",
+        "--header",
+        "Content-Type: application/json",
+        "--post-data",
+        '{"name":"recovered crate","quantity":9}',
+        "http://127.0.0.1:8080/items",
+      ),
+    ) as { id: number; name: string };
+    expect(created.name).toBe("recovered crate");
+
+    // Abruptly kill and restart PostgreSQL (injected) while pausing the 0.1 reconciler (fault tolerance
+    // arrives in #231), then poll the read through the same un-restarted service container.
+    const serviceStartedAt = docker(
+      "container",
+      "inspect",
+      "-f",
+      "{{.State.StartedAt}}",
+      freshService,
+    );
+    docker("pause", "infracture-backend");
+    try {
+      docker("container", "kill", freshDatabase);
+      docker("container", "start", freshDatabase);
+      await expect
+        .poll(
+          () =>
+            docker(
+              "container",
+              "inspect",
+              "-f",
+              "{{.State.Health.Status}}",
+              freshDatabase,
+            ),
+          { timeout: 60_000, intervals: [500] },
+        )
+        .toBe("healthy");
+    } finally {
+      docker("unpause", "infracture-backend");
+    }
+    await expect
+      .poll(
+        () => {
+          try {
+            return docker(
+              "exec",
+              freshService,
+              "wget",
+              "-qO-",
+              `http://127.0.0.1:8080/items/${created.id}`,
+            );
+          } catch {
+            return "";
+          }
+        },
+        { timeout: 15_000, intervals: [500] },
+      )
+      .toContain('"name":"recovered crate"');
+    expect(
+      docker(
+        "container",
+        "inspect",
+        "-f",
+        "{{.State.StartedAt}}",
+        freshService,
+      ),
+    ).toBe(serviceStartedAt);
+
+    await stop(page);
+    expect(experimentResources()).toEqual([]);
   });
 });
 
@@ -1243,10 +1364,19 @@ test("runs QUEUE_PRODUCER with temporary RabbitMQ without Worker, warns, accumul
       expect(reply).toContain('"queue":"infracture.tasks"');
     }
 
-    // D1: data lives in tmpfs, no Docker volumes mounted; broker holds all 3 ready messages.
+    // Execution-scoped labelled volume on /var/lib/rabbitmq; broker holds all 3 ready messages.
     expect(
       docker("container", "inspect", "-f", "{{len .Mounts}}", broker),
-    ).toBe("0");
+    ).toBe("1");
+    expect(
+      docker(
+        "container",
+        "inspect",
+        "-f",
+        "{{range .Mounts}}{{.Type}} {{.Destination}}{{end}}",
+        broker,
+      ),
+    ).toBe("volume /var/lib/rabbitmq");
     expect(
       docker(
         "exec",
@@ -1642,12 +1772,21 @@ test("runs Worker -> PostgreSQL result store, rejects dual destinations, verifie
     await expect(measure(page, /^Result write failures 0$/)).toBeVisible();
     await shot("1-worker-counters");
 
-    // Verify real rows in temporary PostgreSQL (D1 tmpfs, zero mounts) and isolation from platform PostgreSQL.
+    // Verify real rows in PostgreSQL (execution-scoped labelled volume) and isolation from platform PostgreSQL.
     const [expPostgres] = containers("postgres:18.7-alpine");
     expect(expPostgres).toBeTruthy();
     expect(
       docker("container", "inspect", "-f", "{{len .Mounts}}", expPostgres),
-    ).toBe("0");
+    ).toBe("1");
+    expect(
+      docker(
+        "container",
+        "inspect",
+        "-f",
+        "{{range .Mounts}}{{.Type}} {{.Destination}}{{end}}",
+        expPostgres,
+      ),
+    ).toBe("volume /var/lib/postgresql");
     const rowCount = Number(
       docker(
         "exec",
