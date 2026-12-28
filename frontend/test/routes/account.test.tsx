@@ -21,9 +21,18 @@ import type { UserDTO } from "~/features/auth/model/UserDTO";
 import { getFinishedRuns } from "~/features/execution-history/api/execution-history-service";
 import type { ExecutionSummaryDTO } from "~/features/execution-history/model/ExecutionSummaryDTO";
 import { getOwnActivity } from "~/features/profile/api/activity-service";
-import { getAllProjects, getPinnedProjects, pinProjects } from "~/features/projects/api/project-service";
+import {
+  getAllProjects,
+  getPinnedProjects,
+  getStarredProjects,
+  pinProjects,
+} from "~/features/projects/api/project-service";
 import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
-import { getGraph } from "~/features/scenario-canvas/api/graph-service";
+import type { PublicProjectDTO } from "~/features/projects/model/PublicProjectDTO";
+import {
+  getGraph,
+  getPublicGraph,
+} from "~/features/scenario-canvas/api/graph-service";
 import AccountRoute, { clientAction as accountAction, clientLoader as accountLoader } from "~/routes/account";
 import AccountSettingsRoute, { clientAction as settingsAction } from "~/routes/account-settings";
 import { clientAction as logoutAction } from "~/routes/logout";
@@ -107,6 +116,13 @@ function renderAccount(path = "/account") {
 beforeEach(() => {
   vi.mocked(getAllProjects).mockResolvedValue([]);
   vi.mocked(getPinnedProjects).mockResolvedValue([]);
+  vi.mocked(getStarredProjects).mockResolvedValue(pageOf<PublicProjectDTO>([]));
+  vi.mocked(getPublicGraph).mockResolvedValue({
+    revision: 1,
+    components: [],
+    connections: [],
+    workload: null,
+  } as never);
   vi.mocked(getOwnActivity).mockResolvedValue({ from: "2025-12-22", to: "2026-12-22", days: [] });
   vi.mocked(getFinishedRuns).mockResolvedValue({ page: pageOf<ExecutionSummaryDTO>([]), live: null });
   vi.stubGlobal("URL", Object.assign(URL, {
@@ -223,6 +239,9 @@ describe("your profile", () => {
     vi.mocked(getFinishedRuns)
       .mockRejectedValueOnce(new HttpError(500, "Internal detail"))
       .mockResolvedValue({ page: pageOf([run]), live: null });
+    vi.mocked(getStarredProjects)
+      .mockRejectedValueOnce(new HttpError(500, "Internal detail"))
+      .mockResolvedValue(pageOf<PublicProjectDTO>([]));
     renderAccount();
     const pinned = await section("Pinned projects");
 
@@ -260,6 +279,45 @@ describe("your profile", () => {
     expect(getGraph).toHaveBeenCalledWith("2", "20");
     expect(screen.getByText("I break caches")).toBeInTheDocument();
     expect((await section("Activity")).getByText("3 runs and 1 new project in the last year.")).toBeInTheDocument();
+  });
+
+  it("shows private starred projects on /account with search, sorting and empty public projects", async () => {
+    const starredItem: PublicProjectDTO = {
+      id: 9,
+      name: "Shared empty lab",
+      description: "No blocks yet",
+      visibility: "PUBLIC",
+      publishedAt: "2026-12-01T10:00:00Z",
+      coverScenarioId: null,
+      shownScenario: null,
+      coverUrl: null,
+      author: { username: "bob", displayName: "Bob" },
+      starCount: 3,
+      createdAt: "2026-11-30T10:00:00Z",
+      updatedAt: "2026-12-01T10:00:00Z",
+    };
+    vi.mocked(getCurrentUser).mockResolvedValue(account);
+    vi.mocked(getStarredProjects).mockResolvedValue(pageOf([starredItem]));
+    renderAccount();
+
+    const starredSection = await section("Starred projects");
+    expect(starredSection.getByText("Only visible to you")).toBeInTheDocument();
+    expect(starredSection.getByRole("link", { name: /Shared empty lab/ })).toHaveAttribute(
+      "href",
+      "/discover/9",
+    );
+    expect(starredSection.getByText("Empty")).toBeInTheDocument();
+    expect(starredSection.getByText("3 stars")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "1 starred" })).toHaveAttribute("href", "#profile-starred");
+
+    fireEvent.click(starredSection.getByRole("combobox", { name: "Sort starred projects" }));
+    const mostStars = await screen.findByRole("option", { name: "Most stars" });
+    fireEvent.pointerDown(mostStars);
+    fireEvent.click(mostStars);
+
+    await waitFor(() =>
+      expect(getStarredProjects).toHaveBeenLastCalledWith({ page: 0, q: "", sort: "stars" }),
+    );
   });
 
   it("pins up to three public projects in the order they are chosen", async () => {

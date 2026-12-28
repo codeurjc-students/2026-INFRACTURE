@@ -1131,6 +1131,117 @@
           "response": []
         },
         {
+          "name": "Get Starred Projects",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/starred?page=0&size=10&sort=starred",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects",
+                "starred"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "10"
+                },
+                {
+                  "key": "sort",
+                  "value": "starred"
+                }
+              ]
+            },
+            "description": "Authenticated user. Returns 200 OK with the paginated public projects starred by this account, including empty public projects. Supports q and sort (starred, stars, name)."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Project Star",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/{{projectId}}/star",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects",
+                "{{projectId}}",
+                "star"
+              ]
+            },
+            "description": "Authenticated user. Returns 200 OK with the current active star count and whether this account has starred the public project."
+          },
+          "response": []
+        },
+        {
+          "name": "Star Project",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/{{projectId}}/star",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects",
+                "{{projectId}}",
+                "star"
+              ]
+            },
+            "description": "Authenticated user. Idempotently stars another account's public project and returns 200 OK with starCount and starred=true. Returns 409 on own projects and 404 on private or missing projects."
+          },
+          "response": []
+        },
+        {
+          "name": "Unstar Project",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/{{projectId}}/star",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects",
+                "{{projectId}}",
+                "star"
+              ]
+            },
+            "description": "Authenticated user. Idempotently removes this account's star from a public project and returns 200 OK with starCount and starred=false."
+          },
+          "response": []
+        },
+        {
           "name": "Get Own Project Cover",
           "request": {
             "method": "GET",

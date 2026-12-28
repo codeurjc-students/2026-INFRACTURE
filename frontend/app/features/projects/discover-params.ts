@@ -27,7 +27,8 @@ export function parseDiscover(params: URLSearchParams): DiscoverParams {
     // Searching or sorting only makes sense on the list, so a link with either opens it.
     view: params.get("view") === "search" || q || sort ? "search" : "foryou",
     q,
-    sort: sort === "name" || sort === "load" ? sort : "recent",
+    sort:
+      sort === "name" || sort === "load" || sort === "stars" ? sort : "recent",
     blocks: params
       .getAll("blocks")
       .filter((type) => BLOCKS.includes(type))

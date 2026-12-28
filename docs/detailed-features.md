@@ -86,7 +86,7 @@ Este documento actualiza el listado completo de funcionalidades del proyecto ind
 | Pausa y reanudación | Registrado y administrador | **Pendiente** |
 | Latencia controlada | Registrado y administrador | **Pendiente** |
 | Análisis de ejecución | Registrado y administrador | **Parcial** |
-| Comunidad de proyectos | Registrado y administrador | **Pendiente** |
+| Comunidad de proyectos | Registrado y administrador | **Parcial** |
 | Gestión de imágenes | Registrado y administrador | **Parcial** |
 
 - **Verificación del correo:** confirmación de la dirección de registro mediante enlace o código por correo electrónico.
@@ -95,7 +95,7 @@ Este documento actualiza el listado completo de funcionalidades del proyecto ind
 - **Pausa y reanudación:** pausar temporalmente un componente compatible y reanudarlo sin crear otra ejecución.
 - **Latencia controlada:** inyectar y retirar latencia dinámica sobre una conexión en caliente (por ejemplo con Toxiproxy); en `0.1` los retardos, el *jitter* y las tasas de error se configuran antes de lanzar la ejecución.
 - **Análisis de ejecución:** en `0.1` existen eventos, métricas Prometheus, CPU y memoria por componente en vivo y después (con reproducción temporal); quedan pendientes la comparación entre estado esperado y observado, la comparativa entre ejecuciones y el análisis de impacto.
-- **Comunidad de proyectos:** la consulta de perfiles públicos (con biografía, proyectos fijados y actividad) y proyectos publicados ya forma parte de la funcionalidad básica; quedan pendientes seguir perfiles, marcar proyectos con estrellas y clonar proyectos públicos como copia privada.
+- **Comunidad de proyectos:** la consulta de perfiles públicos (con biografía, proyectos fijados y actividad), el marcado de proyectos públicos ajenos con estrellas (con recuento público, ordenación en Discover y perfiles públicos, y lista privada buscable en `/account`) y la exploración de proyectos publicados ya están implementados; quedan pendientes la gráfica histórica de estrellas y tendencia, seguir perfiles y clonar proyectos públicos como copia privada.
 - **Gestión de imágenes:** en `0.1` están implementados el avatar de usuario en RustFS y las portadas SVG automáticas de proyectos; queda pendiente la subida administrativa de iconos personalizados para el catálogo.
 
 ## Funcionalidad avanzada

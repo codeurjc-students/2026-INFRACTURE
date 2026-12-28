@@ -1,5 +1,11 @@
 export type ProjectVisibility = "PRIVATE" | "PUBLIC";
-export type PublicProjectSort = "recent" | "name" | "load";
+export type PublicProjectSort = "recent" | "name" | "load" | "stars";
+export type StarredProjectSort = "starred" | "stars" | "name";
+
+export interface ProjectStarDTO {
+  starCount: number;
+  starred: boolean;
+}
 
 export interface ProjectAuthorDTO {
   username: string;
@@ -15,6 +21,7 @@ export interface ProjectDTO {
   coverScenarioId: number | null;
   coverUrl: string | null;
   author: ProjectAuthorDTO;
+  starCount: number;
   createdAt: string;
   updatedAt: string;
 }

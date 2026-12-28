@@ -51,6 +51,7 @@ const project: ProjectDTO = {
   coverScenarioId: null,
   coverUrl: null,
   author: { username: "alice", displayName: "Alice" },
+  starCount: 0,
   createdAt: "2026-10-18T10:00:00Z",
   updatedAt: "2026-10-20T10:00:00Z",
 };

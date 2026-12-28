@@ -4,8 +4,10 @@ import type { PageDTO } from "~/shared/model/PageDTO";
 import type { PendingDeletionDTO } from "../model/PendingDeletionDTO";
 import type {
   ProjectDTO,
+  ProjectStarDTO,
   ProjectVisibility,
   PublicProjectSort,
+  StarredProjectSort,
 } from "../model/ProjectDTO";
 import type { PublicProjectDTO } from "../model/PublicProjectDTO";
 import type { SaveProjectDTO } from "../model/SaveProjectDTO";
@@ -128,4 +130,43 @@ export function getPublicPinnedProjects(
 
 export function getPublicProject(id: string): Promise<ProjectDTO> {
   return apiFetch<ProjectDTO>(`${PUBLIC_API_PATH}/${encodeURIComponent(id)}`);
+}
+
+export function getProjectStar(id: string): Promise<ProjectStarDTO> {
+  return apiFetch<ProjectStarDTO>(`${API_PATH}/${encodeURIComponent(id)}/star`);
+}
+
+export function starProject(id: string): Promise<ProjectStarDTO> {
+  return apiFetch<ProjectStarDTO>(
+    `${API_PATH}/${encodeURIComponent(id)}/star`,
+    { method: "PUT" },
+  );
+}
+
+export function unstarProject(id: string): Promise<ProjectStarDTO> {
+  return apiFetch<ProjectStarDTO>(
+    `${API_PATH}/${encodeURIComponent(id)}/star`,
+    { method: "DELETE" },
+  );
+}
+
+export function getStarredProjects(
+  options: {
+    page?: number;
+    q?: string;
+    sort?: StarredProjectSort;
+  } = {},
+): Promise<PageDTO<PublicProjectDTO>> {
+  const params = new URLSearchParams();
+  params.set("page", String(options.page ?? 0));
+  const query = options.q?.trim();
+  if (query) {
+    params.set("q", query);
+  }
+  if (options.sort) {
+    params.set("sort", options.sort);
+  }
+  return apiFetch<PageDTO<PublicProjectDTO>>(
+    `${API_PATH}/starred?${params.toString()}`,
+  );
 }

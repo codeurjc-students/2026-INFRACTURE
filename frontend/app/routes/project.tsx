@@ -24,6 +24,7 @@ import PendingDeletions from "~/features/projects/components/pending-deletions";
 import ProjectMenu from "~/features/projects/components/project-menu";
 import { TITLE_TRANSITION } from "~/features/projects/components/project-list";
 import ScenarioTable from "~/features/projects/components/scenario-table";
+import { StarCount } from "~/features/projects/components/star-button";
 import VisibilityMenu from "~/features/projects/components/visibility-menu";
 import {
   detailsErrorMessage,
@@ -163,6 +164,9 @@ export default function ProjectRoute({
               {project.name}
             </h1>
             <VisibilityMenu key={project.id} project={project} />
+            {project.visibility === "PUBLIC" && (
+              <StarCount count={project.starCount} />
+            )}
           </div>
           {project.description && (
             <p className="max-w-[62ch] type-title text-pretty text-muted-foreground">

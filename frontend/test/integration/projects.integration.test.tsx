@@ -13,12 +13,16 @@ import {
   changeProjectVisibility,
   getProject,
   getProjectDeletions,
+  getProjectStar,
   getAllProjects,
   getPinnedProjects,
   getPublicPinnedProjects,
   getPublicProject,
   getPublicProjects,
+  getStarredProjects,
   selectProjectCoverScenario,
+  starProject,
+  unstarProject,
 } from "~/features/projects/api/project-service";
 import {
   getOwnActivity,
@@ -717,6 +721,61 @@ describe("projects client against the real API", () => {
       new RegExp(`^/api/v1/projects/${projectId}/cover\\?v=[0-9a-f-]{36}$`),
     );
 
+    await changeProjectVisibility(projectId, "PRIVATE");
+    await logoutAction();
+  });
+
+  it("stars a project with a second account, refreshes an expired access token on reload, sorts Discover and lists in /account", async () => {
+    const owner = account("owner");
+    const starrer = account("starrer");
+    await login(owner.email, owner.password);
+    await changeProjectVisibility(projectId, "PUBLIC");
+    await logoutAction();
+
+    await registerAction(submit("/register", starrer) as never);
+
+    await expect(starProject(projectId)).resolves.toEqual({
+      starCount: 1,
+      starred: true,
+    });
+
+    // Simulate an expired 5-minute access token while the refresh token is still valid.
+    cookies.set("AuthToken", "expired.invalid.token");
+    await expect(getProjectStar(projectId)).resolves.toEqual({
+      starCount: 1,
+      starred: true,
+    });
+    await expect(getPublicProject(projectId)).resolves.toMatchObject({
+      id: Number(projectId),
+      starCount: 1,
+    });
+    const sorted = await getPublicProjects({
+      q: "Cache drill",
+      sort: "stars",
+    });
+    expect(sorted.content[0]).toMatchObject({
+      id: Number(projectId),
+      starCount: 1,
+    });
+
+    const ownAccount = await accountLoader({
+      request: new Request(
+        new URL("/account?sort=stars", window.location.origin),
+      ),
+    });
+    expect(ownAccount.starredTotal).toBe(1);
+    expect(ownAccount.starred?.content).toMatchObject([
+      { id: Number(projectId), starCount: 1 },
+    ]);
+
+    await expect(unstarProject(projectId)).resolves.toEqual({
+      starCount: 0,
+      starred: false,
+    });
+    await expect(getStarredProjects()).resolves.toMatchObject({ content: [] });
+    await logoutAction();
+
+    await login(owner.email, owner.password);
     await changeProjectVisibility(projectId, "PRIVATE");
     await logoutAction();
   });

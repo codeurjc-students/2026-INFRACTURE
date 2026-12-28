@@ -6,7 +6,8 @@ import java.util.Locale;
 public enum PublicProjectSort {
     RECENT,
     NAME,
-    LOAD;
+    LOAD,
+    STARS;
 
     public static PublicProjectSort fromValue(String raw) {
         if (raw == null || raw.isBlank()) {

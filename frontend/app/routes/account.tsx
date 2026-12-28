@@ -27,9 +27,13 @@ import ProfilePage, {
   ProfileSection,
   Unavailable,
 } from "~/features/profile/components/profile-page";
+import StarredProjectsSection, {
+  parseStarredProjectSort,
+} from "~/features/profile/components/starred-projects-section";
 import {
   getAllProjects,
   getPinnedProjects,
+  getStarredProjects,
 } from "~/features/projects/api/project-service";
 import { formatDate } from "~/features/projects/details-form-data";
 import type { clientLoader as privateLoader } from "./private-layout";
@@ -40,17 +44,26 @@ export function meta() {
 
 // The profile still opens, and can be edited, when one of its lists is unavailable. The layout loader is
 // the one that sends an expired session to the login.
-export async function clientLoader() {
-  const [projects, pinned, activity, runs] = await Promise.all([
-    getAllProjects().catch(() => null),
-    getPinnedProjects().catch(() => null),
-    getOwnActivity().catch(() => null),
-    getFinishedRuns({}, 1).then(
-      ({ page }) => page.page.totalElements,
-      () => null,
-    ),
-  ]);
-  return { projects, pinned, activity, runs };
+export async function clientLoader(
+  args?: Pick<Route.ClientLoaderArgs, "request">,
+) {
+  const url = args?.request ? new URL(args.request.url) : null;
+  const q = url?.searchParams.get("q")?.trim() ?? "";
+  const sort = parseStarredProjectSort(url?.searchParams.get("sort") ?? null);
+  const [projects, pinned, activity, runs, starred, allStarred] =
+    await Promise.all([
+      getAllProjects().catch(() => null),
+      getPinnedProjects().catch(() => null),
+      getOwnActivity().catch(() => null),
+      getFinishedRuns({}, 1).then(
+        ({ page }) => page.page.totalElements,
+        () => null,
+      ),
+      getStarredProjects({ page: 0, q, sort }).catch(() => null),
+      q ? getStarredProjects({ page: 0 }).catch(() => null) : null,
+    ]);
+  const starredTotal = (q ? allStarred : starred)?.page.totalElements ?? null;
+  return { projects, pinned, activity, runs, starred, starredTotal, q, sort };
 }
 
 export async function clientAction({
@@ -82,7 +95,8 @@ const action = buttonVariants({
 export default function AccountRoute({
   loaderData,
 }: Pick<Route.ComponentProps, "loaderData">) {
-  const { projects, pinned, activity, runs } = loaderData;
+  const { projects, pinned, activity, runs, starred, starredTotal, q, sort } =
+    loaderData;
   const { user } = useRouteLoaderData<typeof privateLoader>(
     "routes/private-layout",
   )!;
@@ -108,6 +122,17 @@ export default function AccountRoute({
             <span className="py-1">
               <Count total={runs} noun="run" />
             </span>
+          )}
+          {starredTotal !== null && (
+            <a
+              href="#profile-starred"
+              className="rounded-sm py-1 text-muted-foreground no-underline outline-offset-4 hover:text-foreground motion-safe:transition-colors"
+            >
+              <strong className="font-semibold text-foreground tabular-nums">
+                {starredTotal}
+              </strong>{" "}
+              starred
+            </a>
           )}
           <span className="py-1">Joined {formatDate(user.createdAt)}</span>
         </>
@@ -209,6 +234,22 @@ export default function AccountRoute({
           <ActivityMap activity={activity} />
         ) : (
           <Unavailable what="Your activity" />
+        )}
+      </ProfileSection>
+
+      <ProfileSection
+        id="profile-starred"
+        title="Starred projects"
+        aside={
+          <span className="type-small text-muted-foreground">
+            Only visible to you
+          </span>
+        }
+      >
+        {starred ? (
+          <StarredProjectsSection q={q} sort={sort} projects={starred} />
+        ) : (
+          <Unavailable what="Your starred projects" />
         )}
       </ProfileSection>
     </ProfilePage>

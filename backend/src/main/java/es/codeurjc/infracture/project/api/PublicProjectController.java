@@ -4,14 +4,17 @@ import es.codeurjc.infracture.catalog.domain.ComponentType;
 import es.codeurjc.infracture.project.application.ProjectCoverService;
 import es.codeurjc.infracture.project.application.ProjectCoverService.CoverImage;
 import es.codeurjc.infracture.project.application.ProjectService;
+import es.codeurjc.infracture.project.application.ProjectStarService;
 import es.codeurjc.infracture.project.application.PublicProjectSort;
 import es.codeurjc.infracture.project.domain.Project;
+import es.codeurjc.infracture.project.domain.PublicProject;
 import es.codeurjc.infracture.shared.NotFoundException;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.List;
+import java.util.Map;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.CacheControl;
@@ -28,11 +31,14 @@ public class PublicProjectController {
 
     private final ProjectService service;
     private final ProjectCoverService coverService;
+    private final ProjectStarService starService;
     private final ProjectMapper mapper;
 
-    public PublicProjectController(ProjectService service, ProjectCoverService coverService, ProjectMapper mapper) {
+    public PublicProjectController(ProjectService service, ProjectCoverService coverService,
+            ProjectStarService starService, ProjectMapper mapper) {
         this.service = service;
         this.coverService = coverService;
+        this.starService = starService;
         this.mapper = mapper;
     }
 
@@ -44,19 +50,25 @@ public class PublicProjectController {
             @RequestParam(required = false) String author,
             @RequestParam(required = false) @Size(max = 4) List<@NotNull ComponentType> blocks,
             @RequestParam(defaultValue = "recent") String sort) {
-        return service
-                .getPublicProjects(author, q, blocks, PublicProjectSort.fromValue(sort), PageRequest.of(page, size))
-                .map(mapper::toPublicDTO);
+        Page<PublicProject> found = service.getPublicProjects(
+                author, q, blocks, PublicProjectSort.fromValue(sort), PageRequest.of(page, size));
+        Map<Long, Long> counts = starService.starCounts(found.map(PublicProject::project).getContent());
+        return found.map(item -> mapper.toPublicDTO(item, counts.getOrDefault(item.project().getId(), 0L)));
     }
 
     @GetMapping("/projects/{id}")
     public ProjectDTO getPublicProject(@PathVariable Long id) {
-        return mapper.toPublicDTO(service.getPublicProject(id));
+        Project project = service.getPublicProject(id);
+        return mapper.toPublicDTO(project, starService.starCount(project));
     }
 
     @GetMapping("/users/{username}/pinned-projects")
     public List<ProjectDTO> getPinnedProjects(@PathVariable String username) {
-        return service.getPublicPinnedProjects(username).stream().map(mapper::toPublicDTO).toList();
+        List<Project> pinned = service.getPublicPinnedProjects(username);
+        Map<Long, Long> counts = starService.starCounts(pinned);
+        return pinned.stream()
+                .map(project -> mapper.toPublicDTO(project, counts.getOrDefault(project.getId(), 0L)))
+                .toList();
     }
 
     // Revalidate on every read so making a project private or deactivating its owner hides the cover immediately.

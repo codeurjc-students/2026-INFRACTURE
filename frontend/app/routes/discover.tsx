@@ -159,7 +159,7 @@ export default function DiscoverRoute({
             clearPath="/discover?view=search"
             q={q}
             sort={sort}
-            sorts={["recent", "name", "load"]}
+            sorts={["recent", "stars", "name", "load"]}
             blocks={blocks}
             projects={projects}
             loadPage={loadPage}

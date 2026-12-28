@@ -1018,3 +1018,253 @@ test("visitor explores complete public scenario graphs read-only without a sessi
     await visitor.close();
   });
 });
+
+test("visitor signs in to star a project, checks /account Starred projects, sorts Discover by stars and checks unpublish/republish", async ({
+  browser,
+  page,
+}, testInfo) => {
+  const owner = account("starowner");
+  const starrer = account("starviewer");
+  const tag = Date.now().toString(36).slice(-5);
+  const targetName = `Star Target ${tag}`;
+  const peerName = `Star Peer ${tag}`;
+  const emptyName = `Star Empty ${tag}`;
+  let targetId = "";
+  let emptyId = "";
+
+  async function csrfHeader() {
+    return {
+      "X-XSRF-TOKEN": (await page.context().cookies()).find(
+        (c) => c.name === "XSRF-TOKEN",
+      )!.value,
+    };
+  }
+
+  async function createProject(name: string, drawNode: boolean) {
+    const res = await page.request.post("/api/v1/projects", {
+      data: { name, description: `Description for ${name}` },
+      headers: await csrfHeader(),
+    });
+    expect(res.status()).toBe(201);
+    const id = String((await res.json()).id);
+    if (drawNode) {
+      const scenarioRes = await page.request.post(
+        `/api/v1/projects/${id}/scenarios`,
+        {
+          data: { name: "Baseline", description: "" },
+          headers: await csrfHeader(),
+        },
+      );
+      expect(scenarioRes.status()).toBe(201);
+      const scenarioId = (await scenarioRes.json()).id as number;
+      const graphRes = await page.request.put(
+        `/api/v1/projects/${id}/scenarios/${scenarioId}/graph`,
+        {
+          data: {
+            revision: 1,
+            components: [
+              {
+                key: "11111111-1111-4111-8111-111111111111",
+                templateKey: "redis",
+                name: "cache-1",
+                position: { x: 120, y: 120 },
+                profile: "DEFAULT",
+                parameters: {},
+              },
+            ],
+            connections: [],
+            workload: null,
+          },
+          headers: await csrfHeader(),
+        },
+      );
+      expect(graphRes.status()).toBe(200);
+    }
+    const pubRes = await page.request.put(`/api/v1/projects/${id}/visibility`, {
+      data: { visibility: "PUBLIC" },
+      headers: await csrfHeader(),
+    });
+    expect(pubRes.status()).toBe(200);
+    return id;
+  }
+
+  await test.step("Owner publishes drawn and empty public projects", async () => {
+    await register(page, owner);
+    targetId = await createProject(targetName, true);
+    await createProject(peerName, true);
+    emptyId = await createProject(emptyName, false);
+  });
+
+  // Pre-register the second account in an isolated context so we can test the visitor -> /login redirect flow.
+  const setupCtx = await browser.newContext();
+  const setupPage = await setupCtx.newPage();
+  await register(setupPage, starrer);
+  await setupCtx.close();
+
+  const visitorCtx = await browser.newContext();
+  const visitor = await visitorCtx.newPage();
+
+  await test.step("Visitor clicks Star, signs in and returns to the project without auto-starring", async () => {
+    let putCalls = 0;
+    visitor.on("request", (req) => {
+      if (
+        req.method() === "PUT" &&
+        req.url().endsWith(`/api/v1/projects/${targetId}/star`)
+      ) {
+        putCalls++;
+      }
+    });
+
+    await visitor.goto(`/discover/${targetId}`);
+    const signInStarLink = visitor.getByRole("link", {
+      name: `Sign in to star ${targetName}, 0 stars`,
+    });
+    await expect(signInStarLink).toBeVisible();
+    await signInStarLink.click();
+
+    await expect(visitor).toHaveURL(
+      new RegExp(`/login\\?redirectTo=%2Fdiscover%2F${targetId}$`),
+    );
+    await visitor.getByLabel("Email").fill(starrer.email);
+    await visitor.getByLabel("Password", { exact: true }).fill(starrer.password);
+    await visitor.getByRole("button", { name: "Sign in" }).click();
+
+    await expect(visitor).toHaveURL(`/discover/${targetId}`);
+    const starBtn = visitor.getByRole("button", {
+      name: `Star ${targetName}, 0 stars`,
+    });
+    await expect(starBtn).toBeVisible();
+    await expect(starBtn).toHaveAttribute("aria-pressed", "false");
+    await expect(starBtn).toHaveAttribute("aria-disabled", "false");
+    expect(putCalls).toBe(0);
+
+    // Toggle star with keyboard Enter, confirm focus stays and state persists after reload.
+    await starBtn.focus();
+    await visitor.keyboard.press("Enter");
+    const starredBtn = visitor.getByRole("button", {
+      name: `Star ${targetName}, 1 star`,
+    });
+    await expect(starredBtn).toHaveAttribute("aria-pressed", "true");
+    await expect(starredBtn).toBeFocused();
+    await testInfo.attach("stars-project.png", {
+      body: await visitor.screenshot({ fullPage: true }),
+      contentType: "image/png",
+    });
+
+    await visitor.reload();
+    await expect(
+      visitor.getByRole("button", { name: `Star ${targetName}, 1 star` }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    // Star the empty public project as well so it appears in /account Starred projects.
+    await visitor.goto(`/discover/${emptyId}`);
+    const emptyStarBtn = visitor.getByRole("button", {
+      name: `Star ${emptyName}, 0 stars`,
+    });
+    await expect(emptyStarBtn).toHaveAttribute("aria-disabled", "false");
+    await emptyStarBtn.click();
+    await expect(
+      visitor.getByRole("button", { name: `Star ${emptyName}, 1 star` }),
+    ).toHaveAttribute("aria-pressed", "true");
+  });
+
+  await test.step("Account shows Starred projects privately, filters without jumping to top, and Discover sorts by stars", async () => {
+    await visitor.goto("/account");
+    const starredSection = visitor.getByRole("region", {
+      name: "Starred projects",
+    });
+    await expect(starredSection).toBeVisible();
+    await expect(starredSection.getByText("Only visible to you")).toBeVisible();
+    await expect(
+      starredSection.getByRole("link", { name: new RegExp(emptyName) }),
+    ).toBeVisible();
+    await expect(
+      starredSection.getByRole("link", { name: new RegExp(targetName) }),
+    ).toBeVisible();
+
+    const searchInput = starredSection.getByLabel("Search starred projects");
+    await searchInput.scrollIntoViewIfNeeded();
+    const scrollBefore = await visitor.evaluate(() => window.scrollY);
+    expect(scrollBefore).toBeGreaterThan(0);
+    await searchInput.fill(targetName);
+    await expect(visitor).toHaveURL(/q=/);
+    await expect(
+      starredSection.getByRole("link", { name: new RegExp(emptyName) }),
+    ).toHaveCount(0);
+    await expect(
+      starredSection.getByRole("link", { name: new RegExp(targetName) }),
+    ).toBeVisible();
+    await expect(searchInput).toBeInViewport();
+    expect(await visitor.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+
+    await starredSection
+      .getByRole("combobox", { name: "Sort starred projects" })
+      .click();
+    await visitor.getByRole("option", { name: "Most stars" }).click();
+    await expect(visitor).toHaveURL(/sort=stars/);
+    await expect(searchInput).toBeInViewport();
+    expect(await visitor.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await testInfo.attach("stars-account.png", {
+      body: await visitor.screenshot({ fullPage: true }),
+      contentType: "image/png",
+    });
+
+    // Discover Search: sort by Most stars and verify Starred Target ranks ahead of Star Peer (and Empty Public stays hidden).
+    await visitor.goto(`/discover?view=search&q=${encodeURIComponent(`Star `)}`);
+    await visitor.getByRole("combobox", { name: "Sort by" }).click();
+    await visitor.getByRole("option", { name: "Most stars" }).click();
+    await expect(visitor).toHaveURL(/sort=stars/);
+    await expect
+      .poll(async () => {
+        const texts = await visitor
+          .getByRole("list")
+          .getByRole("link")
+          .allTextContents();
+        const targetIdx = texts.findIndex((t) => t.includes(targetName));
+        const peerIdx = texts.findIndex((t) => t.includes(peerName));
+        return targetIdx >= 0 && peerIdx > targetIdx;
+      })
+      .toBe(true);
+    await testInfo.attach("stars-discover.png", {
+      body: await visitor.screenshot({ fullPage: true }),
+      contentType: "image/png",
+    });
+  });
+
+  await test.step("Unpublishing hides the project and its star; republishing restores them", async () => {
+    const unpub = await page.request.put(
+      `/api/v1/projects/${targetId}/visibility`,
+      {
+        data: { visibility: "PRIVATE" },
+        headers: await csrfHeader(),
+      },
+    );
+    expect(unpub.status()).toBe(200);
+
+    await visitor.goto("/account");
+    const starredSection = visitor.getByRole("region", {
+      name: "Starred projects",
+    });
+    await expect(
+      starredSection.getByRole("link", { name: new RegExp(targetName) }),
+    ).toHaveCount(0);
+    await expect(
+      starredSection.getByRole("link", { name: new RegExp(emptyName) }),
+    ).toBeVisible();
+
+    const repub = await page.request.put(
+      `/api/v1/projects/${targetId}/visibility`,
+      {
+        data: { visibility: "PUBLIC" },
+        headers: await csrfHeader(),
+      },
+    );
+    expect(repub.status()).toBe(200);
+
+    await visitor.goto(`/discover/${targetId}`);
+    await expect(
+      visitor.getByRole("button", { name: `Star ${targetName}, 1 star` }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await visitorCtx.close();
+  });
+});

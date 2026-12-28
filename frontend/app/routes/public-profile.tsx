@@ -137,6 +137,7 @@ export default function PublicProfileRoute({
             basePath={basePath}
             q={q}
             sort={sort}
+            sorts={["recent", "stars", "name"]}
             projects={listed}
             loadPage={async (page) =>
               without(

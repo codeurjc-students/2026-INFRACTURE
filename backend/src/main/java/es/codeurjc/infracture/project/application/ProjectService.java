@@ -136,8 +136,7 @@ public class ProjectService {
             PublicProjectSort sort, Pageable pageable) {
         PublicProjectSort effectiveSort = sort == null ? PublicProjectSort.RECENT : sort;
         String normalizedAuthor = author == null ? "" : author.trim().toLowerCase(Locale.ROOT);
-        String normalizedQuery = query == null ? "" : query.trim();
-        String pattern = normalizedQuery.isEmpty() ? "" : toContainsLikePattern(normalizedQuery);
+        String pattern = toContainsLikePattern(query);
         String neededBlocks = blocks == null ? "" : blocks.stream().map(Enum::name).collect(Collectors.joining(","));
         Page<PublicProjectRow> found = projectRepository.searchPublicProjects(normalizedAuthor, pattern, neededBlocks,
                 effectiveSort.name(), pageable);
@@ -164,8 +163,7 @@ public class ProjectService {
             Pageable pageable) {
         AdminProjectSort effectiveSort = sort == null ? AdminProjectSort.RECENT : sort;
         Pageable sorted = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), effectiveSort.toSort());
-        String normalizedQuery = query == null ? "" : query.trim();
-        String pattern = normalizedQuery.isEmpty() ? "" : toContainsLikePattern(normalizedQuery);
+        String pattern = toContainsLikePattern(query);
         return projectRepository.searchAdminProjects(visibility, pattern, sorted);
     }
 
@@ -185,8 +183,12 @@ public class ProjectService {
         return projectRepository.saveAndFlush(project);
     }
 
-    private static String toContainsLikePattern(String query) {
-        String escaped = query.toLowerCase(Locale.ROOT)
+    static String toContainsLikePattern(String query) {
+        String normalized = query == null ? "" : query.trim();
+        if (normalized.isEmpty()) {
+            return "";
+        }
+        String escaped = normalized.toLowerCase(Locale.ROOT)
                 .replace("\\", "\\\\")
                 .replace("%", "\\%")
                 .replace("_", "\\_");

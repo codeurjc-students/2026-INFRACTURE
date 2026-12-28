@@ -12,6 +12,7 @@ public record ProjectDTO(
         Long coverScenarioId,
         String coverUrl,
         AuthorDTO author,
+        long starCount,
         Instant createdAt,
         Instant updatedAt) {
 

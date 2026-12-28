@@ -8,7 +8,10 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { UserDTO } from "~/features/auth/model/UserDTO";
-import { getPublicProjects } from "~/features/projects/api/project-service";
+import {
+  getProjectStar,
+  getPublicProjects,
+} from "~/features/projects/api/project-service";
 import { getPublicScenarios } from "~/features/projects/api/scenario-service";
 import type { PublicProjectDTO } from "~/features/projects/model/PublicProjectDTO";
 import { getPublicGraph } from "~/features/scenario-canvas/api/graph-service";
@@ -55,6 +58,7 @@ beforeEach(() => {
     removeEventListener() {},
   }));
   Element.prototype.scrollTo = vi.fn() as never;
+  vi.mocked(getProjectStar).mockResolvedValue({ starCount: 3, starred: false });
   vi.mocked(getPublicGraph).mockResolvedValue(graph);
   vi.mocked(getPublicScenarios).mockResolvedValue({
     content: [],
@@ -90,6 +94,7 @@ function publicProject(id: number): PublicProjectDTO {
       username: `author_${id}`,
       displayName: `Author ${id}`,
     },
+    starCount: id,
     createdAt: "2026-10-19T10:00:00Z",
     updatedAt: "2026-10-20T10:00:00Z",
   };
@@ -250,6 +255,29 @@ describe("discover route", () => {
 
     await waitFor(() => expect(router.state.navigation.location?.search).toBe("?view=search&q=Lab&sort=load"));
     expect(getPublicProjects).toHaveBeenLastCalledWith({ page: 0, q: "Lab", sort: "load", blocks: [] });
+  });
+
+  it("sorts Discover search by most stars and displays star counts without a Starred filter", async () => {
+    vi.mocked(getPublicProjects).mockResolvedValue(pageOf([12, 5], 0, 2));
+    const router = renderDiscover({ path: "/discover?view=search" });
+
+    expect(await screen.findByText("12 stars")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /starred/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Sort by" }));
+    const mostStars = await screen.findByRole("option", { name: "Most stars" });
+    fireEvent.pointerDown(mostStars);
+    fireEvent.click(mostStars);
+
+    await waitFor(() =>
+      expect(router.state.location.search).toBe("?view=search&sort=stars"),
+    );
+    expect(getPublicProjects).toHaveBeenLastCalledWith({
+      page: 0,
+      q: "",
+      sort: "stars",
+      blocks: [],
+    });
   });
 
   it("keeps the search when its own tab is pressed and the focus when a block is removed", async () => {
