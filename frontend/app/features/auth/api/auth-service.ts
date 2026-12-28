@@ -1,4 +1,5 @@
 import { apiFetch } from "~/shared/api/api-fetch";
+import type { EmailVerificationStatusDTO } from "../model/EmailVerificationStatusDTO";
 import type { RegisterUserDTO } from "../model/RegisterUserDTO";
 import type { UserDTO } from "../model/UserDTO";
 
@@ -73,5 +74,25 @@ export function deleteOwnAccount(currentPassword: string): Promise<void> {
   return apiFetch<void>("/api/v1/users/me", {
     method: "DELETE",
     body: JSON.stringify({ currentPassword }),
+  });
+}
+
+export function getEmailVerificationStatus(): Promise<EmailVerificationStatusDTO> {
+  return apiFetch<EmailVerificationStatusDTO>(
+    "/api/v1/users/me/email-verification",
+  );
+}
+
+export function requestEmailVerificationCode(): Promise<EmailVerificationStatusDTO> {
+  return apiFetch<EmailVerificationStatusDTO>(
+    "/api/v1/users/me/email-verification/code",
+    { method: "POST" },
+  );
+}
+
+export function verifyEmailCode(code: string): Promise<UserDTO> {
+  return apiFetch<UserDTO>("/api/v1/users/me/email-verification/verify", {
+    method: "POST",
+    body: JSON.stringify({ code }),
   });
 }

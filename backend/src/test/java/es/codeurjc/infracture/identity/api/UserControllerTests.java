@@ -19,9 +19,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import es.codeurjc.infracture.identity.application.AccountDeletionService;
 import es.codeurjc.infracture.identity.application.AvatarService;
+import es.codeurjc.infracture.identity.application.EmailVerificationService;
+import es.codeurjc.infracture.identity.application.EmailVerificationService.EmailVerificationStatus;
+import es.codeurjc.infracture.identity.application.InvalidVerificationCodeException;
 import es.codeurjc.infracture.identity.application.PasswordPolicyException;
 import es.codeurjc.infracture.identity.application.UserAlreadyExistsException;
 import es.codeurjc.infracture.identity.application.UserService;
+import es.codeurjc.infracture.identity.application.VerificationRateLimitException;
+import es.codeurjc.infracture.shared.ConflictException;
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.identity.domain.UserRole;
 import es.codeurjc.infracture.identity.persistence.UserRepository;
@@ -82,6 +87,9 @@ class UserControllerTests {
     @MockitoBean
     private AccountDeletionService accountDeletionService;
 
+    @MockitoBean
+    private EmailVerificationService emailVerificationService;
+
     @Test
     void returnsCurrentAccountUsingAuthenticatedEmail() throws Exception {
         User account = new User("alice", "stored-password-hash", "ALICE@EXAMPLE.COM", "Alice", UserRole.USER);
@@ -97,6 +105,7 @@ class UserControllerTests {
                 .andExpect(jsonPath("$.id").value(7))
                 .andExpect(jsonPath("$.username").value("alice"))
                 .andExpect(jsonPath("$.email").value("ALICE@EXAMPLE.COM"))
+                .andExpect(jsonPath("$.emailVerified").value(false))
                 .andExpect(jsonPath("$.encodedPassword").doesNotExist())
                 .andExpect(jsonPath("$.avatarUrl").value("/api/v1/users/me/avatar?v=0b5e2c1a"))
                 .andExpect(jsonPath("$.avatarKey").doesNotExist());
@@ -242,10 +251,62 @@ class UserControllerTests {
         verify(accountDeletionService).requestOwnAccountDeletion(7L, "A secure passphrase 2026!");
     }
 
-    private MockHttpServletRequestBuilder registrationRequest() throws Exception {
-        Cookie token = mvc.perform(get("/api/v1/component-templates"))
+    @Test
+    void returnsEmailVerificationStatusAndMapsErrorsForVerificationEndpoints() throws Exception {
+        User account = new User("alice", "stored-password-hash", "alice@example.com", "Alice", UserRole.USER);
+        account.setId(7L);
+        var authenticated = AuthenticatedUser.from(account);
+        Cookie auth = new Cookie("AuthToken", jwtTokenProvider.generateAccessToken(authenticated));
+        when(users.findById(7L)).thenReturn(Optional.of(account));
+        Instant until = Instant.parse("2026-12-27T12:01:00Z");
+
+        when(emailVerificationService.getStatus(7L))
+                .thenReturn(new EmailVerificationStatus(false, true, until, null, 45L, 0L));
+        mvc.perform(get("/api/v1/users/me/email-verification").cookie(auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.emailVerified").value(false))
+                .andExpect(jsonPath("$.codePending").value(true))
+                .andExpect(jsonPath("$.resendAfterSeconds").value(45));
+
+        when(emailVerificationService.requestCode(7L))
+                .thenThrow(new VerificationRateLimitException(
+                        "Please wait before requesting a new code.", until, until.minusSeconds(30)));
+        Cookie csrfCookie = fetchCsrfCookie();
+        mvc.perform(post("/api/v1/users/me/email-verification/code")
+                .cookie(auth, csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue()))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string("Retry-After", "30"))
+                .andExpect(jsonPath("$.retryAfterSeconds").value(30));
+
+        when(emailVerificationService.verifyEmail(7L, "000000"))
+                .thenThrow(new InvalidVerificationCodeException());
+        mvc.perform(post("/api/v1/users/me/email-verification/verify")
+                .cookie(auth, csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"code":"000000"}
+                        """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("The code is invalid or has expired."));
+
+        when(emailVerificationService.verifyEmail(7L, "123456"))
+                .thenThrow(new ConflictException("Email is already verified"));
+        mvc.perform(post("/api/v1/users/me/email-verification/verify")
+                .cookie(auth, csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"code":"123456"}
+                        """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Email is already verified"));
+    }
+
+    private Cookie fetchCsrfCookie() throws Exception {
+        return mvc.perform(get("/api/v1/component-templates"))
                 .andExpect(cookie().exists("XSRF-TOKEN"))
                 .andReturn().getResponse().getCookie("XSRF-TOKEN");
+    }
+
+    private MockHttpServletRequestBuilder registrationRequest() throws Exception {
+        Cookie token = fetchCsrfCookie();
 
         return post("/api/v1/users").cookie(token).header("X-XSRF-TOKEN", token.getValue())
                 .contentType(MediaType.APPLICATION_JSON).content(REGISTRATION);

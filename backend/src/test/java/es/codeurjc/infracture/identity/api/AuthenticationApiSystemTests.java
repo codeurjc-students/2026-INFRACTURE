@@ -150,7 +150,8 @@ class AuthenticationApiSystemTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "role", "id", "active", "encodedPassword", "avatarKey", "createdAt", "updatedAt" })
+    @ValueSource(strings = { "role", "id", "active", "encodedPassword", "avatarKey", "emailVerified",
+            "emailVerifiedAt", "createdAt", "updatedAt" })
     void rejectsFieldsControlledByTheServerWithoutCreatingAnAccount(String field) {
         CookieFilter cookies = new CookieFilter();
         String username = "tamper_" + field.toLowerCase(Locale.ROOT).substring(0, Math.min(field.length(), 12));
@@ -164,11 +165,12 @@ class AuthenticationApiSystemTests {
     @ValueSource(strings = { "username", "email" })
     void returnsConflictForConcurrentRegistrationsWithTheSameIdentifier(String identifier) throws Exception {
         // Both requests must pass duplicate prechecks before either can insert its user.
+        // Restrict the barrier to the registration password so the winner's verification-code hash does not wait alone.
         CyclicBarrier beforeInsert = new CyclicBarrier(2);
         doAnswer(invocation -> {
             beforeInsert.await(10, TimeUnit.SECONDS);
             return invocation.callRealMethod();
-        }).when(passwordEncoder).encode(anyString());
+        }).when(passwordEncoder).encode(PASSWORD);
         String firstUsername = "race_" + identifier;
         String secondUsername = identifier.equals("username") ? firstUsername.toUpperCase() : "other_race_email";
         String firstEmail = "race_" + identifier + "@example.com";

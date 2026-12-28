@@ -34,7 +34,8 @@ class AccountMailNonBlockingApiSystemTests {
 
     static final TestDatabase testDatabase = TestDatabase.create();
     private static final ServerSocket hangingSmtp = startHangingServer();
-    private static final CountDownLatch smtpConnectionReceived = new CountDownLatch(1);
+    private static final CountDownLatch firstConnectionReceived = new CountDownLatch(1);
+    private static final CountDownLatch secondConnectionReceived = new CountDownLatch(2);
     private static final List<Socket> acceptedSockets = new CopyOnWriteArrayList<>();
 
     private static ServerSocket startHangingServer() {
@@ -45,7 +46,8 @@ class AccountMailNonBlockingApiSystemTests {
                     try {
                         Socket client = server.accept();
                         acceptedSockets.add(client);
-                        smtpConnectionReceived.countDown();
+                        firstConnectionReceived.countDown();
+                        secondConnectionReceived.countDown();
                     } catch (IOException ignored) {
                         // Server closed in @AfterAll.
                     }
@@ -89,11 +91,16 @@ class AccountMailNonBlockingApiSystemTests {
     private int port;
 
     @Test
-    void passwordChangeReturnsQuicklyEvenWhenSmtpServerAcceptsAndNeverReplies() throws Exception {
+    void registrationAndPasswordChangeReturnQuicklyEvenWhenSmtpServerAcceptsAndNeverReplies() throws Exception {
         CookieFilter cookies = new CookieFilter();
+        long registerStarted = System.nanoTime();
         write(cookies).body("""
                 {"username":"stalled","displayName":"Stalled Mail","email":"stalled@example.test","password":"%s"}
                 """.formatted(PASSWORD)).post("/api/v1/users").then().statusCode(201);
+        long registerElapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - registerStarted);
+        assertThat(registerElapsedMs).isLessThan(5_000L);
+        assertThat(firstConnectionReceived.await(5, TimeUnit.SECONDS)).isTrue();
+
         write(cookies).body("""
                 {"email":"stalled@example.test","password":"%s"}
                 """.formatted(PASSWORD)).post("/api/v1/auth/login").then().statusCode(200);
@@ -107,7 +114,7 @@ class AccountMailNonBlockingApiSystemTests {
 
         // The SMTP read timeout is 30 s; returning well under 5 s proves delivery runs off the HTTP request thread.
         assertThat(elapsedMs).isLessThan(5_000L);
-        assertThat(smtpConnectionReceived.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(secondConnectionReceived.await(5, TimeUnit.SECONDS)).isTrue();
     }
 
     private RequestSpecification write(CookieFilter cookies) {

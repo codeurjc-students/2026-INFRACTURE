@@ -19,6 +19,8 @@ async function register(page: Page, user: ReturnType<typeof account>) {
   await page.getByLabel("Email", { exact: true }).fill(user.email);
   await page.getByLabel("Password", { exact: true }).fill(user.password);
   await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL("/account/verify-email");
+  await page.getByRole("link", { name: "Verify later" }).click();
   await expect(page).toHaveURL("/");
 }
 

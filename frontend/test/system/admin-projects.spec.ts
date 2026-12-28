@@ -53,7 +53,7 @@ test("admin inspects private projects read-only, unpublishes public ones and del
     await page.getByLabel("Email", { exact: true }).fill(owner.email);
     await page.getByLabel("Password", { exact: true }).fill(owner.password);
     await page.getByRole("button", { name: "Create account" }).click();
-    await expect(page).toHaveURL("/");
+    await expect(page).toHaveURL("/account/verify-email");
 
     const privRes = await apiWrite(page, "post", "/api/v1/projects", {
       name: privateName,

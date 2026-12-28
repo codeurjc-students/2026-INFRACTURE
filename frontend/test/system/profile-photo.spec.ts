@@ -38,7 +38,7 @@ test("uploads a cropped profile photo, shows it in a circle and removes it", asy
   await page.getByLabel("Email", { exact: true }).fill(`photo.${id}@example.test`);
   await page.getByLabel("Password", { exact: true }).fill("A secure browser password 2026!");
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL("/account/verify-email");
   await page.goto("/account");
   await expect(headerAvatar).toHaveText("PU");
   await page.getByRole("button", { name: "Edit profile" }).click();

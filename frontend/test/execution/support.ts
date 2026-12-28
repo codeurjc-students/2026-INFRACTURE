@@ -53,6 +53,8 @@ export async function register(page: Page, user = "runner") {
     .fill(`${user}.${suffix}@example.test`);
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL("/account/verify-email");
+  await page.getByRole("link", { name: "Verify later" }).click();
   await expect(page).toHaveURL("/");
 }
 

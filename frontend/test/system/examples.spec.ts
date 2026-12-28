@@ -25,7 +25,7 @@ test("starts without examples and keeps registration and the catalogue usable", 
     .getByLabel("Password", { exact: true })
     .fill("A secure browser password 2026!");
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL("/account/verify-email");
 
   const templates = await page.request.get("/api/v1/component-templates");
   expect(await templates.json()).toMatchObject({

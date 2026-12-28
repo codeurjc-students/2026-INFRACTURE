@@ -123,7 +123,7 @@ public class ExampleLoader implements ApplicationRunner {
         }
         try {
             return Optional.of(transactions.execute(status -> {
-                User user = userService.registerUser(account.username(), account.displayName(), account.email(),
+                User user = userService.createVerifiedUser(account.username(), account.displayName(), account.email(),
                         password);
                 records.save(new ExampleRecord(account.key(), account.key(), user.getId()));
                 return user;

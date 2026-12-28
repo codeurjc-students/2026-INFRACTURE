@@ -5,6 +5,7 @@ import static org.springframework.web.servlet.support.ServletUriComponentsBuilde
 import es.codeurjc.infracture.identity.application.AccountDeletionService;
 import es.codeurjc.infracture.identity.application.AvatarService;
 import es.codeurjc.infracture.identity.application.AvatarService.Avatar;
+import es.codeurjc.infracture.identity.application.EmailVerificationService;
 import es.codeurjc.infracture.identity.application.UserService;
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.security.AuthenticatedUser;
@@ -42,14 +43,17 @@ public class UserController {
     private final UserLoginService userLoginService;
     private final AvatarService avatarService;
     private final AccountDeletionService accountDeletionService;
+    private final EmailVerificationService emailVerificationService;
 
     public UserController(UserService userService, UserMapper userMapper, UserLoginService userLoginService,
-            AvatarService avatarService, AccountDeletionService accountDeletionService) {
+            AvatarService avatarService, AccountDeletionService accountDeletionService,
+            EmailVerificationService emailVerificationService) {
         this.userService = userService;
         this.userMapper = userMapper;
         this.userLoginService = userLoginService;
         this.avatarService = avatarService;
         this.accountDeletionService = accountDeletionService;
+        this.emailVerificationService = emailVerificationService;
     }
 
     @PostMapping
@@ -93,6 +97,25 @@ public class UserController {
         User user = userService.changePassword(principal.getId(), change.currentPassword(), change.newPassword());
         userLoginService.issueSession(response, AuthenticatedUser.from(user));
         return userMapper.toDTO(user);
+    }
+
+    @GetMapping("/me/email-verification")
+    public EmailVerificationStatusDTO getEmailVerificationStatus(
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return userMapper.toEmailVerificationStatusDTO(emailVerificationService.getStatus(principal.getId()));
+    }
+
+    @PostMapping("/me/email-verification/code")
+    public EmailVerificationStatusDTO requestEmailVerificationCode(
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return userMapper.toEmailVerificationStatusDTO(emailVerificationService.requestCode(principal.getId()));
+    }
+
+    @PostMapping("/me/email-verification/verify")
+    public UserDTO verifyEmail(@AuthenticationPrincipal AuthenticatedUser principal,
+            @RequestBody(required = false) VerifyEmailCodeDTO body) {
+        User verified = emailVerificationService.verifyEmail(principal.getId(), body == null ? null : body.code());
+        return userMapper.toDTO(verified);
     }
 
     @DeleteMapping("/me")

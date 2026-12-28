@@ -6,6 +6,7 @@ import { Button } from "~/components/ui/button";
 const ICON_TONE = {
   failed: "text-destructive",
   done: "text-healthy-text",
+  warn: "text-degraded-text",
   quiet: "text-muted-foreground",
 };
 

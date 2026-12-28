@@ -9,6 +9,7 @@ public record UserDTO(
         String displayName,
         String bio,
         String email,
+        boolean emailVerified,
         UserRole role,
         boolean active,
         // Null when the account has no avatar. The storage key stays in the backend.

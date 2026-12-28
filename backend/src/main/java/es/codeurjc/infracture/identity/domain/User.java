@@ -56,6 +56,9 @@ public class User {
     @Column(name = "token_version", nullable = false)
     private int tokenVersion;
 
+    @Column(name = "email_verified_at")
+    private Instant emailVerifiedAt;
+
     @Column(name = "deletion_requested_at")
     private Instant deletionRequestedAt;
 
@@ -204,6 +207,22 @@ public class User {
 
     public void revokeSessions() {
         tokenVersion++;
+    }
+
+    public Instant getEmailVerifiedAt() {
+        return emailVerifiedAt;
+    }
+
+    public boolean isEmailVerified() {
+        return emailVerifiedAt != null;
+    }
+
+    public void markEmailVerified(Instant verifiedAt) {
+        this.emailVerifiedAt = verifiedAt;
+    }
+
+    public void clearEmailVerification() {
+        this.emailVerifiedAt = null;
     }
 
     public Instant getCreatedAt() {

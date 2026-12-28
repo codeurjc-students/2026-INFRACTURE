@@ -31,6 +31,7 @@ function renderRegister() {
   const router = createMemoryRouter(
     [
       { path: "/register", action: routeAction, Component: RegisterTestRoute },
+      { path: "/account/verify-email", Component: () => <p>Verify email page</p> },
       { path: "/", Component: () => <p>Home</p> },
       { path: "/login", Component: () => <p>Login page</p> },
     ],
@@ -54,14 +55,14 @@ afterEach(() => {
 });
 
 describe("register route", () => {
-  it("creates the account, signs in and opens the home page", async () => {
-    vi.mocked(register).mockResolvedValue({ username: "alice" } as UserDTO);
+  it("creates the account, signs in and opens the email verification page", async () => {
+    vi.mocked(register).mockResolvedValue({ username: "alice", emailVerified: false } as UserDTO);
     vi.mocked(login).mockResolvedValue();
     renderRegister();
 
     createAccount();
 
-    expect(await screen.findByText("Home")).toBeInTheDocument();
+    expect(await screen.findByText("Verify email page")).toBeInTheDocument();
     expect(register).toHaveBeenCalledWith(registration);
     expect(login).toHaveBeenCalledWith(registration.email, registration.password);
   });

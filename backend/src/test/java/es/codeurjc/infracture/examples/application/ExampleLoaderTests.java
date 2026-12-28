@@ -67,8 +67,8 @@ class ExampleLoaderTests {
             loaded.put(saved.getKey(), saved);
             return saved;
         });
-        when(userService.registerUser(eq("marta"), anyString(), anyString(), any())).thenReturn(marta);
-        when(userService.registerUser(eq("iker"), anyString(), anyString(), any())).thenReturn(iker);
+        when(userService.createVerifiedUser(eq("marta"), anyString(), anyString(), any())).thenReturn(marta);
+        when(userService.createVerifiedUser(eq("iker"), anyString(), anyString(), any())).thenReturn(iker);
         when(userService.getUserById(1L)).thenReturn(marta);
         when(userService.getUserById(2L)).thenReturn(iker);
         when(projectImporter.create(anyLong(), any())).thenReturn(mock(Project.class));
@@ -79,7 +79,7 @@ class ExampleLoaderTests {
         start(ExampleMode.LOAD);
         start(ExampleMode.LOAD);
 
-        verify(userService, times(2)).registerUser(anyString(), anyString(), anyString(), eq(PASSWORD));
+        verify(userService, times(2)).createVerifiedUser(anyString(), anyString(), anyString(), eq(PASSWORD));
         verify(projectImporter, times(PROJECTS)).create(anyLong(), any());
         verify(avatarService, times(2)).replace(anyLong(), any());
         assertThat(loaded).hasSize(2 + 2 + PROJECTS);
@@ -120,7 +120,7 @@ class ExampleLoaderTests {
 
     @Test
     void aRejectedPasswordStopsTheStartupWithoutShowingIt() {
-        when(userService.registerUser(anyString(), anyString(), anyString(), any()))
+        when(userService.createVerifiedUser(anyString(), anyString(), anyString(), any()))
                 .thenThrow(new PasswordPolicyException("Password must contain between 15 and 128 characters"));
 
         assertThatThrownBy(() -> start(ExampleMode.LOAD)).isInstanceOf(IllegalStateException.class)
@@ -135,7 +135,7 @@ class ExampleLoaderTests {
 
         start(ExampleMode.LOAD);
 
-        verify(userService, never()).registerUser(anyString(), anyString(), anyString(), any());
+        verify(userService, never()).createVerifiedUser(anyString(), anyString(), anyString(), any());
         verifyNoInteractions(projectImporter, avatarService);
         assertThat(loaded).isEmpty();
     }
