@@ -17,6 +17,17 @@ Este documento **no** fija la composición de las páginas: la estructura, la je
 
 Toda la interfaz está en inglés, pensada como una aplicación global. Las traducciones se decidirán más adelante.
 
+## Logo
+
+El símbolo son tres anillos que solo se sostienen si están los tres. Ninguno está enganchado a otro: si se rompe uno, los otros dos se sueltan. Es la pregunta que responde Infracture: qué pieza, al fallar, tira las demás.
+
+- **Una sola tinta.** Claro sobre oscuro u oscuro sobre claro. Sin degradados, volumen ni brillos.
+- **Proporción fija.** El grosor de la barra, el ancho y el largo exteriores de cada anillo guardan la relación 1 : 4 : 6. No se deforma, gira ni recorta. En grande, como en la cabecera del README, la separación entre piezas es algo menor.
+- **El nombre va en la voz afilada** de Geologica, a la derecha del símbolo. Donde no cabe, el símbolo va solo.
+- **16 px es el tamaño mínimo** del símbolo.
+
+La aplicación lo dibuja con `components/logo.tsx`. El icono del navegador es `frontend/public/favicon.ico` y la cabecera del README, `docs/images/infracture-logo.png`.
+
 ## Color
 
 Los colores se definen como tokens con significado. Los componentes usan los tokens, nunca valores sueltos. El tema sigue la preferencia del sistema (`prefers-color-scheme`); no hay selector manual por ahora.
@@ -253,7 +264,7 @@ La composición de cada página se diseña desde cero:
 ## Decisiones abiertas
 
 - Cuándo recuperar el modo claro, hoy desactivado en toda la aplicación, y si la landing y las páginas de acceso siguen siempre en oscuro.
-- Uso del isotipo en momentos de marca, por ejemplo dejando ver Infrarrojo a través de su grieta.
+- Uso del símbolo en momentos de marca, por ejemplo con uno de sus anillos en Infrarrojo.
 - Presencia y forma del Lab Mentor (el mock usaba una mascota).
 
 ## Herramientas
