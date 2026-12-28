@@ -63,7 +63,7 @@ El lienzo ocupa todo el ancho y se dedica exclusivamente al diseño. Las piezas 
 - `HTTP Service`: `STATELESS`, `DATABASE_CRUD`, `CACHE_ASIDE`, `QUEUE_PRODUCER` y `DOWNSTREAM_HTTP`.
 - `Load Balancer`: `ROUND_ROBIN` y `LEAST_CONNECTIONS` (HAProxy con comprobaciones activas de salud).
 - `Worker`: `CONSUMER` (consumo de tareas de RabbitMQ con reintentos acotados y almacenamiento opcional de resultados en PostgreSQL o Redis).
-- `PostgreSQL`, `Redis` y `RabbitMQ`: instancias temporales en memoria para cada ejecución.
+- `PostgreSQL` y `RabbitMQ`: instancias temporales con volumen propio por ejecución (conservan datos si se reinician y se borran al terminar); `Redis`: caché temporal en memoria.
 
 La carga reproducible (`CONSTANT_HTTP`, `REPEATED_READ`, `WEIGHTED_CRUD` o `TASK_PRODUCER`) se coloca, mueve, conecta y elimina sobre el lienzo como una pieza más y guarda su posición con el diseño. El editor admite hasta 50 componentes en borrador (con cuota ejecutable de 12 por defecto), marca los límites del tablero junto a un minimapa, conserva un borrador local aislado por cuenta y detecta conflictos si otra pestaña guarda antes. El panel de incidencias distingue errores bloqueantes de avisos informativos y lleva directamente al componente afectado.
 
@@ -75,7 +75,7 @@ Al pulsar **Run**, la aplicación guarda los cambios pendientes, valida la revis
 
 Mientras el experimento está en marcha se abre la pestaña **Live**: arriba el diseño en funcionamiento con el tráfico de cada conexión, en medio una gráfica y debajo una tabla con todas las medidas de cada componente (tráfico, problemas, CPU, memoria y métricas Prometheus leídas cada 5 segundos, con opción de ver la última lectura o el acumulado desde el inicio). Al pulsar cualquier cifra la gráfica pasa a dibujarla, y al pulsar un componente se abren sus medidas, configuración y eventos. Desde **What happened** se consultan en directo los eventos y logs (sin contraseñas ni tokens), junto a la cuenta atrás hasta el límite automático de 30 minutos y el botón **Stop**.
 
-Mientras corre el experimento, **Design** pasa a solo lectura. Al pulsar **Stop** se detiene primero la carga y se limpian los contenedores y la red del experimento; la vista pasa automáticamente a **Runs**. Si el backend se reinicia en mitad de una ejecución, al volver la marca como interrumpida sin reanudarla y limpia los recursos pendientes.
+Mientras corre el experimento, **Design** pasa a solo lectura. Al pulsar **Stop** se detiene primero la carga y se limpian los contenedores, la red y los volúmenes del experimento; la vista pasa automáticamente a **Runs**. Si el backend se reinicia en mitad de una ejecución, al volver la marca como interrumpida sin reanudarla y limpia los recursos pendientes.
 
 ![Vista Live con tráfico, gráfica y medidas en tiempo real](images/v0.1/08-scenario-live.png)
 

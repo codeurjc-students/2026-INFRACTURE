@@ -11,6 +11,8 @@ import es.codeurjc.infracture.execution.domain.ExecutionPlan.Load;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Node;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Probe;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.RunAs;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.Storage;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.StorageKind;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Wiring;
 import es.codeurjc.infracture.execution.domain.LoadSummary;
 import java.io.IOException;
@@ -306,9 +308,11 @@ class ComposeRuntimeEngine implements RuntimeEngine {
     }
 
     // The plan as a Compose file. What every service shares lives here, not in the plan: the execution
-    // network and labels, no privileges, a read-only root with /tmp in memory (ADR 0030).
+    // network and labels, no privileges, a read-only root with /tmp in memory, and engine-managed labelled
+    // named volumes for persistent component storage (never host bind mounts).
     static Map<String, Object> render(ExecutionPlan plan) {
         Map<String, Object> services = new LinkedHashMap<>();
+        Map<String, Object> volumes = new LinkedHashMap<>();
         for (Node node : plan.nodes()) {
             Map<String, String> labels = new LinkedHashMap<>(plan.labels());
             labels.put(PlanCompiler.COMPONENT_LABEL, node.key().toString());
@@ -330,6 +334,10 @@ class ComposeRuntimeEngine implements RuntimeEngine {
                         target -> dependsOn.put(plan.node(target).host(), Map.of("condition", "service_healthy")));
                 service.put("depends_on", dependsOn);
             }
+            List<Map<String, Object>> mounts = persistentMounts(node.host(), container.storage(), labels, volumes);
+            if (!mounts.isEmpty()) {
+                service.put("volumes", mounts);
+            }
             services.put(node.host(),
                     confined(service, labels, node.limits(), tmpfs(container.storage(), container.user())));
         }
@@ -348,17 +356,42 @@ class ComposeRuntimeEngine implements RuntimeEngine {
         file.put("name", plan.project());
         file.put("networks", Map.of(NETWORK, Map.of("labels", plan.labels())));
         file.put("services", services);
+        if (!volumes.isEmpty()) {
+            file.put("volumes", volumes);
+        }
         @SuppressWarnings("unchecked")
         Map<String, Object> literal = (Map<String, Object>) literal(file);
         return literal;
     }
 
-    // /tmp for every service, plus the node's own storage owned by the user it runs as. Only that user may
-    // read it.
-    private static List<String> tmpfs(List<String> storage, RunAs user) {
+    // Long-syntax named volumes only, so a service can never mount a host path. Each entry keeps its own
+    // volume key (<host>-<index>) labelled with the execution and component labels for cleanup.
+    private static List<Map<String, Object>> persistentMounts(String host, List<Storage> storage,
+            Map<String, String> labels, Map<String, Object> volumes) {
+        List<Map<String, Object>> mounts = new ArrayList<>();
+        for (int index = 0; index < storage.size(); index++) {
+            Storage entry = storage.get(index);
+            if (entry.kind() == StorageKind.PERSISTENT) {
+                String volume = host + "-" + index;
+                volumes.put(volume, Map.of("labels", labels));
+                Map<String, Object> mount = new LinkedHashMap<>();
+                mount.put("type", "volume");
+                mount.put("source", volume);
+                mount.put("target", entry.path());
+                mounts.add(mount);
+            }
+        }
+        return mounts;
+    }
+
+    // /tmp for every service, plus the node's own ephemeral storage owned by the user it runs as. Only that
+    // user may read it.
+    private static List<String> tmpfs(List<Storage> storage, RunAs user) {
         List<String> tmpfs = new ArrayList<>(List.of("/tmp"));
-        for (String path : storage) {
-            tmpfs.add("%s:uid=%d,gid=%d,mode=0700".formatted(path, user.uid(), user.gid()));
+        for (Storage entry : storage) {
+            if (entry.kind() == StorageKind.EPHEMERAL) {
+                tmpfs.add("%s:uid=%d,gid=%d,mode=0700".formatted(entry.path(), user.uid(), user.gid()));
+            }
         }
         return tmpfs;
     }

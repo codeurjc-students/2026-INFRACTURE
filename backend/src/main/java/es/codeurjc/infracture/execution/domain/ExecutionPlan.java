@@ -111,11 +111,37 @@ public record ExecutionPlan(
         }
     }
 
+    // How long written data lasts. EPHEMERAL lives in memory and is emptied when the container stops.
+    // PERSISTENT survives container restarts, but never outlives the execution.
+    public enum StorageKind {
+        EPHEMERAL,
+        PERSISTENT
+    }
+
+    public record Storage(String path, StorageKind kind) {
+
+        public Storage {
+            Objects.requireNonNull(path, "path");
+            Objects.requireNonNull(kind, "kind");
+            if (!path.startsWith("/")) {
+                throw new IllegalArgumentException("Storage path must be absolute: " + path);
+            }
+        }
+
+        public static Storage ephemeral(String path) {
+            return new Storage(path, StorageKind.EPHEMERAL);
+        }
+
+        public static Storage persistent(String path) {
+            return new Storage(path, StorageKind.PERSISTENT);
+        }
+    }
+
     public record Container(
             String image,
             List<String> command,
             RunAs user,
-            List<String> storage) {
+            List<Storage> storage) {
 
         public Container {
             command = command == null ? null : List.copyOf(command);

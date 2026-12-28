@@ -16,6 +16,7 @@ import es.codeurjc.infracture.execution.domain.ExecutionPlan.Counters;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Limits;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Node;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.RunAs;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.Storage;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Wiring;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -145,7 +146,8 @@ class RabbitmqDriverIntegrationTests {
         URI mappedEndpoint = URI.create(
                 "http://" + RABBITMQ.getHost() + ":" + RABBITMQ.getMappedPort(15692) + "/metrics");
         Node node = new Node(component.getKey(), "c-" + component.getKey(),
-                new Container("rabbitmq:4-management-alpine", null, new RunAs(100, 101), List.of("/var/lib/rabbitmq")),
+                new Container("rabbitmq:4-management-alpine", null, new RunAs(100, 101),
+                        List.of(Storage.persistent("/var/lib/rabbitmq"))),
                 new Wiring(Map.of(), Map.of(), List.of()),
                 new CommandProbe(RabbitmqDriver.HEALTH_COMMAND, 3, 5, 15, 60),
                 null, new Counters(mappedEndpoint, declared.series()), new Limits(0.5, 384L << 20, 200));

@@ -956,4 +956,48 @@ describe("LiveRunRoute", () => {
     renderDetail(LIVE);
     expect(await screen.findByText("Design page")).toBeVisible();
   });
+
+  it("ignores typed storage in the plan so volumes never appear as components", async () => {
+    const planWithStorage = {
+      project: "infracture-local-exec-42",
+      nodes: [
+        {
+          key: ORDERS_KEY,
+          host: `c-${ORDERS_KEY}`,
+          container: { image: "infracture/demo-app:0.1.0", storage: [] },
+          limits: { cpus: 0.5, memoryBytes: 384 * 1024 * 1024, pids: 200 },
+        },
+        {
+          key: DB_KEY,
+          host: `c-${DB_KEY}`,
+          container: {
+            image: "postgres:18.7-alpine",
+            storage: [
+              { path: "/var/lib/postgresql", kind: "PERSISTENT" },
+              { path: "/var/run/postgresql", kind: "EPHEMERAL" },
+            ],
+          },
+          limits: { cpus: 0.5, memoryBytes: 384 * 1024 * 1024, pids: 200 },
+        },
+      ],
+    };
+
+    getExecutionDetail.mockResolvedValue(detail({ plan: planWithStorage }));
+    getExecutionEventPage.mockResolvedValue(eventPage(FAILURE));
+    getExecutionMetrics.mockResolvedValue(metricsPage(everyFive(10, 90)));
+    renderDetail();
+
+    const table = await screen.findByRole("table", { name: "Components" });
+    const headers = within(table)
+      .getAllByRole("rowheader")
+      .map((cell) => cell.textContent?.trim());
+    expect(headers).toEqual(["Load", "orders-api", "orders-db"]);
+    expect(screen.queryByText(/\/var\/lib\/postgresql/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/PERSISTENT/i)).not.toBeInTheDocument();
+
+    fireEvent.click(within(table).getByRole("button", { name: /orders-db/ }));
+    expect(await screen.findByText("postgres:18.7-alpine")).toBeVisible();
+    expect(screen.getByText("50% of one core")).toBeVisible();
+    expect(screen.getByText("384 MiB")).toBeVisible();
+  });
 });

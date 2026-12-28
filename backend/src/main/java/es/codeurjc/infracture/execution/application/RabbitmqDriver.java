@@ -7,6 +7,7 @@ import es.codeurjc.infracture.execution.domain.ExecutionPlan.Container;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Counters;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.MetricSeries;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.RunAs;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.Storage;
 import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,7 +16,8 @@ import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-// Runs a temporary RabbitMQ for the experiment. Its data lives in memory (tmpfs) and goes with the container.
+// Runs a temporary RabbitMQ for the experiment. Broker data survives container restarts in an
+// execution-scoped volume and is deleted on Stop.
 // Memory watermark is pinned explicitly via Erlang args because RabbitMQ 4 rejects the deprecated
 // RABBITMQ_VM_MEMORY_HIGH_WATERMARK variable and container cgroup detection differs across hosts.
 @Component
@@ -54,7 +56,7 @@ class RabbitmqDriver implements ComponentDriver {
         Map<String, String> environment = new LinkedHashMap<>();
         environment.put("RABBITMQ_DEFAULT_USER", USER);
         environment.put("RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS", MEMORY_WATERMARK_ERL_ARGS);
-        return new Service(new Container(image, null, RABBITMQ, List.of("/var/lib/rabbitmq")),
+        return new Service(new Container(image, null, RABBITMQ, List.of(Storage.persistent("/var/lib/rabbitmq"))),
                 environment, Map.of("RABBITMQ_DEFAULT_PASS", component.getKey()),
                 // 5s timeout accommodates Erlang CLI startup under the 0.5 CPU container limit.
                 new CommandProbe(HEALTH_COMMAND, 3, 5, 15, 60));

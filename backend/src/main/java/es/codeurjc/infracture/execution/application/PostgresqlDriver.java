@@ -5,6 +5,7 @@ import es.codeurjc.infracture.execution.domain.ExecutedComponent;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.CommandProbe;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Container;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.RunAs;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.Storage;
 import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -13,7 +14,8 @@ import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-// Runs a temporary PostgreSQL for the experiment. Its data lives in memory and goes with the container
+// Runs a temporary PostgreSQL for the experiment. Database files survive container restarts in an
+// execution-scoped volume and are deleted on Stop; the runtime socket directory stays in memory.
 @Component
 class PostgresqlDriver implements ComponentDriver {
 
@@ -44,7 +46,8 @@ class PostgresqlDriver implements ComponentDriver {
         Map<String, String> environment = new LinkedHashMap<>();
         environment.put("POSTGRES_DB", DATABASE);
         environment.put("POSTGRES_USER", DATABASE);
-        return new Service(new Container(image, null, POSTGRES, List.of("/var/lib/postgresql", "/var/run/postgresql")),
+        return new Service(new Container(image, null, POSTGRES,
+                List.of(Storage.persistent("/var/lib/postgresql"), Storage.ephemeral("/var/run/postgresql"))),
                 environment, Map.of("POSTGRES_PASSWORD", component.getKey()),
                 new CommandProbe(List.of("pg_isready", "-h", "127.0.0.1", "-p", String.valueOf(PORT), "-U", DATABASE,
                         "-d", DATABASE), 2, 2, 15, 60));

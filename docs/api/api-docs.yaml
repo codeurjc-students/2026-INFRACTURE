@@ -6883,7 +6883,7 @@ components:
         storage:
           type: array
           items:
-            type: string
+            $ref: "#/components/schemas/Storage"
     Counters:
       type: object
       properties:
@@ -7227,6 +7227,16 @@ components:
         gid:
           type: integer
           format: int32
+    Storage:
+      type: object
+      properties:
+        path:
+          type: string
+        kind:
+          type: string
+          enum:
+          - EPHEMERAL
+          - PERSISTENT
     Wiring:
       type: object
       properties:

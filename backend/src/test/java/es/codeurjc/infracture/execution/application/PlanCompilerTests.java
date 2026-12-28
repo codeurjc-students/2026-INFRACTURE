@@ -174,7 +174,8 @@ class PlanCompilerTests {
         ExecutionPlan.Node broker = plan.node(BROKER);
         assertThat(broker.container().image()).isEqualTo(RABBITMQ_IMAGE);
         assertThat(broker.container().user()).isEqualTo(new ExecutionPlan.RunAs(100, 101));
-        assertThat(broker.container().storage()).containsExactly("/var/lib/rabbitmq");
+        assertThat(broker.container().storage())
+                .containsExactly(ExecutionPlan.Storage.persistent("/var/lib/rabbitmq"));
         assertThat(broker.wiring().secrets()).containsExactlyEntriesOf(Map.of("RABBITMQ_DEFAULT_PASS", BROKER));
         assertThat(broker.evidence()).isNull();
         assertThat(broker.counters().endpoint())

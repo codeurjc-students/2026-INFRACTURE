@@ -81,7 +81,7 @@ En la misma máquina conviven dos mundos independientes: **la plataforma** (siem
 
 ![Plataforma, proxy de Docker y experimento aislado](images/execution-architecture/02-arquitectura-despliegue-y-proxy.png)
 
-Un matiz importante: **hay dos PostgreSQL distintos**. `platform-postgres` guarda los datos de Infracture en un volumen persistente; en cambio, el PostgreSQL que un usuario coloca en el lienzo es otro contenedor dentro de la red del experimento, con credenciales efímeras y datos en memoria (`tmpfs`, un sistema de ficheros en RAM que desaparece al detener el contenedor).
+Un matiz importante: **hay dos PostgreSQL distintos**. `platform-postgres` guarda los datos de Infracture en un volumen persistente de la plataforma; en cambio, el PostgreSQL que un usuario coloca en el lienzo es otro contenedor dentro de la red del experimento, con credenciales efímeras y un volumen propio etiquetado por ejecución (conserva los datos si el contenedor se reinicia durante el experimento y se elimina siempre al pulsar `Stop`, fallar o reiniciarse el backend, [ADR 0039](adr/0039-volumenes-etiquetados-para-datos-de-componentes.md)).
 
 ### 2.1 Empaquetado y modos de despliegue
 
@@ -321,13 +321,13 @@ Tras insertar la `Execution` en PostgreSQL (para tener ya su `id`), `ExecutionSe
 - **Determinismo y comportamiento *fail-closed* (fallar cerrado antes que arrancar a medias):** las conexiones salientes se agrupan por puerto en un `TreeMap` ordenadas por UUID; si falta soporte de puerto o dirección, el compilador rechaza la compilación en lugar de ignorar la conexión.
 - **Sin valores de contraseña en BD:** `wiring.secrets` solo guarda `{nombreVariable -> UUID del nodo dueño}` (p. ej. `DATABASE_PASSWORD -> <uuid-pg>`).
 
-| `ComponentDriver` | Propiedad de imagen (defecto en código) | Usuario y `tmpfs` extra | Sonda de salud | Evidencia / Contadores |
+| `ComponentDriver` | Propiedad de imagen (defecto en código) | Usuario y almacenamiento (`EPHEMERAL` / `PERSISTENT`) | Sonda de salud | Evidencia / Contadores |
 | --- | --- | --- | --- | --- |
 | `HttpServiceDriver` | `http-service-image` (`infracture/demo-app:0.1.0`) | Imagen / solo `/tmp` | HTTP `:8080/health` (2 s, 15 reintentos, 60 s inicio) | `GET :8080/` · `/metrics` según perfil |
 | `WorkerDriver` | `http-service-image` (`infracture/demo-app:0.1.0`) | Imagen / solo `/tmp` | HTTP `:8080/health` (2 s, 15 reintentos, 60 s inicio) | Sin `GET /` · `/metrics` (tareas + opcional `result`) |
-| `PostgresqlDriver` | `postgresql-image` (`postgres:18.7-alpine@sha256:…`) | `70:70` · `/var/lib/postgresql`, `/var/run/postgresql` | `pg_isready` TCP `:5432` (2 s, 15 reintentos, 60 s) | Ninguno (lo cuenta el cliente) |
-| `RedisDriver` | `redis-image` (`redis:8-alpine@sha256:…`) | `999:1000` · solo `/tmp` | `redis-cli ping` = `PONG` (2 s, 15 reintentos, 60 s) | Ninguno (lo cuenta el cliente) |
-| `RabbitmqDriver` | `rabbitmq-image` (`rabbitmq:4-management-alpine@sha256:…`) | `100:101` · `/var/lib/rabbitmq` | `rabbitmq-diagnostics check_port_connectivity` (3 s, timeout 5 s, 15 reintentos, 60 s) | `:15692/metrics` (4 series) |
+| `PostgresqlDriver` | `postgresql-image` (`postgres:18.7-alpine@sha256:…`) | `70:70` · `/var/lib/postgresql` (`PERSISTENT`), `/var/run/postgresql` (`EPHEMERAL`) | `pg_isready` TCP `:5432` (2 s, 15 reintentos, 60 s) | Ninguno (lo cuenta el cliente) |
+| `RedisDriver` | `redis-image` (`redis:8-alpine@sha256:…`) | `999:1000` · solo `/tmp` (sin volumen; vuelve vacío) | `redis-cli ping` = `PONG` (2 s, 15 reintentos, 60 s) | Ninguno (lo cuenta el cliente) |
+| `RabbitmqDriver` | `rabbitmq-image` (`rabbitmq:4-management-alpine@sha256:…`) | `100:101` · `/var/lib/rabbitmq` (`PERSISTENT`) | `rabbitmq-diagnostics check_port_connectivity` (3 s, timeout 5 s, 15 reintentos, 60 s) | `:15692/metrics` (4 series) |
 | `LoadBalancerDriver` | `load-balancer-image` (`infracture/load-balancer:0.1.0`) | Imagen (`haproxy`) / solo `/tmp` | HTTP `:8404/health` (2 s, 15 reintentos, 30 s) | `GET :8080/` · `:8404/metrics?scope=backend&scope=server` |
 | `Workload` (k6) | `load-generator-image` (`infracture/load-generator:0.1.0`) | Imagen / solo `/tmp` | Perfil Compose `load`; `depends_on` objetivo sano | Línea `INFRACTURE_SUMMARY` en logs |
 
@@ -336,7 +336,7 @@ Tras insertar la `Execution` en PostgreSQL (para tener ya su `id`), `ExecutionSe
 1. **Clave en RAM (`ExecutionCredentials`):** al arrancar Spring se generan 32 bytes aleatorios con `SecureRandom` para **HMAC-SHA256** (un código de autenticación con clave que permite derivar contraseñas distintas y deterministas por ejecución sin guardarlas). Cada nodo dueño de secreto recibe `Base64URL(HMAC_SHA256(clave, project + "/" + ownerUUID))`.
 2. **Inyección en el subproceso:** cada llamada a `docker compose` recibe las variables `INFRACTURE_SECRET_<uuidSinGuiones>` en `ProcessBuilder.environment()`. No se usan `secrets` de Compose porque `docker-proxy` prohíbe `archive`.
 3. **Escape literal de `$` (`ComposeRuntimeEngine.render`):** los secretos se envuelven en el marcador `Secret(owner)` mientras el resto del texto permanece como `String`. La función `literal(obj)` convierte cada `$` de cualquier `String` en `$$` y traduce solo `Secret(owner)` a `${INFRACTURE_SECRET_<uuid>}`. Así un nodo llamado `${POSTGRES_PASSWORD}` recibe ese texto literal y nunca filtra variables del backend.
-4. **Manifiesto JSON por `stdin` y confinamiento ([ADR 0030](adr/0030-contenedores-sin-privilegios.md)):** el mapa se serializa a JSON y se pasa por `stdin` a `docker compose --ansi never -p <proyecto> -f - ...` sin escribir ficheros en disco. Todos los servicios llevan `networks: [exec]`, `read_only: true`, `cap_drop: [ALL]`, `security_opt: [no-new-privileges:true]`, `tmpfs` con `uid/gid/mode=0700`, `depends_on: service_healthy` y límites de CPU, RAM y PIDs.
+4. **Manifiesto JSON por `stdin` y confinamiento ([ADR 0030](adr/0030-contenedores-sin-privilegios.md), [ADR 0039](adr/0039-volumenes-etiquetados-para-datos-de-componentes.md)):** el mapa se serializa a JSON y se pasa por `stdin` a `docker compose --ansi never -p <proyecto> -f - ...` sin escribir ficheros en disco. Todos los servicios llevan `networks: [exec]`, `read_only: true`, `cap_drop: [ALL]`, `security_opt: [no-new-privileges:true]`, `tmpfs` con `uid/gid/mode=0700` para entradas `EPHEMERAL`, volúmenes nombrados etiquetados por el motor (`type: volume`, nunca *bind mounts* del host) para entradas `PERSISTENT`, `depends_on: service_healthy` y límites de CPU, RAM y PIDs.
 
 ### 5.3 Cuotas y límites de recursos medidos
 
@@ -358,6 +358,16 @@ Los límites de `ComponentDriver.limits()` y la cuota ejecutable (`infracture.ex
 | `Workload` (k6) | `0,5` | `256 MiB` | `100` | ≥ 3,8× RAM |
 
 Con `12` componentes como máximo, el techo teórico absoluto con todos pesados + k6 es `4.864 MiB` (~4,75 GiB) y el pico real medido de un escenario completo de seis tipos es `1,66 GiB`. En una ejecución de 30 minutos el volumen queda acotado a `12 × 360 = 4.320` muestras de métricas y, contando los 12 nodos más el generador de carga k6, **`13 × 1.000 = 13.000` líneas de log**.
+
+Con volúmenes etiquetados en disco ([ADR 0039](adr/0039-volumenes-etiquetados-para-datos-de-componentes.md)), las mediciones en la misma máquina confirman que el arranque y el espacio en disco se mantienen dentro de los umbrales aceptados:
+
+| Medición con volúmenes etiquetados | Valor medido | Umbral aceptado |
+| --- | --- | --- |
+| Arranque `up --wait` (PostgreSQL + RabbitMQ) | `6,9 s` (pila de 5 servicios: `12,1 s`) | `≤ 30 s` (`≤ 45 s` pila completa) |
+| Recuperación tras parada abrupta (`SIGKILL` + `start`) | `6,8 s` (clientes reconectan en `< 1 s`) | `≤ 20 s` |
+| Disco PostgreSQL (inicial / 1.000 ítems + `task_results` / 31.000 filas = 50 req/s × 600 s de altas) | `46,6 MiB` / `62,8 MiB` / `66,1 MiB` | `≤ 150 MiB` por volumen |
+| Disco RabbitMQ (inicial + colas duraderas y mensajes persistentes) | `236–328 KiB` (~`0,3 MiB`) | `≤ 50 MiB` por volumen |
+| Volúmenes residuales tras `Stop`, fallo o reinicio del backend | `0` | `0` |
 
 > **Límite conocido de conexiones SQL:** PostgreSQL mantiene su `max_connections` por defecto (`100`). Cada `HTTP_SERVICE` abre hasta `22` conexiones y cada `WORKER` con `result` hasta `concurrency + 1`, por lo que conectar múltiples clientes muy concurrentes a la misma base de datos puede agotar las conexiones.
 

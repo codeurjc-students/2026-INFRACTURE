@@ -8,6 +8,7 @@ import es.codeurjc.infracture.execution.domain.ExecutionPlan.CommandProbe;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Counters;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.MetricSeries;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.RunAs;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.Storage;
 import java.net.URI;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -42,14 +43,14 @@ class RabbitmqDriverTests {
     }
 
     @Test
-    void configuresConfinedTmpfsRabbitmqWithAlpineUserMemoryWatermarkAndDiagnosticsHealthcheck() {
+    void configuresConfinedPersistentRabbitmqWithAlpineUserMemoryWatermarkAndDiagnosticsHealthcheck() {
         ExecutedComponent component = rabbitmqComponent();
         ComponentDriver.Service service = driver.service(component, Map.of());
 
         assertThat(service.container().image()).isEqualTo("rabbitmq:4-management-alpine");
         assertThat(service.container().command()).isNull();
         assertThat(service.container().user()).isEqualTo(new RunAs(100, 101));
-        assertThat(service.container().storage()).containsExactly("/var/lib/rabbitmq");
+        assertThat(service.container().storage()).containsExactly(Storage.persistent("/var/lib/rabbitmq"));
         assertThat(service.environment())
                 .containsExactly(
                         Map.entry("RABBITMQ_DEFAULT_USER", "app"),

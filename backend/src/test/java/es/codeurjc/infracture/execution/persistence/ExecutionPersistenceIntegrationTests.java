@@ -19,6 +19,7 @@ import es.codeurjc.infracture.execution.domain.ExecutionPlan.MetricKind;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.MetricSeries;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Node;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.RunAs;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.Storage;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Wiring;
 import es.codeurjc.infracture.execution.domain.LoadSummary;
 import es.codeurjc.infracture.execution.domain.MetricSample;
@@ -536,7 +537,7 @@ class ExecutionPersistenceIntegrationTests {
                 Map.of("io.infracture.instance", "local"),
                 List.of(new Node(broker, "c-" + broker,
                         new ExecutionPlan.Container("rabbitmq:4-management-alpine", null, new RunAs(100, 101),
-                                List.of("/var/lib/rabbitmq")),
+                                List.of(Storage.persistent("/var/lib/rabbitmq"))),
                         new Wiring(Map.of("RABBITMQ_DEFAULT_USER", "app"), Map.of("RABBITMQ_DEFAULT_PASS", broker),
                                 List.of()),
                         new CommandProbe(List.of("rabbitmq-diagnostics", "-q", "check_port_connectivity"), 3, 5, 15,
@@ -554,6 +555,8 @@ class ExecutionPersistenceIntegrationTests {
 
         Execution reopened = repository.findById(execution.getId()).orElseThrow();
         assertThat(reopened.getConnections()).containsExactly(new Connection(orders, "queue", broker));
+        assertThat(reopened.getPlan().node(broker).container().storage())
+                .containsExactly(Storage.persistent("/var/lib/rabbitmq"));
         assertThat(reopened.getPlan().node(broker).counters()).isEqualTo(brokerCounters);
         assertThat(reopened.getPlan().node(broker).counters().series().get("messages_ready").kind())
                 .isEqualTo(MetricKind.GAUGE);
@@ -638,6 +641,101 @@ class ExecutionPersistenceIntegrationTests {
                 .containsEntry("requests", MetricSeries.counter("infracture_requests_total"))
                 .containsEntry("errors", MetricSeries.counter("infracture_request_errors_total"));
         assertThat(migrated.getPlan().node(redis).counters()).isNull();
+    }
+
+    @Test
+    void persistsTypedStorageAndMigratesLegacyStringStoragePathsToEphemeralWithV40Sql() throws Exception {
+        UUID database = UUID.randomUUID();
+        Execution typed = repository.saveAndFlush(new Execution(cache, CONTRACTS, null));
+        ExecutionPlan typedPlan = new ExecutionPlan("infracture-local-exec-" + typed.getId(),
+                Map.of("io.infracture.instance", "local"),
+                List.of(new Node(database, "c-" + database,
+                        new ExecutionPlan.Container("postgres:18.7-alpine", null, new RunAs(70, 70),
+                                List.of(Storage.persistent("/var/lib/postgresql"),
+                                        Storage.ephemeral("/var/run/postgresql"))),
+                        new Wiring(Map.of("POSTGRES_DB", "app"), Map.of("POSTGRES_PASSWORD", database), List.of()),
+                        new CommandProbe(List.of("pg_isready"), 2, 2, 15, 60), null, null,
+                        new Limits(0.5, 384L << 20, 200))),
+                null);
+        typed.attachPlan(typedPlan);
+        typed.requestStop();
+        typed.beginStopping();
+        typed.release();
+        repository.saveAndFlush(typed);
+
+        Execution legacy = repository.saveAndFlush(new Execution(queue, CONTRACTS, null));
+        legacy.requestStop();
+        legacy.beginStopping();
+        legacy.release();
+        repository.saveAndFlush(legacy);
+
+        String legacyPlan = """
+                {
+                  "project": "infracture-local-exec-%d",
+                  "labels": {"io.infracture.instance": "local"},
+                  "nodes": [
+                    {
+                      "key": "%s",
+                      "host": "c-%s",
+                      "container": {"image": "postgres:18.7-alpine", "command": null, "user": {"uid": 70, "gid": 70},
+                        "storage": ["/var/lib/postgresql", "/var/run/postgresql"]},
+                      "wiring": {"environment": {"POSTGRES_DB": "app"}, "secrets": {}, "dependencies": []},
+                      "health": {"type": "command", "command": ["pg_isready"], "intervalSeconds": 2,
+                        "timeoutSeconds": 2, "retries": 15, "startPeriodSeconds": 60},
+                      "evidence": null,
+                      "counters": null,
+                      "limits": {"cpus": 0.5, "memoryBytes": 402653184, "pids": 200}
+                    },
+                    {
+                      "key": "%s",
+                      "host": "c-%s",
+                      "container": {"image": "redis:8-alpine", "command": null, "user": {"uid": 999, "gid": 1000},
+                        "storage": []},
+                      "wiring": {"environment": {}, "secrets": {}, "dependencies": []},
+                      "health": {"type": "command", "command": ["redis-cli", "ping"], "intervalSeconds": 2,
+                        "timeoutSeconds": 2, "retries": 15, "startPeriodSeconds": 60},
+                      "evidence": null,
+                      "counters": null,
+                      "limits": {"cpus": 0.5, "memoryBytes": 402653184, "pids": 200}
+                    }
+                  ],
+                  "load": null
+                }
+                """.formatted(legacy.getId(), database, database, redis, redis);
+        entityManager.createNativeQuery("UPDATE executions SET plan = CAST(:plan AS JSONB) WHERE id = :id")
+                .setParameter("plan", legacyPlan)
+                .setParameter("id", legacy.getId())
+                .executeUpdate();
+
+        String v40Sql;
+        try (var stream = getClass().getClassLoader()
+                .getResourceAsStream("db/migration/V40__type_execution_plan_storage.sql")) {
+            v40Sql = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        }
+
+        entityManager.flush();
+        Session session = entityManager.unwrap(Session.class);
+        int updated = session.doReturningWork(connection -> {
+            try (var statement = connection.createStatement()) {
+                return statement.executeUpdate(v40Sql);
+            }
+        });
+        int secondRun = session.doReturningWork(connection -> {
+            try (var statement = connection.createStatement()) {
+                return statement.executeUpdate(v40Sql);
+            }
+        });
+        entityManager.clear();
+
+        assertThat(updated).isEqualTo(1);
+        assertThat(secondRun).isZero();
+        Execution reopenedTyped = repository.findById(typed.getId()).orElseThrow();
+        assertThat(reopenedTyped.getPlan().node(database).container().storage())
+                .containsExactly(Storage.persistent("/var/lib/postgresql"), Storage.ephemeral("/var/run/postgresql"));
+        Execution migrated = repository.findById(legacy.getId()).orElseThrow();
+        assertThat(migrated.getPlan().node(database).container().storage())
+                .containsExactly(Storage.ephemeral("/var/lib/postgresql"), Storage.ephemeral("/var/run/postgresql"));
+        assertThat(migrated.getPlan().node(redis).container().storage()).isEmpty();
     }
 
     @Test

@@ -150,8 +150,14 @@
           "gid": 70
         },
         "storage": [
-          "/var/lib/postgresql",
-          "/var/run/postgresql"
+          {
+            "path": "/var/lib/postgresql",
+            "kind": "PERSISTENT"
+          },
+          {
+            "path": "/var/run/postgresql",
+            "kind": "EPHEMERAL"
+          }
         ]
       },
       "wiring": {

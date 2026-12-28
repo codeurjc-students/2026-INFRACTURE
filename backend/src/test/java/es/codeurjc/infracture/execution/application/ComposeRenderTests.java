@@ -53,7 +53,7 @@ class ComposeRenderTests {
     }
 
     @Test
-    void rendersADatabaseThatItsConsumersWaitForWithItsDataInMemory() throws Exception {
+    void rendersADatabaseThatItsConsumersWaitForWithALabelledPersistentVolumeAndEphemeralSocketDir() throws Exception {
         Map<String, Object> file = ComposeRuntimeEngine.render(compiler.compile(databaseExecution(12L)));
 
         JSONAssert.assertEquals(reference("execution/compose-database-crud.json"),
@@ -61,18 +61,42 @@ class ComposeRenderTests {
     }
 
     @Test
-    void givesExperimentsNoPortsVolumesPrivilegesOrSecrets() {
+    @SuppressWarnings("unchecked")
+    void givesExperimentsNoPortsBindMountsPrivilegesOrSecrets() {
         for (ExecutionPlan plan : List.of(compiler.compile(execution(12L, LOAD)),
                 compiler.compile(databaseExecution(12L)),
-                compiler.compile(downstreamExecution(12L)))) {
+                compiler.compile(downstreamExecution(12L)),
+                compiler.compile(cacheAsideExecution(12L)),
+                compiler.compile(queueProducerExecution(12L)))) {
             Map<String, Object> file = ComposeRuntimeEngine.render(plan);
-            @SuppressWarnings("unchecked")
             Map<String, Map<String, Object>> services = (Map<String, Map<String, Object>>) file.get("services");
+            Map<String, Map<String, Object>> declaredVolumes =
+                    (Map<String, Map<String, Object>>) file.getOrDefault("volumes", Map.of());
 
-            assertThat(services).isNotEmpty().allSatisfy((name, service) -> assertThat(service)
-                    .doesNotContainKeys("ports", "volumes", "privileged", "secrets", "command", "network_mode"));
-            assertThat(file).doesNotContainKeys("volumes", "secrets");
+            assertThat(file).doesNotContainKey("secrets");
+            declaredVolumes.forEach((volumeName, definition) -> {
+                assertThat(definition).containsOnlyKeys("labels");
+                Map<String, String> labels = (Map<String, String>) definition.get("labels");
+                assertThat(labels).containsAllEntriesOf(plan.labels())
+                        .containsKey(PlanCompiler.COMPONENT_LABEL);
+            });
+
+            assertThat(services).isNotEmpty().allSatisfy((name, service) -> {
+                assertThat(service).doesNotContainKeys("ports", "privileged", "secrets", "network_mode");
+                if (service.containsKey("volumes")) {
+                    List<Map<String, Object>> mounts = (List<Map<String, Object>>) service.get("volumes");
+                    assertThat(mounts).isNotEmpty().allSatisfy(mount -> {
+                        assertThat(mount).containsOnlyKeys("type", "source", "target")
+                                .containsEntry("type", "volume");
+                        assertThat(declaredVolumes).containsKey((String) mount.get("source"));
+                        assertThat((String) mount.get("target")).startsWith("/");
+                    });
+                }
+            });
         }
+        assertThat(ComposeRuntimeEngine.render(compiler.compile(execution(12L, LOAD)))).doesNotContainKey("volumes");
+        assertThat(ComposeRuntimeEngine.render(compiler.compile(downstreamExecution(12L))))
+                .doesNotContainKey("volumes");
     }
 
     @Test
@@ -133,9 +157,17 @@ class ComposeRenderTests {
         Map<String, Object> file = ComposeRuntimeEngine.render(plan);
         Map<String, Map<String, Object>> services = (Map<String, Map<String, Object>>) file.get("services");
 
-        assertThat(file).doesNotContainKeys("volumes", "secrets");
+        assertThat(file).doesNotContainKey("secrets");
+        Map<String, Map<String, Object>> volumes = (Map<String, Map<String, Object>>) file.get("volumes");
+        String dbVolume = "c-" + DATABASE + "-0";
+        assertThat(volumes).containsOnlyKeys(dbVolume);
+        assertThat(volumes.get(dbVolume)).containsOnlyKeys("labels");
+        assertThat((Map<String, String>) volumes.get(dbVolume).get("labels"))
+                .containsEntry("io.infracture.instance", "local")
+                .containsEntry("io.infracture.execution", "12")
+                .containsEntry("io.infracture.component", DATABASE.toString());
         assertThat(services).allSatisfy((name, service) -> assertThat(service)
-                .doesNotContainKeys("ports", "volumes", "privileged", "secrets", "network_mode"));
+                .doesNotContainKeys("ports", "privileged", "secrets", "network_mode"));
 
         String cacheHost = "c-" + CACHE;
         String dbHost = "c-" + DATABASE;
@@ -143,6 +175,7 @@ class ComposeRenderTests {
         String dbSecret = "${" + ExecutionCredentials.variable(DATABASE) + "}";
 
         Map<String, Object> orders = services.get(plan.nodes().getFirst().host());
+        assertThat(orders).doesNotContainKey("volumes");
         assertThat(orders.get("depends_on")).isEqualTo(Map.of(
                 cacheHost, Map.of("condition", "service_healthy"),
                 dbHost, Map.of("condition", "service_healthy")));
@@ -153,6 +186,7 @@ class ComposeRenderTests {
                 .containsEntry("DATABASE_PASSWORD", dbSecret);
 
         Map<String, Object> redis = services.get(cacheHost);
+        assertThat(redis).doesNotContainKey("volumes");
         assertThat(redis.get("user")).isEqualTo("999:1000");
         assertThat(redis.get("tmpfs")).isEqualTo(List.of("/tmp"));
         assertThat(redis.get("read_only")).isEqualTo(true);
@@ -169,19 +203,29 @@ class ComposeRenderTests {
 
     @Test
     @SuppressWarnings("unchecked")
-    void rendersQueueProducerWaitingForHealthyRabbitmqWithTmpfsWatermarkAndHmacSecret() {
+    void rendersQueueProducerWaitingForHealthyRabbitmqWithLabelledVolumeWatermarkAndHmacSecret() {
         ExecutionPlan plan = compiler.compile(queueProducerExecution(12L));
         Map<String, Object> file = ComposeRuntimeEngine.render(plan);
         Map<String, Map<String, Object>> services = (Map<String, Map<String, Object>>) file.get("services");
 
-        assertThat(file).doesNotContainKeys("volumes", "secrets");
+        assertThat(file).doesNotContainKey("secrets");
         assertThat(services).allSatisfy((name, service) -> assertThat(service)
-                .doesNotContainKeys("ports", "volumes", "privileged", "secrets", "command", "network_mode"));
+                .doesNotContainKeys("ports", "privileged", "secrets", "command", "network_mode"));
 
         String brokerHost = "c-" + BROKER;
+        String brokerVolume = brokerHost + "-0";
         String brokerSecret = "${" + ExecutionCredentials.variable(BROKER) + "}";
 
+        Map<String, Map<String, Object>> volumes = (Map<String, Map<String, Object>>) file.get("volumes");
+        assertThat(volumes).containsOnlyKeys(brokerVolume);
+        assertThat(volumes.get(brokerVolume)).containsOnlyKeys("labels");
+        assertThat((Map<String, String>) volumes.get(brokerVolume).get("labels"))
+                .containsEntry("io.infracture.instance", "local")
+                .containsEntry("io.infracture.execution", "12")
+                .containsEntry("io.infracture.component", BROKER.toString());
+
         Map<String, Object> producer = services.get(plan.nodes().getFirst().host());
+        assertThat(producer).doesNotContainKey("volumes");
         assertThat(producer.get("depends_on")).isEqualTo(Map.of(brokerHost, Map.of("condition", "service_healthy")));
         assertThat((Map<String, Object>) producer.get("environment"))
                 .containsEntry("APP_MODE", "QUEUE_PRODUCER")
@@ -191,7 +235,9 @@ class ComposeRenderTests {
 
         Map<String, Object> broker = services.get(brokerHost);
         assertThat(broker.get("user")).isEqualTo("100:101");
-        assertThat(broker.get("tmpfs")).isEqualTo(List.of("/tmp", "/var/lib/rabbitmq:uid=100,gid=101,mode=0700"));
+        assertThat(broker.get("tmpfs")).isEqualTo(List.of("/tmp"));
+        assertThat(broker.get("volumes")).isEqualTo(List.of(
+                Map.of("type", "volume", "source", brokerVolume, "target", "/var/lib/rabbitmq")));
         assertThat(broker.get("read_only")).isEqualTo(true);
         assertThat(broker.get("cap_drop")).isEqualTo(List.of("ALL"));
         assertThat(broker.get("security_opt")).isEqualTo(List.of("no-new-privileges:true"));
