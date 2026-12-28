@@ -107,6 +107,10 @@ test("admin modifies an account's display name and removes its avatar while ordi
 
       await adminPage.getByLabel("Search accounts").fill(member.username);
       await expect(adminPage).toHaveURL(new RegExp(`q=${member.username}`));
+      // The list is drawn again after the address changes, and a click on the old one is lost.
+      await expect(
+        adminPage.getByRole("article", { name: /^Account / }),
+      ).toHaveCount(1);
       const row = adminPage.getByRole("article", {
         name: `Account ${member.username}`,
       });
@@ -161,6 +165,8 @@ test("admin deactivates and reactivates a published, executing account with revo
   let publicProjectId = 0;
   let privateProjectId = 0;
   let scenarioId = 0;
+  let executionId = 0;
+  let finished = false;
 
   const csrf = async () => {
     await page.request.get("/api/v1/auth/csrf");
@@ -247,6 +253,7 @@ test("admin deactivates and reactivates a published, executing account with revo
       },
     );
     expect(runResp.status()).toBe(202);
+    executionId = ((await runResp.json()) as { id: number }).id;
 
     await page.goto(`/users/${member.username}`);
     await expect(page.getByText(`Public-${suffix}`)).toBeVisible();
@@ -260,7 +267,8 @@ test("admin deactivates and reactivates a published, executing account with revo
   try {
     await test.step("Sole admin cannot be deactivated via UI or direct API", async () => {
       await signIn(adminPage, ADMIN_EMAIL, ADMIN_PASSWORD);
-      await adminPage.goto("/admin/accounts");
+      // Searched, because the first page may not reach it once other tests have added accounts.
+      await adminPage.goto("/admin/accounts?q=infracture_admin");
       await expect(
         adminPage.getByRole("heading", { name: "Account administration" }),
       ).toBeVisible();
@@ -312,10 +320,25 @@ test("admin deactivates and reactivates a published, executing account with revo
     await test.step("Admin deactivates ordinary user; the active execution stops and sessions, login and public pages are invalidated", async () => {
       await adminPage.getByLabel("Search accounts").fill(member.username);
       await expect(adminPage).toHaveURL(new RegExp(`q=${member.username}`));
+      // The list is drawn again after the address changes, and a click on the old one is lost.
+      await expect(
+        adminPage.getByRole("article", { name: /^Account / }),
+      ).toHaveCount(1);
       const row = adminPage.getByRole("article", {
         name: `Account ${member.username}`,
       });
       await expect(row).toBeVisible();
+
+      // The row asks for the account until the cleanup ends. The answer waits here, so the progress and the
+      // message that follows it, both short, are seen on any machine.
+      let showCleanup = () => {};
+      const progressSeen = new Promise<void>((resolve) => {
+        showCleanup = resolve;
+      });
+      await adminPage.route("**/api/v1/admin/users/*", async (route) => {
+        if (route.request().method() === "GET") await progressSeen;
+        await route.continue();
+      });
 
       await row
         .getByRole("button", { name: `Deactivate ${member.username}` })
@@ -331,9 +354,11 @@ test("admin deactivates and reactivates a published, executing account with revo
         body: await adminPage.screenshot({ fullPage: true }),
         contentType: "image/png",
       });
-      await expect(
+      const cleaned = expect(
         row.getByText("Active execution stopped and cleaned up."),
-      ).toBeVisible({ timeout: 30_000 });
+      ).toBeVisible({ timeout: 20_000 });
+      showCleanup();
+      await cleaned;
       await expect(row.getByText(/Cleanup is still in progress/)).toHaveCount(0);
 
       expect((await page.request.get("/api/v1/users/me")).status()).toBe(401);
@@ -406,7 +431,15 @@ test("admin deactivates and reactivates a published, executing account with revo
       );
       expect(withdrawn.status()).toBe(200);
     });
+    finished = true;
   } finally {
+    // Only one experiment runs at a time: one left by a failure would also fail the retry and other tests.
+    if (!finished) {
+      await page.request.post(
+        `/api/v1/projects/${privateProjectId}/scenarios/${scenarioId}/executions/${executionId}/stop`,
+        { headers: { "X-XSRF-TOKEN": await csrf() } },
+      );
+    }
     await adminContext.close();
   }
 });

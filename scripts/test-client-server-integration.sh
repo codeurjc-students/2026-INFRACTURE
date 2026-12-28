@@ -134,6 +134,12 @@ run_client() {
   )
 }
 
+if [[ "${1:-}" == "--serve" ]]; then
+  log "Building the application that the backend serves"
+  (cd "${FRONTEND_DIRECTORY}" && npm run build >/dev/null)
+  export INFRACTURE_STATIC_DIR="${FRONTEND_DIRECTORY}/build/client"
+fi
+
 start_backend off
 
 if [[ "${1:-}" == "--serve" ]]; then

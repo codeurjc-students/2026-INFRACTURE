@@ -389,10 +389,21 @@ async function savedStatelessScenario(page: Page, user: string) {
 test("stops an experiment that is still starting and leaves nothing behind", async ({
   page,
 }, testInfo) => {
-  await savedStatelessScenario(page, "starter");
+  const scenario = await savedStatelessScenario(page, "starter");
 
   await run(page);
-  await expect(status(page)).toHaveText("Starting", { timeout: 30_000 });
+  // Asked to the server: a quick start can be over before the page shows it.
+  await expect
+    .poll(
+      async () =>
+        (
+          await (
+            await page.request.get(`${scenario}/executions/current`)
+          ).json()
+        ).phase,
+      { timeout: 30_000, intervals: [100] },
+    )
+    .toBe("STARTING");
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(page.getByRole("button", { name: "Stopping…" })).toBeVisible();
   await page.screenshot({
@@ -754,8 +765,7 @@ test("admin deletes a published, running account through a failed cleanup and a 
       const row = adminPage.getByRole("article", {
         name: `Account ${victimUsername}`,
       });
-      // The first visit to this page compiles it, slowly while an experiment runs.
-      await expect(row).toBeVisible({ timeout: 30_000 });
+      await expect(row).toBeVisible();
       await row
         .getByRole("button", { name: `Delete ${victimUsername}` })
         .click();
