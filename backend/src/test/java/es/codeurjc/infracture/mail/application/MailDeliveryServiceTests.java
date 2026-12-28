@@ -33,6 +33,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -67,6 +68,8 @@ class MailDeliveryServiceTests {
     void attachLogAppender() {
         deliveryLogger = (Logger) LoggerFactory.getLogger(MailDeliveryService.class);
         logAppender = new ListAppender<>();
+        // The mail thread can write while the test reads.
+        logAppender.list = new CopyOnWriteArrayList<>();
         logAppender.start();
         deliveryLogger.addAppender(logAppender);
     }

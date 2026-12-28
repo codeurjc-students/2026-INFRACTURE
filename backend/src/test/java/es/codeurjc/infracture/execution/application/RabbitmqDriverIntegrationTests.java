@@ -1,6 +1,7 @@
 package es.codeurjc.infracture.execution.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
@@ -24,6 +25,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import org.awaitility.core.ConditionFactory;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
@@ -64,12 +66,10 @@ class RabbitmqDriverIntegrationTests {
             assertThat(channel.waitForConfirms(5_000L)).isTrue();
         }
 
-        // Wait past RabbitMQ's 5 s coarse stats flush interval after producer disconnect.
-        Thread.sleep(6_000L);
-        Map<String, Double> after = scrape(plan, brokerKey);
-        assertThat(after.getOrDefault("messages_published", 0.0))
+        afterStatsFlush().untilAsserted(() -> assertThat(
+                scrape(plan, brokerKey).getOrDefault("messages_published", 0.0))
                 .as("messages_published must persist after producer disconnects")
-                .isGreaterThanOrEqualTo(before + messageCount);
+                .isGreaterThanOrEqualTo(before + messageCount));
     }
 
     @Test
@@ -102,12 +102,17 @@ class RabbitmqDriverIntegrationTests {
             assertThat(consumed.await(10, TimeUnit.SECONDS)).isTrue();
         }
 
-        // Wait past RabbitMQ's 5 s stats flush interval after consumer disconnect.
-        Thread.sleep(6_000L);
-        Map<String, Double> after = scrape(plan, brokerKey);
-        assertThat(after.getOrDefault("messages_delivered", 0.0))
+        afterStatsFlush().untilAsserted(() -> assertThat(
+                scrape(plan, brokerKey).getOrDefault("messages_delivered", 0.0))
                 .as("messages_delivered must count manual-ACK deliveries and persist after disconnect")
-                .isGreaterThanOrEqualTo(before + messageCount);
+                .isGreaterThanOrEqualTo(before + messageCount));
+    }
+
+    // RabbitMQ flushes its coarse statistics every 5 s. The first reading comes after one flush, so the counter
+    // really outlived the connection, and a busy machine gets more of them.
+    private static ConditionFactory afterStatsFlush() {
+        return await().pollDelay(Duration.ofSeconds(6)).pollInterval(Duration.ofSeconds(1))
+                .atMost(Duration.ofSeconds(30));
     }
 
     private static ConnectionFactory connectionFactory() {
