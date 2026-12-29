@@ -1,0 +1,230 @@
+.clone-modal {
+  max-inline-size: 620px;
+  padding: 0;
+  overflow: hidden;
+}
+
+.clone-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 22px 14px;
+}
+
+.clone-modal-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 248px;
+  gap: 20px;
+  padding-inline: 22px;
+}
+
+.clone-modal-form {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  min-inline-size: 0;
+}
+
+.clone-dest-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  block-size: 232px;
+  margin-block-start: 6px;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--ground);
+}
+
+.clone-dest-scroll {
+  flex: 1;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--connection) transparent;
+}
+
+.clone-dest-row {
+  position: relative;
+  border-radius: 6px;
+  color: var(--ink-muted);
+  transition: background-color 140ms, color 140ms;
+}
+
+.clone-dest-row[data-selected="true"] {
+  background: var(--surface-selected);
+  color: var(--ink);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .clone-dest-row:not([data-selected="true"]):hover {
+    color: var(--ink);
+  }
+}
+
+.clone-dest-row > input[type="radio"] {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  appearance: none;
+  border-radius: inherit;
+  cursor: pointer;
+}
+
+.clone-dest-row > input[type="radio"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.clone-dest-line {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  block-size: 34px;
+  padding-inline: 9px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.clone-dest-new {
+  display: grid;
+  gap: 6px;
+  padding: 8px 9px;
+}
+
+.clone-dest-bare {
+  position: relative;
+  z-index: 1;
+  inline-size: 100%;
+  block-size: 28px;
+  padding: 0;
+  border: 0;
+  border-block-end: 1px solid color-mix(in oklch, var(--ink) 28%, transparent);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 560;
+  outline: 0;
+}
+
+.clone-dest-bare:focus-visible {
+  border-color: var(--ink);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+.clone-dest-bare[aria-invalid="true"] {
+  border-color: var(--destructive);
+}
+
+.clone-plot {
+  display: grid;
+  align-content: center;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 8px;
+  background: var(--ground);
+}
+
+.clone-city {
+  position: relative;
+  inline-size: 100%;
+  margin: auto;
+}
+
+.clone-city-flag {
+  position: absolute;
+  inset-block-start: 0;
+  max-inline-size: 100%;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--ground);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clone-plot figcaption {
+  display: grid;
+  gap: 2px;
+  min-block-size: 38px;
+  text-align: center;
+  justify-items: center;
+}
+
+.clone-modal-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 16px 22px 20px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .clone-copy-building {
+    animation: clone-building-drop 300ms cubic-bezier(0.23, 1, 0.32, 1) 40ms backwards;
+  }
+
+  .clone-city-pole,
+  .clone-city-flag {
+    animation: clone-flag-appear 160ms ease-out 180ms backwards;
+  }
+}
+
+@keyframes clone-building-drop {
+  from {
+    transform: translateY(-42px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes clone-flag-appear {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 600px) {
+  .clone-modal-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    padding-inline: 16px;
+  }
+
+  .clone-plot {
+    order: -1;
+    padding: 10px 12px;
+  }
+
+  .clone-city {
+    inline-size: 164px;
+  }
+
+  .clone-dest-list {
+    block-size: 196px;
+  }
+
+  .clone-modal-head {
+    padding: 16px 16px 12px;
+  }
+
+  .clone-modal-foot {
+    padding: 14px 16px 18px;
+  }
+}

@@ -467,4 +467,35 @@ describe("public scenario route", () => {
     await waitFor(() => expect(apiNode).toHaveFocus());
     expect(detailsButton).not.toHaveFocus();
   });
+
+  it("links visitors to sign in returning to the scenario and disables Clone when a component template is disabled", async () => {
+    vi.mocked(getPublicProject).mockResolvedValue(publicProject);
+    vi.mocked(getPublicScenario).mockResolvedValue(publicScenario);
+    vi.mocked(getPublicGraph).mockResolvedValue(populatedGraph);
+    vi.mocked(getComponentTemplates).mockResolvedValue(templatePage());
+    vi.mocked(getComponentContracts).mockResolvedValue(componentContracts);
+
+    renderPublicScenario();
+
+    const visitorClone = await screen.findByRole("link", {
+      name: "Sign in to clone Cold cache",
+    });
+    expect(visitorClone).toHaveAttribute(
+      "href",
+      "/login?redirectTo=%2Fdiscover%2F7%2Fscenarios%2F11",
+    );
+
+    // When Redis is missing from the enabled catalogue, Clone is disabled directly with its reason.
+    vi.mocked(getComponentTemplates).mockResolvedValue({
+      content: [httpService, postgresql],
+      page: { size: 100, totalElements: 2, totalPages: 1, number: 0 },
+    });
+    renderPublicScenario();
+
+    const disabledClone = await screen.findByRole("button", {
+      name: "Clone Cold cache unavailable",
+    });
+    expect(disabledClone).toHaveAttribute("aria-disabled", "true");
+    expect(disabledClone).toHaveAccessibleDescription("Disabled: Redis");
+  });
 });

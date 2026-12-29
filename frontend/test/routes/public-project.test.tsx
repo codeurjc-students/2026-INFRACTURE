@@ -137,14 +137,17 @@ describe("public project route", () => {
       screen.getByRole("link", { name: "Alice (@alice)" }),
     ).toHaveAttribute("href", "/users/alice");
     expect(screen.getByText("Published 21 Oct 2026")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Warm cache/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Warm cache" })).toHaveAttribute(
       "href",
       "/discover/7/scenarios/11",
     );
-    expect(screen.getByRole("link", { name: /Cold cache/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Cold cache" })).toHaveAttribute(
       "href",
       "/discover/7/scenarios/10",
     );
+    expect(
+      screen.getByRole("link", { name: "Sign in to clone Warm cache" }),
+    ).toHaveAttribute("href", "/login?redirectTo=%2Fdiscover%2F7");
     expect(
       screen.queryByRole("button", { name: "Edit details" }),
     ).not.toBeInTheDocument();

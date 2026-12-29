@@ -21,7 +21,10 @@ import {
 } from "~/features/component-catalogue/api/component-template-service";
 import { getWorkloadProfiles } from "~/features/component-catalogue/api/workload-profile-service";
 
-import { getProject } from "~/features/projects/api/project-service";
+import {
+  getAllProjects,
+  getProject,
+} from "~/features/projects/api/project-service";
 import {
   getAllScenarios,
   getScenario,
@@ -2190,5 +2193,77 @@ describe("running the scenario", () => {
       ).not.toBeInTheDocument(),
     );
     await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
+
+  it("tracks the last saved graph for Duplicate disabled-template checks and shows the unsaved revision cue", async () => {
+    const disabledRedisKey = "33333333-3333-4333-8333-333333333333";
+    vi.mocked(getAllProjects).mockResolvedValue([project]);
+    vi.mocked(getAllScenarios).mockResolvedValue([scenario]);
+    vi.mocked(getComponentTemplates).mockResolvedValue({
+      content: [httpService],
+      page: { size: 100, totalElements: 1, totalPages: 1, number: 0 },
+    });
+    vi.mocked(getGraph).mockResolvedValue({
+      revision: 2,
+      components: [
+        {
+          key: disabledRedisKey,
+          templateKey: "redis",
+          type: "REDIS",
+          name: "old-cache",
+          position: { x: 100, y: 100 },
+          profile: "DEFAULT",
+          parameters: {},
+        },
+      ],
+      connections: [],
+      workload: null,
+      issues: [],
+    });
+    vi.mocked(saveGraph).mockResolvedValue({
+      revision: 3,
+      components: [],
+      connections: [],
+      workload: null,
+      issues: [],
+    });
+
+    renderScenario();
+
+    // Initially the saved graph uses disabled Redis, so Duplicate is unavailable.
+    const initiallyDisabled = await screen.findByRole("button", {
+      name: "Duplicate Cold cache unavailable",
+    });
+    expect(initiallyDisabled).toHaveAttribute("aria-disabled", "true");
+    expect(initiallyDisabled).toHaveAccessibleDescription("Disabled: Redis");
+
+    // Removing Redis locally keeps Duplicate disabled until saved because Duplicate copies the saved revision.
+    const redisNode = document.querySelector<HTMLElement>(
+      `.react-flow__node[data-id="${disabledRedisKey}"]`,
+    )!;
+    fireEvent.click(redisNode);
+    const nodeInspector = screen.getByRole("complementary", {
+      name: "Inspector",
+    });
+    fireEvent.click(
+      within(nodeInspector).getByRole("button", { name: "Delete component" }),
+    );
+    expect(
+      screen.getByRole("button", { name: "Duplicate Cold cache unavailable" }),
+    ).toHaveAttribute("aria-disabled", "true");
+
+    // After saving the removal, savedGraph updates and Duplicate unlocks immediately without reload.
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const unlockedDuplicate = await screen.findByRole("button", {
+      name: "Duplicate Cold cache",
+    });
+    expect(unlockedDuplicate).not.toHaveAttribute("aria-disabled", "true");
+
+    // Adding an unsaved local node shows the "Saved revision only" cue when opening Duplicate.
+    fireEvent.click(screen.getByRole("button", { name: "Add HTTP Service" }));
+    fireEvent.click(unlockedDuplicate);
+    expect(
+      await screen.findByText("Saved revision only"),
+    ).toBeInTheDocument();
   });
 });

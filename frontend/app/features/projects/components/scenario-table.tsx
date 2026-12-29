@@ -1,4 +1,5 @@
 import { Link } from "react-router";
+import type { ComponentTemplateDTO } from "~/features/component-catalogue/model/ComponentTemplateDTO";
 import { runPath } from "~/features/execution-history/components/run-list";
 import type { ProjectDTO } from "../model/ProjectDTO";
 import type { ScenarioDetail } from "../project-overview";
@@ -18,9 +19,11 @@ const COLUMNS = "lg:grid-cols-[13rem_minmax(0,5fr)_minmax(0,4fr)_11rem_2rem]";
 export default function ScenarioTable({
   project,
   scenarios,
+  templates = null,
 }: {
   project: ProjectDTO;
   scenarios: ScenarioDetail[];
+  templates?: ComponentTemplateDTO[] | null;
 }) {
   return (
     <ScenarioTableFrame
@@ -53,6 +56,8 @@ export default function ScenarioTable({
           <ScenarioMenu
             project={project}
             scenario={detail.scenario}
+            graph={detail.graph}
+            templates={templates}
             className="relative col-start-3 row-start-1 justify-self-end lg:col-start-5"
           />
         </ScenarioRow>

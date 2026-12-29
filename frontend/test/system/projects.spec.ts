@@ -872,7 +872,7 @@ test("visitor explores complete public scenario graphs read-only without a sessi
 
     const scenarioLinks = visitor
       .getByRole("region", { name: "Scenarios" })
-      .getByRole("list")
+      .getByRole("heading", { level: 3 })
       .getByRole("link");
     await expect(scenarioLinks).toHaveCount(2);
 

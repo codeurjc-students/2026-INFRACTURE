@@ -1,4 +1,5 @@
 import type { Route } from "./+types/public-scenario";
+import { useRouteLoaderData } from "react-router";
 import RouteErrorPage from "~/features/error-page/route-error-page";
 import {
   getComponentContracts,
@@ -6,9 +7,12 @@ import {
 } from "~/features/component-catalogue/api/component-template-service";
 import { getPublicProject } from "~/features/projects/api/project-service";
 import { getPublicScenario } from "~/features/projects/api/scenario-service";
+import { disabledTemplateNames } from "~/features/projects/clone-scenario";
+import CloneScenarioTrigger from "~/features/projects/components/clone-scenario-trigger";
 import { loadOrNotFound } from "~/features/projects/components/details-page";
 import { getPublicGraph } from "~/features/scenario-canvas/api/graph-service";
 import PublicScenarioViewer from "~/features/scenario-canvas/components/public-scenario-viewer";
+import type { clientLoader as publicLayoutLoader } from "./public-layout";
 
 export function meta({ loaderData }: Route.MetaArgs) {
   return [
@@ -56,6 +60,10 @@ export default function PublicScenarioRoute({
   loaderData,
 }: Pick<Route.ComponentProps, "loaderData">) {
   const { project, scenario, graph, templates, contracts } = loaderData;
+  const layoutData = useRouteLoaderData<typeof publicLayoutLoader>(
+    "routes/public-layout",
+  );
+  const signedIn = layoutData?.user != null;
 
   return (
     <PublicScenarioViewer
@@ -65,6 +73,17 @@ export default function PublicScenarioRoute({
       graph={graph}
       templates={templates}
       contracts={contracts}
+      headerAction={
+        <CloneScenarioTrigger
+          mode="clone"
+          sourceProject={project}
+          sourceScenario={scenario}
+          sourceComponentCount={graph.components.length}
+          disabledTemplates={disabledTemplateNames(graph, templates)}
+          signedIn={signedIn}
+          returnTo={`/discover/${project.id}/scenarios/${scenario.id}`}
+        />
+      }
     />
   );
 }

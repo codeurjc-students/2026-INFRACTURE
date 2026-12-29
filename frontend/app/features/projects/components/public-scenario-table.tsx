@@ -1,12 +1,17 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
+import type { ComponentTemplateDTO } from "~/features/component-catalogue/model/ComponentTemplateDTO";
 import { formatComponentType } from "~/features/scenario-canvas/components/component-icon";
 import type { PublicScenarioGraphDTO } from "~/features/scenario-canvas/model/PublicScenarioGraphDTO";
+import { disabledTemplateNames } from "../clone-scenario";
+import type { ProjectDTO } from "../model/ProjectDTO";
 import type { PublicScenarioDetail } from "../project-overview";
 import ArchitectureSketch, { LoadMeter } from "./architecture-sketch";
+import CloneScenarioTrigger from "./clone-scenario-trigger";
 import EmptyCanvas from "./empty-canvas";
 
-const PUBLIC_COLUMNS = "lg:grid-cols-[13rem_minmax(0,5fr)_minmax(0,4fr)]";
+const PUBLIC_COLUMNS =
+  "lg:grid-cols-[13rem_minmax(0,5fr)_minmax(0,4fr)_5.5rem]";
 
 // The components of a design, such as "2 × HTTP Service, Redis".
 function composition({ components }: PublicScenarioGraphDTO) {
@@ -23,13 +28,19 @@ function composition({ components }: PublicScenarioGraphDTO) {
     .join(", ");
 }
 
-// What anyone sees of a published project: no runs and nothing to change.
+// What anyone sees of a published project: no runs and nothing to change, plus quick cloning per scenario.
 export function PublicScenarioTable({
-  projectId,
+  project,
   scenarios,
+  templates = null,
+  signedIn = false,
 }: {
-  projectId: number;
+  project: Pick<ProjectDTO, "id" | "name"> & {
+    visibility?: ProjectDTO["visibility"];
+  };
   scenarios: PublicScenarioDetail[];
+  templates?: ComponentTemplateDTO[] | null;
+  signedIn?: boolean;
 }) {
   return (
     <ScenarioTableFrame scenarios={scenarios} columns={PUBLIC_COLUMNS}>
@@ -37,9 +48,21 @@ export function PublicScenarioTable({
         <ScenarioRow
           key={detail.scenario.id}
           detail={detail}
-          to={`/discover/${projectId}/scenarios/${detail.scenario.id}`}
+          to={`/discover/${project.id}/scenarios/${detail.scenario.id}`}
           columns={PUBLIC_COLUMNS}
-        />
+        >
+          <CloneScenarioTrigger
+            mode="clone"
+            sourceProject={project}
+            sourceScenario={detail.scenario}
+            sourceComponentCount={detail.graph?.components.length ?? 0}
+            disabledTemplates={disabledTemplateNames(detail.graph, templates)}
+            signedIn={signedIn}
+            returnTo={`/discover/${project.id}`}
+            compact
+            className="relative z-10 col-start-3 row-start-1 justify-self-end lg:col-start-4"
+          />
+        </ScenarioRow>
       ))}
     </ScenarioTableFrame>
   );

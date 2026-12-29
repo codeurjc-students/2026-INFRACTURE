@@ -194,7 +194,7 @@ describe("admin scenario viewer route", () => {
       screen.getByText(/Administrative view is read-only/i),
     ).toBeInTheDocument();
 
-    // No Save, Run, Stop or History controls exist.
+    // No Save, Run, Stop, Clone or History controls exist.
     expect(
       screen.queryByRole("button", { name: /save/i }),
     ).not.toBeInTheDocument();
@@ -203,6 +203,12 @@ describe("admin scenario viewer route", () => {
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /stop/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /clone/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /clone/i }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: /history/i }),
