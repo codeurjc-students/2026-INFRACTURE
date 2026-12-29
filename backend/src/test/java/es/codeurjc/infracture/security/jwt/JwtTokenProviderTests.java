@@ -8,10 +8,14 @@ import es.codeurjc.infracture.identity.domain.UserRole;
 import es.codeurjc.infracture.security.AuthenticatedUser;
 import es.codeurjc.infracture.security.MutableClock;
 import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.security.SignatureException;
 import jakarta.servlet.http.Cookie;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockHttpServletRequest;
 
@@ -72,5 +76,29 @@ class JwtTokenProviderTests {
         assertThatThrownBy(() -> provider.validateToken(withHeader))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageNotContaining(token);
+    }
+
+    @Test
+    void reusesTheSigningKeyAcrossRestartsAndInvalidatesTokensWhenReplaced(@TempDir Path tempDir) throws Exception {
+        Path keyFile = tempDir.resolve("jwt-signing.key");
+        JwtTokenProvider beforeRestart = new JwtTokenProvider(clock, keyFile.toString());
+        String accessToken = beforeRestart.generateAccessToken(user);
+        String refreshToken = beforeRestart.generateRefreshToken(user);
+
+        JwtTokenProvider afterRestart = new JwtTokenProvider(clock, keyFile.toString());
+        assertThat(afterRestart.validateToken(accessToken).getSubject()).isEqualTo("7");
+        assertThat(afterRestart.validateToken(refreshToken).getSubject()).isEqualTo("7");
+
+        Files.delete(keyFile);
+        JwtTokenProvider afterReplacement = new JwtTokenProvider(clock, keyFile.toString());
+        assertThatThrownBy(() -> afterReplacement.validateToken(accessToken)).isInstanceOf(SignatureException.class);
+        assertThatThrownBy(() -> afterReplacement.validateToken(refreshToken)).isInstanceOf(SignatureException.class);
+    }
+
+    @Test
+    void rejectsABlankSigningKeyPath() {
+        assertThatThrownBy(() -> new JwtTokenProvider(clock, "   "))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("infracture.security.jwt.signing-key-path");
     }
 }

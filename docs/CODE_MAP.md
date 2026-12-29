@@ -95,7 +95,8 @@ Rutas relativas a `backend/src/main/java/es/codeurjc/infracture/`. Los `*DTO` so
 | `EncoderConfig` | El cifrado de contraseñas con Argon2. | `UserService`, autenticación. |
 | `RepositoryUserDetailsService` | Carga el usuario por correo en el login y por id y versión desde un token. | Autenticación. |
 | `AuthenticatedUser` | La cuenta autenticada: id, versión de token y correo actual. | Filtro JWT, controladores. |
-| `JwtTokenProvider` | Crea, firma, lee y valida los tokens de acceso y renovación. | `UserLoginService`, `JwtRequestFilter`. |
+| `JwtSigningKeyLoader` | Crea una sola vez (permisos `0600`) o carga y valida la clave HS256 persistida en disco; detiene el arranque si está dañada o ilegible. | `JwtTokenProvider`. |
+| `JwtTokenProvider` | Crea, firma, lee y valida los tokens de acceso y renovación con la clave cargada por `JwtSigningKeyLoader`. | `UserLoginService`, `JwtRequestFilter`. |
 | `JwtRequestFilter` | Autentica cada petición a rutas reservadas de backend con el token de la cookie; ignora rutas SPA y deja propagar fallos ajenos a autenticación para responder 500 en lugar de 401. | `SecurityConfig`. |
 | `UserLoginService` | Inicia sesión, renueva y cierra, escribiendo o borrando las cookies `HttpOnly` (con `Secure` en HTTPS mediante `infracture.security.secure-cookies`). | `AuthController`. |
 | `UnauthorizedHandlerJwt` | Responde 401 cuando falta una sesión válida. | `SecurityConfig`. |

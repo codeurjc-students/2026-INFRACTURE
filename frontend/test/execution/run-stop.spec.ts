@@ -12,7 +12,6 @@ import {
   loadContainers,
   measure,
   openPiece,
-  PASSWORD,
   platformSql,
   post,
   register,
@@ -776,14 +775,8 @@ test("deletes a running scenario and its project through a failed cleanup and a 
           { timeout: 180_000, intervals: [2_000] },
         )
         .toBe(200);
-      await page.goto("/login");
-      await page
-        .getByLabel("Email", { exact: true })
-        .fill(`remover.${suffix}@example.test`);
-      await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
-      await page.getByRole("button", { name: "Sign in" }).click();
-      await expect(page).toHaveURL("/");
       await page.goto("/projects");
+      await expect(page).toHaveURL("/projects");
       await expect(page.getByText("Deleting Recovery lab…")).toBeVisible();
     });
 
@@ -926,14 +919,8 @@ test("admin deletes a published, running account through a failed cleanup and a 
           { timeout: 180_000, intervals: [2_000] },
         )
         .toBe(200);
-      await adminPage.goto("/login");
-      await adminPage.getByLabel("Email", { exact: true }).fill(adminEmail);
-      await adminPage
-        .getByLabel("Password", { exact: true })
-        .fill(adminPassword);
-      await adminPage.getByRole("button", { name: "Sign in" }).click();
-      await expect(adminPage).toHaveURL("/");
       await adminPage.goto(`/admin/accounts?q=${victimUsername}`);
+      await expect(adminPage).toHaveURL(`/admin/accounts?q=${victimUsername}`);
       await expect(
         adminPage.getByText(new RegExp(`@${victimUsername}`)),
       ).toBeVisible();
@@ -952,14 +939,8 @@ test("admin deletes a published, running account through a failed cleanup and a 
         ),
       ).toBe("0");
 
-      await keeperPage.goto("/login");
-      await keeperPage
-        .getByLabel("Email", { exact: true })
-        .fill(`acct_keeper.${suffix}@example.test`);
-      await keeperPage.getByLabel("Password", { exact: true }).fill(PASSWORD);
-      await keeperPage.getByRole("button", { name: "Sign in" }).click();
-      await expect(keeperPage).toHaveURL("/");
       await keeperPage.goto("/projects");
+      await expect(keeperPage).toHaveURL("/projects");
       await expect(keeperPage.getByText("Keeper lab")).toBeVisible();
       expect(platformSql("SELECT count(*) FROM component_template")).toBe("6");
     });
@@ -1051,7 +1032,7 @@ test("ends the experiment at its time limit with the tab closed and shows why on
 });
 
 // The backend container is killed mid-run and started again, the way a crash and a restart look.
-// Its JWT key is new after the restart, so the owner signs in again.
+// Its JWT signing key is persisted across restarts, so the owner continues without signing in again.
 test("interrupts the experiment after a backend restart, removes only its containers and unlocks Run", async ({
   page,
 }, testInfo) => {
@@ -1107,15 +1088,9 @@ test("interrupts the experiment after a backend restart, removes only its contai
         .toBe(200);
     });
 
-    await test.step("Sign in again: Run is back and the run says the restart interrupted it", async () => {
-      await page.goto("/login");
-      await page
-        .getByLabel("Email", { exact: true })
-        .fill(`restarter.${suffix}@example.test`);
-      await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
-      await page.getByRole("button", { name: "Sign in" }).click();
-      await expect(page).toHaveURL("/");
+    await test.step("Continue without signing in: Run is back and the run says the restart interrupted it", async () => {
       await page.goto(canvas);
+      await expect(page).toHaveURL(canvas);
       await expect(
         page.getByRole("button", { name: "Run", exact: true }),
       ).toBeEnabled({

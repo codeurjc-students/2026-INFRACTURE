@@ -200,11 +200,16 @@ Si prefieres evitar el aviso del navegador con un certificado local de confianza
 
 ## Persistencia y parada
 
-Los datos de la plataforma viven en tres volúmenes nombrados (`infracture-postgres-data`, `infracture-storage-data` e `infracture-tls-data`), completamente separados de los contenedores y redes temporales de cada experimento.
+Los datos de la plataforma viven en cuatro volúmenes nombrados (`infracture-postgres-data`, `infracture-storage-data`, `infracture-tls-data` e `infracture-security-data`), completamente separados de los contenedores y redes temporales de cada experimento. La clave de firma de sesiones se crea automáticamente en `infracture-security-data` con permisos exclusivos de la aplicación, de modo que reiniciar o actualizar el servidor no cierra las sesiones abiertas.
 
 - **Parar conservando todos los datos:**
   ```bash
   docker compose -p infracture -f oci://docker.io/pruizz/infracture-compose:latest down
+  ```
+- **Cerrar todas las sesiones abiertas o recuperar una clave dañada:** borra `jwt-signing.key` montando el volumen en un contenedor temporal y reinicia `infracture` (el servidor generará una nueva clave con permisos `0600`; hazlo también si restauras una copia antigua de la base de datos y sustituye el prefijo `infracture_` por tu nombre de proyecto `-p`):
+  ```bash
+  docker run --rm -v infracture_infracture-security-data:/security alpine rm /security/jwt-signing.key
+  docker compose -p infracture -f oci://docker.io/pruizz/infracture-compose:latest restart infracture
   ```
 - **Borrar todos los datos locales para empezar desde cero (acción destructiva):** añade `-v` al comando `down`.
 - **Ejecutar dos instalaciones en paralelo:** usa otro `-p` y sobrescribe en su `.env` `INFRACTURE_HTTPS_PORT`, `INFRACTURE_MAIL_UI_PORT`, `INFRACTURE_BACKEND_CONTAINER` e `INFRACTURE_INSTANCE_ID`.

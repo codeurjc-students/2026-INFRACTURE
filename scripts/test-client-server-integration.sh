@@ -15,6 +15,8 @@ BACKEND_URL="http://127.0.0.1:8081"
 MAILPIT_URL="http://127.0.0.1:18025"
 TEMPORARY_DIRECTORY="$(mktemp -d)"
 BACKEND_LOG="${TEMPORARY_DIRECTORY}/backend.log"
+JWT_SIGNING_KEY_FILE="${TEMPORARY_DIRECTORY}/jwt-signing.key"
+RESTART_COOKIES_FILE="${TEMPORARY_DIRECTORY}/restart-session.json"
 BACKEND_PID=""
 EXAMPLES_PASSWORD="A disposable example password 2026!"
 
@@ -44,7 +46,7 @@ cleanup() {
     wait "${BACKEND_PID}" >/dev/null 2>&1
   fi
 
-  rm -f "${BACKEND_LOG}"
+  rm -f "${BACKEND_LOG}" "${JWT_SIGNING_KEY_FILE}" "${RESTART_COOKIES_FILE}"
   rmdir "${TEMPORARY_DIRECTORY}" 2>/dev/null
 
   exit "${exit_code}"
@@ -105,6 +107,7 @@ start_backend() {
     exec ./mvnw \
       -Dspring-boot.run.main-class=es.codeurjc.infracture.TestInfractureBackendApplication \
       -Dspring-boot.run.profiles=integration-test \
+      "-Dspring-boot.run.arguments=--infracture.security.jwt.signing-key-path=${JWT_SIGNING_KEY_FILE}" \
       spring-boot:test-run
   ) >"${BACKEND_LOG}" 2>&1 &
   BACKEND_PID=$!
@@ -130,7 +133,9 @@ run_client() {
   log "Running the real frontend client (examples: $1)"
   (
     cd "${FRONTEND_DIRECTORY}"
-    INFRACTURE_EXAMPLES="$1" npm run test:integration
+    INFRACTURE_EXAMPLES="$1" \
+      INFRACTURE_RESTART_COOKIES_FILE="${RESTART_COOKIES_FILE}" \
+      npm run test:integration
   )
 }
 

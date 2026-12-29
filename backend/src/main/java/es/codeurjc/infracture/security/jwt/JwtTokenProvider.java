@@ -1,11 +1,14 @@
 package es.codeurjc.infracture.security.jwt;
 
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Date;
 
 import javax.crypto.SecretKey;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import es.codeurjc.infracture.security.AuthenticatedUser;
@@ -21,13 +24,30 @@ public class JwtTokenProvider {
 
     public static final String VERSION_CLAIM = "ver";
 
-    private final SecretKey jwtSecret = Jwts.SIG.HS256.key().build();
+    private final SecretKey jwtSecret;
     private final Clock clock;
     private final JwtParser jwtParser;
 
-    public JwtTokenProvider(Clock clock) {
+    @Autowired
+    public JwtTokenProvider(Clock clock, @Value("${infracture.security.jwt.signing-key-path}") String signingKeyPath) {
+        this(clock, loadSigningKey(signingKeyPath));
+    }
+
+    JwtTokenProvider(Clock clock) {
+        this(clock, Jwts.SIG.HS256.key().build());
+    }
+
+    private JwtTokenProvider(Clock clock, SecretKey jwtSecret) {
         this.clock = clock;
+        this.jwtSecret = jwtSecret;
         this.jwtParser = Jwts.parser().verifyWith(jwtSecret).clock(() -> Date.from(clock.instant())).build();
+    }
+
+    private static SecretKey loadSigningKey(String signingKeyPath) {
+        if (signingKeyPath.isBlank()) {
+            throw new IllegalStateException("infracture.security.jwt.signing-key-path must not be blank");
+        }
+        return JwtSigningKeyLoader.loadOrCreate(Path.of(signingKeyPath.trim()));
     }
 
     private String tokenStringFromCookies(HttpServletRequest request) {
