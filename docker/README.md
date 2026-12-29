@@ -15,7 +15,7 @@ Esta carpeta contiene los archivos de distribución de Infracture, separados del
 
 - **HTTPS en puerto 443:** Spring escucha HTTPS en el puerto interno `8443` bajo el usuario sin privilegios `infracture` (`read_only: true`, `cap_drop: [ALL]`, `no-new-privileges:true`, [ADR 0030](../docs/adr/0030-contenedores-sin-privilegios.md)). Compose publica `127.0.0.1:443:8443`, de modo que la web y la API quedan disponibles en `https://localhost/`.
 - **Cookies de sesión:** con HTTPS activado, `AuthToken` y `RefreshToken` llevan el atributo `Secure` además de `HttpOnly` ([ADR 0002](../docs/adr/0002-proteccion-csrf-con-jwt-en-cookies.md)).
-- **Persistencia permanente:** los datos relacionales se conservan en el volumen `infracture-postgres-data` (`postgres:18.7-alpine`), las imágenes en `infracture-storage-data` (`rustfs/rustfs:1.0.7`, [ADR 0033](../docs/adr/0033-rustfs-como-almacenamiento-s3.md)) y el certificado autofirmado local en `infracture-tls-data`. Detener con `docker compose down` (sin `-v`) conserva todos los datos.
+- **Persistencia permanente:** los datos relacionales se conservan en el volumen `infracture-postgres-data` (`postgres:18.7-alpine`), las imágenes en `infracture-storage-data` (`rustfs/rustfs:1.0.7`, [ADR 0033](../docs/adr/0033-rustfs-como-almacenamiento-s3.md)), el certificado autofirmado local en `infracture-tls-data` y la clave de firma de sesiones JWT en `infracture-security-data` (`/var/lib/infracture/security/jwt-signing.key`). Detener con `docker compose down` (sin `-v`) conserva todos los datos.
 - **Buzón local de pruebas (Mailpit):** el servicio `platform-mail` (`axllent/mailpit:v1.35.1` fijado por digest, multiarquitectura `linux/amd64` y `linux/arm64`, [ADR 0036](../docs/adr/0036-correo-por-smtp-con-mailpit-en-local.md)) es efímero, corre sin privilegios (`read_only: true`, `cap_drop: [ALL]`, usuario `65532:65532`) y publica su web únicamente en `127.0.0.1:8025` (SMTP `1025` permanece interno). `infracture` no declara `depends_on` sobre `platform-mail`, de modo que puede apagarse o sustituirse por un SMTP real solo con `.env`.
 - **Motor de experimentos aislado:** solo `docker-proxy` (`haproxy:3.2.29-alpine`, con su configuración incrustada en el propio Compose) monta `/var/run/docker.sock` en solo lectura y aplica una lista blanca estricta ([ADR 0013](../docs/adr/0013-motor-de-ejecucion-con-docker-compose.md)). Los experimentos corren en redes temporales etiquetadas, sin acceso a la plataforma ni al proxy.
 
@@ -35,6 +35,19 @@ services:
     volumes:
       - ./certs:/etc/infracture/tls:ro
 ```
+
+## Clave de firma de sesiones (JWT)
+
+En el primer arranque, Spring Boot genera una clave simétrica HS256 de 256 bits y la guarda en `/var/lib/infracture/security/jwt-signing.key` (volumen `infracture-security-data`) con permisos `0600`, separada de los certificados TLS y de la base de datos ([ADR 0002](../docs/adr/0002-proteccion-csrf-con-jwt-en-cookies.md)). Así, reiniciar o actualizar el contenedor conserva las sesiones válidas hasta su caducidad normal, y un fichero dañado o ilegible detiene el arranque con un mensaje claro en lugar de crear otra clave en silencio.
+
+Para **cerrar todas las sesiones activas** (rotación de clave), **recuperar un fichero dañado** (incluso si el contenedor está en bucle de reinicio) o tras **restaurar una copia de seguridad antigua de PostgreSQL** (que podría devolver un `token_version` anterior), borra el fichero desde un contenedor temporal montando el volumen y reinicia `infracture` (es preferible borrarlo para que el servidor lo regenere con permisos `0600` en lugar de escribirlo a mano):
+
+```bash
+docker run --rm -v infracture_infracture-security-data:/security alpine rm /security/jwt-signing.key
+docker compose -p infracture restart infracture
+```
+
+*(Sustituye el prefijo `infracture_` por el nombre de proyecto `-p` que uses en Compose.)*
 
 ## Inventario de variables de entorno
 

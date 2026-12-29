@@ -99,6 +99,7 @@ services:
       STORAGE_ENDPOINT: http://platform-storage:9000
       STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-infracture}
       STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY:-infracture_dev}
+      INFRACTURE_JWT_SIGNING_KEY_FILE: /var/lib/infracture/security/jwt-signing.key
       INFRACTURE_ADMIN_USERNAME: ${INFRACTURE_ADMIN_USERNAME:-}
       INFRACTURE_ADMIN_EMAIL: ${INFRACTURE_ADMIN_EMAIL:-}
       INFRACTURE_ADMIN_DISPLAY_NAME: ${INFRACTURE_ADMIN_DISPLAY_NAME:-}
@@ -123,6 +124,8 @@ services:
       INFRACTURE_INSTANCE_ID: ${INFRACTURE_INSTANCE_ID:-local}
     ports:
       - "127.0.0.1:8080:8080"
+    volumes:
+      - platform-security-data:/var/lib/infracture/security
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
@@ -138,3 +141,4 @@ services:
 volumes:
   platform-postgres-data:
   platform-storage-data:
+  platform-security-data:

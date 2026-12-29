@@ -27,7 +27,7 @@ FROM eclipse-temurin:25-jre-alpine
 
 RUN apk add --no-cache docker-cli docker-cli-compose curl \
     && addgroup -S infracture && adduser -S infracture -G infracture \
-    && mkdir -p /app/static /var/lib/infracture/tls \
+    && mkdir -p /app/static /var/lib/infracture/tls /var/lib/infracture/security \
     && chown -R infracture:infracture /app /var/lib/infracture
 
 WORKDIR /app

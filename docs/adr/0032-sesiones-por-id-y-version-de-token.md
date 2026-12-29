@@ -32,7 +32,7 @@ Hasta la [issue #75](https://github.com/codeurjc-students/2026-INFRACTURE/issues
 | Cambiar la clave de firma | Terminaría las sesiones de todas las cuentas, no solo las de quien cambia sus credenciales. |
 | Esperar a que caduquen los tokens | Una sesión robada seguiría renovándose hasta 7 días después de cambiar la contraseña. |
 
-La validación no añade una consulta nueva, porque el filtro ya cargaba la cuenta en cada petición. Los tokens emitidos antes de este cambio dejan de ser válidos, igual que ocurre en cada reinicio del backend, y no requieren migración.
+La validación no añade una consulta nueva, porque el filtro ya cargaba la cuenta en cada petición. Los tokens emitidos antes de este cambio dejan de ser válidos y no requieren migración.
 
 Se aceptan estos límites:
 

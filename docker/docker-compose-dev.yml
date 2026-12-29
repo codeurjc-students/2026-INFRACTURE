@@ -141,6 +141,7 @@ services:
       SERVER_PORT: "8443"
       SERVER_SSL_ENABLED: "true"
       INFRACTURE_SECURITY_SECURE_COOKIES: ${INFRACTURE_SECURITY_SECURE_COOKIES:-true}
+      INFRACTURE_JWT_SIGNING_KEY_FILE: /var/lib/infracture/security/jwt-signing.key
       INFRACTURE_TLS_DIR: /var/lib/infracture/tls
       INFRACTURE_TLS_VALIDITY_DAYS: ${INFRACTURE_TLS_VALIDITY_DAYS:-365}
       INFRACTURE_TLS_CERT_FILE: ${INFRACTURE_TLS_CERT_FILE:-}
@@ -185,6 +186,7 @@ services:
         protocol: tcp
     volumes:
       - infracture-tls-data:/var/lib/infracture/tls
+      - infracture-security-data:/var/lib/infracture/security
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
@@ -201,3 +203,4 @@ volumes:
   infracture-postgres-data:
   infracture-storage-data:
   infracture-tls-data:
+  infracture-security-data:

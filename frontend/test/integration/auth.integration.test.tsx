@@ -1,4 +1,5 @@
 import { Blob as NodeBlob, File as NodeFile } from "node:buffer";
+import { writeFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
@@ -421,4 +422,20 @@ describe("auth client against the real API", () => {
       await expect(login(changedEmail, currentPassword)).rejects.toMatchObject({ status: 401 });
     });
   });
+
+  const restartCookiesFile = process.env.INFRACTURE_RESTART_COOKIES_FILE;
+  if (restartCookiesFile) {
+    it("saves the seeded administrator session before the backend restart", async () => {
+      await login("admin@example.com", "A secure initial admin 2026!");
+      writeFileSync(
+        restartCookiesFile,
+        JSON.stringify({
+          AuthToken: cookies.get("AuthToken"),
+          RefreshToken: cookies.get("RefreshToken"),
+        }),
+        "utf8",
+      );
+      cookies.clear();
+    });
+  }
 });
