@@ -12,6 +12,12 @@ import ErrorPage from "~/features/error-page/error-page";
 import { HttpError } from "~/shared/api/api-fetch";
 import "./app.css";
 
+export const links: Route.LinksFunction = () => [
+  // Without "sizes", Chrome can choose the .ico over the SVG.
+  { rel: "icon", href: "/favicon.ico", sizes: "32x32" },
+  { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+];
+
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
     // Dark only for now. Without this class the app follows the system theme.

@@ -26,7 +26,7 @@ El símbolo son tres anillos que solo se sostienen si están los tres. Ninguno e
 - **El nombre va en la voz afilada** de Geologica, a la derecha del símbolo. Donde no cabe, el símbolo va solo.
 - **16 px es el tamaño mínimo** del símbolo.
 
-La aplicación lo dibuja con `components/logo.tsx`. El icono del navegador es `frontend/public/favicon.ico` y la cabecera del README, `docs/images/infracture-logo.png`.
+La aplicación lo dibuja con `components/logo.tsx`. El icono del navegador es el símbolo solo, sin fondo ni caja: `frontend/public/favicon.svg` cambia de tinta con el tema del navegador y `favicon.ico`, en gris, queda para los que no admiten SVG. La cabecera del README es `docs/images/infracture-logo.png`.
 
 ## Color
 
