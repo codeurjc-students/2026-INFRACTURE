@@ -96,7 +96,7 @@ flowchart LR
 47. Como visitante, quiero ver cuántas estrellas tiene un proyecto y cómo han crecido, para saber si interesa. (US441)
 48. Como visitante, quiero ordenar Discover por estrellas y por tendencia, para encontrar lo más valorado y lo que destaca ahora. (US442)
 49. Como persona registrada, quiero seguir a un autor y filtrar Discover por quienes sigo, para encontrar lo que publican. (US443)
-50. Como persona registrada, quiero que mis listas de estrellas y seguidos sean privadas, para decidir qué comparto. (US444)
+50. Como persona registrada, quiero que mi lista de estrellas sea privada y que mis listas de seguidores y seguidos sean privadas por defecto con opción de hacerlas públicas, para decidir qué comparto. (US444)
 51. Como visitante, quiero iniciar sesión y volver al mismo sitio cuando intento clonar, dar una estrella o seguir, para no perder lo que estaba viendo. (US462)
 52. Como autor, quiero que mi proyecto desaparezca de listas y filtros al retirarlo o borrarlo, para decidir qué se ve. (US464)
 
@@ -219,7 +219,7 @@ Cada fila reúne las seis categorías. La columna de servidor incluye unitarias 
 - Laboratorios, puntuación, conceptos, profesor de IA y fallos programados: fase 5.
 - Subida de iconos, variantes de fichas y cambio de memoria en marcha: descartados.
 - Repensar Discover, métricas propias de PostgreSQL y Redis, y publicar ejecuciones: aplazados.
-- Avisos o correos de actividad social, comentarios y listas públicas de seguidores.
+- Avisos o correos de actividad social y comentarios.
 - Pérdida de paquetes, cortes de red y latencia variable.
 - Kubernetes, despliegue continuo y escalado horizontal.
 

@@ -8,6 +8,7 @@ import es.codeurjc.infracture.project.application.ProjectStarService;
 import es.codeurjc.infracture.project.application.PublicProjectSort;
 import es.codeurjc.infracture.project.domain.Project;
 import es.codeurjc.infracture.project.domain.PublicProject;
+import es.codeurjc.infracture.security.AuthenticatedUser;
 import es.codeurjc.infracture.shared.NotFoundException;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -19,6 +20,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -49,9 +52,15 @@ public class PublicProjectController {
             @RequestParam(required = false) String q,
             @RequestParam(required = false) String author,
             @RequestParam(required = false) @Size(max = 4) List<@NotNull ComponentType> blocks,
-            @RequestParam(defaultValue = "recent") String sort) {
+            @RequestParam(defaultValue = "recent") String sort,
+            @RequestParam(defaultValue = "false") boolean following,
+            @AuthenticationPrincipal AuthenticatedUser viewer) {
+        if (following && viewer == null) {
+            throw new InsufficientAuthenticationException("Authentication is required");
+        }
+        Long followerId = following ? viewer.getId() : null;
         Page<PublicProject> found = service.getPublicProjects(
-                author, q, blocks, PublicProjectSort.fromValue(sort), PageRequest.of(page, size));
+                author, q, blocks, PublicProjectSort.fromValue(sort), followerId, PageRequest.of(page, size));
         Map<Long, Long> counts = starService.starCounts(found.map(PublicProject::project).getContent());
         return found.map(item -> mapper.toPublicDTO(item, counts.getOrDefault(item.project().getId(), 0L)));
     }

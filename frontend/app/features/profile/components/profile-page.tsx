@@ -9,6 +9,7 @@ import UserAvatar from "~/components/user-avatar";
 export default function ProfilePage({
   user,
   breadcrumb,
+  followStats,
   facts,
   actions,
   children,
@@ -20,6 +21,7 @@ export default function ProfilePage({
     bio: string | null;
   };
   breadcrumb?: ReactNode;
+  followStats?: ReactNode;
   facts?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
@@ -42,6 +44,7 @@ export default function ProfilePage({
               @{user.username}
             </p>
           </div>
+          {followStats && <div className="col-span-full">{followStats}</div>}
           {user.bio && (
             <p className="col-span-full max-w-[52ch] type-body text-[15px] leading-[22px] text-pretty [overflow-wrap:anywhere]">
               {user.bio}

@@ -18,6 +18,7 @@ import {
   uploadAvatar,
   verifyEmailCode,
 } from "~/features/auth/api/auth-service";
+import { getPublicProfile } from "~/features/auth/api/public-profile-service";
 import { cropToSquare } from "~/features/auth/crop-image";
 import type { UserDTO } from "~/features/auth/model/UserDTO";
 import { getFinishedRuns } from "~/features/execution-history/api/execution-history-service";
@@ -45,6 +46,7 @@ import PrivateLayout, { clientLoader } from "~/routes/private-layout";
 import { HttpError } from "~/shared/api/api-fetch";
 
 vi.mock("~/features/auth/api/auth-service");
+vi.mock("~/features/auth/api/public-profile-service");
 vi.mock("~/features/auth/crop-image");
 vi.mock("~/features/projects/api/project-service");
 vi.mock("~/features/profile/api/activity-service");
@@ -880,5 +882,64 @@ describe("account deletion", () => {
 
     expect(card.getByText("The sole administrator account cannot be deleted.")).toBeInTheDocument();
     expect(card.queryByRole("button", { name: "Delete account" })).not.toBeInTheDocument();
+  });
+});
+
+describe("follow lists privacy setting and profile counts", () => {
+  it("toggles follow list visibility in settings, shows Saved, and surfaces errors", async () => {
+    let current = { ...account, followListsPublic: false };
+    vi.mocked(getCurrentUser).mockImplementation(async () => current);
+    vi.mocked(updateProfile)
+      .mockImplementationOnce(async (patch) => {
+        current = {
+          ...current,
+          followListsPublic: Boolean(patch.followListsPublic),
+        };
+        return current;
+      })
+      .mockRejectedValueOnce(new HttpError(500, "Unavailable"));
+
+    renderAccount("/account/settings");
+    const card = await section("Followers and following");
+    const toggle = card.getByRole("switch", {
+      name: "Followers and following",
+    });
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+
+    fireEvent.click(toggle);
+    expect(await card.findByText("Saved")).toBeInTheDocument();
+    expect(updateProfile).toHaveBeenCalledWith({ followListsPublic: true });
+    await waitFor(() =>
+      expect(toggle).toHaveAttribute("aria-checked", "true"),
+    );
+
+    fireEvent.click(toggle);
+    expect(await card.findByRole("alert")).toHaveTextContent(
+      "Could not update privacy setting",
+    );
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("shows clickable inline followers and following links on /account", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue(account);
+    vi.mocked(getPublicProfile).mockResolvedValue({
+      username: account.username,
+      displayName: account.displayName,
+      bio: account.bio,
+      avatarUrl: account.avatarUrl,
+      createdAt: account.createdAt,
+      followersCount: 9,
+      followingCount: 3,
+      followListsPublic: false,
+    });
+
+    renderAccount("/account");
+
+    const followersLink = await screen.findByRole("link", {
+      name: /9 followers/i,
+    });
+    const followingLink = screen.getByRole("link", { name: /3 following/i });
+    expect(followersLink).toHaveAttribute("href", "/users/alice/followers");
+    expect(followingLink).toHaveAttribute("href", "/users/alice/following");
   });
 });

@@ -6,9 +6,11 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useNavigate } from "react-router";
+import { useNavigate, useRouteLoaderData } from "react-router";
 import AppHeader from "~/components/app-header";
 import RouteErrorView from "~/components/route-error-view";
+import { getPublicProfile } from "~/features/auth/api/public-profile-service";
+import { requireUser } from "~/features/auth/session";
 import { getPublicProjects } from "~/features/projects/api/project-service";
 import BlockTray from "~/features/projects/components/block-tray";
 import DiscoverFeed from "~/features/projects/components/discover-feed";
@@ -21,6 +23,7 @@ import {
   type DiscoverParams,
   type DiscoverView,
 } from "~/features/projects/discover-params";
+import type { clientLoader as publicLayoutLoader } from "./public-layout";
 
 const VIEWS: { id: DiscoverView; label: string }[] = [
   { id: "foryou", label: "For you" },
@@ -39,9 +42,26 @@ export function meta() {
 
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   const params = parseDiscover(new URL(request.url).searchParams);
-  const { q, sort, blocks } = params;
+  const { q, sort, blocks, following } = params;
+  if (following) {
+    const me = await requireUser(request);
+    const projects = await getPublicProjects({
+      page: 0,
+      q,
+      sort,
+      blocks,
+      following: true,
+    });
+    const followingCount =
+      projects.page.totalElements === 0
+        ? await getPublicProfile(me.username)
+            .then((profile) => profile.followingCount)
+            .catch(() => null)
+        : null;
+    return { projects, params, followingCount };
+  }
   const projects = await getPublicProjects({ page: 0, q, sort, blocks });
-  return { projects, params };
+  return { projects, params, followingCount: null };
 }
 
 function DiscoverPage({
@@ -90,8 +110,12 @@ export function ErrorBoundary() {
 export default function DiscoverRoute({
   loaderData,
 }: Pick<Route.ComponentProps, "loaderData">) {
-  const { projects, params } = loaderData;
-  const { view, q, sort, blocks } = params;
+  const { projects, params, followingCount } = loaderData;
+  const { view, q, sort, blocks, following } = params;
+  const layoutData = useRouteLoaderData<typeof publicLayoutLoader>(
+    "routes/public-layout",
+  );
+  const signedIn = layoutData?.user != null || following;
   const navigate = useNavigate();
   // The last thing asked for. The tabs and the tray show it at once, and each change builds on it, so quick
   // changes add up instead of overwriting each other while the results load.
@@ -109,7 +133,9 @@ export default function DiscoverRoute({
   }
 
   const loadPage = (page: number) =>
-    getPublicProjects({ page, q, sort, blocks });
+    following
+      ? getPublicProjects({ page, q, sort, blocks, following: true })
+      : getPublicProjects({ page, q, sort, blocks });
 
   return (
     <DiscoverPage
@@ -120,7 +146,12 @@ export default function DiscoverRoute({
             view={wanted.view}
             onChange={(nextView) => {
               if (nextView !== wanted.view)
-                show({ view: nextView, q: "", sort: "recent" });
+                show({
+                  view: nextView,
+                  q: "",
+                  sort: "recent",
+                  following: false,
+                });
             }}
           />
         ),
@@ -161,10 +192,23 @@ export default function DiscoverRoute({
             sort={sort}
             sorts={["recent", "stars", "name", "load"]}
             blocks={blocks}
+            following={following}
+            followingPressed={wanted.following}
+            canFilterFollowing={signedIn}
+            followingCount={followingCount}
+            onToggleFollowing={() => {
+              if (latest.current.view === "search") {
+                show({ following: !latest.current.following });
+              }
+            }}
             projects={projects}
             loadPage={loadPage}
             renderItem={(project) => (
-              <DiscoverRow project={project} blocks={blocks} />
+              <DiscoverRow
+                project={project}
+                blocks={blocks}
+                showAuthorOnMobile={following}
+              />
             )}
             listClassName="divide-y border-y"
             searchId="discover-search"

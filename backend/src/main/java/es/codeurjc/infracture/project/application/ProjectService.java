@@ -133,13 +133,14 @@ public class ProjectService {
 
     @Transactional(readOnly = true)
     public Page<PublicProject> getPublicProjects(String author, String query, List<ComponentType> blocks,
-            PublicProjectSort sort, Pageable pageable) {
+            PublicProjectSort sort, Long followerId, Pageable pageable) {
         PublicProjectSort effectiveSort = sort == null ? PublicProjectSort.RECENT : sort;
         String normalizedAuthor = author == null ? "" : author.trim().toLowerCase(Locale.ROOT);
         String pattern = toContainsLikePattern(query);
         String neededBlocks = blocks == null ? "" : blocks.stream().map(Enum::name).collect(Collectors.joining(","));
+        long effectiveFollowerId = followerId == null ? 0L : followerId;
         Page<PublicProjectRow> found = projectRepository.searchPublicProjects(normalizedAuthor, pattern, neededBlocks,
-                effectiveSort.name(), pageable);
+                effectiveFollowerId, effectiveSort.name(), pageable);
         Map<Long, Project> projects = projectRepository
                 .findPublicProjectsByIds(found.map(PublicProjectRow::getProjectId).getContent()).stream()
                 .collect(Collectors.toMap(Project::getId, Function.identity()));

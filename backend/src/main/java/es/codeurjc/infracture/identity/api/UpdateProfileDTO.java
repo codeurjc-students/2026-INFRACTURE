@@ -5,7 +5,8 @@ import com.fasterxml.jackson.annotation.JsonAnySetter;
 public record UpdateProfileDTO(
         String displayName,
         String username,
-        String bio) {
+        String bio,
+        Boolean followListsPublic) {
 
     @JsonAnySetter
     public void rejectUnknownField(String name, Object value) {

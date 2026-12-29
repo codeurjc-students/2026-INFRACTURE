@@ -26,6 +26,8 @@ import es.codeurjc.infracture.identity.application.EmailVerificationService.Emai
 import es.codeurjc.infracture.identity.application.InvalidVerificationCodeException;
 import es.codeurjc.infracture.identity.application.PasswordPolicyException;
 import es.codeurjc.infracture.identity.application.UserAlreadyExistsException;
+import es.codeurjc.infracture.identity.application.UserFollowService;
+import es.codeurjc.infracture.identity.application.UserFollowState;
 import es.codeurjc.infracture.identity.application.UserService;
 import es.codeurjc.infracture.identity.application.VerificationRateLimitException;
 import es.codeurjc.infracture.shared.ConflictException;
@@ -95,6 +97,9 @@ class UserControllerTests {
     @MockitoBean
     private EmailChangeService emailChangeService;
 
+    @MockitoBean
+    private UserFollowService userFollowService;
+
     @Test
     void returnsCurrentAccountUsingAuthenticatedEmail() throws Exception {
         User account = new User("alice", "stored-password-hash", "ALICE@EXAMPLE.COM", "Alice", UserRole.USER);
@@ -111,6 +116,7 @@ class UserControllerTests {
                 .andExpect(jsonPath("$.username").value("alice"))
                 .andExpect(jsonPath("$.email").value("ALICE@EXAMPLE.COM"))
                 .andExpect(jsonPath("$.emailVerified").value(false))
+                .andExpect(jsonPath("$.followListsPublic").value(false))
                 .andExpect(jsonPath("$.encodedPassword").doesNotExist())
                 .andExpect(jsonPath("$.avatarUrl").value("/api/v1/users/me/avatar?v=0b5e2c1a"))
                 .andExpect(jsonPath("$.avatarKey").doesNotExist());
@@ -355,6 +361,34 @@ class UserControllerTests {
                         """))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("Email is already verified"));
+    }
+
+    @Test
+    void enforcesAuthenticationAndCsrfOnFollowEndpointsAndMapsResponses() throws Exception {
+        User account = signedInAccount();
+        Cookie auth = new Cookie("AuthToken", jwtTokenProvider.generateAccessToken(AuthenticatedUser.from(account)));
+
+        mvc.perform(get("/api/v1/users/marta/follow")).andExpect(status().isUnauthorized());
+        mvc.perform(put("/api/v1/users/marta/follow").cookie(auth)).andExpect(status().isForbidden());
+        mvc.perform(delete("/api/v1/users/marta/follow").cookie(auth)).andExpect(status().isForbidden());
+
+        when(userFollowService.getFollow(7L, "marta")).thenReturn(new UserFollowState(4L, true));
+        mvc.perform(get("/api/v1/users/marta/follow").cookie(auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.followersCount").value(4))
+                .andExpect(jsonPath("$.following").value(true));
+
+        when(userFollowService.follow(7L, "marta")).thenReturn(new UserFollowState(5L, true));
+        mvc.perform(put("/api/v1/users/marta/follow").with(csrf()).cookie(auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.followersCount").value(5))
+                .andExpect(jsonPath("$.following").value(true));
+
+        when(userFollowService.unfollow(7L, "marta")).thenReturn(new UserFollowState(4L, false));
+        mvc.perform(delete("/api/v1/users/marta/follow").with(csrf()).cookie(auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.followersCount").value(4))
+                .andExpect(jsonPath("$.following").value(false));
     }
 
     private Cookie fetchCsrfCookie() throws Exception {

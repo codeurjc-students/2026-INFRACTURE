@@ -3,4 +3,8 @@ export interface PublicProfileDTO {
   displayName: string;
   bio: string | null;
   avatarUrl: string | null;
+  createdAt: string;
+  followersCount: number;
+  followingCount: number;
+  followListsPublic: boolean;
 }

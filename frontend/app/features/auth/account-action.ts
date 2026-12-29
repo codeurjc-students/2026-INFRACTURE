@@ -24,6 +24,10 @@ function saveAccount(form: FormData) {
       return uploadAvatar(form.get("avatar") as Blob);
     case "remove-avatar":
       return removeAvatar();
+    case "follow-lists-privacy":
+      return updateProfile({
+        followListsPublic: field("followListsPublic") === "true",
+      });
     default:
       return changePassword({
         currentPassword: field("currentPassword"),

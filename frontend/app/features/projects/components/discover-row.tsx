@@ -14,9 +14,11 @@ import { StarCount } from "./star-button";
 export default function DiscoverRow({
   project,
   blocks,
+  showAuthorOnMobile = false,
 }: {
   project: PublicProjectDTO;
   blocks: string[];
+  showAuthorOnMobile?: boolean;
 }) {
   const scenario = project.shownScenario;
   const graph = useGraph(project.id, scenario?.id ?? null);
@@ -46,6 +48,11 @@ export default function DiscoverRow({
         <span className="truncate type-body text-muted-foreground">
           {project.description}
         </span>
+        {showAuthorOnMobile && (
+          <span className="truncate type-small text-muted-foreground md:hidden">
+            {project.author.displayName}
+          </span>
+        )}
         <FoundScenario project={project} scenario={scenario} />
       </div>
       <span className="col-start-2 flex flex-wrap items-center gap-x-3 gap-y-1 md:col-start-auto">

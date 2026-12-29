@@ -1,5 +1,7 @@
 package es.codeurjc.infracture.identity.persistence;
 
+import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -75,5 +77,92 @@ public interface UserRepository extends JpaRepository<User, Long> {
             """)
     Page<User> searchAccounts(@Param("role") UserRole role, @Param("active") Boolean active,
             @Param("pattern") String pattern, Pageable pageable);
+
+    interface FollowUserRow {
+        Long getId();
+
+        String getUsername();
+
+        String getDisplayName();
+
+        String getAvatarKey();
+    }
+
+    @Modifying
+    @Query(value = """
+            INSERT INTO user_follows (follower_id, followed_id, created_at)
+            VALUES (:followerId, :followedId, :createdAt)
+            ON CONFLICT (follower_id, followed_id) DO NOTHING
+            """, nativeQuery = true)
+    int insertFollowIfAbsent(@Param("followerId") Long followerId, @Param("followedId") Long followedId,
+            @Param("createdAt") Instant createdAt);
+
+    @Modifying
+    @Query(value = "DELETE FROM user_follows WHERE follower_id = :followerId AND followed_id = :followedId", nativeQuery = true)
+    int deleteFollow(@Param("followerId") Long followerId, @Param("followedId") Long followedId);
+
+    @Query(value = """
+            SELECT EXISTS (
+                SELECT 1 FROM user_follows
+                WHERE follower_id = :followerId AND followed_id = :followedId
+            )
+            """, nativeQuery = true)
+    boolean hasFollow(@Param("followerId") Long followerId, @Param("followedId") Long followedId);
+
+    @Query(value = """
+            SELECT COUNT(*)
+            FROM user_follows uf
+            JOIN users u ON u.id = uf.follower_id AND u.active
+            WHERE uf.followed_id = :userId
+            """, nativeQuery = true)
+    long countActiveFollowers(@Param("userId") Long userId);
+
+    @Query(value = """
+            SELECT COUNT(*)
+            FROM user_follows uf
+            JOIN users u ON u.id = uf.followed_id AND u.active
+            WHERE uf.follower_id = :userId
+            """, nativeQuery = true)
+    long countActiveFollowing(@Param("userId") Long userId);
+
+    // Needs an unsorted Pageable: order is defined in SQL.
+    @Query(value = """
+            SELECT u.id AS "id", u.username AS "username", u.display_name AS "displayName",
+                   u.avatar_key AS "avatarKey"
+            FROM user_follows uf
+            JOIN users u ON u.id = uf.follower_id AND u.active
+            WHERE uf.followed_id = :userId
+            ORDER BY uf.created_at DESC, u.id DESC
+            """, countQuery = """
+            SELECT COUNT(*)
+            FROM user_follows uf
+            JOIN users u ON u.id = uf.follower_id AND u.active
+            WHERE uf.followed_id = :userId
+            """, nativeQuery = true)
+    Page<FollowUserRow> findActiveFollowers(@Param("userId") Long userId, Pageable pageable);
+
+    // Needs an unsorted Pageable: order is defined in SQL.
+    @Query(value = """
+            SELECT u.id AS "id", u.username AS "username", u.display_name AS "displayName",
+                   u.avatar_key AS "avatarKey"
+            FROM user_follows uf
+            JOIN users u ON u.id = uf.followed_id AND u.active
+            WHERE uf.follower_id = :userId
+            ORDER BY uf.created_at DESC, u.id DESC
+            """, countQuery = """
+            SELECT COUNT(*)
+            FROM user_follows uf
+            JOIN users u ON u.id = uf.followed_id AND u.active
+            WHERE uf.follower_id = :userId
+            """, nativeQuery = true)
+    Page<FollowUserRow> findActiveFollowing(@Param("userId") Long userId, Pageable pageable);
+
+    @Query(value = """
+            SELECT uf.followed_id
+            FROM user_follows uf
+            WHERE uf.follower_id = :followerId AND uf.followed_id IN (:targetIds)
+            """, nativeQuery = true)
+    Set<Long> findFollowedIdsIn(@Param("followerId") Long followerId,
+            @Param("targetIds") Collection<Long> targetIds);
 
 }

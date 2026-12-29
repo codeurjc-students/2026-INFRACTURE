@@ -18,6 +18,8 @@ export default [
       "routes/public-scenario.tsx",
     ),
     route("users/:username", "routes/public-profile.tsx"),
+    route("users/:username/followers", "routes/public-profile-followers.tsx"),
+    route("users/:username/following", "routes/public-profile-following.tsx"),
     route("*", "routes/not-found.tsx"),
   ]),
   layout("routes/private-layout.tsx", [

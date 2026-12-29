@@ -14,10 +14,13 @@ import {
 import Notice, { noticeAction } from "~/components/notice";
 import { buttonVariants } from "~/components/ui/button";
 import { accountAction } from "~/features/auth/account-action";
+import { getCurrentUser } from "~/features/auth/api/auth-service";
+import { getPublicProfile } from "~/features/auth/api/public-profile-service";
 import EditProfileDialog from "~/features/auth/components/edit-profile-dialog";
 import { getFinishedRuns } from "~/features/execution-history/api/execution-history-service";
 import { getOwnActivity } from "~/features/profile/api/activity-service";
 import ActivityMap from "~/features/profile/components/activity-map";
+import FollowCounts from "~/features/profile/components/follow-counts";
 import PinProjectsDialog, {
   PIN_PROJECTS,
   savePinnedProjects,
@@ -50,7 +53,7 @@ export async function clientLoader(
   const url = args?.request ? new URL(args.request.url) : null;
   const q = url?.searchParams.get("q")?.trim() ?? "";
   const sort = parseStarredProjectSort(url?.searchParams.get("sort") ?? null);
-  const [projects, pinned, activity, runs, starred, allStarred] =
+  const [projects, pinned, activity, runs, starred, allStarred, followCounts] =
     await Promise.all([
       getAllProjects().catch(() => null),
       getPinnedProjects().catch(() => null),
@@ -61,9 +64,26 @@ export async function clientLoader(
       ),
       getStarredProjects({ page: 0, q, sort }).catch(() => null),
       q ? getStarredProjects({ page: 0 }).catch(() => null) : null,
+      getCurrentUser()
+        .then((me) => getPublicProfile(me.username))
+        .then((profile) => ({
+          followersCount: profile.followersCount,
+          followingCount: profile.followingCount,
+        }))
+        .catch(() => null),
     ]);
   const starredTotal = (q ? allStarred : starred)?.page.totalElements ?? null;
-  return { projects, pinned, activity, runs, starred, starredTotal, q, sort };
+  return {
+    projects,
+    pinned,
+    activity,
+    runs,
+    starred,
+    starredTotal,
+    followCounts,
+    q,
+    sort,
+  };
 }
 
 export async function clientAction({
@@ -95,8 +115,17 @@ const action = buttonVariants({
 export default function AccountRoute({
   loaderData,
 }: Pick<Route.ComponentProps, "loaderData">) {
-  const { projects, pinned, activity, runs, starred, starredTotal, q, sort } =
-    loaderData;
+  const {
+    projects,
+    pinned,
+    activity,
+    runs,
+    starred,
+    starredTotal,
+    followCounts,
+    q,
+    sort,
+  } = loaderData;
   const { user } = useRouteLoaderData<typeof privateLoader>(
     "routes/private-layout",
   )!;
@@ -108,6 +137,16 @@ export default function AccountRoute({
   return (
     <ProfilePage
       user={user}
+      followStats={
+        followCounts && (
+          <FollowCounts
+            username={user.username}
+            followersCount={followCounts.followersCount}
+            followingCount={followCounts.followingCount}
+            canOpenLists
+          />
+        )
+      }
       facts={
         <>
           {projects && (

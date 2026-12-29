@@ -30,6 +30,7 @@ export function updateProfile(profile: {
   displayName?: string;
   username?: string;
   bio?: string;
+  followListsPublic?: boolean;
 }): Promise<UserDTO> {
   return apiFetch<UserDTO>("/api/v1/users/me", {
     method: "PATCH",

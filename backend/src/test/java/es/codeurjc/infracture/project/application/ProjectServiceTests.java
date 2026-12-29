@@ -200,16 +200,31 @@ class ProjectServiceTests {
         PageRequest page = PageRequest.of(1, 3);
         List<PublicProjectRow> rows = List.of(row(2L, 20L, "Busy"), row(3L, 30L, "Withdrawn meanwhile"),
                 row(1L, null, null));
-        when(repository.searchPublicProjects("alice", "%lab%", "REDIS,REDIS", order, page))
+        when(repository.searchPublicProjects("alice", "%lab%", "REDIS,REDIS", 0L, order, page))
                 .thenReturn(new PageImpl<>(rows, page, 9));
         when(repository.findPublicProjectsByIds(List.of(2L, 3L, 1L))).thenReturn(List.of(first, second));
 
         Page<PublicProject> found = service.getPublicProjects(" ALICE ", " Lab ",
-                List.of(ComponentType.REDIS, ComponentType.REDIS), sort, page);
+                List.of(ComponentType.REDIS, ComponentType.REDIS), sort, null, page);
 
         assertThat(found.getContent()).containsExactly(new PublicProject(second, 20L, "Busy"),
                 new PublicProject(first, null, null));
         assertThat(found.getTotalElements()).isEqualTo(9);
+    }
+
+    @Test
+    void passesFollowerIdWhenFilteringPublicProjectsByFollowing() {
+        Project project = mock(Project.class);
+        when(project.getId()).thenReturn(4L);
+        PageRequest page = PageRequest.of(0, 10);
+        List<PublicProjectRow> rows = List.of(row(4L, 40L, "Main"));
+        when(repository.searchPublicProjects("", "", "", 42L, "RECENT", page))
+                .thenReturn(new PageImpl<>(rows, page, 1));
+        when(repository.findPublicProjectsByIds(List.of(4L))).thenReturn(List.of(project));
+
+        Page<PublicProject> found = service.getPublicProjects(null, null, null, PublicProjectSort.RECENT, 42L, page);
+
+        assertThat(found.getContent()).containsExactly(new PublicProject(project, 40L, "Main"));
     }
 
     private static PublicProjectRow row(Long projectId, Long scenarioId, String scenarioName) {

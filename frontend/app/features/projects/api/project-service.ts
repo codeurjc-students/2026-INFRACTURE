@@ -87,6 +87,7 @@ export function getPublicProjects(
     author?: string;
     sort?: PublicProjectSort;
     blocks?: string[];
+    following?: boolean;
   } = {},
 ): Promise<PageDTO<PublicProjectDTO>> {
   const params = new URLSearchParams();
@@ -101,6 +102,9 @@ export function getPublicProjects(
   }
   if (options.sort) {
     params.set("sort", options.sort);
+  }
+  if (options.following) {
+    params.set("following", "true");
   }
   options.blocks?.forEach((type) => params.append("blocks", type));
   return apiFetch<PageDTO<PublicProjectDTO>>(

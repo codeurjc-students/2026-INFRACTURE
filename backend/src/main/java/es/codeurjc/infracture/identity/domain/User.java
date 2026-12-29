@@ -59,6 +59,9 @@ public class User {
     @Column(name = "email_verified_at")
     private Instant emailVerifiedAt;
 
+    @Column(name = "follow_lists_public", nullable = false)
+    private boolean followListsPublic;
+
     @Column(name = "deletion_requested_at")
     private Instant deletionRequestedAt;
 
@@ -223,6 +226,14 @@ public class User {
 
     public void markEmailVerified(Instant verifiedAt) {
         this.emailVerifiedAt = verifiedAt;
+    }
+
+    public boolean isFollowListsPublic() {
+        return followListsPublic;
+    }
+
+    public void setFollowListsPublic(boolean followListsPublic) {
+        this.followListsPublic = followListsPublic;
     }
 
     public Instant getCreatedAt() {

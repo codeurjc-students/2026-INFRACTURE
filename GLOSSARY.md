@@ -105,5 +105,5 @@ Marca con la que una cuenta señala un Project público ajeno que le interesa. S
 _Avoid_: Like, favourite, pin
 
 **Follow**:
-Relación por la que una cuenta sigue el perfil de otra para encontrar lo que publica.
+Relación por la que una cuenta sigue el perfil de otra para encontrar lo que publica. Los recuentos de seguidores y seguidos son públicos; las listas son privadas por defecto y cada cuenta decide en sus ajustes si hacerlas públicas.
 _Avoid_: Friend, subscription
