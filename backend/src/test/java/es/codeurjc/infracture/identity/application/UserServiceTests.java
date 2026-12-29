@@ -223,6 +223,21 @@ class UserServiceTests {
     }
 
     @Test
+    void updatesAndPreservesFollowListsPrivacy() {
+        User account = storedAccount();
+        assertThat(account.isFollowListsPublic()).isFalse();
+
+        service.updateProfile(7L, null, null, null, true);
+        assertThat(account.isFollowListsPublic()).isTrue();
+
+        service.updateProfile(7L, "Alice", null, null, null);
+        assertThat(account.isFollowListsPublic()).isTrue();
+
+        service.updateProfile(7L, null, null, null, false);
+        assertThat(account.isFollowListsPublic()).isFalse();
+    }
+
+    @Test
     void rejectsAnInvalidProfileWithoutSavingIt() {
         storedAccount();
 

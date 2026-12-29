@@ -9,6 +9,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   Form,
   Link,
+  useFetcher,
   useLocation,
   useNavigate,
   useRevalidator,
@@ -366,6 +367,99 @@ function EmailSettingsSection({
   );
 }
 
+function FollowListsPrivacySection({ user }: Readonly<{ user: UserDTO }>) {
+  const titleId = useId();
+  const descId = useId();
+  const fetcher = useFetcher<typeof accountAction>();
+  const pending = fetcher.state !== "idle";
+  const pendingValue = fetcher.formData?.get("followListsPublic");
+  const checked =
+    pendingValue !== undefined && pendingValue !== null
+      ? pendingValue === "true"
+      : user.followListsPublic;
+  const result = fetcher.data;
+  const saved = !pending && result && "saved" in result;
+  const error = !pending && result && "error" in result ? result.error : null;
+
+  function toggle() {
+    if (pending) {
+      return;
+    }
+    void fetcher.submit(
+      {
+        intent: "follow-lists-privacy",
+        followListsPublic: String(!checked),
+      },
+      { method: "post" },
+    );
+  }
+
+  return (
+    <section aria-labelledby={titleId} className="border-t py-7">
+      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
+        <div className="flex min-w-0 flex-[1_1_12rem] flex-col gap-1">
+          <h2 id={titleId} className="type-title">
+            Followers and following
+          </h2>
+          <p
+            id={descId}
+            className="max-w-[56ch] type-body text-muted-foreground"
+          >
+            Let others see who follows you and who you follow.
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          <span
+            role="status"
+            className="min-w-12 text-right type-small text-muted-foreground"
+          >
+            {saved ? (
+              <span className="enter-soft inline-flex items-center gap-1 text-foreground">
+                <CircleCheckIcon
+                  aria-hidden="true"
+                  className="size-3.5 text-healthy-text"
+                />
+                Saved
+              </span>
+            ) : null}
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={checked}
+            aria-labelledby={titleId}
+            aria-describedby={descId}
+            aria-disabled={pending}
+            aria-busy={pending}
+            onClick={toggle}
+            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-md border p-0.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 motion-safe:transition-colors ${
+              pending ? "cursor-wait opacity-70" : "cursor-pointer"
+            } ${
+              checked
+                ? "border-foreground/30 bg-primary"
+                : "border-input bg-card"
+            }`}
+          >
+            <span
+              aria-hidden="true"
+              className={`block size-5 rounded-[4px] motion-safe:transition-transform motion-safe:duration-150 ${
+                checked
+                  ? "translate-x-5 bg-primary-foreground"
+                  : "translate-x-0 bg-muted-foreground"
+              }`}
+            />
+          </button>
+        </div>
+      </div>
+      {error && (
+        <div className="pt-3">
+          <Notice title="Could not update privacy setting" detail={error} />
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function AccountSettingsRoute({
   loaderData,
 }: Partial<Pick<Route.ComponentProps, "loaderData">> = {}) {
@@ -427,6 +521,7 @@ export default function AccountSettingsRoute({
               </AccountForm>
             )}
           />
+          <FollowListsPrivacySection user={user} />
           <section
             aria-labelledby="session-title"
             className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4 border-t py-7"

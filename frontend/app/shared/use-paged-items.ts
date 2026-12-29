@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { PageDTO } from "~/shared/model/PageDTO";
 
 // The first page plus the ones loaded after it.
-export function usePagedItems<T extends { id: number }>(
+export function usePagedItems<T extends { id: string | number }>(
   initialPage: PageDTO<T>,
   loadPage: (page: number) => Promise<PageDTO<T>>,
   onLoadError?: (error: unknown) => boolean | void,

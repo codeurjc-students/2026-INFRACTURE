@@ -175,11 +175,11 @@ class ProjectStarPersistenceIntegrationTests {
         // Stable order across pages: p5 (3), p1 (2, t3 > t2 even though id is smaller), p2 (2, t2), p4 (1, id > p3), p3
         // (1).
         Page<PublicProjectRow> page0 = projectRepository.searchPublicProjects(
-                "", "", "REDIS", PublicProjectSort.STARS.name(), PageRequest.of(0, 2));
+                "", "", "REDIS", 0L, PublicProjectSort.STARS.name(), PageRequest.of(0, 2));
         Page<PublicProjectRow> page1 = projectRepository.searchPublicProjects(
-                "", "", "REDIS", PublicProjectSort.STARS.name(), PageRequest.of(1, 2));
+                "", "", "REDIS", 0L, PublicProjectSort.STARS.name(), PageRequest.of(1, 2));
         Page<PublicProjectRow> page2 = projectRepository.searchPublicProjects(
-                "", "", "REDIS", PublicProjectSort.STARS.name(), PageRequest.of(2, 2));
+                "", "", "REDIS", 0L, PublicProjectSort.STARS.name(), PageRequest.of(2, 2));
 
         assertThat(page0.getContent()).extracting(PublicProjectRow::getProjectId)
                 .containsExactly(p5.getId(), p1.getId());
@@ -196,7 +196,7 @@ class ProjectStarPersistenceIntegrationTests {
         jdbcTemplate.update("UPDATE users SET active = false WHERE id IN (?, ?)", carol.getId(), dave.getId());
 
         Page<PublicProjectRow> whileDeactivated = projectRepository.searchPublicProjects(
-                "", "", "", PublicProjectSort.STARS.name(), PageRequest.of(0, 5));
+                "", "", "", 0L, PublicProjectSort.STARS.name(), PageRequest.of(0, 5));
         assertThat(whileDeactivated.getContent().get(0).getProjectId()).isEqualTo(p2.getId());
         assertThat(projectRepository.countActiveStars(p5.getId())).isEqualTo(1L);
         assertThat(projectRepository.countActiveStars(p2.getId())).isEqualTo(2L);
@@ -207,7 +207,7 @@ class ProjectStarPersistenceIntegrationTests {
         jdbcTemplate.update("UPDATE users SET active = true WHERE id IN (?, ?)", carol.getId(), dave.getId());
 
         Page<PublicProjectRow> afterReactivation = projectRepository.searchPublicProjects(
-                "", "", "", PublicProjectSort.STARS.name(), PageRequest.of(0, 5));
+                "", "", "", 0L, PublicProjectSort.STARS.name(), PageRequest.of(0, 5));
         assertThat(afterReactivation.getContent().get(0).getProjectId()).isEqualTo(p5.getId());
         assertThat(projectRepository.countActiveStars(p5.getId())).isEqualTo(4L);
     }
@@ -272,7 +272,7 @@ class ProjectStarPersistenceIntegrationTests {
         starService.star(bob.getId(), emptyPublic.getId());
 
         Page<PublicProjectRow> discover = projectRepository.searchPublicProjects(
-                "", "", "", PublicProjectSort.STARS.name(), PageRequest.of(0, 10));
+                "", "", "", 0L, PublicProjectSort.STARS.name(), PageRequest.of(0, 10));
         Page<PublicProject> starred = starService.getStarredProjects(
                 bob.getId(), "", StarredProjectSort.STARRED, PageRequest.of(0, 10));
 

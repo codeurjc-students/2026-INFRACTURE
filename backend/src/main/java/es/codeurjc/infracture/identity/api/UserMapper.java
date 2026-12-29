@@ -9,7 +9,10 @@ import es.codeurjc.infracture.identity.application.AccountExecutionState;
 import es.codeurjc.infracture.identity.application.AvatarService;
 import es.codeurjc.infracture.identity.application.EmailChangeService.EmailChangeStatus;
 import es.codeurjc.infracture.identity.application.EmailVerificationService.EmailVerificationStatus;
+import es.codeurjc.infracture.identity.application.FollowCounts;
+import es.codeurjc.infracture.identity.application.FollowProfile;
 import es.codeurjc.infracture.identity.application.PendingAccountDeletion;
+import es.codeurjc.infracture.identity.application.UserFollowState;
 import es.codeurjc.infracture.identity.domain.User;
 
 @Mapper(componentModel = MappingConstants.ComponentModel.SPRING)
@@ -58,9 +61,24 @@ public interface UserMapper {
                 activeExecution);
     }
 
-    default PublicProfileDTO toPublicProfileDTO(User user) {
+    default PublicProfileDTO toPublicProfileDTO(User user, FollowCounts counts) {
         String avatarUrl = avatarPath("/api/v1/public/users/" + user.getUsername() + "/avatar", user.getAvatarKey());
-        return new PublicProfileDTO(user.getUsername(), user.getDisplayName(), user.getBio(), avatarUrl);
+        return new PublicProfileDTO(
+                user.getUsername(),
+                user.getDisplayName(),
+                user.getBio(),
+                avatarUrl,
+                user.getCreatedAt(),
+                counts.followersCount(),
+                counts.followingCount(),
+                user.isFollowListsPublic());
+    }
+
+    UserFollowDTO toFollowDTO(UserFollowState state);
+
+    default FollowProfileDTO toFollowProfileDTO(FollowProfile profile) {
+        String avatarUrl = avatarPath("/api/v1/public/users/" + profile.username() + "/avatar", profile.avatarKey());
+        return new FollowProfileDTO(profile.username(), profile.displayName(), avatarUrl, profile.following());
     }
 
     @Named("avatarUrl")

@@ -51,6 +51,7 @@ const unverifiedUser: UserDTO = {
   bio: null,
   email: "alice@example.com",
   emailVerified: false,
+  followListsPublic: false,
   role: "USER",
   active: true,
   avatarUrl: null,

@@ -14,7 +14,10 @@ export interface AdminActiveExecutionDTO {
   cleanupRetryNeeded: boolean;
 }
 
-export interface AdminUserDTO extends Omit<UserDTO, "bio" | "emailVerified"> {
+export interface AdminUserDTO extends Omit<
+  UserDTO,
+  "bio" | "emailVerified" | "followListsPublic"
+> {
   activeExecution: AdminActiveExecutionDTO | null;
 }
 

@@ -253,6 +253,10 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
             """ + SHOWN_SCENARIO_LATERAL + """
             WHERE p.visibility = 'PUBLIC' AND p.deletion_requested_at IS NULL
               AND (:author = '' OR LOWER(u.username) = :author)
+              AND (:followerId = 0 OR EXISTS (
+                  SELECT 1 FROM user_follows uf
+                  WHERE uf.follower_id = :followerId AND uf.followed_id = p.owner_id
+              ))
               AND CASE
                   WHEN :blocks <> '' THEN shown.id IS NOT NULL
                   WHEN :pattern <> '' THEN project_text.matches OR shown.id IS NOT NULL
@@ -290,7 +294,8 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
                 p.id DESC
             """, countQuery = "SELECT COUNT(*) " + PUBLIC_PROJECTS, nativeQuery = true)
     Page<PublicProjectRow> searchPublicProjects(@Param("author") String author, @Param("pattern") String pattern,
-            @Param("blocks") String blocks, @Param("sort") String sort, Pageable pageable);
+            @Param("blocks") String blocks, @Param("followerId") long followerId, @Param("sort") String sort,
+            Pageable pageable);
 
     @Query(value = """
             SELECT p.id AS "projectId", shown.id AS "scenarioId", shown.name AS "scenarioName"

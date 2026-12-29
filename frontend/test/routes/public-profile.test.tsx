@@ -18,11 +18,17 @@ import { HttpError } from "~/shared/api/api-fetch";
 import type { PageDTO } from "~/shared/model/PageDTO";
 
 const getPublicProfileMock = vi.fn();
+const getUserFollowMock = vi.fn();
+const followUserMock = vi.fn();
+const unfollowUserMock = vi.fn();
 const getPublicProjectsMock = vi.fn();
 const getPublicPinnedProjectsMock = vi.fn();
 
 vi.mock("~/features/auth/api/public-profile-service", () => ({
   getPublicProfile: (...args: unknown[]) => getPublicProfileMock(...args),
+  getUserFollow: (...args: unknown[]) => getUserFollowMock(...args),
+  followUser: (...args: unknown[]) => followUserMock(...args),
+  unfollowUser: (...args: unknown[]) => unfollowUserMock(...args),
 }));
 
 vi.mock("~/features/projects/api/project-service", () => ({
@@ -39,6 +45,10 @@ const aliceProfile: PublicProfileDTO = {
   displayName: "Alice Author",
   bio: "I break caches so you do not have to.",
   avatarUrl: "/api/v1/public/users/alice/avatar?v=123",
+  createdAt: "2026-10-01T10:00:00Z",
+  followersCount: 7,
+  followingCount: 4,
+  followListsPublic: false,
 };
 
 function project(id: number, name: string): PublicProjectDTO {
@@ -84,12 +94,20 @@ function PublicProfileTestRoute() {
   return <PublicProfileRoute loaderData={loaderData} />;
 }
 
-function renderPublicProfile(path = "/users/alice") {
+function renderPublicProfile(
+  path = "/users/alice",
+  viewer: {
+    username: string;
+    displayName: string;
+    avatarUrl: string | null;
+    role: "USER" | "ADMIN";
+  } | null = null,
+) {
   const router = createMemoryRouter(
     [
       {
         id: "routes/public-layout",
-        loader: () => ({ user: null }),
+        loader: () => ({ user: viewer }),
         Component: Outlet,
         children: [
           {
@@ -103,6 +121,7 @@ function renderPublicProfile(path = "/users/alice") {
             path: "/discover/:projectId",
             Component: () => <p>Public project</p>,
           },
+          { path: "/login", Component: () => <p>Login page</p> },
         ],
       },
     ],
@@ -424,5 +443,76 @@ describe("PublicProfileRoute", () => {
         sort: "stars",
       }),
     );
+  });
+
+  it("shows plain static counts, Joined date, and updates follower count after Follow for another signed-in viewer", async () => {
+    getPublicProfileMock.mockResolvedValue(aliceProfile);
+    getPublicProjectsMock.mockResolvedValue(pageOf([]));
+    getUserFollowMock.mockResolvedValue({
+      followersCount: 7,
+      following: false,
+    });
+    followUserMock.mockResolvedValue({
+      followersCount: 8,
+      following: true,
+    });
+
+    renderPublicProfile("/users/alice", {
+      username: "bob",
+      displayName: "Bob",
+      avatarUrl: null,
+      role: "USER",
+    });
+
+    expect(
+      await screen.findByText(/Joined (1 )?Oct(ober)? 2026/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText("7").parentElement).toHaveTextContent(
+      "7 followers",
+    );
+    expect(
+      screen.queryByRole("link", { name: /followers/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /following/i }),
+    ).not.toBeInTheDocument();
+
+    const followButton = screen.getByRole("button", {
+      name: "Follow Alice Author",
+    });
+    await vi.waitFor(() =>
+      expect(followButton).toHaveAttribute("aria-disabled", "false"),
+    );
+    fireEvent.click(followButton);
+
+    await vi.waitFor(() =>
+      expect(followButton).toHaveAttribute("aria-pressed", "true"),
+    );
+    expect(screen.getByText("8").parentElement).toHaveTextContent(
+      "8 followers",
+    );
+  });
+
+  it("shows clickable count links and hides the Follow button on the viewer's own public profile", async () => {
+    getPublicProfileMock.mockResolvedValue(aliceProfile);
+    getPublicProjectsMock.mockResolvedValue(pageOf([]));
+
+    renderPublicProfile("/users/alice", {
+      username: "alice",
+      displayName: "Alice Author",
+      avatarUrl: null,
+      role: "USER",
+    });
+
+    expect(
+      await screen.findByRole("link", { name: /7 followers/i }),
+    ).toHaveAttribute("href", "/users/alice/followers");
+    expect(
+      screen.getByRole("link", { name: /4 following/i }),
+    ).toHaveAttribute("href", "/users/alice/following");
+    expect(
+      screen.queryByRole("button", { name: /Follow Alice Author/i }),
+    ).not.toBeInTheDocument();
+    expect(getUserFollowMock).not.toHaveBeenCalled();
   });
 });

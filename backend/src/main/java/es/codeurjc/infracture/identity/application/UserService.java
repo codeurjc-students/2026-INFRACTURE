@@ -125,6 +125,12 @@ public class UserService {
     // A field that is not sent keeps its value, and a blank bio removes it. The sessions stay valid.
     @Transactional
     public User updateProfile(Long userId, String displayName, String username, String bio) {
+        return updateProfile(userId, displayName, username, bio, null);
+    }
+
+    @Transactional
+    public User updateProfile(Long userId, String displayName, String username, String bio,
+            Boolean followListsPublic) {
         User user = lockedUser(userId);
         if (displayName != null) {
             user.setDisplayName(normalizeDisplayName(displayName));
@@ -134,6 +140,9 @@ public class UserService {
         }
         if (bio != null) {
             user.setBio(bio.isBlank() ? null : Normalizer.normalize(bio.strip(), Normalizer.Form.NFC));
+        }
+        if (followListsPublic != null) {
+            user.setFollowListsPublic(followListsPublic);
         }
         return saveValid(user);
     }

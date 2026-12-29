@@ -7,6 +7,7 @@ import es.codeurjc.infracture.identity.application.AvatarService;
 import es.codeurjc.infracture.identity.application.AvatarService.Avatar;
 import es.codeurjc.infracture.identity.application.EmailChangeService;
 import es.codeurjc.infracture.identity.application.EmailVerificationService;
+import es.codeurjc.infracture.identity.application.UserFollowService;
 import es.codeurjc.infracture.identity.application.UserService;
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.security.AuthenticatedUser;
@@ -26,6 +27,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -46,10 +48,12 @@ public class UserController {
     private final AccountDeletionService accountDeletionService;
     private final EmailVerificationService emailVerificationService;
     private final EmailChangeService emailChangeService;
+    private final UserFollowService userFollowService;
 
     public UserController(UserService userService, UserMapper userMapper, UserLoginService userLoginService,
             AvatarService avatarService, AccountDeletionService accountDeletionService,
-            EmailVerificationService emailVerificationService, EmailChangeService emailChangeService) {
+            EmailVerificationService emailVerificationService, EmailChangeService emailChangeService,
+            UserFollowService userFollowService) {
         this.userService = userService;
         this.userMapper = userMapper;
         this.userLoginService = userLoginService;
@@ -57,6 +61,7 @@ public class UserController {
         this.accountDeletionService = accountDeletionService;
         this.emailVerificationService = emailVerificationService;
         this.emailChangeService = emailChangeService;
+        this.userFollowService = userFollowService;
     }
 
     @PostMapping
@@ -82,7 +87,25 @@ public class UserController {
     public UserDTO updateProfile(@AuthenticationPrincipal AuthenticatedUser principal,
             @RequestBody UpdateProfileDTO profile) {
         return userMapper.toDTO(userService.updateProfile(principal.getId(), profile.displayName(),
-                profile.username(), profile.bio()));
+                profile.username(), profile.bio(), profile.followListsPublic()));
+    }
+
+    @GetMapping("/{username}/follow")
+    public UserFollowDTO getFollow(@AuthenticationPrincipal AuthenticatedUser principal,
+            @PathVariable String username) {
+        return userMapper.toFollowDTO(userFollowService.getFollow(principal.getId(), username));
+    }
+
+    @PutMapping("/{username}/follow")
+    public UserFollowDTO follow(@AuthenticationPrincipal AuthenticatedUser principal,
+            @PathVariable String username) {
+        return userMapper.toFollowDTO(userFollowService.follow(principal.getId(), username));
+    }
+
+    @DeleteMapping("/{username}/follow")
+    public UserFollowDTO unfollow(@AuthenticationPrincipal AuthenticatedUser principal,
+            @PathVariable String username) {
+        return userMapper.toFollowDTO(userFollowService.unfollow(principal.getId(), username));
     }
 
     @GetMapping("/me/email-change")

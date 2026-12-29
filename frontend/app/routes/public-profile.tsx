@@ -1,10 +1,13 @@
 import type { Route } from "./+types/public-profile";
 import { ChevronRightIcon } from "lucide-react";
-import { Link } from "react-router";
+import { useState } from "react";
+import { Link, useRouteLoaderData } from "react-router";
 import RouteErrorPage from "~/features/error-page/route-error-page";
 import { getPublicProfile } from "~/features/auth/api/public-profile-service";
 import { getPublicActivity } from "~/features/profile/api/activity-service";
 import ActivityMap from "~/features/profile/components/activity-map";
+import FollowButton from "~/features/profile/components/follow-button";
+import FollowCounts from "~/features/profile/components/follow-counts";
 import PinnedProjects from "~/features/profile/components/pinned-projects";
 import ProfilePage, {
   ProfileSection,
@@ -18,9 +21,11 @@ import { loadOrNotFound } from "~/features/projects/components/details-page";
 import PublicProjectBrowser, {
   parsePublicProjectSort,
 } from "~/features/projects/components/public-project-browser";
+import { formatDate } from "~/features/projects/details-form-data";
 import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
 import type { PublicProjectDTO } from "~/features/projects/model/PublicProjectDTO";
 import type { PageDTO } from "~/shared/model/PageDTO";
+import type { clientLoader as publicLayoutLoader } from "./public-layout";
 
 export function meta({ loaderData }: Route.MetaArgs) {
   return [
@@ -80,7 +85,24 @@ export default function PublicProfileRoute({
 }: Pick<Route.ComponentProps, "loaderData">) {
   const { profile, projects, published, pinned, activity, q, sort } =
     loaderData;
+  const layoutData = useRouteLoaderData<typeof publicLayoutLoader>(
+    "routes/public-layout",
+  );
+  const viewerUsername = layoutData?.user?.username ?? null;
+  const signedIn = viewerUsername !== null;
+  const isOwnProfile = signedIn && viewerUsername === profile.username;
   const basePath = `/users/${encodeURIComponent(profile.username)}`;
+
+  const [followersCount, setFollowersCount] = useState(profile.followersCount);
+  const [syncedFrom, setSyncedFrom] = useState(
+    `${profile.username}|${profile.followersCount}`,
+  );
+  const nextSync = `${profile.username}|${profile.followersCount}`;
+  if (nextSync !== syncedFrom) {
+    setSyncedFrom(nextSync);
+    setFollowersCount(profile.followersCount);
+  }
+
   // The list does not repeat the projects pinned above, but a search finds them too.
   const above = q ? [] : (pinned ?? []);
   const listed = without(projects, above);
@@ -105,13 +127,40 @@ export default function PublicProfileRoute({
           </span>
         </nav>
       }
+      followStats={
+        <FollowCounts
+          key={profile.username}
+          username={profile.username}
+          followersCount={followersCount}
+          followingCount={profile.followingCount}
+          canOpenLists={isOwnProfile || profile.followListsPublic}
+        />
+      }
+      actions={
+        !isOwnProfile ? (
+          <FollowButton
+            key={profile.username}
+            username={profile.username}
+            displayName={profile.displayName}
+            signedIn={signedIn}
+            isSelf={false}
+            returnTo={basePath}
+            onChanged={(next) => setFollowersCount(next.followersCount)}
+          />
+        ) : undefined
+      }
       facts={
-        <span>
-          <strong className="font-semibold text-foreground tabular-nums">
-            {published}
-          </strong>{" "}
-          public {published === 1 ? "project" : "projects"}
-        </span>
+        <>
+          <span>
+            <strong className="font-semibold text-foreground tabular-nums">
+              {published}
+            </strong>{" "}
+            public {published === 1 ? "project" : "projects"}
+          </span>
+          {profile.createdAt && (
+            <span>Joined {formatDate(profile.createdAt)}</span>
+          )}
+        </>
       }
     >
       {!!pinned?.length && (

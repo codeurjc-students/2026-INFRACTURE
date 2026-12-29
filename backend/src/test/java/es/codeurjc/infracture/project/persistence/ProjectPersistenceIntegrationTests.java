@@ -479,7 +479,7 @@ class ProjectPersistenceIntegrationTests {
     private Page<PublicProjectRow> search(String author, String pattern, List<ComponentType> blocks,
             PublicProjectSort sort, int page) {
         return repository.searchPublicProjects(author, pattern,
-                blocks.stream().map(Enum::name).collect(Collectors.joining(",")), sort.name(),
+                blocks.stream().map(Enum::name).collect(Collectors.joining(",")), 0L, sort.name(),
                 PageRequest.of(page, 10));
     }
 

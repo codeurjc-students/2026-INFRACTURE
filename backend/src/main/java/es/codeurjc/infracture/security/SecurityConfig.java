@@ -80,7 +80,8 @@ public class SecurityConfig {
                                 "/api/v1/public/projects/*/scenarios/*/graph")
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/public/users/*", "/api/v1/public/users/*/avatar",
-                                "/api/v1/public/users/*/activity", "/api/v1/public/users/*/pinned-projects")
+                                "/api/v1/public/users/*/activity", "/api/v1/public/users/*/pinned-projects",
+                                "/api/v1/public/users/*/followers", "/api/v1/public/users/*/following")
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/csrf").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/users").permitAll()

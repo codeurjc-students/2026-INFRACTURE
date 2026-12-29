@@ -5,7 +5,7 @@ import { Spinner } from "~/components/ui/spinner";
 import type { PageDTO } from "~/shared/model/PageDTO";
 import { usePagedItems } from "~/shared/use-paged-items";
 
-type PagedListProps<T extends { id: number }> = {
+type PagedListProps<T extends { id: string | number }> = {
   initialPage: PageDTO<T>;
   loadPage: (page: number) => Promise<PageDTO<T>>;
   noun: string;
@@ -14,7 +14,7 @@ type PagedListProps<T extends { id: number }> = {
   onLoadError?: (error: unknown) => boolean | void;
 };
 
-export default function PagedList<T extends { id: number }>({
+export default function PagedList<T extends { id: string | number }>({
   initialPage,
   loadPage,
   noun,

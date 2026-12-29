@@ -7,6 +7,8 @@ import {
 } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { getCurrentUser } from "~/features/auth/api/auth-service";
+import { getPublicProfile } from "~/features/auth/api/public-profile-service";
 import type { UserDTO } from "~/features/auth/model/UserDTO";
 import {
   getProjectStar,
@@ -24,6 +26,8 @@ import { shouldRevalidate } from "~/routes/public-layout";
 import { HttpError } from "~/shared/api/api-fetch";
 import type { PageDTO } from "~/shared/model/PageDTO";
 
+vi.mock("~/features/auth/api/auth-service");
+vi.mock("~/features/auth/api/public-profile-service");
 vi.mock("~/features/projects/api/project-service");
 vi.mock("~/features/projects/api/scenario-service");
 vi.mock("~/features/scenario-canvas/api/graph-service");
@@ -446,5 +450,89 @@ describe("discover route", () => {
         nextUrl: searchUrl,
       } as never),
     ).toBe(true);
+  });
+
+  it("hides Following toggle for visitors and redirects direct ?following=true URLs to login", async () => {
+    vi.mocked(getPublicProjects).mockResolvedValue(pageOf([1], 0, 1));
+    vi.mocked(getCurrentUser).mockRejectedValue(
+      new HttpError(401, "Authentication is required."),
+    );
+
+    renderDiscover({ path: "/discover?view=search" });
+    expect(await screen.findByText("Public Lab 1")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Following" }),
+    ).not.toBeInTheDocument();
+
+    renderDiscover({ path: "/discover?view=search&following=true" });
+    expect(await screen.findByText("Login page")).toBeInTheDocument();
+  });
+
+  it("toggles Following in place, resets PagedList, loads more with following=true, and shows guided empty state when following nobody", async () => {
+    const signedInUser: UserDTO = {
+      id: 7,
+      username: "bob",
+      displayName: "Bob",
+      bio: null,
+      email: "bob@example.com",
+      emailVerified: true,
+      followListsPublic: false,
+      role: "USER",
+      active: true,
+      avatarUrl: null,
+      createdAt: "2026-10-01T10:00:00Z",
+      updatedAt: "2026-10-01T10:00:00Z",
+    };
+    vi.mocked(getCurrentUser).mockResolvedValue(signedInUser);
+    vi.mocked(getPublicProjects)
+      .mockResolvedValueOnce(pageOf([1, 2], 0, 2))
+      .mockResolvedValueOnce(pageOf(firstTen, 0, 12))
+      .mockResolvedValueOnce(pageOf([2, 1], 1, 12))
+      .mockResolvedValueOnce(pageOf([], 0, 0));
+    vi.mocked(getPublicProfile).mockResolvedValue({
+      username: "bob",
+      displayName: "Bob",
+      bio: null,
+      avatarUrl: null,
+      createdAt: "2026-10-01T10:00:00Z",
+      followersCount: 0,
+      followingCount: 0,
+      followListsPublic: false,
+    });
+
+    const router = renderDiscover({
+      path: "/discover?view=search",
+      user: signedInUser,
+    });
+    expect(await screen.findByText("Public Lab 1")).toBeInTheDocument();
+
+    const followingButton = screen.getByRole("button", { name: "Following" });
+    expect(followingButton).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(followingButton);
+
+    expect(await screen.findByText("Public Lab 12")).toBeInTheDocument();
+    expect(followingButton).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: "More results" }));
+    await waitFor(() =>
+      expect(getPublicProjects).toHaveBeenLastCalledWith({
+        page: 1,
+        q: "",
+        sort: "recent",
+        blocks: [],
+        following: true,
+      }),
+    );
+
+    // Following nobody empty state.
+    await act(async () => {
+      await router.navigate("/discover?view=search&following=true&sort=name");
+    });
+    expect(
+      await screen.findByText("Not following anyone yet"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Browse all projects" }),
+    ).toHaveAttribute("href", "/discover?view=search");
   });
 });

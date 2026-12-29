@@ -50,6 +50,7 @@ const currentUser: UserDTO = {
   bio: null,
   email: "alice@example.com",
   emailVerified: true,
+  followListsPublic: false,
   role: "USER",
   active: true,
   avatarUrl: null,
