@@ -91,6 +91,9 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
     @Query("SELECT p FROM Project p WHERE p.id = :id AND p.deletionRequestedAt IS NULL")
     Optional<Project> findWithShareLockById(@Param("id") Long id);
 
+    // No owner join: the lazy owner is read when it is needed, so its active state is current.
+    Optional<Project> findByIdAndDeletionRequestedAtIsNull(Long id);
+
     @EntityGraph(attributePaths = "owner")
     @Query("SELECT p FROM Project p WHERE p.id = :id AND p.deletionRequestedAt IS NULL")
     Optional<Project> findAdminProjectById(@Param("id") Long id);

@@ -1,6 +1,10 @@
 import { allPages, MAX_PAGE_SIZE } from "~/shared/api/all-pages";
 import { apiFetch } from "~/shared/api/api-fetch";
 import type { PageDTO } from "~/shared/model/PageDTO";
+import type {
+  ClonedScenarioDTO,
+  CloneScenarioRequestDTO,
+} from "../model/CloneScenarioDTO";
 import type { PendingDeletionDTO } from "../model/PendingDeletionDTO";
 import type { SaveScenarioDTO } from "../model/SaveScenarioDTO";
 import type { ScenarioDTO } from "../model/ScenarioDTO";
@@ -91,5 +95,19 @@ export function getPublicScenario(
 ): Promise<ScenarioDTO> {
   return apiFetch<ScenarioDTO>(
     `${publicScenariosPath(projectId)}/${encodeURIComponent(id)}`,
+  );
+}
+
+export function cloneScenario(
+  projectId: string,
+  id: string,
+  payload: CloneScenarioRequestDTO,
+): Promise<ClonedScenarioDTO> {
+  return apiFetch<ClonedScenarioDTO>(
+    `${scenariosPath(projectId)}/${encodeURIComponent(id)}/clone`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
   );
 }

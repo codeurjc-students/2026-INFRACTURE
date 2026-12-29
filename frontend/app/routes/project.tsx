@@ -3,6 +3,7 @@ import { PlusIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Link, redirect } from "react-router";
 import { buttonVariants } from "~/components/ui/button";
+import { getComponentTemplates } from "~/features/component-catalogue/api/component-template-service";
 import {
   changeProjectVisibility,
   deleteProject,
@@ -40,17 +41,22 @@ export function meta({ loaderData }: Route.MetaArgs) {
 }
 
 export async function clientLoader({ params }: Route.ClientLoaderArgs) {
-  const [project, scenarios, deletions] = await loadOrNotFound(
+  const [project, scenarios, deletions, templates] = await loadOrNotFound(
     Promise.all([
       getProject(params.projectId),
       getAllScenarios(params.projectId),
       getScenarioDeletions(params.projectId),
+      // Keep the page working if the catalogue fails transiently; the server stays authoritative on clone.
+      getComponentTemplates(0, 100)
+        .then((page) => page.content)
+        .catch(() => null),
     ]),
   );
   return {
     project,
     scenarios: await loadScenarioDetails(params.projectId, scenarios),
     deletions,
+    templates,
   };
 }
 
@@ -128,7 +134,7 @@ export function ErrorBoundary() {
 export default function ProjectRoute({
   loaderData,
 }: Pick<Route.ComponentProps, "loaderData">) {
-  const { project, scenarios, deletions } = loaderData;
+  const { project, scenarios, deletions, templates } = loaderData;
   const newScenarioPath = `/projects/${project.id}/scenarios/new`;
   const total = scenarios.length;
   const previousTotal = useRef(total);
@@ -205,7 +211,11 @@ export default function ProjectRoute({
           projectId={project.id}
         />
         {total > 0 ? (
-          <ScenarioTable project={project} scenarios={scenarios} />
+          <ScenarioTable
+            project={project}
+            scenarios={scenarios}
+            templates={templates}
+          />
         ) : (
           <div className="flex flex-wrap items-center gap-8 pt-4">
             <EmptyCanvas className="w-40" />

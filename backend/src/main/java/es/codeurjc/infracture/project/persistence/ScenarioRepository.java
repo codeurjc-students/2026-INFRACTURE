@@ -32,6 +32,10 @@ public interface ScenarioRepository extends JpaRepository<Scenario, Long> {
     @Query("SELECT s FROM Scenario s WHERE s.id = :id AND s.project.id = :projectId AND s.deletionRequestedAt IS NULL")
     Optional<Scenario> findForUpdateByIdAndProjectId(@Param("id") Long id, @Param("projectId") Long projectId);
 
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("SELECT s FROM Scenario s WHERE s.id = :id AND s.project.id = :projectId AND s.deletionRequestedAt IS NULL")
+    Optional<Scenario> findWithShareLockByIdAndProjectId(@Param("id") Long id, @Param("projectId") Long projectId);
+
     Optional<Scenario> findFirstByProjectIdAndDeletionRequestedAtIsNullOrderByCreatedAtAscIdAsc(Long projectId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

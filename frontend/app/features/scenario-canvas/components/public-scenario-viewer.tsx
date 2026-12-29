@@ -91,6 +91,7 @@ export type PublicScenarioViewerProps = (
   graph: PublicScenarioGraphDTO;
   templates: ComponentTemplateDTO[];
   contracts: ComponentTypeContractDTO[];
+  headerAction?: ReactNode;
 };
 
 interface ReadOnlyConnection {
@@ -143,7 +144,8 @@ function PanelHeader({
 }
 
 function Viewer(props: Readonly<PublicScenarioViewerProps>) {
-  const { project, scenario, graph, templates, contracts } = props;
+  const { project, scenario, graph, templates, contracts, headerAction } =
+    props;
   const viewerContext: ScenarioViewerContext = props.context
     ? props.context
     : {
@@ -552,6 +554,8 @@ function Viewer(props: Readonly<PublicScenarioViewerProps>) {
             )}
             {viewerContext.badgeLabel}
           </span>
+
+          {headerAction}
 
           <Button
             type="button"

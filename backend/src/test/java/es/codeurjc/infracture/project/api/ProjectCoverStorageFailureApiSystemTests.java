@@ -105,6 +105,20 @@ class ProjectCoverStorageFailureApiSystemTests {
                 .body("coverScenarioId", equalTo((int) secondId))
                 .body("coverUrl", nullValue());
         assertThat(projectRepository.findById(projectId).orElseThrow().getCoverImageKey()).isNull();
+
+        // Cloning into a new private project during a storage outage still commits the copy without a cover image.
+        var cloned = alice.write()
+                .body("{\"newProjectName\":\"Outage clone\",\"name\":\"Cloned first\"}")
+                .post("/api/v1/projects/" + projectId + "/scenarios/" + firstId + "/clone")
+                .then().statusCode(201).extract().jsonPath();
+        long clonedProjectId = cloned.getLong("projectId");
+        long clonedScenarioId = cloned.getLong("scenario.id");
+
+        alice.read().get("/api/v1/projects/" + clonedProjectId)
+                .then().statusCode(200)
+                .body("coverScenarioId", equalTo((int) clonedScenarioId))
+                .body("coverUrl", nullValue());
+        assertThat(projectRepository.findById(clonedProjectId).orElseThrow().getCoverImageKey()).isNull();
     }
 
     private static String singleNode(int revision, UUID key, String name) {

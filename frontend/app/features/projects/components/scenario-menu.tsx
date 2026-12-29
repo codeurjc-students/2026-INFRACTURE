@@ -4,26 +4,41 @@ import { useState } from "react";
 import { useFetcher } from "react-router";
 import { Menu, menuItem, MenuPopup, MoreTrigger } from "~/components/ui/menu";
 import { Spinner } from "~/components/ui/spinner";
+import type { ComponentTemplateDTO } from "~/features/component-catalogue/model/ComponentTemplateDTO";
+import type { PublicScenarioGraphDTO } from "~/features/scenario-canvas/model/PublicScenarioGraphDTO";
+import {
+  disabledCopyReason,
+  disabledTemplateNames,
+} from "../clone-scenario";
 import type { ProjectDTO } from "../model/ProjectDTO";
 import type { ScenarioDTO } from "../model/ScenarioDTO";
+import CloneScenarioDialog from "./clone-scenario-dialog";
 import DeleteDialog from "./delete-dialog";
 
 export default function ScenarioMenu({
   project,
   scenario,
+  graph = null,
+  templates = null,
   className,
 }: {
   project: ProjectDTO;
   scenario: ScenarioDTO;
+  graph?: PublicScenarioGraphDTO | null;
+  templates?: ComponentTemplateDTO[] | null;
   className?: string;
 }) {
   const fetcher = useFetcher<
     { coverUpdated: ProjectDTO } | { coverError: string }
   >();
+  const [duplicating, setDuplicating] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const action = `/projects/${project.id}`;
   const isCover = project.coverScenarioId === scenario.id;
   const saving = fetcher.state !== "idle";
+  const disabledReason = disabledCopyReason(
+    disabledTemplateNames(graph, templates),
+  );
 
   return (
     <>
@@ -61,6 +76,24 @@ export default function ScenarioMenu({
             </p>
           )}
           <Menu.Item
+            disabled={disabledReason !== null}
+            className={menuItem}
+            onClick={() => {
+              if (!disabledReason) setDuplicating(true);
+            }}
+          >
+            {disabledReason ? (
+              <span className="flex flex-col">
+                <span>Duplicate…</span>
+                <span className="type-caption text-muted-foreground">
+                  {disabledReason}
+                </span>
+              </span>
+            ) : (
+              "Duplicate…"
+            )}
+          </Menu.Item>
+          <Menu.Item
             className={cn(menuItem, "text-destructive")}
             onClick={() => setDeleting(true)}
           >
@@ -68,6 +101,15 @@ export default function ScenarioMenu({
           </Menu.Item>
         </MenuPopup>
       </Menu.Root>
+      <CloneScenarioDialog
+        open={duplicating}
+        onOpenChange={setDuplicating}
+        mode="duplicate"
+        sourceProject={project}
+        sourceScenario={scenario}
+        sourceComponentCount={graph?.components.length ?? 0}
+        returnTo={action}
+      />
       <DeleteDialog
         open={deleting}
         onOpenChange={setDeleting}

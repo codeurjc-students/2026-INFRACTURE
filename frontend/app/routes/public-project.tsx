@@ -1,5 +1,6 @@
 import type { Route } from "./+types/public-project";
 import { Link, useRouteLoaderData } from "react-router";
+import { getComponentTemplates } from "~/features/component-catalogue/api/component-template-service";
 import DetailsPage, {
   loadOrNotFound,
 } from "~/features/projects/components/details-page";
@@ -19,15 +20,20 @@ export function meta({ loaderData }: Route.MetaArgs) {
 }
 
 export async function clientLoader({ params }: Route.ClientLoaderArgs) {
-  const [project, scenarios] = await loadOrNotFound(
+  const [project, scenarios, templates] = await loadOrNotFound(
     Promise.all([
       getPublicProject(params.projectId),
       getAllPublicScenarios(params.projectId),
+      // Keep the page working if the catalogue fails transiently; the server stays authoritative on clone.
+      getComponentTemplates(0, 100)
+        .then((page) => page.content)
+        .catch(() => null),
     ]),
   );
   return {
     project,
     scenarios: await loadPublicScenarioDetails(params.projectId, scenarios),
+    templates,
   };
 }
 
@@ -49,7 +55,7 @@ export function ErrorBoundary() {
 export default function PublicProjectRoute({
   loaderData,
 }: Pick<Route.ComponentProps, "loaderData">) {
-  const { project, scenarios } = loaderData;
+  const { project, scenarios, templates } = loaderData;
   const layoutData = useRouteLoaderData<typeof publicLayoutLoader>(
     "routes/public-layout",
   );
@@ -111,7 +117,12 @@ export default function PublicProjectRoute({
           Scenarios
         </h2>
         {scenarios.length > 0 ? (
-          <PublicScenarioTable projectId={project.id} scenarios={scenarios} />
+          <PublicScenarioTable
+            project={project}
+            scenarios={scenarios}
+            templates={templates}
+            signedIn={viewerUsername !== null}
+          />
         ) : (
           <div className="flex flex-col gap-2 pt-4">
             <h3 className="type-page-title">No scenarios yet</h3>

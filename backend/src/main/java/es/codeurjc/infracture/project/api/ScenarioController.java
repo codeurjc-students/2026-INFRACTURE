@@ -1,8 +1,12 @@
 package es.codeurjc.infracture.project.api;
 
+import static org.springframework.web.servlet.support.ServletUriComponentsBuilder.fromCurrentContextPath;
 import static org.springframework.web.servlet.support.ServletUriComponentsBuilder.fromCurrentRequest;
 
 import es.codeurjc.infracture.project.application.DeletionService;
+import es.codeurjc.infracture.project.application.ScenarioCloneService;
+import es.codeurjc.infracture.project.application.ScenarioCloneService.CloneCommand;
+import es.codeurjc.infracture.project.application.ScenarioCloneService.ClonedScenario;
 import es.codeurjc.infracture.project.application.ScenarioService;
 import es.codeurjc.infracture.project.domain.Scenario;
 import es.codeurjc.infracture.security.AuthenticatedUser;
@@ -33,11 +37,17 @@ import org.springframework.web.bind.annotation.RestController;
 public class ScenarioController {
 
     private final ScenarioService service;
+    private final ScenarioCloneService cloneService;
     private final DeletionService deletionService;
     private final ScenarioMapper mapper;
 
-    public ScenarioController(ScenarioService service, DeletionService deletionService, ScenarioMapper mapper) {
+    public ScenarioController(
+            ScenarioService service,
+            ScenarioCloneService cloneService,
+            DeletionService deletionService,
+            ScenarioMapper mapper) {
         this.service = service;
+        this.cloneService = cloneService;
         this.deletionService = deletionService;
         this.mapper = mapper;
     }
@@ -110,5 +120,30 @@ public class ScenarioController {
                 graphDTO.components().stream().map(mapper::toDraft).toList(),
                 graphDTO.connections().stream().map(mapper::toConnection).toList(),
                 mapper.toWorkload(graphDTO.workload())));
+    }
+
+    @PostMapping("/{id}/clone")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ResponseEntity<ClonedScenarioDTO> cloneScenario(
+            @PathVariable Long projectId,
+            @PathVariable Long id,
+            @RequestBody CloneScenarioDTO cloneDTO,
+            @AuthenticationPrincipal AuthenticatedUser user) {
+        ClonedScenario cloned = cloneService.cloneScenario(
+                user.getId(),
+                projectId,
+                id,
+                new CloneCommand(
+                        cloneDTO.targetProjectId(),
+                        cloneDTO.newProjectName(),
+                        cloneDTO.newProjectDescription(),
+                        cloneDTO.name(),
+                        cloneDTO.description()));
+        URI location = fromCurrentContextPath()
+                .path("/api/v1/projects/{projectId}/scenarios/{scenarioId}")
+                .buildAndExpand(cloned.projectId(), cloned.scenario().getId())
+                .toUri();
+        return ResponseEntity.created(location)
+                .body(new ClonedScenarioDTO(cloned.projectId(), mapper.toDTO(cloned.scenario())));
     }
 }

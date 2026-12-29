@@ -37,6 +37,8 @@ import { Spinner } from "~/components/ui/spinner";
 import type { ComponentTemplateDTO } from "~/features/component-catalogue/model/ComponentTemplateDTO";
 import type { ComponentTypeContractDTO } from "~/features/component-catalogue/model/ComponentTypeContractDTO";
 import type { WorkloadProfileDTO } from "~/features/component-catalogue/model/WorkloadProfileDTO";
+import { disabledTemplateNames } from "~/features/projects/clone-scenario";
+import CloneScenarioTrigger from "~/features/projects/components/clone-scenario-trigger";
 import { formatDateTime } from "~/features/projects/details-form-data";
 import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
 import type { ScenarioDTO } from "~/features/projects/model/ScenarioDTO";
@@ -473,6 +475,8 @@ function Editor({
 }: Readonly<ScenarioCanvasProps>) {
   // The graph state lives in the reducer; every change goes through dispatch.
   const [state, dispatch] = useReducer(graphReducer, graph, toCanvasState);
+  // Tracks the last server-confirmed graph so Duplicate checks disabled templates and building height accurately.
+  const [savedGraph, setSavedGraph] = useState<ScenarioGraphDTO>(graph);
   // React Flow helpers: screen-to-board coordinates and viewport clamping/framing.
   const {
     screenToFlowPosition,
@@ -992,6 +996,7 @@ function Editor({
         scenarioId,
         toSaveGraph(state.nodes, state.edges, revision, state.workload),
       );
+      setSavedGraph(saved);
       dispatch({ type: "saved", graph: saved });
       return saved;
     } catch (error) {
@@ -1031,7 +1036,10 @@ function Editor({
     if (!readOnly || !current.current.dirty) return;
     draft.keep(toDraft(current.current));
     getGraph(projectId, scenarioId).then(
-      (latest) => dispatch({ type: "reloaded", graph: latest }),
+      (latest) => {
+        setSavedGraph(latest);
+        dispatch({ type: "reloaded", graph: latest });
+      },
       (error) => dispatch({ type: "saveFailed", message: errorMessage(error) }),
     );
     // Runs only when the lock starts; the ref carries the state of that moment.
@@ -1056,6 +1064,7 @@ function Editor({
     try {
       const latest = await getGraph(projectId, scenarioId);
       if (latest.revision === revision) return;
+      setSavedGraph(latest);
       dispatch({ type: "reloaded", graph: latest });
       experiment.showError(
         `Another tab saved revision ${latest.revision}, so revision ${revision} did not run. The canvas now shows revision ${latest.revision}: check it and press Run again.`,
@@ -1110,6 +1119,7 @@ function Editor({
       } else {
         // The discarded version stays in the browser and is offered back, so nothing is lost for good.
         draft.keep(toDraft(state));
+        setSavedGraph(latest);
         dispatch({ type: "reloaded", graph: latest });
       }
     } catch (error) {
@@ -1183,6 +1193,19 @@ function Editor({
           >
             <InfoIcon />
           </Button>
+          <CloneScenarioTrigger
+            mode="duplicate"
+            sourceProject={project}
+            sourceScenario={scenario}
+            sourceComponentCount={savedGraph.components.length}
+            disabledTemplates={disabledTemplateNames(savedGraph, templates)}
+            signedIn
+            returnTo={`/projects/${project.id}/scenarios/${scenario.id}`}
+            hasUnsavedChanges={state.dirty}
+            variant="ghost"
+            compact
+            className="text-muted-foreground pointer-fine:hover:text-foreground"
+          />
           <SaveStatus state={state} />
           <Button
             type="button"

@@ -2,6 +2,7 @@
 // last run of the scenario is a failed one.
 import { useMemo } from "react";
 import "~/features/scenario-canvas/components/piece.css";
+import "./project-block.css";
 import { isometric, type Point } from "~/features/scenario-canvas/isometric";
 import type { PublicScenarioGraphDTO } from "~/features/scenario-canvas/model/PublicScenarioGraphDTO";
 import type { ScenarioOverview } from "../project-overview";
@@ -41,6 +42,7 @@ const TONES = {
     mix("var(--failed-fill)", 22, "var(--ground)"),
     "var(--failed-fill)",
   ],
+  copy: [mix("var(--ink)", 80, "var(--ground)"), "var(--ink)"],
 };
 const DARK = "#07070d";
 
@@ -50,12 +52,14 @@ type Solid = ReturnType<typeof isometric>;
 interface Building {
   floors: number;
   failed: boolean;
+  copy?: boolean;
 }
 
 export const lastRunFailed = ({ runs }: ScenarioOverview) =>
   runs.at(0)?.outcome === "FAILED";
 
-function toneOf({ floors, failed }: Building): keyof typeof TONES {
+function toneOf({ floors, failed, copy }: Building): keyof typeof TONES {
+  if (copy) return "copy";
   if (failed) return "failed";
   if (floors < 3) return "low";
   return floors < 6 ? "middle" : "high";
@@ -153,11 +157,13 @@ function drawBuilding(iso: Solid, x: number, y: number, building: Building) {
         color(z),
         windows(iso, x, y, sill, { height: 11, margin: 6, gap: 4 }),
       ) +
-      // Smaller than its hole, so the wall looks thick.
-      glass(
-        color(z + FLOOR),
-        windows(iso, x, y, sill, { height: 8, margin: 7.5, gap: 7 }),
-      )
+      // The copied building keeps its lights off because nothing has run in it yet.
+      (building.copy
+        ? ""
+        : glass(
+            color(z + FLOOR),
+            windows(iso, x, y, sill, { height: 8, margin: 7.5, gap: 7 }),
+          ))
     );
   });
   const roof = top + LEDGE;
@@ -197,19 +203,36 @@ function draw(all: Building[]) {
   const iso = isometric((depth - width) / 2, -ground);
   // The tallest stand at the back, so none hides another.
   const tallestFirst = [...all].sort((a, b) => b.floors - a.floors);
-  const buildings = Array.from({ length: columns * rows }, (_, i) => ({
+  const lots = Array.from({ length: columns * rows }, (_, i) => ({
     column: i % columns,
     row: Math.floor(i / columns),
   }))
     .sort((a, b) => a.column + a.row - (b.column + b.row) || a.row - b.row)
-    .slice(0, count)
-    .map(({ column, row }, i) => {
-      const building = tallestFirst[i];
-      return (
-        `<g class="${building.failed ? "building failed" : "building"}">` +
-        `${drawBuilding(iso, STREET + column * STEP, STREET + row * STEP, building)}</g>`
-      );
-    });
+    .slice(0, count);
+
+  let pole: [number, number] = [WIDTH / 2, HEIGHT];
+  const buildings = lots.map(({ column, row }, i) => {
+    const building = tallestFirst[i];
+    const x = STREET + column * STEP;
+    const y = STREET + row * STEP;
+    if (building.copy) {
+      const topZ =
+        building.floors === 0
+          ? FOUNDATION
+          : building.floors * FLOOR + LEDGE;
+      const [px, py] = iso
+        .at([x + SIDE / 2, y + SIDE / 2, topZ])
+        .split(" ")
+        .map(Number);
+      pole = [WIDTH / 2 + px * scale, HEIGHT + py * scale];
+    }
+    const kind = building.copy
+      ? "building clone-copy-building"
+      : building.failed
+        ? "building failed"
+        : "building";
+    return `<g class="${kind}">${drawBuilding(iso, x, y, building)}</g>`;
+  });
   const slab = iso.box({
     x: 0,
     y: 0,
@@ -219,7 +242,13 @@ function draw(all: Building[]) {
     h: SLAB,
     r: 8,
   });
-  return { markup: slab + buildings.join(""), scale };
+  return {
+    markup: slab + buildings.join(""),
+    scale,
+    poleX: pole[0],
+    poleY: pole[1],
+    flagPercent: (pole[0] / WIDTH) * 100,
+  };
 }
 
 export default function ProjectBlock({
@@ -251,5 +280,68 @@ export default function ProjectBlock({
         dangerouslySetInnerHTML={{ __html: markup }}
       />
     </svg>
+  );
+}
+
+export function CloneCityBlock({
+  existingFloors,
+  copyFloors,
+  copyLabel,
+  animateKey,
+}: Readonly<{
+  existingFloors: number[];
+  copyFloors: number;
+  copyLabel: string;
+  animateKey: string;
+}>) {
+  const { markup, scale, poleX, poleY, flagPercent } = useMemo(
+    () =>
+      draw([
+        ...existingFloors.slice(0, MOST_BUILDINGS - 1).map((floors) => ({
+          floors: Math.min(MOST_FLOORS, Math.max(0, floors)),
+          failed: false,
+        })),
+        {
+          floors: Math.min(MOST_FLOORS, Math.max(0, copyFloors)),
+          failed: false,
+          copy: true,
+        },
+      ]),
+    [existingFloors, copyFloors],
+  );
+  const label = copyLabel.trim();
+
+  return (
+    <div key={animateKey} className="clone-city">
+      <svg
+        viewBox={`0 -44 ${WIDTH} ${HEIGHT + 44}`}
+        aria-hidden="true"
+        className="block w-full overflow-visible"
+      >
+        <path
+          className="clone-city-pole"
+          d={`M${poleX} ${poleY}V-30`}
+          stroke="var(--ink)"
+          strokeWidth="2.5"
+        />
+        <g
+          className="piece project-city"
+          transform={`translate(${WIDTH / 2} ${HEIGHT}) scale(${scale})`}
+          dangerouslySetInnerHTML={{ __html: markup }}
+        />
+      </svg>
+      {label && (
+        <span
+          aria-hidden="true"
+          className="clone-city-flag"
+          style={{
+            left: `${flagPercent}%`,
+            translate: `${-flagPercent}% 0`,
+          }}
+        >
+          {label}
+        </span>
+      )}
+    </div>
   );
 }

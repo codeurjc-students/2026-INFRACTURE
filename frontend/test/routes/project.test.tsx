@@ -12,6 +12,7 @@ import {
 } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { getComponentTemplates } from "~/features/component-catalogue/api/component-template-service";
 import { getExecutionHistory } from "~/features/execution-history/api/execution-history-service";
 import type { ExecutionSummaryDTO } from "~/features/execution-history/model/ExecutionSummaryDTO";
 import {
@@ -36,7 +37,9 @@ import ProjectRoute, {
   ErrorBoundary,
 } from "~/routes/project";
 import { HttpError } from "~/shared/api/api-fetch";
+import { httpService } from "../fixtures/component-templates";
 
+vi.mock("~/features/component-catalogue/api/component-template-service");
 vi.mock("~/features/projects/api/project-service");
 vi.mock("~/features/projects/api/scenario-service");
 vi.mock("~/features/scenario-canvas/api/graph-service");
@@ -164,6 +167,10 @@ beforeEach(() => {
   vi.mocked(getGraph).mockResolvedValue(graphOf());
   vi.mocked(getExecutionHistory).mockResolvedValue(runsOf());
   vi.mocked(getScenarioDeletions).mockResolvedValue([]);
+  vi.mocked(getComponentTemplates).mockResolvedValue({
+    content: [httpService],
+    page: { size: 100, totalElements: 1, totalPages: 1, number: 0 },
+  });
 });
 
 afterEach(() => {
@@ -526,5 +533,42 @@ describe("project route", () => {
 
     expect(await screen.findByText("Projects page")).toBeInTheDocument();
     expect(deleteProject).toHaveBeenCalledWith("7");
+  });
+
+  it("disables Duplicate in the scenario menu with the disabled template name when a scenario uses a disabled component", async () => {
+    vi.mocked(getProject).mockResolvedValue(project);
+    vi.mocked(getAllScenarios).mockResolvedValue(scenarios(1));
+    vi.mocked(getComponentTemplates).mockResolvedValue({
+      content: [httpService],
+      page: { size: 100, totalElements: 1, totalPages: 1, number: 0 },
+    });
+    vi.mocked(getGraph).mockResolvedValue({
+      revision: 2,
+      components: [
+        {
+          key: "11111111-1111-4111-8111-111111111111",
+          templateKey: "redis",
+          type: "REDIS",
+          name: "cache",
+          position: { x: 100, y: 100 },
+          profile: "DEFAULT",
+          parameters: {},
+        },
+      ],
+      connections: [],
+      workload: null,
+      issues: [],
+    });
+    renderProject();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "More options for Scenario 1" }),
+    );
+    const duplicateItem = await screen.findByRole("menuitem", {
+      name: /Duplicate….*Disabled: Redis/i,
+    });
+    expect(duplicateItem).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(duplicateItem);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

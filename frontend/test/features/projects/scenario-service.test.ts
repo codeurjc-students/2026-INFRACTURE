@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  cloneScenario,
   createScenario,
   getAllScenarios,
   getPublicScenario,
@@ -112,6 +113,26 @@ describe("scenario service", () => {
     expect(requests(fetch).map(({ path }) => path)).toEqual([
       "/api/v1/public/projects/7/scenarios?page=1",
       "/api/v1/public/projects/7/scenarios/3",
+    ]);
+  });
+
+  it("clones a scenario through the authenticated clone endpoint", async () => {
+    const payload = {
+      newProjectName: "My Copy",
+      name: "Cold cache",
+      description: "",
+    };
+    const response = { projectId: 9, scenario };
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json(response));
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(cloneScenario("7", "3", payload)).resolves.toEqual(response);
+    expect(requests(fetch)).toEqual([
+      {
+        path: "/api/v1/projects/7/scenarios/3/clone",
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
     ]);
   });
 });
