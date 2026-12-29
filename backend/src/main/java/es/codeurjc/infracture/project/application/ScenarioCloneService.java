@@ -89,7 +89,7 @@ public class ScenarioCloneService {
     }
 
     public static String defaultCopyName(String originalName, boolean sameProject) {
-        String base = normalizeText(originalName);
+        String base = Objects.requireNonNullElse(normalizeText(originalName), "");
         if (!sameProject) {
             return truncateCodePoints(base, MAX_NAME_LENGTH);
         }
@@ -240,19 +240,25 @@ public class ScenarioCloneService {
                         connection.port(),
                         keyMap.get(connection.targetKey())))
                 .toList();
-        Workload workload = sourceWorkload == null
-                ? null
-                : new Workload(
-                        sourceWorkload.targetKey() == null ? null : keyMap.get(sourceWorkload.targetKey()),
-                        sourceWorkload.profile(),
-                        Map.copyOf(sourceWorkload.parameters()),
-                        sourceWorkload.seed(),
-                        sourceWorkload.positionX(),
-                        sourceWorkload.positionY());
+        Workload workload = copyWorkload(sourceWorkload, keyMap);
 
         if (!drafts.isEmpty() || !connections.isEmpty() || workload != null) {
             targetScenario.replaceGraph(targetScenario.getRevision(), drafts, connections, workload, templates);
         }
+    }
+
+    private static Workload copyWorkload(Workload sourceWorkload, Map<UUID, UUID> keyMap) {
+        if (sourceWorkload == null) {
+            return null;
+        }
+        UUID mappedTarget = sourceWorkload.targetKey() == null ? null : keyMap.get(sourceWorkload.targetKey());
+        return new Workload(
+                mappedTarget,
+                sourceWorkload.profile(),
+                Map.copyOf(sourceWorkload.parameters()),
+                sourceWorkload.seed(),
+                sourceWorkload.positionX(),
+                sourceWorkload.positionY());
     }
 
     private static ComponentDraft toDraft(Component component) {
@@ -289,10 +295,11 @@ public class ScenarioCloneService {
     }
 
     private static String truncateCodePoints(String value, int maxCodePoints) {
-        if (value.codePointCount(0, value.length()) <= maxCodePoints) {
-            return value;
+        String safe = Objects.requireNonNullElse(value, "");
+        if (safe.codePointCount(0, safe.length()) <= maxCodePoints) {
+            return safe;
         }
-        int endIndex = value.offsetByCodePoints(0, maxCodePoints);
-        return value.substring(0, endIndex);
+        int endIndex = safe.offsetByCodePoints(0, maxCodePoints);
+        return safe.substring(0, endIndex);
     }
 }

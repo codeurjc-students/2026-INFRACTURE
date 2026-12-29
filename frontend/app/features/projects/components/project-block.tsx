@@ -226,11 +226,12 @@ function draw(all: Building[]) {
         .map(Number);
       pole = [WIDTH / 2 + px * scale, HEIGHT + py * scale];
     }
-    const kind = building.copy
-      ? "building clone-copy-building"
-      : building.failed
-        ? "building failed"
-        : "building";
+    let kind = "building";
+    if (building.copy) {
+      kind = "building clone-copy-building";
+    } else if (building.failed) {
+      kind = "building failed";
+    }
     return `<g class="${kind}">${drawBuilding(iso, x, y, building)}</g>`;
   });
   const slab = iso.box({

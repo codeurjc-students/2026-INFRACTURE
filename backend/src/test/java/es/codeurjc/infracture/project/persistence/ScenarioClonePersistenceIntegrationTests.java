@@ -409,7 +409,7 @@ class ScenarioClonePersistenceIntegrationTests {
                 """, Boolean.class))) {
             assertThat(System.nanoTime()).as("the clone waits for the open graph save").isLessThan(deadline);
             try {
-                Thread.sleep(20);
+                new CountDownLatch(1).await(20, TimeUnit.MILLISECONDS);
             } catch (InterruptedException exception) {
                 Thread.currentThread().interrupt();
                 throw new IllegalStateException(exception);

@@ -70,6 +70,89 @@ function cloneErrorDetail(error: unknown): string {
   return detailsErrorMessage(error);
 }
 
+function validateName(
+  trimmed: string,
+  label: "Scenario" | "Project",
+): string | null {
+  if (!trimmed) {
+    return `Enter a ${label.toLowerCase()} name.`;
+  }
+  if (codePointLength(trimmed) > NAME_MAX_LENGTH) {
+    return `${label} name must contain at most ${NAME_MAX_LENGTH} characters.`;
+  }
+  return null;
+}
+
+interface DescriptionFieldProps {
+  id: string;
+  open: boolean;
+  onToggle: () => void;
+  value: string;
+  onChange: (value: string) => void;
+  ariaLabel: string;
+  placeholder: string;
+  elevated?: boolean;
+}
+
+function DescriptionField({
+  id,
+  open,
+  onToggle,
+  value,
+  onChange,
+  ariaLabel,
+  placeholder,
+  elevated = false,
+}: Readonly<DescriptionFieldProps>) {
+  const length = codePointLength(value);
+  const trimmed = value.trim();
+  return (
+    <div
+      className={
+        elevated ? "relative z-10 flex flex-col gap-1.5" : "flex flex-col gap-1.5"
+      }
+    >
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={onToggle}
+        className="flex items-center gap-1.5 rounded-sm text-left type-small text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-fine:hover:text-foreground"
+      >
+        {open ? (
+          <MinusIcon aria-hidden="true" className="size-3.5 shrink-0" />
+        ) : (
+          <PlusIcon aria-hidden="true" className="size-3.5 shrink-0" />
+        )}
+        <span className="font-medium">Description</span>
+        {!open && trimmed && (
+          <span className="truncate text-muted-foreground/70">{trimmed}</span>
+        )}
+        {open && length >= DESC_COUNTER_FROM && (
+          <span
+            aria-hidden="true"
+            className="ml-auto font-mono type-caption tabular-nums"
+          >
+            {length}/{DESCRIPTION_MAX_LENGTH}
+          </span>
+        )}
+      </button>
+      {open && (
+        <Textarea
+          id={id}
+          rows={2}
+          maxLength={DESCRIPTION_MAX_LENGTH}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          aria-label={ariaLabel}
+          placeholder={placeholder}
+          className="min-h-14 resize-none"
+        />
+      )}
+    </div>
+  );
+}
+
 export default function CloneScenarioDialog({
   open,
   onOpenChange,
@@ -251,37 +334,13 @@ export default function CloneScenarioDialog({
 
     const trimmedScenario = scenarioName.trim();
     const trimmedProject = projectName.trim();
-    let hasError = false;
+    const nextScenarioError = validateName(trimmedScenario, "Scenario");
+    const nextProjectError =
+      dest === NEW_PROJECT ? validateName(trimmedProject, "Project") : null;
+    setScenarioNameError(nextScenarioError);
+    setProjectNameError(nextProjectError);
 
-    if (!trimmedScenario) {
-      setScenarioNameError("Enter a scenario name.");
-      hasError = true;
-    } else if (codePointLength(trimmedScenario) > NAME_MAX_LENGTH) {
-      setScenarioNameError(
-        `Scenario name must contain at most ${NAME_MAX_LENGTH} characters.`,
-      );
-      hasError = true;
-    } else {
-      setScenarioNameError(null);
-    }
-
-    if (dest === NEW_PROJECT) {
-      if (!trimmedProject) {
-        setProjectNameError("Enter a project name.");
-        hasError = true;
-      } else if (codePointLength(trimmedProject) > NAME_MAX_LENGTH) {
-        setProjectNameError(
-          `Project name must contain at most ${NAME_MAX_LENGTH} characters.`,
-        );
-        hasError = true;
-      } else {
-        setProjectNameError(null);
-      }
-    } else {
-      setProjectNameError(null);
-    }
-
-    if (hasError) {
+    if (nextScenarioError || nextProjectError) {
       return;
     }
 
@@ -340,8 +399,6 @@ export default function CloneScenarioDialog({
 
   const scenNameLen = codePointLength(scenarioName);
   const projNameLen = codePointLength(projectName);
-  const scenDescLen = codePointLength(scenarioDesc);
-  const projDescLen = codePointLength(projectDesc);
 
   const scenarioNameId = `${baseId}-sname`;
   const scenarioNameErrorId = `${baseId}-sname-err`;
@@ -426,58 +483,18 @@ export default function CloneScenarioDialog({
                             {projectNameError}
                           </p>
                         )}
-                        <div className="relative z-10 flex flex-col gap-1.5">
-                          <button
-                            type="button"
-                            aria-expanded={projectDescOpen}
-                            aria-controls={projectDescId}
-                            onClick={() =>
-                              setProjectDescOpen((current) => !current)
-                            }
-                            className="flex items-center gap-1.5 rounded-sm text-left type-small text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-fine:hover:text-foreground"
-                          >
-                            {projectDescOpen ? (
-                              <MinusIcon
-                                aria-hidden="true"
-                                className="size-3.5 shrink-0"
-                              />
-                            ) : (
-                              <PlusIcon
-                                aria-hidden="true"
-                                className="size-3.5 shrink-0"
-                              />
-                            )}
-                            <span className="font-medium">Description</span>
-                            {!projectDescOpen && projectDesc.trim() && (
-                              <span className="truncate text-muted-foreground/70">
-                                {projectDesc.trim()}
-                              </span>
-                            )}
-                            {projectDescOpen &&
-                              projDescLen >= DESC_COUNTER_FROM && (
-                                <span
-                                  aria-hidden="true"
-                                  className="ml-auto font-mono type-caption tabular-nums"
-                                >
-                                  {projDescLen}/{DESCRIPTION_MAX_LENGTH}
-                                </span>
-                              )}
-                          </button>
-                          {projectDescOpen && (
-                            <Textarea
-                              id={projectDescId}
-                              rows={2}
-                              maxLength={DESCRIPTION_MAX_LENGTH}
-                              value={projectDesc}
-                              onChange={(event) =>
-                                setProjectDesc(event.target.value)
-                              }
-                              aria-label="Project description"
-                              placeholder="What this project explores"
-                              className="min-h-14 resize-none"
-                            />
-                          )}
-                        </div>
+                        <DescriptionField
+                          id={projectDescId}
+                          open={projectDescOpen}
+                          onToggle={() =>
+                            setProjectDescOpen((current) => !current)
+                          }
+                          value={projectDesc}
+                          onChange={setProjectDesc}
+                          ariaLabel="Project description"
+                          placeholder="What this project explores"
+                          elevated
+                        />
                       </div>
                     ) : (
                       <div className="clone-dest-line">
@@ -595,53 +612,15 @@ export default function CloneScenarioDialog({
                 )}
               </div>
 
-              <div className="flex flex-col gap-1.5">
-                <button
-                  type="button"
-                  aria-expanded={scenarioDescOpen}
-                  aria-controls={scenarioDescId}
-                  onClick={() => setScenarioDescOpen((current) => !current)}
-                  className="flex items-center gap-1.5 rounded-sm text-left type-small text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-fine:hover:text-foreground"
-                >
-                  {scenarioDescOpen ? (
-                    <MinusIcon
-                      aria-hidden="true"
-                      className="size-3.5 shrink-0"
-                    />
-                  ) : (
-                    <PlusIcon
-                      aria-hidden="true"
-                      className="size-3.5 shrink-0"
-                    />
-                  )}
-                  <span className="font-medium">Description</span>
-                  {!scenarioDescOpen && scenarioDesc.trim() && (
-                    <span className="truncate text-muted-foreground/70">
-                      {scenarioDesc.trim()}
-                    </span>
-                  )}
-                  {scenarioDescOpen && scenDescLen >= DESC_COUNTER_FROM && (
-                    <span
-                      aria-hidden="true"
-                      className="ml-auto font-mono type-caption tabular-nums"
-                    >
-                      {scenDescLen}/{DESCRIPTION_MAX_LENGTH}
-                    </span>
-                  )}
-                </button>
-                {scenarioDescOpen && (
-                  <Textarea
-                    id={scenarioDescId}
-                    rows={2}
-                    maxLength={DESCRIPTION_MAX_LENGTH}
-                    value={scenarioDesc}
-                    onChange={(event) => setScenarioDesc(event.target.value)}
-                    aria-label="Scenario description"
-                    placeholder="What this scenario tests"
-                    className="min-h-14 resize-none"
-                  />
-                )}
-              </div>
+              <DescriptionField
+                id={scenarioDescId}
+                open={scenarioDescOpen}
+                onToggle={() => setScenarioDescOpen((current) => !current)}
+                value={scenarioDesc}
+                onChange={setScenarioDesc}
+                ariaLabel="Scenario description"
+                placeholder="What this scenario tests"
+              />
             </div>
 
             <figure className="clone-plot">
