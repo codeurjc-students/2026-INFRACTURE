@@ -112,6 +112,71 @@ class AccountMailServiceTests {
     }
 
     @Test
+    void buildsEmailChangeCodeAndMaskedPreviousAddressWarningWithoutLeakingFullNewAddress() {
+        ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
+        Clock fixedClock = Clock.fixed(Instant.parse("2026-12-28T15:10:00Z"), ZoneOffset.UTC);
+        AccountMailService service = new AccountMailService(publisher, fixedClock);
+
+        User user = new User("alice_42", "encoded-hash-secret", "alice.old@example.com", "Alice <Boss>",
+                UserRole.USER);
+        user.setId(7L);
+
+        service.queueEmailChangeCode(user, "alice.new@domain.org", "739104");
+
+        ArgumentCaptor<OutgoingMail> codeCaptor = ArgumentCaptor.forClass(OutgoingMail.class);
+        verify(publisher).publishEvent(codeCaptor.capture());
+        OutgoingMail codeMail = codeCaptor.getValue();
+
+        assertThat(codeMail.kind()).isEqualTo("email_change_code");
+        assertThat(codeMail.to()).isEqualTo("alice.new@domain.org");
+        assertThat(codeMail.subject()).isEqualTo("Confirm your new Infracture email address");
+        assertThat(codeMail.textBody())
+                .contains("Confirmation code: 739104")
+                .contains("10 minutes")
+                .doesNotContain("encoded-hash-secret");
+        assertThat(codeMail.htmlBody())
+                .contains("<strong>739104</strong>")
+                .contains("Alice &lt;Boss&gt;")
+                .doesNotContain("<Boss>");
+        assertThat(codeMail.toString())
+                .isEqualTo("OutgoingMail[kind=email_change_code, userId=7]")
+                .doesNotContain("739104")
+                .doesNotContain("alice.new@domain.org");
+
+        ApplicationEventPublisher noticePublisher = mock(ApplicationEventPublisher.class);
+        AccountMailService noticeService = new AccountMailService(noticePublisher, fixedClock);
+        String previous = user.confirmEmailChange("alice.new@domain.org", fixedClock.instant());
+
+        noticeService.queueEmailChangedNotice(user, previous);
+
+        ArgumentCaptor<OutgoingMail> noticeCaptor = ArgumentCaptor.forClass(OutgoingMail.class);
+        verify(noticePublisher).publishEvent(noticeCaptor.capture());
+        OutgoingMail notice = noticeCaptor.getValue();
+
+        assertThat(notice.kind()).isEqualTo("email_changed");
+        assertThat(notice.to()).isEqualTo("alice.old@example.com");
+        assertThat(notice.subject()).isEqualTo("Your Infracture email address was changed");
+        assertThat(notice.textBody())
+                .contains("Your email address was changed")
+                .contains("@alice_42")
+                .contains("a***@d***.org")
+                .contains("2026-12-28 15:10:00 UTC")
+                .contains("Signed out")
+                .doesNotContain("alice.new@domain.org")
+                .doesNotContain("encoded-hash-secret");
+        assertThat(notice.htmlBody())
+                .contains("a***@d***.org")
+                .contains("Alice &lt;Boss&gt;")
+                .contains("contact your Infracture administrator immediately")
+                .doesNotContain("alice.new@domain.org")
+                .doesNotContain("encoded-hash-secret");
+        assertThat(notice.toString())
+                .isEqualTo("OutgoingMail[kind=email_changed, userId=7]")
+                .doesNotContain("alice.old@example.com")
+                .doesNotContain("alice.new@domain.org");
+    }
+
+    @Test
     void rejectsHeaderInjectionInOutgoingMail() {
         assertThatThrownBy(() -> new OutgoingMail(
                 "password_changed", 7L, "alice@example.com\r\nBcc: evil@example.com",

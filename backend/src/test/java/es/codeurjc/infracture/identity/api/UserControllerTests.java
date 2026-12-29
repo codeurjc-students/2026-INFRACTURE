@@ -19,6 +19,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import es.codeurjc.infracture.identity.application.AccountDeletionService;
 import es.codeurjc.infracture.identity.application.AvatarService;
+import es.codeurjc.infracture.identity.application.EmailChangeService;
+import es.codeurjc.infracture.identity.application.EmailChangeService.EmailChangeStatus;
 import es.codeurjc.infracture.identity.application.EmailVerificationService;
 import es.codeurjc.infracture.identity.application.EmailVerificationService.EmailVerificationStatus;
 import es.codeurjc.infracture.identity.application.InvalidVerificationCodeException;
@@ -90,6 +92,9 @@ class UserControllerTests {
     @MockitoBean
     private EmailVerificationService emailVerificationService;
 
+    @MockitoBean
+    private EmailChangeService emailChangeService;
+
     @Test
     void returnsCurrentAccountUsingAuthenticatedEmail() throws Exception {
         User account = new User("alice", "stored-password-hash", "ALICE@EXAMPLE.COM", "Alice", UserRole.USER);
@@ -134,10 +139,10 @@ class UserControllerTests {
     @Test
     void reportsAWrongCurrentPasswordWithoutAnAuthenticationError() throws Exception {
         User account = signedInAccount();
-        when(userService.changeEmail(7L, "new@example.com", "wrong"))
+        when(emailChangeService.requestChange(7L, "new@example.com", "wrong"))
                 .thenThrow(new InvalidDataException("Current password is incorrect"));
 
-        mvc.perform(put("/api/v1/users/me/email").with(csrf())
+        mvc.perform(post("/api/v1/users/me/email-change").with(csrf())
                 .cookie(new Cookie("AuthToken", jwtTokenProvider.generateAccessToken(AuthenticatedUser.from(account))))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"new@example.com\",\"currentPassword\":\"wrong\"}"))
@@ -145,6 +150,59 @@ class UserControllerTests {
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.detail").value("Current password is incorrect"))
                 .andExpect(cookie().doesNotExist("AuthToken"));
+    }
+
+    @Test
+    void exposesEmailChangeLifecycleEndpointsAndRemovesDirectPutEmail() throws Exception {
+        User account = signedInAccount();
+        Cookie auth = new Cookie("AuthToken", jwtTokenProvider.generateAccessToken(AuthenticatedUser.from(account)));
+        Instant until = Instant.parse("2026-12-28T15:01:00Z");
+
+        when(emailChangeService.getStatus(7L))
+                .thenReturn(new EmailChangeStatus("new@example.com", true, until, null, 55L, 0L));
+        mvc.perform(get("/api/v1/users/me/email-change").cookie(auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pendingEmail").value("new@example.com"))
+                .andExpect(jsonPath("$.codePending").value(true))
+                .andExpect(jsonPath("$.resendAfterSeconds").value(55));
+
+        when(emailChangeService.requestChange(7L, "new@example.com", "secret"))
+                .thenReturn(new EmailChangeStatus("new@example.com", true, until, null, 60L, 0L));
+        mvc.perform(post("/api/v1/users/me/email-change").with(csrf()).cookie(auth)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"new@example.com\",\"currentPassword\":\"secret\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pendingEmail").value("new@example.com"));
+
+        when(emailChangeService.resendCode(7L))
+                .thenReturn(new EmailChangeStatus("new@example.com", true, until, null, 60L, 0L));
+        mvc.perform(post("/api/v1/users/me/email-change/code").with(csrf()).cookie(auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.codePending").value(true));
+
+        User updated = new User("alice", "stored-password-hash", "new@example.com", "Alice", UserRole.USER);
+        updated.setId(7L);
+        updated.markEmailVerified(until);
+        updated.revokeSessions();
+        when(emailChangeService.confirmChange(7L, "123456")).thenReturn(updated);
+        mvc.perform(post("/api/v1/users/me/email-change/confirm").with(csrf()).cookie(auth)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"code\":\"123456\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value("new@example.com"))
+                .andExpect(jsonPath("$.emailVerified").value(true))
+                .andExpect(cookie().httpOnly("AuthToken", true))
+                .andExpect(cookie().httpOnly("RefreshToken", true));
+
+        mvc.perform(delete("/api/v1/users/me/email-change").with(csrf()).cookie(auth))
+                .andExpect(status().isNoContent());
+        verify(emailChangeService).cancelChange(7L);
+
+        // The legacy direct PUT /api/v1/users/me/email endpoint no longer exists.
+        mvc.perform(put("/api/v1/users/me/email").with(csrf()).cookie(auth)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"bypass@example.com\",\"currentPassword\":\"secret\"}"))
+                .andExpect(status().isNotFound());
     }
 
     private User signedInAccount() {

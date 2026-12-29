@@ -21,6 +21,10 @@ public class AccountMailService {
     static final String PASSWORD_CHANGED_SUBJECT = "Your Infracture password was changed";
     static final String EMAIL_VERIFICATION_KIND = "email_verification";
     static final String EMAIL_VERIFICATION_SUBJECT = "Verify your Infracture email address";
+    static final String EMAIL_CHANGE_CODE_KIND = "email_change_code";
+    static final String EMAIL_CHANGE_CODE_SUBJECT = "Confirm your new Infracture email address";
+    static final String EMAIL_CHANGED_KIND = "email_changed";
+    static final String EMAIL_CHANGED_SUBJECT = "Your Infracture email address was changed";
     private static final DateTimeFormatter UTC_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss 'UTC'")
             .withZone(ZoneOffset.UTC);
 
@@ -74,6 +78,55 @@ public class AccountMailService {
                 user.getId(),
                 user.getEmail(),
                 EMAIL_VERIFICATION_SUBJECT,
+                rendered.textBody(),
+                rendered.htmlBody()));
+    }
+
+    public void queueEmailChangeCode(User user, String targetEmail, String rawCode) {
+        EmailContent content = new EmailContent(
+                "Email change",
+                "Confirm your new email address",
+                "Hi " + user.getDisplayName() + " (@" + user.getUsername() + "),",
+                List.of(
+                        "Enter this 6-digit code in Infracture to replace your current email address with this one.",
+                        "Your current email address stays active until you confirm this change."),
+                new CodeBlock("Confirmation code", rawCode,
+                        "This code expires in 10 minutes and can only be used once."),
+                List.of(),
+                "If you did not request this email change, you can ignore this email and your account will not change.");
+
+        RenderedEmail rendered = MailLayout.render(content);
+        eventPublisher.publishEvent(new OutgoingMail(
+                EMAIL_CHANGE_CODE_KIND,
+                user.getId(),
+                targetEmail,
+                EMAIL_CHANGE_CODE_SUBJECT,
+                rendered.textBody(),
+                rendered.htmlBody()));
+    }
+
+    public void queueEmailChangedNotice(User user, String previousEmail) {
+        String changedAt = UTC_FORMAT.format(clock.instant());
+        EmailContent content = new EmailContent(
+                "Security notice",
+                "Your email address was changed",
+                "Hi " + user.getDisplayName() + ",",
+                List.of(
+                        "The email address for your Infracture account was just changed.",
+                        "For your security, every other active session on your account has been signed out. Only the session that confirmed this change stays signed in."),
+                List.of(
+                        new DetailRow("Account", "@" + user.getUsername()),
+                        new DetailRow("New email", MailLayout.maskAddress(user.getEmail())),
+                        new DetailRow("Changed", changedAt),
+                        new DetailRow("Other sessions", "Signed out")),
+                "If you did not make this change, contact your Infracture administrator immediately to lock and recover your account.");
+
+        RenderedEmail rendered = MailLayout.render(content);
+        eventPublisher.publishEvent(new OutgoingMail(
+                EMAIL_CHANGED_KIND,
+                user.getId(),
+                previousEmail,
+                EMAIL_CHANGED_SUBJECT,
                 rendered.textBody(),
                 rendered.htmlBody()));
     }

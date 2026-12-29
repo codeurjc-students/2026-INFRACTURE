@@ -180,12 +180,11 @@ class VerificationCodePersistenceIntegrationTests {
 
     @Test
     void allowsOnlyOneWinnerWhenTwoThreadsUseTheSameCodeSimultaneously() throws Exception {
-        User user = userService.createVerifiedUser("race_code", "Race Code", "race.code@example.test", PASSWORD);
-        // Reset verification and issue a fresh code in a committed transaction so we know the plaintext code.
+        User user = userService.registerUser("race_code", "Race Code", "race.code@example.test", PASSWORD);
+        // Issue a fresh code after cooldown in a committed transaction so we know the plaintext code.
+        clock.advance(Duration.ofSeconds(61));
         String rawCode = new TransactionTemplate(transactionManager).execute(status -> {
             User locked = userService.requireActiveLockedUser(user.getId());
-            locked.clearEmailVerification();
-            userRepository.saveAndFlush(locked);
             return verificationCodeService.issueCode(
                     locked.getId(), VerificationCodePurpose.EMAIL_VERIFICATION, locked.getEmail());
         });

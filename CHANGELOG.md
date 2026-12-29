@@ -14,6 +14,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Changed
 
+- Changing an account email now requires confirming a 6-digit code sent to the new address at `/account/confirm-email-change` (`/api/v1/users/me/email-change/*`), replaces direct `PUT /api/v1/users/me/email`, and sends a masked security warning to the previous address; see `docs/api`.
 - New Infracture logo across the app and the landing page, now also shown as the browser tab icon.
 - Faster page loads and smoother interaction across `/discover/{id}`, the scenario canvas and run views through 31–42% smaller JavaScript bundles, HTTP compression and HTTP/2 on the server, and memoized canvas/dashboard rendering.
 - **Run**, **Stop**, **Retry cleanup** and deletions now start at once instead of waiting up to 2 seconds. An idle installation no longer queries the database every few seconds.

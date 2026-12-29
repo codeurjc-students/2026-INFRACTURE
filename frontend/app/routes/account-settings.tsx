@@ -1,36 +1,88 @@
+import type { Route } from "./+types/account-settings";
 import {
   ChevronLeftIcon,
   CircleCheckIcon,
+  ClockIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   Form,
   Link,
+  useLocation,
+  useNavigate,
   useRevalidator,
   useRouteLoaderData,
 } from "react-router";
 import AppHeader from "~/components/app-header";
-import Notice from "~/components/notice";
-import { Button } from "~/components/ui/button";
+import Notice, { noticeAction } from "~/components/notice";
+import { Button, buttonVariants } from "~/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "~/components/ui/field";
-import { Input } from "~/components/ui/input";
 import { Spinner } from "~/components/ui/spinner";
 import { accountAction } from "~/features/auth/account-action";
-import { getEmailVerificationStatus } from "~/features/auth/api/auth-service";
+import {
+  cancelEmailChange,
+  getEmailChangeStatus,
+  getEmailVerificationStatus,
+} from "~/features/auth/api/auth-service";
 import AccountForm from "~/features/auth/components/account-form";
+import ChangeEmailDialog from "~/features/auth/components/change-email-dialog";
 import PasswordInput from "~/features/auth/components/password-input";
 import SettingsRow from "~/features/auth/components/settings-row";
 import VerificationCodePanel from "~/features/auth/components/verification-code-panel";
+import type { EmailChangeStatusDTO } from "~/features/auth/model/EmailChangeStatusDTO";
 import type { EmailVerificationStatusDTO } from "~/features/auth/model/EmailVerificationStatusDTO";
 import type { UserDTO } from "~/features/auth/model/UserDTO";
+import { HttpError } from "~/shared/api/api-fetch";
 import type { clientLoader as privateLoader } from "./private-layout";
 
 export function meta() {
   return [{ title: "Settings | Infracture" }];
 }
 
+export async function clientLoader() {
+  try {
+    const emailChange = await getEmailChangeStatus();
+    return { emailChange, emailChangeError: false };
+  } catch {
+    return { emailChange: null, emailChangeError: true };
+  }
+}
+
 export const clientAction = accountAction;
+
+type SettingsNavigationState = {
+  emailChanged?: boolean;
+  emailChangeCancelled?: boolean;
+} | null;
+
+type EmailSectionMode =
+  | "closed"
+  | "verify"
+  | "changed"
+  | "change-cancelled"
+  | "verified"
+  | "cancelled";
+
+function initialEmailMode(navState: SettingsNavigationState): EmailSectionMode {
+  if (navState?.emailChanged) {
+    return "changed";
+  }
+  if (navState?.emailChangeCancelled) {
+    return "change-cancelled";
+  }
+  return "closed";
+}
+
+function emailStatusLabel(mode: EmailSectionMode): string {
+  if (mode === "verified") {
+    return "Email verified";
+  }
+  if (mode === "change-cancelled") {
+    return "Email change cancelled";
+  }
+  return "Email changed";
+}
 
 function CurrentPassword({
   id,
@@ -50,37 +102,54 @@ function CurrentPassword({
   );
 }
 
-function EmailSettingsSection({ user }: Readonly<{ user: UserDTO }>) {
+function EmailSettingsSection({
+  user,
+  emailChange,
+  emailChangeError,
+}: Readonly<{
+  user: UserDTO;
+  emailChange: EmailChangeStatusDTO | null;
+  emailChangeError: boolean;
+}>) {
   const titleId = useId();
   const revalidator = useRevalidator();
-  const [mode, setMode] = useState<
-    "closed" | "change" | "verify" | "changed" | "verified" | "cancelled"
-  >("closed");
-  const [lastTrigger, setLastTrigger] = useState<"change" | "verify">("change");
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const navState = location.state as SettingsNavigationState;
+  const [mode, setMode] = useState<EmailSectionMode>(() =>
+    initialEmailMode(navState),
+  );
   const [verificationStatus, setVerificationStatus] =
     useState<EmailVerificationStatusDTO | null>(null);
   const [loadingStatus, setLoadingStatus] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [cancellingChange, setCancellingChange] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  const changeTriggerRef = useRef<HTMLButtonElement>(null);
   const verifyTriggerRef = useRef<HTMLButtonElement>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
 
+  // Clear one-shot navigation state from history so reloading Settings never replays the banner or steals focus.
+  useEffect(() => {
+    if (navState?.emailChanged || navState?.emailChangeCancelled) {
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [navState, location.pathname, navigate]);
+
   useLayoutEffect(() => {
     if (mode === "cancelled") {
-      if (lastTrigger === "verify" && verifyTriggerRef.current) {
-        verifyTriggerRef.current.focus();
-      } else {
-        changeTriggerRef.current?.focus();
-      }
-    } else if (mode === "changed" || mode === "verified") {
+      verifyTriggerRef.current?.focus();
+    } else if (
+      mode === "changed" ||
+      mode === "change-cancelled" ||
+      mode === "verified"
+    ) {
       statusRef.current?.focus();
     }
-  }, [mode, lastTrigger]);
+  }, [mode]);
 
   async function openVerification() {
-    setLastTrigger("verify");
-    setLoadError(null);
+    setActionError(null);
     setLoadingStatus(true);
     try {
       const status = await getEmailVerificationStatus();
@@ -92,11 +161,47 @@ function EmailSettingsSection({ user }: Readonly<{ user: UserDTO }>) {
       setVerificationStatus(status);
       setMode("verify");
     } catch {
-      setLoadError("Could not load verification status. Try again in a moment.");
+      setActionError(
+        "Could not load verification status. Try again in a moment.",
+      );
     } finally {
       setLoadingStatus(false);
     }
   }
+
+  async function handleCancelPendingChange() {
+    if (cancellingChange) {
+      return;
+    }
+    setActionError(null);
+    setCancellingChange(true);
+    try {
+      await cancelEmailChange();
+      setMode("change-cancelled");
+      revalidator.revalidate();
+    } catch (error) {
+      if (error instanceof HttpError && error.status === 401) {
+        navigate(
+          `/login?${new URLSearchParams({ redirectTo: location.pathname })}`,
+          { replace: true },
+        );
+        return;
+      }
+      setActionError(
+        "Could not cancel the pending email change. Try again in a moment.",
+      );
+    } finally {
+      setCancellingChange(false);
+    }
+  }
+
+  const pendingEmail =
+    mode === "change-cancelled" ? null : (emailChange?.pendingEmail ?? null);
+  const showStatus =
+    !pendingEmail &&
+    (mode === "changed" ||
+      mode === "change-cancelled" ||
+      mode === "verified");
 
   return (
     <section aria-labelledby={titleId} className="border-t py-7">
@@ -112,11 +217,17 @@ function EmailSettingsSection({ user }: Readonly<{ user: UserDTO }>) {
                 Not verified
               </span>
             )}
+            {pendingEmail && (
+              <span className="inline-flex items-center gap-1.5 type-small font-medium text-recovering-text">
+                <ClockIcon aria-hidden="true" className="size-3.5" />
+                Pending confirmation
+              </span>
+            )}
           </div>
           <p className="max-w-[56ch] type-body text-muted-foreground [overflow-wrap:anywhere]">
             {user.email}
           </p>
-          {(mode === "changed" || mode === "verified") && (
+          {showStatus && (
             <p
               ref={statusRef}
               role="status"
@@ -127,11 +238,11 @@ function EmailSettingsSection({ user }: Readonly<{ user: UserDTO }>) {
                 aria-hidden="true"
                 className="size-4 text-healthy-text"
               />
-              {mode === "verified" ? "Email verified" : "Email changed"}
+              {emailStatusLabel(mode)}
             </p>
           )}
         </div>
-        {mode !== "change" && mode !== "verify" && (
+        {mode !== "verify" && (
           <div className="flex flex-wrap items-center gap-2">
             {!user.emailVerified && (
               <Button
@@ -152,27 +263,75 @@ function EmailSettingsSection({ user }: Readonly<{ user: UserDTO }>) {
                 )}
               </Button>
             )}
-            <Button
-              ref={changeTriggerRef}
-              variant="outline"
-              size="lg"
-              aria-label="Change email"
-              onClick={() => {
-                setLastTrigger("change");
-                setLoadError(null);
-                setMode("change");
-              }}
-              className="h-11 px-4 sm:h-10"
-            >
-              Change
-            </Button>
+            <ChangeEmailDialog
+              user={user}
+              onOpened={() => setActionError(null)}
+            />
           </div>
         )}
       </div>
 
-      {loadError && (
+      {emailChangeError && (
         <div className="pt-4">
-          <Notice title={loadError} />
+          <Notice
+            title="Could not load pending email change status."
+            actions={
+              <button
+                type="button"
+                className={noticeAction}
+                onClick={() => revalidator.revalidate()}
+              >
+                Try again
+              </button>
+            }
+          />
+        </div>
+      )}
+
+      {actionError && (
+        <div className="pt-4">
+          <Notice title={actionError} />
+        </div>
+      )}
+
+      {pendingEmail && mode !== "verify" && (
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-lg border bg-card px-4 py-3.5">
+          <div className="flex min-w-0 flex-[1_1_14rem] flex-col gap-0.5">
+            <p className="type-small font-medium text-foreground [overflow-wrap:anywhere]">
+              Pending change to {pendingEmail}
+            </p>
+            <p className="type-caption text-muted-foreground">
+              Your current email stays active until you confirm the new one.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to="/account/confirm-email-change"
+              className={buttonVariants({
+                size: "lg",
+                className: "h-10 px-4 no-underline",
+              })}
+            >
+              Enter code
+            </Link>
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              disabled={cancellingChange}
+              onClick={handleCancelPendingChange}
+              className="h-10 px-4"
+            >
+              {cancellingChange ? (
+                <>
+                  <Spinner className="size-4" />
+                  Cancelling…
+                </>
+              ) : (
+                "Cancel change"
+              )}
+            </Button>
+          </div>
         </div>
       )}
 
@@ -203,44 +362,18 @@ function EmailSettingsSection({ user }: Readonly<{ user: UserDTO }>) {
           />
         </div>
       )}
-
-      {mode === "change" && (
-        <div className="max-w-md pt-6">
-          <AccountForm
-            intent="email"
-            submitLabel="Save email"
-            pendingLabel="Saving…"
-            onSaved={() => setMode("changed")}
-            onCancel={() => setMode("cancelled")}
-          >
-            <Field>
-              <FieldLabel htmlFor="account-email">New email</FieldLabel>
-              <Input
-                id="account-email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                maxLength={254}
-                aria-describedby="account-email-help"
-                autoFocus
-                required
-              />
-              <FieldDescription id="account-email-help">
-                You sign in with it. Your other devices are signed out.
-              </FieldDescription>
-            </Field>
-            <CurrentPassword id="account-email-password" />
-          </AccountForm>
-        </div>
-      )}
     </section>
   );
 }
 
-export default function AccountSettingsRoute() {
+export default function AccountSettingsRoute({
+  loaderData,
+}: Partial<Pick<Route.ComponentProps, "loaderData">> = {}) {
   const { user } = useRouteLoaderData<typeof privateLoader>(
     "routes/private-layout",
   )!;
+  const emailChange = loaderData?.emailChange ?? null;
+  const emailChangeError = loaderData?.emailChangeError ?? false;
 
   return (
     <div className="min-h-svh">
@@ -256,7 +389,11 @@ export default function AccountSettingsRoute() {
           </Link>
           <h1 className="type-headline pt-5 pb-9">Settings</h1>
 
-          <EmailSettingsSection user={user} />
+          <EmailSettingsSection
+            user={user}
+            emailChange={emailChange}
+            emailChangeError={emailChangeError}
+          />
           <SettingsRow
             title="Password"
             description="Changing it signs you out on your other devices."

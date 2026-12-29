@@ -157,8 +157,12 @@ public class User {
         return email;
     }
 
-    public void setEmail(String email) {
-        this.email = email;
+    public String confirmEmailChange(String newEmail, Instant verifiedAt) {
+        String previousEmail = this.email;
+        this.email = newEmail;
+        this.emailVerifiedAt = verifiedAt;
+        revokeSessions();
+        return previousEmail;
     }
 
     public String getDisplayName() {
@@ -219,10 +223,6 @@ public class User {
 
     public void markEmailVerified(Instant verifiedAt) {
         this.emailVerifiedAt = verifiedAt;
-    }
-
-    public void clearEmailVerification() {
-        this.emailVerifiedAt = null;
     }
 
     public Instant getCreatedAt() {

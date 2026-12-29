@@ -256,76 +256,12 @@ class UserServiceTests {
     }
 
     @Test
-    void changesTheEmailOnceTheCurrentPasswordIsConfirmedAndRevokesSessionsOnce() {
-        User account = storedAccount();
-        account.markEmailVerified(NOW);
-        when(encoder.matches("current", "stored-hash")).thenReturn(true);
-
-        service.changeEmail(7L, " New@Example.com ", "current");
-
-        assertThat(account.getEmail()).isEqualTo("New@Example.com");
-        assertThat(account.getTokenVersion()).isEqualTo(1);
-        assertThat(account.isEmailVerified()).isFalse();
-        verify(verificationCodeService).cancelAllPending(7L);
-        verifyNoInteractions(accountMailService);
-    }
-
-    @Test
-    void keepsVerificationWhenOnlyEmailCasingChanges() {
-        User account = storedAccount();
-        account.markEmailVerified(NOW);
-        when(encoder.matches("current", "stored-hash")).thenReturn(true);
-
-        service.changeEmail(7L, "ALICE@example.com", "current");
-
-        assertThat(account.isEmailVerified()).isTrue();
-        verifyNoInteractions(verificationCodeService);
-    }
-
-    @Test
-    void keepsTheSessionsWhenTheEmailIsTheSame() {
-        User account = storedAccount();
-        account.markEmailVerified(NOW);
-        when(encoder.matches("current", "stored-hash")).thenReturn(true);
-
-        service.changeEmail(7L, "alice@example.com", "current");
-
-        assertThat(account.getTokenVersion()).isZero();
-        assertThat(account.isEmailVerified()).isTrue();
-        verifyNoInteractions(verificationCodeService);
-    }
-
-    // Checking the password first keeps a stolen session from probing which emails exist.
-    @Test
-    void rejectsAWrongPasswordBeforeLookingAtTheNewEmail() {
-        User account = storedAccount();
-        when(encoder.matches("wrong", "stored-hash")).thenReturn(false);
-
-        assertThatThrownBy(() -> service.changeEmail(7L, "bob@example.com", "wrong"))
-                .isInstanceOf(InvalidDataException.class).hasMessage("Current password is incorrect");
-
-        assertThat(account.getEmail()).isEqualTo("alice@example.com");
-        assertThat(account.getTokenVersion()).isZero();
-        verify(repository, never()).saveAndFlush(any());
-    }
-
-    @Test
     void rejectsAMissingCurrentPassword() {
         storedAccount();
 
         assertThatThrownBy(() -> service.changePassword(7L, null, "Another secure password 2027!"))
                 .isInstanceOf(InvalidDataException.class);
         verifyNoInteractions(encoder, accountMailService);
-    }
-
-    @Test
-    void reportsAnEmailOfAnotherAccountAsAConflict() {
-        storedAccount();
-        when(encoder.matches("current", "stored-hash")).thenReturn(true);
-        when(repository.saveAndFlush(any())).thenThrow(uniqueIndexFailure("uk_users_email_normalized"));
-
-        assertThatThrownBy(() -> service.changeEmail(7L, "BOB@example.com", "current"))
-                .isInstanceOf(UserAlreadyExistsException.class).hasMessage("Email is already in use");
     }
 
     @Test
@@ -433,9 +369,6 @@ class UserServiceTests {
         User account = storedAccount();
         account.deactivate();
 
-        assertThatThrownBy(() -> service.changeEmail(7L, "new@example.com", "current"))
-                .isInstanceOf(InsufficientAuthenticationException.class)
-                .hasMessage("Account is inactive");
         assertThatThrownBy(() -> service.changePassword(7L, "current", "Another secure password 2027!"))
                 .isInstanceOf(InsufficientAuthenticationException.class)
                 .hasMessage("Account is inactive");

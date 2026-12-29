@@ -5,13 +5,15 @@ import { createMemoryRouter, RouterProvider, useLoaderData, useLocation } from "
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  changeEmail,
+  cancelEmailChange,
   changePassword,
   deleteOwnAccount,
   getCurrentUser,
+  getEmailChangeStatus,
   getEmailVerificationStatus,
   logout,
   removeAvatar,
+  requestEmailChange,
   updateProfile,
   uploadAvatar,
   verifyEmailCode,
@@ -34,7 +36,10 @@ import {
   getPublicGraph,
 } from "~/features/scenario-canvas/api/graph-service";
 import AccountRoute, { clientAction as accountAction, clientLoader as accountLoader } from "~/routes/account";
-import AccountSettingsRoute, { clientAction as settingsAction } from "~/routes/account-settings";
+import AccountSettingsRoute, {
+  clientAction as settingsAction,
+  clientLoader as settingsLoader,
+} from "~/routes/account-settings";
 import { clientAction as logoutAction } from "~/routes/logout";
 import PrivateLayout, { clientLoader } from "~/routes/private-layout";
 import { HttpError } from "~/shared/api/api-fetch";
@@ -79,11 +84,17 @@ function AccountTestRoute() {
   return <AccountRoute loaderData={useLoaderData<typeof accountLoader>()} />;
 }
 
+function AccountSettingsTestRoute() {
+  return <AccountSettingsRoute loaderData={useLoaderData<typeof settingsLoader>()} />;
+}
+
 function pageOf<T>(content: T[], totalElements = content.length) {
   return { content, page: { size: 10, number: 0, totalElements, totalPages: Math.ceil(totalElements / 10) } };
 }
 
-function renderAccount(path = "/account") {
+function renderAccount(
+  entry: string | { pathname: string; state?: unknown } = "/account",
+) {
   const router = createMemoryRouter(
     [
       {
@@ -99,21 +110,35 @@ function renderAccount(path = "/account") {
           },
           {
             path: "/account/settings",
-            Component: AccountSettingsRoute,
+            Component: AccountSettingsTestRoute,
+            loader: settingsLoader,
             action: ({ request }) => settingsAction({ request }),
+          },
+          {
+            path: "/account/confirm-email-change",
+            Component: () => <p>Confirm email change page</p>,
           },
         ],
       },
       { path: "/logout", action: logoutAction },
       { path: "/login", Component: LoginPage },
     ],
-    { initialEntries: [path] },
+    { initialEntries: [entry] },
   );
   activeRouters.push(router);
   render(<RouterProvider router={router} />);
+  return router;
 }
 
 beforeEach(() => {
+  vi.mocked(getEmailChangeStatus).mockResolvedValue({
+    pendingEmail: null,
+    codePending: false,
+    resendAvailableAt: null,
+    lockedUntil: null,
+    resendAfterSeconds: 0,
+    lockedForSeconds: 0,
+  });
   vi.mocked(getAllProjects).mockResolvedValue([]);
   vi.mocked(getPinnedProjects).mockResolvedValue([]);
   vi.mocked(getStarredProjects).mockResolvedValue(pageOf<PublicProjectDTO>([]));
@@ -484,19 +509,137 @@ describe("account settings", () => {
 
   it("keeps the new email, clears the password and shows the conflict without success", async () => {
     vi.mocked(getCurrentUser).mockResolvedValue(account);
-    vi.mocked(changeEmail).mockRejectedValue(new HttpError(409, "Email is already in use"));
-    const email = await openSetting("Email", "Change email");
-    expect(email.getByLabelText("New email")).toHaveFocus();
+    vi.mocked(getEmailChangeStatus).mockResolvedValue({
+      pendingEmail: null,
+      codePending: false,
+      resendAvailableAt: null,
+      lockedUntil: null,
+      resendAfterSeconds: 0,
+      lockedForSeconds: 0,
+    });
+    vi.mocked(requestEmailChange).mockRejectedValue(new HttpError(409, "Email is already in use"));
+    await openSetting("Email", "Change email");
+    const dialog = within(await screen.findByRole("dialog", { name: "Change email" }));
+    expect(dialog.getByLabelText("New email")).toHaveFocus();
 
-    fill(email.getByLabelText("New email"), "taken@example.com");
-    fill(email.getByLabelText("Current password"), "my current secret");
-    fireEvent.click(email.getByRole("button", { name: "Save email" }));
+    fill(dialog.getByLabelText("New email"), "taken@example.com");
+    fill(dialog.getByLabelText("Current password"), "my current secret");
+    fireEvent.click(dialog.getByRole("button", { name: "Continue" }));
 
-    expect(await email.findByRole("alert")).toHaveTextContent("Email is already in use");
-    expect(email.queryByRole("status")).not.toBeInTheDocument();
-    expect(email.getByLabelText("New email")).toHaveValue("taken@example.com");
-    expect(email.getByLabelText("Current password")).toHaveValue("");
-    expect(screen.getByText("alice@example.com")).toBeInTheDocument();
+    expect(await dialog.findByRole("alert")).toHaveTextContent("Email is already in use");
+    expect(dialog.queryByRole("status")).not.toBeInTheDocument();
+    expect(dialog.getByLabelText("New email")).toHaveValue("taken@example.com");
+    expect(dialog.getByLabelText("Current password")).toHaveValue("");
+    expect(screen.getAllByText("alice@example.com").length).toBeGreaterThan(0);
+  });
+
+  it("redirects to the confirmation screen when an email change request succeeds and surfaces 429 limits", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue(account);
+    vi.mocked(getEmailChangeStatus).mockResolvedValue({
+      pendingEmail: null,
+      codePending: false,
+      resendAvailableAt: null,
+      lockedUntil: null,
+      resendAfterSeconds: 0,
+      lockedForSeconds: 0,
+    });
+    vi.mocked(requestEmailChange)
+      .mockRejectedValueOnce(new HttpError(429, "Please wait before requesting a new code.", 45))
+      .mockResolvedValueOnce({
+        pendingEmail: "alice.new@example.com",
+        codePending: true,
+        resendAvailableAt: null,
+        lockedUntil: null,
+        resendAfterSeconds: 60,
+        lockedForSeconds: 0,
+      });
+
+    await openSetting("Email", "Change email");
+    const dialog = within(await screen.findByRole("dialog", { name: "Change email" }));
+    fill(dialog.getByLabelText("New email"), "alice.new@example.com");
+    fill(dialog.getByLabelText("Current password"), "my current secret");
+    fireEvent.click(dialog.getByRole("button", { name: "Continue" }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent("Please wait before requesting a new code.");
+
+    fill(dialog.getByLabelText("Current password"), "my current secret");
+    fireEvent.click(dialog.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByText("Confirm email change page")).toBeInTheDocument();
+  });
+
+  it("shows pending email change summary with Enter code and Cancel actions and handles load/cancel errors", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue(account);
+    vi.mocked(getEmailChangeStatus)
+      .mockResolvedValueOnce({
+        pendingEmail: "alice.new@example.com",
+        codePending: true,
+        resendAvailableAt: null,
+        lockedUntil: null,
+        resendAfterSeconds: 30,
+        lockedForSeconds: 0,
+      })
+      .mockResolvedValueOnce({
+        pendingEmail: null,
+        codePending: false,
+        resendAvailableAt: null,
+        lockedUntil: null,
+        resendAfterSeconds: 0,
+        lockedForSeconds: 0,
+      });
+    vi.mocked(cancelEmailChange)
+      .mockRejectedValueOnce(new HttpError(500, "Server error"))
+      .mockResolvedValueOnce(undefined);
+
+    renderAccount("/account/settings");
+    const emailRow = await section("Email");
+    expect(emailRow.getByText("Pending confirmation")).toBeInTheDocument();
+    expect(emailRow.getByText("Pending change to alice.new@example.com")).toBeInTheDocument();
+    expect(emailRow.getByRole("link", { name: "Enter code" })).toHaveAttribute(
+      "href",
+      "/account/confirm-email-change",
+    );
+
+    fireEvent.click(emailRow.getByRole("button", { name: "Cancel change" }));
+    expect(
+      await emailRow.findByText("Could not cancel the pending email change. Try again in a moment."),
+    ).toBeInTheDocument();
+
+    fireEvent.click(emailRow.getByRole("button", { name: "Cancel change" }));
+    expect(await emailRow.findByText("Email change cancelled")).toBeInTheDocument();
+    expect(emailRow.getByRole("status")).toHaveFocus();
+    await waitFor(() =>
+      expect(emailRow.queryByText("Pending confirmation")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("shows a recoverable notice when pending email change status cannot be loaded", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue(account);
+    vi.mocked(getEmailChangeStatus).mockRejectedValueOnce(new HttpError(500, "Unavailable"));
+
+    renderAccount("/account/settings");
+    const emailRow = await section("Email");
+    expect(
+      emailRow.getByText("Could not load pending email change status."),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the Email changed status once after redirect and clears history state so reloads do not replay it", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue(account);
+    vi.mocked(getEmailChangeStatus).mockResolvedValue({
+      pendingEmail: null,
+      codePending: false,
+      resendAvailableAt: null,
+      lockedUntil: null,
+      resendAfterSeconds: 0,
+      lockedForSeconds: 0,
+    });
+
+    const router = renderAccount({
+      pathname: "/account/settings",
+      state: { emailChanged: true },
+    });
+    const emailRow = await section("Email");
+    expect(emailRow.getByText("Email changed")).toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.state).toBeNull());
   });
 
   it("clears both passwords after a rejected change and closes the form after a saved one", async () => {
@@ -526,10 +669,19 @@ describe("account settings", () => {
 
   it("returns an expired session to the settings", async () => {
     vi.mocked(getCurrentUser).mockResolvedValue(account);
-    vi.mocked(changeEmail).mockRejectedValue(new HttpError(401, "Authentication is required."));
-    const email = await openSetting("Email", "Change email");
+    vi.mocked(getEmailChangeStatus).mockResolvedValue({
+      pendingEmail: null,
+      codePending: false,
+      resendAvailableAt: null,
+      lockedUntil: null,
+      resendAfterSeconds: 0,
+      lockedForSeconds: 0,
+    });
+    vi.mocked(requestEmailChange).mockRejectedValue(new HttpError(401, "Authentication is required."));
+    await openSetting("Email", "Change email");
+    const dialog = within(await screen.findByRole("dialog", { name: "Change email" }));
 
-    fireEvent.click(email.getByRole("button", { name: "Save email" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Continue" }));
 
     expect(await screen.findByText("Login page /account/settings")).toBeInTheDocument();
   });

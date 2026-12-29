@@ -68,26 +68,18 @@ class AccountApiSystemTests {
     }
 
     @Test
-    void anEmailChangeEndsOtherSessionsAndKeepsTheOneThatMadeIt() {
+    void offersNoDirectPutEmailEndpointEvenWithValidSessionCsrfAndPassword() {
         Account alice = register();
-        CookieFilter otherDevice = login(alice.email, PASSWORD);
-        String newEmail = "changed." + alice.email;
+        String newEmail = "bypass." + alice.email;
 
-        Response change = write(alice.cookies).body("""
+        write(alice.cookies).body("""
                 {"email":"%s","currentPassword":"%s"}
-                """.formatted(newEmail, PASSWORD)).put("/api/v1/users/me/email");
+                """.formatted(newEmail, PASSWORD)).put("/api/v1/users/me/email")
+                .then().statusCode(404);
 
-        change.then().statusCode(200).body("email", equalTo(newEmail)).body("encodedPassword", nullValue());
-        assertThat(change.getDetailedCookie("AuthToken").isHttpOnly()).isTrue();
-        assertThat(change.getDetailedCookie("RefreshToken").isHttpOnly()).isTrue();
-        assertThat(repository.findById(alice.id).orElseThrow().getTokenVersion()).isEqualTo(1);
-        me(alice.cookies).then().statusCode(200).body("email", equalTo(newEmail));
-        refresh(alice.cookies).then().statusCode(200);
-        me(otherDevice).then().statusCode(401);
-        refresh(otherDevice).then().statusCode(401);
-
-        failLogin(alice.email, PASSWORD);
-        me(login(newEmail, PASSWORD)).then().statusCode(200).body("id", equalTo(alice.id.intValue()));
+        User stored = repository.findById(alice.id).orElseThrow();
+        assertThat(stored.getEmail()).isEqualTo(alice.email);
+        assertThat(stored.getTokenVersion()).isZero();
     }
 
     @Test
@@ -112,30 +104,12 @@ class AccountApiSystemTests {
     }
 
     @Test
-    void anOldTokenNeverAuthenticatesAsTheNewOwnerOfAFreedEmail() {
-        Account alice = register();
-        CookieFilter oldSession = login(alice.email, PASSWORD);
-        String freedEmail = alice.email;
-        write(alice.cookies).body("""
-                {"email":"%s","currentPassword":"%s"}
-                """.formatted("moved." + freedEmail, PASSWORD)).put("/api/v1/users/me/email")
-                .then().statusCode(200);
-
-        Account newcomer = register("newcomer" + ACCOUNTS.incrementAndGet(), freedEmail);
-
-        assertThat(newcomer.id).isNotEqualTo(alice.id);
-        me(oldSession).then().statusCode(401);
-        refresh(oldSession).then().statusCode(401);
-        me(newcomer.cookies).then().statusCode(200).body("id", equalTo(newcomer.id.intValue()));
-    }
-
-    @Test
     void rejectsAWrongCurrentPasswordWithoutEndingTheSession() {
         Account alice = register();
 
         write(alice.cookies).body("""
                 {"email":"other.%s","currentPassword":"Incorrect password 2026!"}
-                """.formatted(alice.email)).put("/api/v1/users/me/email")
+                """.formatted(alice.email)).post("/api/v1/users/me/email-change")
                 .then().spec(problem(400, "Current password is incorrect"));
         write(alice.cookies).body("""
                 {"currentPassword":"Incorrect password 2026!","newPassword":"%s"}
@@ -159,7 +133,7 @@ class AccountApiSystemTests {
                 .then().spec(problem(409, "Username is already in use"));
         write(alice.cookies).body("""
                 {"email":"%s","currentPassword":"%s"}
-                """.formatted(bob.email.toUpperCase(), PASSWORD)).put("/api/v1/users/me/email")
+                """.formatted(bob.email.toUpperCase(), PASSWORD)).post("/api/v1/users/me/email-change")
                 .then().spec(problem(409, "Email is already in use"));
 
         User stored = repository.findById(alice.id).orElseThrow();

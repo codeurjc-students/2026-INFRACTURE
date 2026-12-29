@@ -49,6 +49,10 @@ public final class MailLayout {
         return new RenderedEmail(renderText(content), renderHtml(content));
     }
 
+    public static String maskAddress(String address) {
+        return MailLogSanitizer.maskAddress(address);
+    }
+
     private static String renderText(EmailContent content) {
         StringBuilder text = new StringBuilder();
         text.append("INFRACTURE - ").append(content.category()).append("\n");

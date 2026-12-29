@@ -166,7 +166,7 @@ class EmailVerificationApiSystemTests {
                 .then().statusCode(400)
                 .body("detail", equalTo("The code is invalid or has expired."));
 
-        // Request and verify, then change email -> un-verifies without auto-sending a code.
+        // Request and verify, then confirm legacy direct PUT /me/email is gone.
         clock.advance(Duration.ofSeconds(61));
         write(cookies).post("/api/v1/users/me/email-verification/code").then().statusCode(200);
         String thirdCode = awaitVerificationCode("verify.resend@example.test", 3);
@@ -179,11 +179,10 @@ class EmailVerificationApiSystemTests {
         write(cookies).body("""
                 {"email":"verify.moved@example.test","currentPassword":"%s"}
                 """.formatted(NEW_PASSWORD)).put("/api/v1/users/me/email")
-                .then().statusCode(200)
-                .body("emailVerified", equalTo(false));
+                .then().statusCode(404);
         given().port(port).filter(cookies).get("/api/v1/users/me/email-verification")
                 .then().statusCode(200)
-                .body("emailVerified", equalTo(false))
+                .body("emailVerified", equalTo(true))
                 .body("codePending", equalTo(false));
     }
 

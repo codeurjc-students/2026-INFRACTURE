@@ -22,6 +22,7 @@
   color: var(--ink-muted);
   font-size: 14px;
   line-height: 21px;
+  overflow-wrap: anywhere;
 }
 
 .verify-code .verify-subtitle strong {

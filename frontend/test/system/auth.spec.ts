@@ -140,23 +140,74 @@ test("edits the profile and credentials, then signs in with the new data", async
     await page.getByRole("link", { name: "Settings" }).click();
     const email = section("Email");
     await email.getByRole("button", { name: "Change email" }).click();
-    await email.getByLabel("New email").fill(newEmail);
-    await email.getByLabel("Current password").fill("Not my browser password 2026!");
-    await email.getByRole("button", { name: "Save email" }).click();
-    await expect(email.getByRole("alert")).toContainText("Current password is incorrect");
-    await expect(email.getByLabel("New email")).toHaveValue(newEmail);
-    await expect(email.getByLabel("Current password")).toHaveValue("");
+    const dialog = page.getByRole("dialog", { name: "Change email" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByLabel("New email").fill(newEmail);
+    await dialog.getByLabel("Current password").fill("Not my browser password 2026!");
+    await dialog.getByRole("button", { name: "Continue" }).click();
+    await expect(dialog.getByRole("alert")).toContainText("Current password is incorrect");
+    await expect(dialog.getByLabel("New email")).toHaveValue(newEmail);
+    await expect(dialog.getByLabel("Current password")).toHaveValue("");
     await testInfo.attach("account-error-mobile.png", {
       body: await page.screenshot({ fullPage: true }),
       contentType: "image/png",
     });
   });
 
-  await test.step("Change email and password while staying signed in", async () => {
+  await test.step("Request email change, confirm via the dedicated code page and verify both Mailpit inboxes", async () => {
     const email = section("Email");
-    await email.getByLabel("Current password").fill(person.password);
-    await email.getByRole("button", { name: "Save email" }).click();
+    const dialog = page.getByRole("dialog", { name: "Change email" });
+    await dialog.getByLabel("Current password").fill(person.password);
+    await dialog.getByRole("button", { name: "Continue" }).click();
+    await expect(page).toHaveURL("/account/confirm-email-change");
+    await expect(page.getByRole("heading", { level: 1, name: "Confirm email" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Cancel change" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Back to settings" })).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+    // While pending, a manual return to Settings shows the temporary pending summary and a fresh sign-in with the previous address works.
+    await page.goto("/account/settings");
+    await expect(page).toHaveURL("/account/settings");
+    await expect(email.getByText("Pending confirmation")).toBeVisible();
+    await expect(email.getByText(`Pending change to ${newEmail}`)).toBeVisible();
+    await expect(email.getByText(person.email, { exact: true })).toBeVisible();
+
+    const pendingLoginContext = await browser.newContext({ baseURL: testInfo.project.use.baseURL });
+    try {
+      const pendingLoginPage = await pendingLoginContext.newPage();
+      await pendingLoginPage.goto("/login");
+      await pendingLoginPage.getByLabel("Email", { exact: true }).fill(person.email);
+      await pendingLoginPage.getByLabel("Password", { exact: true }).fill(person.password);
+      await pendingLoginPage.getByRole("button", { name: "Sign in" }).click();
+      await expect(pendingLoginPage).toHaveURL("/");
+    } finally {
+      await pendingLoginContext.close();
+    }
+
+    await email.getByRole("link", { name: "Enter code" }).click();
+    await expect(page).toHaveURL("/account/confirm-email-change");
+
+    const confirmCode = await waitForMailCode(
+      page,
+      newEmail,
+      "Confirm your new Infracture email address",
+      /Confirmation code:\s*(\d{6})/,
+      1,
+    );
+    await page.getByLabel("Confirmation code").fill(confirmCode);
+    await expect(page).toHaveURL("/account/settings", { timeout: 5_000 });
     await expect(email.getByRole("status")).toContainText("Email changed");
+    await expect(page.getByRole("main").getByText(newEmail, { exact: true })).toBeVisible();
+    await expect(email.getByText("Not verified")).toHaveCount(0);
+
+    // Confirming the email change itself ends the other active session (before any password change).
+    await otherPage.goto("/account");
+    await expect(otherPage).toHaveURL("/login?redirectTo=%2Faccount");
+    await otherDevice.close();
+
+    // Reloading Settings clears the one-shot banner.
+    await page.reload();
+    await expect(email.getByRole("status")).toHaveCount(0);
     await expect(page.getByRole("main").getByText(newEmail, { exact: true })).toBeVisible();
 
     const password = section("Password");
@@ -173,9 +224,27 @@ test("edits the profile and credentials, then signs in with the new data", async
     });
   });
 
-  await test.step("Open the password-change warning in the Mailpit inbox", async () => {
+  await test.step("Open the email-change warning (previous inbox) and password-change warning in Mailpit", async () => {
     const inboxPage = await browser.newPage();
     try {
+      await inboxPage.goto("http://127.0.0.1:18025");
+
+      // Previous address received the email-change security notice with the masked new address.
+      const emailWarningRow = inboxPage
+        .locator("a.message", { hasText: person.email })
+        .filter({ hasText: "Your Infracture email address was changed" })
+        .first();
+      await expect(emailWarningRow).toBeVisible({ timeout: 10_000 });
+      await emailWarningRow.click();
+      const emailWarningFrame = inboxPage
+        .getByRole("tabpanel", { name: "HTML" })
+        .locator("iframe")
+        .contentFrame();
+      await expect(emailWarningFrame.getByText("Your email address was changed")).toBeVisible();
+      const emailWarningBody = await emailWarningFrame.locator("body").innerText();
+      expect(emailWarningBody).toContain("m***@e***.test");
+      expect(emailWarningBody).not.toContain(newEmail);
+
       await inboxPage.goto("http://127.0.0.1:18025");
       const row = inboxPage
         .locator("a.message", { hasText: newEmail })
@@ -200,12 +269,6 @@ test("edits the profile and credentials, then signs in with the new data", async
     } finally {
       await inboxPage.close();
     }
-  });
-
-  await test.step("The other session has ended", async () => {
-    await otherPage.goto("/account");
-    await expect(otherPage).toHaveURL("/login?redirectTo=%2Faccount");
-    await otherDevice.close();
   });
 
   await test.step("Sign out and sign in with the new data", async () => {
@@ -267,9 +330,11 @@ test("deletes the own account from the settings after confirming with the curren
   });
 });
 
-async function waitForVerificationCode(
+async function waitForMailCode(
   page: Page,
   recipient: string,
+  subject: string,
+  pattern: RegExp,
   expectedCount: number,
 ): Promise<string> {
   const deadline = Date.now() + 10_000;
@@ -281,7 +346,7 @@ async function waitForVerificationCode(
       };
       const matches = (payload.messages ?? []).filter(
         (m) =>
-          m.Subject === "Verify your Infracture email address" &&
+          m.Subject === subject &&
           m.To.some((t) => t.Address.toLowerCase() === recipient.toLowerCase()),
       );
       if (matches.length >= expectedCount) {
@@ -289,13 +354,27 @@ async function waitForVerificationCode(
           `http://127.0.0.1:18025/api/v1/message/${matches[0].ID}`,
         );
         const body = (await detail.json()) as { Text: string };
-        const found = body.Text.match(/Verification code:\s*(\d{6})/);
+        const found = body.Text.match(pattern);
         if (found) return found[1];
       }
     }
     await page.waitForTimeout(100);
   }
-  throw new Error(`Expected ${expectedCount} verification emails for ${recipient}`);
+  throw new Error(`Expected ${expectedCount} "${subject}" emails for ${recipient}`);
+}
+
+async function waitForVerificationCode(
+  page: Page,
+  recipient: string,
+  expectedCount: number,
+): Promise<string> {
+  return waitForMailCode(
+    page,
+    recipient,
+    "Verify your Infracture email address",
+    /Verification code:\s*(\d{6})/,
+    expectedCount,
+  );
 }
 
 test("postpones email verification, fails a code, requests a new one and verifies with Mailpit", async ({
