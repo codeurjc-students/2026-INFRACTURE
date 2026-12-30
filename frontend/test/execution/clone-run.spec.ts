@@ -94,7 +94,7 @@ test("clones a public scenario into a new private project and runs it on Docker"
       });
 
       await clonerPage
-        .getByRole("button", { name: "Stop", exact: true })
+        .getByRole("button", { name: "Stop run", exact: true })
         .click();
       await expect(clonerPage).toHaveURL(/\/executions\/\d+$/, {
         timeout: 120_000,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { toRunRecord } from "~/features/execution-history/run-record";
 import {
+  addUp,
   clock,
   errorsOf,
   failureOf,
@@ -9,6 +10,7 @@ import {
   incoming,
   isDown,
   perSecond,
+  readings,
   roundUp,
   shareOfLimit,
   statusAt,
@@ -267,5 +269,94 @@ describe("run series", () => {
     expect(ticksOf([0, 72], 3)).toEqual([0, 30, 60]);
     expect(ticksOf([488, 564], 6)).toEqual([495, 510, 525, 540, 555]);
     expect(clock(125.9)).toBe("2:05");
+  });
+
+  it("carries counter totals forward across a container restart while leaving gauges untouched", () => {
+    const restarted = toRunRecord(
+      execution({ durationSeconds: 20 }),
+      [],
+      {
+        components: [
+          {
+            key: "api",
+            name: "api",
+            cpuLimitPercent: 50,
+            memoryLimitBytes: 100,
+            counters: [
+              { name: "requests", kind: "COUNTER", unit: null },
+              { name: "active_backends", kind: "GAUGE", unit: null },
+            ],
+          },
+        ],
+        samples: [
+          {
+            id: 1,
+            componentKey: "api",
+            at: at(5),
+            cpuPercent: 10,
+            memoryBytes: 50,
+            counters: { requests: 200, active_backends: 2 },
+          },
+          {
+            id: 2,
+            componentKey: "api",
+            at: at(10),
+            cpuPercent: 10,
+            memoryBytes: 50,
+            counters: { requests: 500, active_backends: 1 },
+          },
+          // Container restarted: Prometheus counter drops back to 50.
+          {
+            id: 3,
+            componentKey: "api",
+            at: at(15),
+            cpuPercent: 10,
+            memoryBytes: 50,
+            counters: { requests: 50, active_backends: 2 },
+          },
+          {
+            id: 4,
+            componentKey: "api",
+            at: at(20),
+            cpuPercent: 10,
+            memoryBytes: 50,
+            counters: { requests: 120, active_backends: 1 },
+          },
+        ],
+      },
+    );
+
+    expect(readings(restarted, "api", ["requests"]).map((p) => p.v)).toEqual([
+      200, 500, 550, 620,
+    ]);
+    expect(grown(readings(restarted, "api", ["requests"]), [0, 20])).toBe(620);
+    // Gauges report their raw instantaneous value, never accumulated.
+    expect(
+      readings(restarted, "api", ["active_backends"]).map((p) => p.v),
+    ).toEqual([2, 1, 2, 1]);
+  });
+
+  it("carries a stopped source's last known total forward in addUp without dipping or spiking on restart", () => {
+    const svc1 = [
+      { t: 5, v: 50 },
+      { t: 10, v: 100 },
+      { t: 15, v: null },
+      { t: 20, v: null },
+      { t: 25, v: 150 },
+      { t: 30, v: null },
+    ];
+    const svc2 = [
+      { t: 5, v: 50 },
+      { t: 10, v: 100 },
+      { t: 15, v: 150 },
+      { t: 20, v: 200 },
+      { t: 25, v: 250 },
+      { t: 30, v: null },
+    ];
+
+    const combined = addUp([svc1, svc2]);
+    expect(combined.map((p) => p.v)).toEqual([100, 200, 250, 300, 400, null]);
+    expect(perSecond(combined).map((p) => p.v)).toEqual([20, 10, 10, 20, null]);
+    expect(grown(combined.slice(0, 4), [0, 20])).toBe(300);
   });
 });

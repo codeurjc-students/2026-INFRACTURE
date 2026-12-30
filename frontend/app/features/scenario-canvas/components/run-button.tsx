@@ -13,6 +13,8 @@ interface RunButtonProps {
   blockedBy: string | null;
   // Run saves the changes first.
   unsaved: boolean;
+  // Distinguishes stopping the whole run from stopping an individual component in Live.
+  stopLabel?: string;
   onRun: () => void;
   onStop: () => void;
 }
@@ -25,6 +27,7 @@ export function RunButton({
   pending,
   blockedBy,
   unsaved,
+  stopLabel = "Stop",
   onRun,
   onStop,
 }: Readonly<RunButtonProps>) {
@@ -66,7 +69,7 @@ export function RunButton({
         ) : (
           <SquareIcon data-icon="inline-start" />
         )}
-        {stopping ? "Stopping…" : "Stop"}
+        {stopping ? "Stopping…" : stopLabel}
       </Button>
     );
   }

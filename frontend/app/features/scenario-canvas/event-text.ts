@@ -35,7 +35,26 @@ export function describe(event: ExecutionEventDTO): string {
       return `Answered ${event.response}`;
     case "LOGS_OMITTED":
       return `${event.count} more log lines left out`;
+    case "FAULT":
+      return describeFault(event);
     default:
       return "";
+  }
+}
+
+function describeFault(event: ExecutionEventDTO): string {
+  switch (event.faultStatus) {
+    case "PENDING":
+      return "Stop requested";
+    case "ACTIVE":
+      return "Stopped (fault)";
+    case "REVERTING":
+      return "Starting again";
+    case "ENDED":
+      return event.startedAt ? "Fault ended" : "Stop cancelled";
+    case "FAILED":
+      return event.reason ? `Fault failed: ${event.reason}` : "Fault failed";
+    default:
+      return "Fault updated";
   }
 }

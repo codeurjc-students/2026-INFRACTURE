@@ -22,6 +22,13 @@ import {
   missesCounters,
   statusAt,
 } from "../run-series";
+import {
+  canInjectFaults,
+  FaultActionButton,
+  latestFailedFaultFor,
+  openFaultFor,
+  type FaultControls,
+} from "./fault-controls";
 import { useMoment } from "./run-chart";
 import RunEvents, { type RunLogs } from "./run-events";
 import { LoadIcon, type Shown } from "./run-table";
@@ -249,6 +256,7 @@ export function PieceDetail({
   onBack,
   shown,
   onShow,
+  faultControls,
   ...events
 }: {
   run: RunRecord;
@@ -259,12 +267,19 @@ export function PieceDetail({
   logs: RunLogs;
   withLogs: boolean;
   onLogs: (shown: boolean) => void;
+  faultControls?: FaultControls;
 }) {
   const component = run.execution.components.find(({ key }) => key === id);
   const load = loadView(run.execution);
+  const openFault = component ? openFaultFor(run.execution, id) : undefined;
+  const failedFault =
+    component && !openFault ? latestFailedFaultFor(run.execution, id) : undefined;
+  const showFallbackAction = Boolean(
+    component && faultControls && canInjectFaults(run),
+  );
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Button
           type="button"
           variant="ghost"
@@ -289,7 +304,25 @@ export function PieceDetail({
         ) : (
           load && <Status {...load} />
         )}
+        {showFallbackAction && component && faultControls && (
+          <div className="ml-auto">
+            <FaultActionButton
+              componentKey={id}
+              componentName={component.name}
+              fault={openFault}
+              busy={faultControls.busyKeys.has(id)}
+              onStop={faultControls.stopComponent}
+              onStart={faultControls.startComponent}
+            />
+          </div>
+        )}
       </div>
+      {failedFault && (
+        <p className="type-small text-failed-text" role="alert">
+          Last fault failed:{" "}
+          {failedFault.failureReason ?? "Docker could not apply it."}
+        </p>
+      )}
       <div className="run-piece">
         {id === LOAD ? (
           <LoadDetail run={run} />

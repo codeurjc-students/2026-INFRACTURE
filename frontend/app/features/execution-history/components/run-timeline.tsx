@@ -20,6 +20,7 @@ import {
   perSecond,
   roundUp,
 } from "../run-series";
+import { FaultSpans } from "./fault-controls";
 import { RunChart, useMoment, type Mark } from "./run-chart";
 
 // The moments that changed the run.
@@ -63,6 +64,7 @@ export default function RunTimeline({
   id,
   measure,
   onClear,
+  onJump,
   children,
 }: {
   run: RunRecord;
@@ -70,6 +72,7 @@ export default function RunTimeline({
   measure: Measure;
   // Back to the first measure.
   onClear?: () => void;
+  onJump?: (second: number) => void;
   // The controls of the player.
   children: ReactNode;
 }) {
@@ -139,6 +142,7 @@ export default function RunTimeline({
         }
         marks={marks}
       />
+      <FaultSpans run={run} onJump={onJump} />
     </section>
   );
 }

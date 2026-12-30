@@ -282,7 +282,30 @@ class ExecutionEventStreamTests {
     }
 
     private static ExecutionView view(Execution execution) {
-        return new ExecutionView(execution, Map.of(), null, EvidenceRetentionPolicy.DEFAULT);
+        return new ExecutionView(execution, Map.of(), null, null, List.of(), EvidenceRetentionPolicy.DEFAULT);
+    }
+
+    @Test
+    void faultEventEnvelopeKeepsEventKindWithoutCollidingWithPayloadFields() {
+        ExecutionEvent faultEvent = ExecutionEvent.event(12L, ORDERS, ExecutionEvent.FAULT, Map.of(
+                "faultId", 7L,
+                "faultKind", "STOP",
+                "faultStatus", "ACTIVE",
+                "targetKind", "COMPONENT",
+                "targetKey", ORDERS.toString()), Instant.parse("2026-12-01T10:00:00Z"));
+        ReflectionTestUtils.setField(faultEvent, "id", 55L);
+
+        Map<String, Object> item = ExecutionEventPageDTO.toItem(faultEvent);
+
+        assertThat(item)
+                .containsEntry("kind", "EVENT")
+                .containsEntry("type", "FAULT")
+                .containsEntry("faultId", 7L)
+                .containsEntry("faultKind", "STOP")
+                .containsEntry("faultStatus", "ACTIVE")
+                .containsEntry("targetKind", "COMPONENT")
+                .containsEntry("targetKey", ORDERS.toString())
+                .doesNotContainKey("status");
     }
 
     private static Execution execution() {

@@ -26,6 +26,8 @@ vi.mock(
 
 const getExecutionMetrics = vi.fn();
 const stopExecution = vi.fn();
+const requestComponentFault = vi.fn();
+const endExecutionFault = vi.fn();
 vi.mock("~/features/scenario-canvas/api/execution-service", async () => {
   const actual = await vi.importActual<
     typeof import("~/features/scenario-canvas/api/execution-service")
@@ -34,6 +36,9 @@ vi.mock("~/features/scenario-canvas/api/execution-service", async () => {
     ...actual,
     getExecutionMetrics: (...args: unknown[]) => getExecutionMetrics(...args),
     stopExecution: (...args: unknown[]) => stopExecution(...args),
+    requestComponentFault: (...args: unknown[]) =>
+      requestComponentFault(...args),
+    endExecutionFault: (...args: unknown[]) => endExecutionFault(...args),
   };
 });
 
@@ -556,6 +561,87 @@ describe("useLiveRun (SSE events + 5 s incremental metrics)", () => {
       await Promise.resolve();
     });
     expect(getExecutionDetail).toHaveBeenCalledTimes(callsBefore);
+  });
+
+  it("handles fault stop/start requests, ignores stale responses, reports errors and announces SSE fault events", async () => {
+    requestComponentFault.mockReset();
+    endExecutionFault.mockReset();
+    let resolveStop!: (value: unknown) => void;
+    requestComponentFault.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveStop = resolve;
+        }),
+    );
+    const loaded = toRunRecord(
+      makeExecution({
+        faults: [],
+      }),
+      [],
+      { components: makeMetricsPage([]).components, samples: [] },
+    );
+
+    const { result } = renderHook(() =>
+      useLiveRun(loaded, { projectId: "1", scenarioId: "2" }),
+    );
+
+    // Start stopComponent; before its HTTP response resolves, SSE delivers ACTIVE via detail refresh.
+    act(() => {
+      result.current.faultControls.stopComponent("comp-1");
+    });
+    expect(result.current.announcement).toBe("Stopping orders-api.");
+
+    const activeFault = {
+      id: 77,
+      kind: "STOP" as const,
+      target: { kind: "COMPONENT" as const, key: "comp-1" },
+      status: "ACTIVE" as const,
+      requestedAt: "2026-12-27T10:00:05Z",
+      startedAt: "2026-12-27T10:00:06Z",
+      endedAt: null,
+      failureReason: null,
+    };
+    getExecutionDetail.mockResolvedValueOnce(
+      makeExecution({ faults: [activeFault] }),
+    );
+    await act(async () => {
+      FakeEventSource.latest().emit("event", {
+        id: 50,
+        executionId: 12,
+        componentKey: "comp-1",
+        kind: "EVENT",
+        at: "2026-12-27T10:00:06Z",
+        type: "FAULT",
+        faultId: 77,
+        faultKind: "STOP",
+        faultStatus: "ACTIVE",
+        targetKind: "COMPONENT",
+        targetKey: "comp-1",
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.announcement).toBe("orders-api stopped.");
+    expect(result.current.run.execution.faults?.[0]?.status).toBe("ACTIVE");
+
+    // Late PENDING HTTP response must NOT regress ACTIVE back to PENDING.
+    await act(async () => {
+      resolveStop({ ...activeFault, status: "PENDING", startedAt: null });
+      await Promise.resolve();
+    });
+    expect(result.current.run.execution.faults?.[0]?.status).toBe("ACTIVE");
+
+    // Error on startComponent surfaces via faultControls.error and announcement.
+    endExecutionFault.mockRejectedValueOnce(new Error("network down"));
+    await act(async () => {
+      result.current.faultControls.startComponent(77, "comp-1");
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.faultControls.error).toContain(
+      "Could not start orders-api",
+    );
+    expect(result.current.announcement).toContain("Could not start orders-api");
   });
 });
 

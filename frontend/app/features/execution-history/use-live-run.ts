@@ -1,6 +1,11 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useRevalidator } from "react-router";
-import { stopExecution } from "~/features/scenario-canvas/api/execution-service";
+import {
+  endExecutionFault,
+  requestComponentFault,
+  stopExecution,
+} from "~/features/scenario-canvas/api/execution-service";
+import type { FaultActionDTO } from "~/features/scenario-canvas/model/ExecutionDTO";
 import { useExecutionEvents } from "~/features/scenario-canvas/use-execution-events";
 import { HttpError } from "~/shared/api/api-fetch";
 import { getExecutionDetail } from "./api/execution-history-service";
@@ -29,6 +34,11 @@ export function useLiveRun(
   const [logPulse, setLogPulse] = useState(0);
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [busyFaultKeys, setBusyFaultKeys] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [faultError, setFaultError] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState("");
   const { revalidate } = useRevalidator();
 
   const runRef = useRef(run);
@@ -159,6 +169,23 @@ export function useLiveRun(
       if (event.type === "PHASE" && event.phase === "RELEASED") {
         releasePending.current = true;
       }
+      if (event.type === "FAULT" && event.targetKey) {
+        const name =
+          runRef.current.execution.components.find(
+            (c) => c.key === event.targetKey,
+          )?.name ?? event.targetKey;
+        const message =
+          event.faultStatus === "ACTIVE"
+            ? `${name} stopped.`
+            : event.faultStatus === "ENDED"
+              ? `${name} fault ended.`
+              : event.faultStatus === "FAILED"
+                ? `${name} fault failed${event.reason ? `: ${event.reason}` : "."}`
+                : event.faultStatus === "REVERTING"
+                  ? `Starting ${name}.`
+                  : `Stopping ${name}.`;
+        setAnnouncement(message);
+      }
       setRun((before) => appendRunEvent(before, event));
     },
     onReset: () => {
@@ -207,5 +234,105 @@ export function useLiveRun(
     }
   }
 
-  return { run, logPulse, stop, stopping, error };
+  function upsertFault(fault: FaultActionDTO) {
+    const rank: Record<FaultActionDTO["status"], number> = {
+      PENDING: 0,
+      ACTIVE: 1,
+      REVERTING: 2,
+      ENDED: 3,
+      FAILED: 3,
+    };
+    setRun((before) => {
+      const existing = before.execution.faults ?? [];
+      const current = existing.find((item) => item.id === fault.id);
+      // Ignore a late HTTP response that would regress a status already advanced over SSE.
+      if (current && rank[fault.status] < rank[current.status]) {
+        return before;
+      }
+      const next = current
+        ? existing.map((item) => (item.id === fault.id ? fault : item))
+        : [...existing, fault];
+      return mergeRunExecution(before, { ...before.execution, faults: next });
+    });
+  }
+
+  function markBusy(key: string, active: boolean) {
+    setBusyFaultKeys((prev) => {
+      const next = new Set(prev);
+      if (active) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  }
+
+  async function stopComponent(componentKey: string) {
+    const name =
+      runRef.current.execution.components.find((c) => c.key === componentKey)
+        ?.name ?? componentKey;
+    markBusy(componentKey, true);
+    setFaultError(null);
+    setAnnouncement(`Stopping ${name}.`);
+    try {
+      const fault = await requestComponentFault(
+        projectId,
+        scenarioId,
+        id,
+        componentKey,
+      );
+      upsertFault(fault);
+    } catch (caught) {
+      const message =
+        caught instanceof HttpError
+          ? caught.message
+          : `Could not stop ${name}. Try again in a moment.`;
+      setFaultError(message);
+      setAnnouncement(message);
+    } finally {
+      markBusy(componentKey, false);
+    }
+  }
+
+  async function startComponent(faultId: number, componentKey: string) {
+    const name =
+      runRef.current.execution.components.find((c) => c.key === componentKey)
+        ?.name ?? componentKey;
+    markBusy(componentKey, true);
+    setFaultError(null);
+    setAnnouncement(`Starting ${name}.`);
+    try {
+      const fault = await endExecutionFault(
+        projectId,
+        scenarioId,
+        id,
+        faultId,
+      );
+      upsertFault(fault);
+    } catch (caught) {
+      const message =
+        caught instanceof HttpError
+          ? caught.message
+          : `Could not start ${name}. Try again in a moment.`;
+      setFaultError(message);
+      setAnnouncement(message);
+    } finally {
+      markBusy(componentKey, false);
+    }
+  }
+
+  return {
+    run,
+    logPulse,
+    stop,
+    stopping,
+    error,
+    announcement,
+    faultControls: {
+      busyKeys: busyFaultKeys,
+      error: faultError,
+      dismissError: () => setFaultError(null),
+      stopComponent: (key: string) => void stopComponent(key),
+      startComponent: (faultId: number, key: string) =>
+        void startComponent(faultId, key),
+    },
+  };
 }

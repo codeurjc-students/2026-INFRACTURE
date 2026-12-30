@@ -4,6 +4,7 @@ import es.codeurjc.infracture.catalog.domain.ComponentConfiguration;
 import es.codeurjc.infracture.catalog.domain.ComponentTemplate;
 import es.codeurjc.infracture.catalog.domain.ComponentType;
 import es.codeurjc.infracture.catalog.persistence.ComponentTemplateRepository;
+import es.codeurjc.infracture.execution.application.ComponentStatus;
 import es.codeurjc.infracture.execution.application.EvidenceRetentionService;
 import es.codeurjc.infracture.execution.application.LoadReport;
 import es.codeurjc.infracture.execution.application.LogLine;
@@ -19,6 +20,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.ApplicationRunner;
@@ -113,19 +115,24 @@ public class TestInfractureBackendApplication {
         @Bean
         @Primary
         @Profile("integration-test")
-        RuntimeEngine integrationTestRuntimeEngine() {
+        WaitingRuntimeEngine integrationTestRuntimeEngine() {
             return new WaitingRuntimeEngine();
         }
 
-        // Test-only retention purge trigger for the Playwright system suite: advances the purge
-        // evaluation instant without shifting the shared Clock that signs JWT sessions.
+        // Test-only harness routes for integration and Playwright system suites.
         @Bean
         @Profile("integration-test")
-        RouterFunction<ServerResponse> retentionPurgeHarness(EvidenceRetentionService retention, Clock clock) {
+        RouterFunction<ServerResponse> testHarnessRoutes(EvidenceRetentionService retention, Clock clock,
+                WaitingRuntimeEngine engine) {
             return RouterFunctions.route()
                     .POST("/api/v1/test-harness/retention/purge", request -> {
                         long days = request.param("advanceDays").map(Long::parseLong).orElse(0L);
                         return ServerResponse.ok().body(retention.purge(clock.instant().plus(Duration.ofDays(days))));
+                    })
+                    .POST("/api/v1/test-harness/runtime-mode", request -> {
+                        String mode = request.param("mode").orElse("waiting");
+                        engine.setImmediateRunning("running".equalsIgnoreCase(mode));
+                        return ServerResponse.ok().body(Map.of("mode", mode));
                     })
                     .build();
         }
@@ -133,13 +140,29 @@ public class TestInfractureBackendApplication {
 
     private static final class WaitingRuntimeEngine implements RuntimeEngine {
 
+        private volatile boolean immediateRunning;
+        private final Map<UUID, ComponentStatus> nodeStatuses = new ConcurrentHashMap<>();
+
+        void setImmediateRunning(boolean immediateRunning) {
+            this.immediateRunning = immediateRunning;
+            nodeStatuses.clear();
+        }
+
         @Override
         public void up(ExecutionPlan plan, BooleanSupplier cancelled) {
+            if (immediateRunning) {
+                nodeStatuses.clear();
+                plan.nodes().forEach(node -> nodeStatuses.put(node.key(), ComponentStatus.HEALTHY));
+                return;
+            }
             waitForStop(cancelled);
         }
 
         @Override
         public void startLoad(ExecutionPlan plan, BooleanSupplier cancelled) {
+            if (immediateRunning) {
+                return;
+            }
             waitForStop(cancelled);
         }
 
@@ -150,7 +173,22 @@ public class TestInfractureBackendApplication {
 
         @Override
         public RuntimeStatus status(ExecutionPlan plan) {
-            return new RuntimeStatus(Map.of(), null);
+            return new RuntimeStatus(Map.copyOf(nodeStatuses), null);
+        }
+
+        @Override
+        public void stopComponent(ExecutionPlan plan, UUID componentKey) {
+            nodeStatuses.put(componentKey, ComponentStatus.EXITED);
+        }
+
+        @Override
+        public void startComponent(ExecutionPlan plan, UUID componentKey) {
+            nodeStatuses.put(componentKey, ComponentStatus.HEALTHY);
+        }
+
+        @Override
+        public ComponentStatus componentStatus(ExecutionPlan plan, UUID componentKey) {
+            return nodeStatuses.get(componentKey);
         }
 
         @Override
@@ -165,7 +203,7 @@ public class TestInfractureBackendApplication {
 
         @Override
         public void down(ExecutionPlan plan) {
-            // Nothing was started in Docker.
+            nodeStatuses.clear();
         }
 
         private static void waitForStop(BooleanSupplier cancelled) {

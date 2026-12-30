@@ -58,6 +58,48 @@ group("event text", () => {
     );
   });
 
+  it("describes all five fault lifecycle transitions", () => {
+    expect(
+      describe(event({ type: "FAULT", faultKind: "STOP", faultStatus: "PENDING" })),
+    ).toBe("Stop requested");
+    expect(
+      describe(event({ type: "FAULT", faultKind: "STOP", faultStatus: "ACTIVE" })),
+    ).toBe("Stopped (fault)");
+    expect(
+      describe(event({ type: "FAULT", faultKind: "STOP", faultStatus: "REVERTING" })),
+    ).toBe("Starting again");
+    expect(
+      describe(
+        event({
+          type: "FAULT",
+          faultKind: "STOP",
+          faultStatus: "ENDED",
+          startedAt: "2026-11-21T10:00:05Z",
+        }),
+      ),
+    ).toBe("Fault ended");
+    expect(
+      describe(
+        event({
+          type: "FAULT",
+          faultKind: "STOP",
+          faultStatus: "ENDED",
+          startedAt: null,
+        }),
+      ),
+    ).toBe("Stop cancelled");
+    expect(
+      describe(
+        event({
+          type: "FAULT",
+          faultKind: "STOP",
+          faultStatus: "FAILED",
+          reason: "docker kill failed",
+        }),
+      ),
+    ).toBe("Fault failed: docker kill failed");
+  });
+
   it("resumes the stream after a cursor only when there is one", () => {
     expect(executionEventsUrl("7", "3", 12)).toBe(
       "/api/v1/projects/7/scenarios/3/executions/12/events",

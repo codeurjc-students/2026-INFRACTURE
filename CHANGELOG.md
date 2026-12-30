@@ -13,6 +13,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Project stars on other accounts' public projects (`/discover/{id}`, Discover `For you` and `GET`/`PUT`/`DELETE /api/v1/projects/{id}/star`), **Most stars** sorting in `/discover` and `/users/{username}`, and a private searchable **Starred projects** list on `/account` (`GET /api/v1/projects/starred`). Stars stay hidden while a project is private or an account is deactivated.
 - Scenario duplication and cloning (`POST /api/v1/projects/{projectId}/scenarios/{id}/clone`, **Duplicate** in own projects and editor, **Clone** in `/discover/{projectId}` and `/discover/{projectId}/scenarios/{scenarioId}`), creating an independent copy in an existing project (warning when public) or a new private project, excluding executions and stars and rejecting disabled templates (`409`); see [`docs/api`](docs/api).
 - Profile following (`/users/{username}`, `GET`/`PUT`/`DELETE /api/v1/users/{username}/follow`), dedicated `/users/{username}/followers` and `/following` pages (private by default, configurable in `/account/settings`), and an authenticated **Following** filter in Discover `Search` (`GET /api/v1/public/projects?following=true`); see [`docs/api`](docs/api).
+- Controlled component faults in **Live** (`POST /api/v1/projects/{projectId}/scenarios/{scenarioId}/executions/{executionId}/faults` and `…/faults/{faultId}/end`) to stop abruptly and start any of the six component types while keeping the experiment alive, with a 60-second recovery window and read-only fault history in **Runs**; see [`docs/api`](docs/api).
 
 ### Changed
 
@@ -21,7 +22,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - New Infracture logo across the app and the landing page, now also shown as the browser tab icon.
 - Faster page loads and smoother interaction across `/discover/{id}`, the scenario canvas and run views through 31–42% smaller JavaScript bundles, HTTP compression and HTTP/2 on the server, and memoized canvas/dashboard rendering.
 - **Run**, **Stop**, **Retry cleanup** and deletions now start at once instead of waiting up to 2 seconds. An idle installation no longer queries the database every few seconds.
-- PostgreSQL and RabbitMQ data now stays on disk until the run ends so it survives container restarts, while Redis still returns empty; a stop detected by Infracture still fails the run. API clients must read `plan.nodes[*].container.storage` as `{path, kind}` objects instead of strings (see [`docs/api`](docs/api)).
+- PostgreSQL and RabbitMQ data now stays on disk until the run ends so it survives container restarts, while Redis still returns empty. API clients must read `plan.nodes[*].container.storage` as `{path, kind}` objects instead of strings (see [`docs/api`](docs/api)).
 
 ### Fixed
 

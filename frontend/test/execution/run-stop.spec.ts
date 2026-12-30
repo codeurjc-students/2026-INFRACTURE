@@ -103,7 +103,7 @@ test("runs an HTTP Service from the canvas, watches it and stops it", async ({
   });
 
   await test.step("Stop it and check that nothing is left in Docker", async () => {
-    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await page.getByRole("button", { name: "Stop run", exact: true }).click();
     await expect(page.getByRole("button", { name: "Stopping…" })).toBeVisible();
     await expect(page).toHaveURL(/\/executions\/\d+$/, { timeout: 120_000 });
     await expect(page.getByText("Stopped by you").first()).toBeVisible();
@@ -524,7 +524,7 @@ test("stops an experiment that is still starting and leaves nothing behind", asy
       { timeout: 30_000, intervals: [100] },
     )
     .toBe("STARTING");
-  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await page.getByRole("button", { name: "Stop run", exact: true }).click();
   await expect(page.getByRole("button", { name: "Stopping…" })).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath("startup-1-stopping.png"),
@@ -2165,5 +2165,140 @@ test("runs a ROUND_ROBIN Load Balancer over two CACHE_ASIDE backends with REPEAT
     await stop(page);
     expect(experimentResources()).toEqual([]);
     await shot("4-completed");
+  });
+});
+
+test("stops PostgreSQL from Live, observes errors while running, starts it again and sees recovery", async ({
+  page,
+}, testInfo) => {
+  const shot = (name: string) =>
+    page.screenshot({
+      path: testInfo.outputPath(`fault-${name}.png`),
+      fullPage: true,
+    });
+
+  await test.step("Build an API + PostgreSQL scenario with repeated read load and run it", async () => {
+    await register(page, "fault");
+    const project = await post(page, "/api/v1/projects", "Fault lab");
+    const scenario = await post(
+      page,
+      `/api/v1/projects/${project.id}/scenarios`,
+      "DB crash",
+    );
+    await page.goto(`/projects/${project.id}/scenarios/${scenario.id}`);
+    await page.getByRole("button", { name: "Add HTTP Service" }).click();
+    await inspector(page).getByLabel("Name").fill("orders-api");
+    await inspector(page).getByLabel("Profile").click();
+    await page.getByRole("option", { name: "DATABASE_CRUD" }).click();
+    await page.getByRole("button", { name: "Add PostgreSQL" }).click();
+    await inspector(page).getByLabel("Name").fill("orders-db");
+    await fitView(page);
+    await connect(page, "orders-api", "database", "Database", "orders-db");
+    await page.getByRole("button", { name: "Load", exact: true }).click();
+    await inspector(page).getByLabel("Target").click();
+    await page.getByRole("option", { name: "orders-api" }).click();
+    await inspector(page).getByLabel("Profile").click();
+    await page.getByRole("option", { name: "REPEATED_READ" }).click();
+    await inspector(page).getByLabel("Requests per second").fill("10");
+    await inspector(page).getByLabel("Duration").fill("120");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Saved", exact: true }),
+    ).toBeVisible();
+
+    await runUntilHealthy(page);
+    await waitForRequests(10);
+  });
+
+  await test.step("Stop orders-db from the visual board and confirm errors appear while the run stays alive", async () => {
+    await page.locator(".run-board-node", { hasText: "orders-db" }).click();
+    await page
+      .locator(".run-board-action")
+      .getByRole("button", { name: "Stop orders-db" })
+      .click();
+
+    await expect(
+      page.getByRole("region", { name: "Active faults" }),
+    ).toContainText("orders-db", { timeout: 20_000 });
+    await expect(
+      page
+        .getByRole("region", { name: "Active faults" })
+        .getByRole("button", { name: "Start orders-db" }),
+    ).toBeVisible({ timeout: 25_000 });
+    await expect(status(page)).toHaveText("Running");
+
+    // Wait for the numeric "Failed so far" counter to rise strictly above 0 while the run stays alive.
+    const failedCounter = page
+      .locator(".run-headline div", { hasText: "Failed so far" })
+      .locator("dd");
+    const readCount = async (loc: ReturnType<typeof page.locator>) =>
+      Number(((await loc.textContent()) ?? "0").replaceAll(",", "").trim());
+
+    await expect
+      .poll(() => readCount(failedCounter), {
+        timeout: 30_000,
+        intervals: [1_000],
+      })
+      .toBeGreaterThan(0);
+    await expect(status(page)).toHaveText("Running");
+    await shot("1-active");
+  });
+
+  await test.step("Start orders-db again and verify full recovery, healthy API and growing traffic", async () => {
+    const failedCounter = page
+      .locator(".run-headline div", { hasText: "Failed so far" })
+      .locator("dd");
+    const requestsCounter = page
+      .locator(".run-headline div", { hasText: "Requests so far" })
+      .locator("dd");
+    const readCount = async (loc: ReturnType<typeof page.locator>) =>
+      Number(((await loc.textContent()) ?? "0").replaceAll(",", "").trim());
+
+    await page
+      .getByRole("region", { name: "Active faults" })
+      .getByRole("button", { name: "Start orders-db" })
+      .click();
+
+    // Wait for PostgreSQL and orders-api to return to Healthy and for Recovering to clear.
+    await expect(
+      page
+        .getByRole("region", { name: "Active faults" })
+        .getByRole("button", { name: "Start orders-db" }),
+    ).toHaveCount(0, { timeout: 30_000 });
+    await page.getByRole("button", { name: "All components" }).click();
+    await expect(row(page, "orders-db")).toContainText("Healthy", {
+      timeout: 60_000,
+    });
+    await expect(row(page, "orders-api")).toContainText("Healthy", {
+      timeout: 60_000,
+    });
+    await expect(page.getByText(/Recovering ·/)).toHaveCount(0, {
+      timeout: 30_000,
+    });
+    await expect(status(page)).toHaveText("Running");
+
+    // Confirm requests continue growing after recovery without additional failures.
+    const requestsAtRecovery = await readCount(requestsCounter);
+    const failedAtRecovery = await readCount(failedCounter);
+    await expect
+      .poll(() => readCount(requestsCounter), {
+        timeout: 25_000,
+        intervals: [1_000],
+      })
+      .toBeGreaterThan(requestsAtRecovery + 5);
+    expect(await readCount(failedCounter)).toBeLessThanOrEqual(
+      failedAtRecovery + 5,
+    );
+    await shot("2-recovered");
+
+    await stop(page);
+    await expect(
+      page.getByRole("button", { name: /orders-db stopped from/ }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Stop orders-db" }),
+    ).toHaveCount(0);
+    expect(experimentResources()).toEqual([]);
+    await shot("3-runs-readonly");
   });
 });

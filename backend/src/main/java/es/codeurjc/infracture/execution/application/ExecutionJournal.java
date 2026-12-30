@@ -4,6 +4,8 @@ import es.codeurjc.infracture.execution.application.ExecutionView.Node;
 import es.codeurjc.infracture.execution.domain.Execution;
 import es.codeurjc.infracture.execution.domain.ExecutionEvent;
 import es.codeurjc.infracture.execution.domain.ExecutionEvent.Kind;
+import es.codeurjc.infracture.execution.domain.FaultAction;
+import es.codeurjc.infracture.execution.domain.FaultTargetKind;
 import es.codeurjc.infracture.execution.domain.Phase;
 import es.codeurjc.infracture.execution.domain.StopCause;
 import es.codeurjc.infracture.execution.persistence.ExecutionEventRepository;
@@ -105,6 +107,28 @@ public class ExecutionJournal {
         lock(executionId);
         events.save(ExecutionEvent.event(executionId, componentKey, ExecutionEvent.RESPONSE,
                 Map.of("response", response), now));
+    }
+
+    // Records each transition of a FaultAction. Uses faultKind/faultStatus keys so ExecutionEventPageDTO.toItem
+    // never overwrites the event's "kind" or collides with component STATE "status".
+    public void recordFault(Long executionId, FaultAction fault, Instant now) {
+        lock(executionId);
+        UUID componentKey = fault.getTargetKind() == FaultTargetKind.COMPONENT
+                ? UUID.fromString(fault.getTargetKey())
+                : null;
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("faultId", fault.getId());
+        details.put("faultKind", fault.getKind().name());
+        details.put("faultStatus", fault.getStatus().name());
+        details.put("targetKind", fault.getTargetKind().name());
+        details.put("targetKey", fault.getTargetKey());
+        if (fault.getStartedAt() != null) {
+            details.put("startedAt", fault.getStartedAt().toString());
+        }
+        if (fault.getFailureReason() != null) {
+            details.put("reason", fault.getFailureReason());
+        }
+        events.save(ExecutionEvent.event(executionId, componentKey, ExecutionEvent.FAULT, details, now));
     }
 
     // When the last stored log line was printed, or null when none was stored

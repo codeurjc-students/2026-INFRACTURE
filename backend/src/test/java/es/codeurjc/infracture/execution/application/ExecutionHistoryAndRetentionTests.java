@@ -175,7 +175,7 @@ class ExecutionHistoryAndRetentionTests {
         ExecutionMapperImpl mapper = new ExecutionMapperImpl();
         UUID ordersKey = execution.getComponents().getFirst().getKey();
         ExecutionView view = new ExecutionView(execution,
-                Map.of(ordersKey, new Node(ComponentStatus.HEALTHY, "ok")), null, policy);
+                Map.of(ordersKey, new Node(ComponentStatus.HEALTHY, "ok")), null, null, List.of(), policy);
 
         ExecutionDTO dto = mapper.toDTO(view);
         assertThat(dto.projectId()).isEqualTo(5L);

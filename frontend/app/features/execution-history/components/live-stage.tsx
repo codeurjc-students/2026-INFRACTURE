@@ -32,7 +32,8 @@ export default function LiveStage({
   route: { projectId: string; scenarioId: string };
   scenarioName: string;
 }) {
-  const { run, logPulse, stop, stopping, error } = useLiveRun(loaded, route);
+  const { run, logPulse, stop, stopping, error, announcement, faultControls } =
+    useLiveRun(loaded, route);
   const { stage, full, toggle } = useFullScreen();
   const [selected, setSelected] = useState<string | null>(null);
   const { execution } = run;
@@ -72,12 +73,16 @@ export default function LiveStage({
               pending={stopping}
               blockedBy={null}
               unsaved={false}
+              stopLabel="Stop run"
               onRun={() => undefined}
               onStop={() => void stop()}
             />
             <FullScreenButton full={full} onToggle={toggle} />
           </div>
         </header>
+        <p role="status" aria-live="polite" className="sr-only">
+          {announcement}
+        </p>
         {error && <Notice title={error} />}
         <Notices run={run} scenarioName={scenarioName} />
         <RunDashboard
@@ -86,6 +91,7 @@ export default function LiveStage({
           selected={selected}
           onSelect={setSelected}
           logPulse={logPulse}
+          faultControls={faultControls}
         />
       </main>
     </div>

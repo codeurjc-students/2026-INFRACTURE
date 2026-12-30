@@ -19,9 +19,11 @@ import {
   updateScenario,
 } from "~/features/projects/api/scenario-service";
 import {
+  endExecutionFault,
   executionEventsUrl,
   getCurrentExecution,
   getExecutionMetrics,
+  requestComponentFault,
   runScenario,
   stopExecution,
 } from "~/features/scenario-canvas/api/execution-service";
@@ -1603,6 +1605,115 @@ describe("execution client against the real API", () => {
       outcome: "INTERRUPTED",
     });
   }, 240_000);
+
+  it("applies and ends a component fault through the real API and receives FAULT events over SSE", async () => {
+    const finishedDetail = await getExecutionDetail(
+      projectId,
+      scenarioId,
+      current!.id,
+    );
+    expect(finishedDetail.faults).toEqual([]);
+    expect(finishedDetail.recoverySecondsLeft).toBeNull();
+    const componentKey = finishedDetail.components[0].key;
+    // Injecting on a finished execution is rejected with 409 Conflict; unknown fault returns 404.
+    await expect(
+      requestComponentFault(projectId, scenarioId, finishedDetail.id, componentKey),
+    ).rejects.toMatchObject({ status: 409 });
+    await expect(
+      endExecutionFault(projectId, scenarioId, finishedDetail.id, 999999),
+    ).rejects.toMatchObject({ status: 404 });
+
+    // Switch the integration-test harness engine to RUNNING mode and exercise the full real fault lifecycle.
+    const csrf = cookies.get("XSRF-TOKEN") ?? "";
+    const enableRes = await fetch(
+      "/api/v1/test-harness/runtime-mode?mode=running",
+      { method: "POST", headers: { "X-XSRF-TOKEN": csrf } },
+    );
+    expect(enableRes.status).toBe(200);
+    try {
+      const graph = await getGraph(projectId, scenarioId);
+      current = await runScenario(projectId, scenarioId, graph.revision);
+      const runId = current.id;
+
+      // Wait until the reconciler brings the run to RUNNING.
+      let running = current;
+      for (let i = 0; i < 30 && running.phase !== "RUNNING"; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        running = await getExecutionDetail(projectId, scenarioId, runId);
+      }
+      expect(running.phase).toBe("RUNNING");
+      const targetKey = running.components[0].key;
+
+      // Request fault -> reconciler applies it -> ACTIVE.
+      const requested = await requestComponentFault(
+        projectId,
+        scenarioId,
+        runId,
+        targetKey,
+      );
+      expect(requested.status).toBe("PENDING");
+      let afterApply = running;
+      for (let i = 0; i < 30; i++) {
+        afterApply = await getExecutionDetail(projectId, scenarioId, runId);
+        if (afterApply.faults?.some((f) => f.id === requested.id && f.status === "ACTIVE")) {
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+      expect(afterApply.faults?.find((f) => f.id === requested.id)?.status).toBe(
+        "ACTIVE",
+      );
+
+      // End fault -> reconciler starts component -> ENDED and recovers to HEALTHY.
+      const ending = await endExecutionFault(
+        projectId,
+        scenarioId,
+        runId,
+        requested.id,
+      );
+      expect(["REVERTING", "ENDED"]).toContain(ending.status);
+      let afterEnd = afterApply;
+      for (let i = 0; i < 30; i++) {
+        afterEnd = await getExecutionDetail(projectId, scenarioId, runId);
+        if (
+          afterEnd.faults?.some((f) => f.id === requested.id && f.status === "ENDED") &&
+          afterEnd.recoverySecondsLeft === null
+        ) {
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+      expect(afterEnd.faults?.find((f) => f.id === requested.id)?.status).toBe(
+        "ENDED",
+      );
+      expect(afterEnd.phase).toBe("RUNNING");
+
+      // Stop the run cleanly and verify FAULT events travelled in the SSE stream with kind="EVENT".
+      await stopExecution(projectId, scenarioId, runId);
+      const releasedRun = await released();
+      expect(releasedRun.outcome).toBe("COMPLETED");
+
+      const streamEvents = await events(
+        executionEventsUrl(projectId, scenarioId, runId),
+      );
+      const faultStatuses = streamEvents
+        .filter((m) => m.data.type === "FAULT")
+        .map((m) => {
+          expect(m.data.kind).toBe("EVENT");
+          expect(m.data.faultKind).toBe("STOP");
+          return m.data.faultStatus;
+        });
+      expect(faultStatuses).toEqual(
+        expect.arrayContaining(["PENDING", "ACTIVE", "REVERTING", "ENDED"]),
+      );
+    } finally {
+      const latestCsrf = cookies.get("XSRF-TOKEN") ?? csrf;
+      await fetch("/api/v1/test-harness/runtime-mode?mode=waiting", {
+        method: "POST",
+        headers: { "X-XSRF-TOKEN": latestCsrf },
+      }).catch(() => null);
+    }
+  }, 60_000);
 });
 
 function clearCookies() {

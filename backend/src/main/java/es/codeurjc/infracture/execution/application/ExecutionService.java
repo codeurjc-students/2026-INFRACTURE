@@ -4,6 +4,7 @@ import es.codeurjc.infracture.catalog.application.ContractCatalog;
 import es.codeurjc.infracture.catalog.domain.ComponentType;
 import es.codeurjc.infracture.execution.domain.Execution;
 import es.codeurjc.infracture.execution.persistence.ExecutionRepository;
+import es.codeurjc.infracture.execution.persistence.FaultActionRepository;
 import es.codeurjc.infracture.identity.application.UserService;
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.project.application.ScenarioService;
@@ -37,6 +38,7 @@ public class ExecutionService {
     private static final String ANOTHER_RUNNING = "Another experiment is running. Run this scenario when it ends.";
 
     private final ExecutionRepository repository;
+    private final FaultActionRepository faults;
     private final ScenarioService scenarioService;
     private final ScenarioValidator validator;
     private final ContractCatalog contracts;
@@ -47,11 +49,12 @@ public class ExecutionService {
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
 
-    public ExecutionService(ExecutionRepository repository, ScenarioService scenarioService,
-            ScenarioValidator validator, ContractCatalog contracts, PlanCompiler planCompiler,
-            ExecutionJournal journal, EvidenceRetentionPolicy retention, UserService userService,
-            ApplicationEventPublisher eventPublisher, Clock clock) {
+    public ExecutionService(ExecutionRepository repository, FaultActionRepository faults,
+            ScenarioService scenarioService, ScenarioValidator validator, ContractCatalog contracts,
+            PlanCompiler planCompiler, ExecutionJournal journal, EvidenceRetentionPolicy retention,
+            UserService userService, ApplicationEventPublisher eventPublisher, Clock clock) {
         this.repository = repository;
+        this.faults = faults;
         this.scenarioService = scenarioService;
         this.validator = validator;
         this.contracts = contracts;
@@ -161,7 +164,13 @@ public class ExecutionService {
         execution.getComponents().size();
         execution.getConnections().size();
         execution.getWorkload();
-        return new ExecutionView(execution, journal.nodes(execution.getId()), execution.secondsLeft(clock.instant()),
+        var now = clock.instant();
+        return new ExecutionView(
+                execution,
+                journal.nodes(execution.getId()),
+                execution.secondsLeft(now),
+                execution.recoverySecondsLeft(now),
+                faults.findByExecutionIdOrderByIdAsc(execution.getId()),
                 retention);
     }
 

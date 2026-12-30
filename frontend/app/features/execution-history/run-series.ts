@@ -80,7 +80,8 @@ function knownPointsOf(points: Point[]): Point[] {
   return known;
 }
 
-// One counter, or the sum of several, as it was read.
+// One counter, or the sum of several, as it was read. Restarting a component resets Prometheus
+// counters to zero, so each COUNTER series carries its prior total forward before summing.
 export function readings(
   run: RunRecord,
   key: string,
@@ -90,12 +91,33 @@ export function readings(
   const cacheKey = `${key}\0${names.join("\0")}`;
   const cached = cache.readings.get(cacheKey);
   if (cached) return cached;
+  const descriptors = new Map(
+    (run.components.get(key)?.counters ?? []).map((descriptor) => [
+      descriptor.name,
+      descriptor.kind,
+    ]),
+  );
+  const offsets = new Map<string, number>();
+  const lastRaw = new Map<string, number>();
   const result = (run.samples.get(key) ?? []).map(({ t, counters }) => {
     let total = 0;
     let found = false;
     for (const name of names) {
       if (Object.hasOwn(counters, name)) {
-        total += counters[name];
+        const raw = counters[name];
+        const isGauge = descriptors.get(name) === "GAUGE";
+        if (isGauge) {
+          total += raw;
+        } else {
+          const previous = lastRaw.get(name);
+          let offset = offsets.get(name) ?? 0;
+          if (previous !== undefined && raw < previous) {
+            offset += previous;
+            offsets.set(name, offset);
+          }
+          lastRaw.set(name, raw);
+          total += offset + raw;
+        }
         found = true;
       }
     }
@@ -130,16 +152,26 @@ export function perSecond(points: Point[]): Point[] {
 }
 
 // Every component is read at the same moments, so the points match one by one.
+// When one source is down (null) while peers keep reporting, carry its last known total forward so
+// shared totals do not dip and spike on restart. Return null only when every source is null.
 export function addUp(series: Point[][]): Point[] {
   if (series.length === 0) return [];
   if (series.length === 1) return series[0];
+  const lastKnown: (number | undefined)[] = series.map(() => undefined);
   return series[0].map(({ t }, i) => {
+    let anyCurrent = false;
     const values: number[] = [];
-    for (const points of series) {
-      const value = points[i]?.v;
-      if (value !== null && value !== undefined) values.push(value);
+    for (let s = 0; s < series.length; s++) {
+      const value = series[s][i]?.v;
+      if (value !== null && value !== undefined) {
+        lastKnown[s] = value;
+        anyCurrent = true;
+        values.push(value);
+      } else if (lastKnown[s] !== undefined) {
+        values.push(lastKnown[s]!);
+      }
     }
-    return { t, v: sum(values) };
+    return { t, v: anyCurrent ? sum(values) : null };
   });
 }
 
