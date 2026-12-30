@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { createRoutesStub } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../react-flow-mocks";
 import type { ExecutionSummaryDTO } from "~/features/execution-history/model/ExecutionSummaryDTO";
 import { getProject } from "~/features/projects/api/project-service";
 import { getScenario } from "~/features/projects/api/scenario-service";
@@ -329,14 +330,22 @@ function renderDetail(path = "/projects/1/scenarios/2/executions/42") {
 }
 
 const board = () => screen.getByRole("list", { name: "Connections" });
-const table = () => within(screen.getByRole("table", { name: "Components" }));
-const row = (name: string) => table().getByRole("row", { name: new RegExp(`^${name}`) });
-const openPiece = async (name: string) =>
-  fireEvent.click(
-    within(await screen.findByRole("table", { name: "Components" })).getByRole("button", {
-      name: new RegExp(`^${name}`),
-    }),
-  );
+const deck = () => screen.getByRole("region", { name: "Along the run" });
+const figure = (name: RegExp) => within(deck()).getByRole("button", { name });
+const report = async () =>
+  fireEvent.click(await screen.findByRole("button", { name: "Report" }));
+const row = (name: string) =>
+  within(screen.getByRole("table", { name: "Components" })).getByRole("row", {
+    name: new RegExp(`^${name}`),
+  });
+const piece = (name: string) =>
+  within(screen.getByRole("group", { name: "Components" })).getByRole("button", {
+    name: new RegExp(`^${name}`),
+  });
+const openPiece = async (name: string) => {
+  await screen.findByRole("list", { name: "Connections" });
+  fireEvent.click(piece(name));
+};
 const timeline = () => screen.getByRole("slider", { name: "Moment of the run" });
 
 describe("ExecutionDetailRoute", () => {
@@ -377,9 +386,12 @@ describe("ExecutionDetailRoute", () => {
     expect(
       screen.queryByRole("button", { name: "Run" }),
     ).not.toBeInTheDocument();
-    expect(screen.getByText("Failed", { selector: "p span" })).toBeVisible();
-    expect(screen.getByText("orders-db exited")).toBeVisible();
-    expect(screen.getByText("after 1 m 40 s")).toBeVisible();
+    const bar = within(screen.getByRole("banner"));
+    expect(bar.getByText("Failed")).toBeVisible();
+    expect(bar.getByText(/after 1 m 40 s/)).toBeVisible();
+    // The board and the chart already say why it failed, and nothing repeats it.
+    expect(piece("orders-db")).toHaveTextContent("Stopped");
+    expect(screen.queryByText("orders-db exited")).not.toBeInTheDocument();
   });
 
   it("says what went through every connection, in total and at one moment", async () => {
@@ -394,11 +406,11 @@ describe("ExecutionDetailRoute", () => {
 
     expect(board()).toHaveTextContent("Load to orders-api: 10/s requests");
     expect(board()).toHaveTextContent("orders-api to orders-db: 5/s queries");
-    expect(screen.getByText(/^At 0:50/)).toBeVisible();
+    expect(deck()).toHaveTextContent("0:50 / 1:40");
 
-    fireEvent.click(screen.getByRole("button", { name: "See the whole run" }));
+    fireEvent.click(screen.getByRole("button", { name: "Whole run" }));
     expect(board()).toHaveTextContent("Load to orders-api: 120 requests");
-    expect(screen.getByText(/^Totals of the whole run.*read at 1:30/)).toBeVisible();
+    expect(deck()).toHaveTextContent("1:40 in all");
   });
 
   it("keeps what is known when the backend could not read the counters", async () => {
@@ -415,11 +427,13 @@ describe("ExecutionDetailRoute", () => {
     expect(board()).toHaveTextContent(
       `Load to orders-api: ${detail().workload!.summary!.requests} requests`,
     );
+    expect(piece("orders-api")).toHaveTextContent("CPU 20%");
+    await openPiece("orders-api");
+    expect(figure(/^CPU 20%/)).toHaveAttribute("aria-pressed", "true");
+    expect(within(deck()).queryByRole("button", { name: /^Requests/ })).not.toBeInTheDocument();
+    await report();
     expect(row("orders-api")).toHaveTextContent("20%");
     expect(row("orders-api")).not.toHaveTextContent("requests");
-    await openPiece("orders-api");
-    expect(screen.getByRole("button", { name: "CPU used up to 20%" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: /^Database queries/ })).not.toBeInTheDocument();
   });
 
   it("marks a component that stopped although the run went on without it", async () => {
@@ -434,79 +448,114 @@ describe("ExecutionDetailRoute", () => {
     );
     renderDetail();
 
-    expect(await screen.findByText("orders-db stopped")).toBeVisible();
-    expect(screen.getByText("Stop requested")).toBeVisible();
+    await screen.findByRole("list", { name: "Connections" });
+    expect(piece("orders-db")).toHaveTextContent("Stopped");
+    // Its name on the chart leads to that moment.
+    fireEvent.click(within(deck()).getByRole("button", { name: "orders-db stopped" }));
+    expect(timeline()).toHaveValue("40");
+
+    fireEvent.click(screen.getByRole("button", { name: "Whole run" }));
+    fireEvent.click(screen.getByRole("button", { name: "Watch the failure" }));
+    expect(timeline()).toHaveValue("30");
   });
 
-  it("opens a component with its readings, its setup and its own logs, and goes back", async () => {
+  it("shows the figures of the component that is pressed and its own logs, and goes back", async () => {
     renderDetail();
-
     await openPiece("orders-db");
 
-    expect(
-      screen.getByRole("heading", { level: 2, name: "orders-db" }),
-    ).toBeVisible();
-    expect(screen.getByRole("button", { name: "Memory used up to 95%" })).toBeVisible();
+    expect(within(deck()).getByRole("heading", { name: "orders-db" })).toBeVisible();
+    fireEvent.click(figure(/^Memory 95%/));
+    expect(figure(/^Memory 95%/)).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: "What happened" }));
     expect(await screen.findByText("ready to accept connections")).toBeVisible();
     expect(screen.queryByText("Started DemoApplication")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "All components" }));
+    // Escape closes one thing at a time.
+    fireEvent.keyDown(deck(), { key: "Escape" });
+    expect(screen.queryByText("ready to accept connections")).not.toBeInTheDocument();
+    fireEvent.keyDown(deck(), { key: "Escape" });
+    expect(within(deck()).getByRole("heading", { name: "Whole system" })).toBeVisible();
+
     await openPiece("orders-api");
-    expect(screen.getByText("infracture/demo-app:0.1.0")).toBeVisible();
-    expect(screen.getByText("responseDelayMs")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Database queries 450" }));
-    expect(
-      screen.getByRole("region", { name: "Along the run" }),
-    ).toHaveTextContent("orders-api: database queries per second 450 in total");
+    expect(figure(/^Database queries 450/)).toBeVisible();
+
+    // How it was set takes the place of what it did, and the whole system has none.
+    fireEvent.click(screen.getByRole("button", { name: "What happened" }));
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    expect(screen.queryByRole("region", { name: "What happened" })).toBeNull();
+    const settings = screen.getByRole("region", { name: "Settings" });
+    expect(within(settings).getByText("Memory limit")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Back to the whole system" }));
+    expect(within(deck()).getByRole("heading", { name: "Whole system" })).toBeVisible();
+    expect(settings).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
   });
 
-  it("compares every component in one table, and draws the figure that is pressed", async () => {
+  it("shows the figures of the whole system at any moment, and draws the one pressed", async () => {
     renderDetail();
-    const chart = await screen.findByRole("region", { name: "Along the run" });
-    expect(chart).toHaveTextContent("Load: requests per second 120 in total");
-    expect(row("orders-api")).toHaveTextContent("30 failed");
-    expect(row("orders-api")).toHaveTextContent("450 queries");
-    expect(row("orders-db")).toHaveTextContent("None");
-
-    const memory = within(row("orders-db")).getAllByRole("button", { name: /95%/ })[0];
-    fireEvent.click(memory);
-    expect(memory).toHaveAttribute("aria-pressed", "true");
-    expect(chart).toHaveTextContent("orders-db: memory used up to 95%");
+    await screen.findByRole("list", { name: "Connections" });
+    expect(figure(/^Requests 120/)).toHaveAttribute("aria-pressed", "true");
+    expect(deck()).toHaveTextContent("Average answer 13 ms");
+    expect(deck()).toHaveTextContent("Highest memory 95% orders-db");
 
     fireEvent.change(timeline(), { target: { value: "50" } });
-    expect(row("orders-api")).toHaveTextContent("5/s queries");
-    expect(row("orders-api")).toHaveTextContent("None");
-    expect(chart).toHaveTextContent("orders-db: memory used 30%");
+    expect(figure(/^Requests 500 10\/s now/)).toBeVisible();
+    expect(figure(/^Failed 0/)).toBeVisible();
 
-    fireEvent.click(screen.getByRole("button", { name: "Back to the load" }));
-    expect(chart).toHaveTextContent("Load: requests per second 10/s");
+    fireEvent.change(timeline(), { target: { value: "80" } });
+    fireEvent.click(figure(/^Failed 20 1\/s now/));
+    expect(figure(/^Failed/)).toHaveAttribute("aria-pressed", "true");
+    expect(piece("orders-api")).toHaveTextContent("1/s failed");
   });
 
-  it("starts with the processor of the first component when there was no load", async () => {
+  it("compares every component and says how each one was set in the report", async () => {
+    renderDetail();
+    await report();
+
+    expect(row("orders-api")).toHaveTextContent("30 failed");
+    expect(row("orders-api")).toHaveTextContent("450 queries");
+    expect(row("orders-db")).toHaveTextContent("Stopped");
+    const api = within(screen.getByRole("article", { name: "orders-api" }));
+    expect(api.getByText("infracture/demo-app:0.1.0")).toBeVisible();
+    expect(api.getByText("Response delay ms")).toBeVisible();
+    expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+  });
+
+  it("starts with the processor when there was no load", async () => {
     getExecutionDetail.mockResolvedValue(detail({ ...failed, workload: null }));
     renderDetail();
 
-    const chart = await screen.findByRole("region", { name: "Along the run" });
-    expect(chart).toHaveTextContent("orders-api: CPU used up to 20%");
-    expect(table().queryByRole("row", { name: /^Load/ })).not.toBeInTheDocument();
-    fireEvent.click(within(row("orders-db")).getAllByRole("button", { name: /95%/ })[0]);
-    fireEvent.click(screen.getByRole("button", { name: "Back to the first chart" }));
-    expect(chart).toHaveTextContent("orders-api: CPU used");
+    await screen.findByRole("list", { name: "Connections" });
+    expect(figure(/^Highest CPU 40% orders-db/)).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("button", { name: /^Load/ })).not.toBeInTheDocument();
   });
 
-  it("says first what stands out, and takes to the measure that shows it", async () => {
+  it("keeps the conclusions for the report, with the reason first", async () => {
     renderDetail();
-    const found = within(await screen.findByRole("list", { name: "What stands out" }));
-    // Why it ended is already in the title.
-    expect(found.queryByText("orders-db stopped")).not.toBeInTheDocument();
+    await screen.findByRole("list", { name: "Connections" });
+    expect(screen.queryByRole("list", { name: "What stands out" })).not.toBeInTheDocument();
 
-    fireEvent.click(found.getByRole("button", { name: "orders-db reached 95% of its memory" }));
-    expect(
-      screen.getByRole("region", { name: "Along the run" }),
-    ).toHaveTextContent("orders-db: memory used");
+    await report();
+    const found = within(screen.getByRole("list", { name: "What stands out" }));
+    expect(found.getAllByRole("listitem")[0]).toHaveTextContent("orders-db exited");
+    expect(found.getByText("orders-db reached 95% of its memory")).toBeVisible();
   });
 
-  it("opens the load with what it measured and how it was set", async () => {
+  it("gives the reason of a failure that the board cannot show", async () => {
+    getExecutionDetail.mockResolvedValue(
+      detail({ ...failed, failureReason: "The image could not be downloaded" }),
+    );
+    getExecutionEventPage.mockResolvedValue(
+      eventPage([event(1, 5, { type: "STOP", cause: "FAILURE" })]),
+    );
+    renderDetail();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The image could not be downloaded",
+    );
+  });
+
+  it("reports what the load measured and how it was set", async () => {
     const { workload } = detail();
     const read = { requests: 90, failedRequests: 4, averageLatencyMs: 11, p95LatencyMs: 20 };
     getExecutionDetail.mockResolvedValue(
@@ -517,7 +566,7 @@ describe("ExecutionDetailRoute", () => {
     );
     renderDetail();
 
-    await openPiece("Load");
+    await report();
 
     expect(
       screen.getByText("It stopped before its full duration."),
@@ -528,16 +577,22 @@ describe("ExecutionDetailRoute", () => {
     expect(screen.getByText("Seed")).toBeVisible();
   });
 
-  it("goes to the moment of an event, and to where the failure began", async () => {
+  it("goes to the moment of an event, also from the report, and plays the failure", async () => {
     renderDetail();
 
     fireEvent.click(await screen.findByRole("button", { name: "What happened" }));
     fireEvent.click(screen.getByRole("button", { name: /Every component is healthy/ }));
     expect(timeline()).toHaveValue("10");
 
-    fireEvent.click(screen.getByRole("button", { name: "Go to the failure" }));
-    expect(Number((timeline() as HTMLInputElement).value)).toBeGreaterThan(30);
-    expect(Number((timeline() as HTMLInputElement).value)).toBeLessThan(90);
+    fireEvent.click(screen.getByRole("button", { name: "Whole run" }));
+    fireEvent.click(screen.getByRole("button", { name: "Watch the failure" }));
+    expect(timeline()).toHaveValue("80");
+    expect(screen.getByRole("button", { name: "Pause" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "1×" })).toHaveAttribute("aria-pressed", "true");
+
+    await report();
+    fireEvent.click(screen.getByRole("button", { name: /orders-api: healthy/ }));
+    expect(timeline()).toHaveValue("9");
   });
 
   it("plays the run at the chosen speed up to the end", async () => {
@@ -551,7 +606,7 @@ describe("ExecutionDetailRoute", () => {
       act(() => vi.advanceTimersByTime(3_000));
       expect(Number((timeline() as HTMLInputElement).value)).toBeCloseTo(30, 0);
       act(() => vi.advanceTimersByTime(30_000));
-      expect(screen.getByText(/^At 1:40/)).toBeVisible();
+      expect(deck()).toHaveTextContent("1:40 / 1:40");
       expect(screen.getByRole("button", { name: "Play" })).toBeVisible();
     } finally {
       vi.useRealTimers();
@@ -584,9 +639,7 @@ describe("ExecutionDetailRoute", () => {
     await waitFor(() =>
       expect(getExecutionDetail).toHaveBeenLastCalledWith("1", "2", "43"),
     );
-    expect(
-      screen.getByRole("heading", { level: 2, name: "orders-db" }),
-    ).toBeVisible();
+    expect(within(deck()).getByRole("heading", { name: "orders-db" })).toBeVisible();
   });
 
   it("loads ten runs at a time and keeps them when the next ones fail", async () => {
@@ -683,10 +736,10 @@ describe("ExecutionDetailRoute", () => {
     expect(
       await screen.findByText("Metrics are kept 30 days, and these are gone."),
     ).toBeVisible();
-    expect(screen.getAllByText("Status expired")).toHaveLength(2);
     expect(board()).toHaveTextContent("orders-api to orders-db: queries");
-    expect(screen.queryByRole("slider")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "What happened" }));
+    expect(screen.getByRole("button", { name: "Play" })).toBeDisabled();
+    await report();
+    expect(screen.getAllByText("Status expired")).toHaveLength(2);
     expect(
       screen.getByText("Events are kept 30 days, and these are gone."),
     ).toBeVisible();
@@ -723,7 +776,7 @@ describe("ExecutionDetailRoute", () => {
     expect(getExecutionEventPage).not.toHaveBeenCalledWith(
       "1", "2", 42, "LOGS", 0, 200,
     );
-    fireEvent.click(screen.getByRole("checkbox", { name: "Logs" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "With logs" }));
     expect(
       await screen.findByText("The logs could not be loaded"),
     ).toBeVisible();
@@ -850,8 +903,8 @@ describe("LiveRunRoute", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       renderDetail(LIVE);
-      const clock = await screen.findByText(/^Last reading at/);
-      expect(clock).toHaveTextContent("0:30");
+      await screen.findByRole("list", { name: "Connections" });
+      expect(figure(/^Requests 300 10\/s now/)).toBeVisible();
       expect(screen.getByRole("link", { name: "Live" })).toHaveAttribute("aria-current", "page");
       expect(screen.queryByRole("button", { name: "Play" })).not.toBeInTheDocument();
       await waitFor(() =>
@@ -863,21 +916,21 @@ describe("LiveRunRoute", () => {
       // A failed metrics read leaves what was there.
       getExecutionMetrics.mockRejectedValueOnce(new Error("offline"));
       await stepMetrics();
-      expect(clock).toHaveTextContent("0:30");
+      expect(figure(/^Requests 300 10\/s now/)).toBeVisible();
 
       getExecutionMetrics.mockResolvedValue(metricsPage([35, 40]));
       await stepMetrics();
-      expect(clock).toHaveTextContent("0:40");
+      expect(figure(/^Requests 400 10\/s now/)).toBeVisible();
       expect(getExecutionMetrics).toHaveBeenLastCalledWith("1", "2", 42, 31);
       expect(board()).toHaveTextContent("Load to orders-api: 10/s requests");
-      expect(screen.getByText("Requests so far").nextElementSibling).toHaveTextContent("400");
 
-      fireEvent.click(screen.getByRole("button", { name: "Since the start" }));
-      expect(board()).toHaveTextContent("Load to orders-api: 400 requests");
-      fireEvent.change(timeline(), { target: { value: "20" } });
-      expect(clock).toHaveTextContent("Looking at 0:20");
-      fireEvent.click(screen.getByRole("button", { name: "Right now" }));
-      expect(clock).toHaveTextContent("Last reading at 0:40");
+      // It is always the present: there is nothing to go back with, not even an event.
+      expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Events" }));
+      const events = within(screen.getByRole("region", { name: "Events" }));
+      expect(events.getByText("Every component is healthy")).toBeVisible();
+      expect(events.queryByRole("button", { name: /healthy/ })).not.toBeInTheDocument();
+      fireEvent.click(events.getByRole("button", { name: "Close" }));
 
       stopExecution.mockRejectedValueOnce(new HttpError(503, "Docker does not answer"));
       fireEvent.click(screen.getByRole("button", { name: "Stop run" }));
@@ -921,10 +974,9 @@ describe("LiveRunRoute", () => {
     getExecutionMetrics.mockResolvedValue(metricsPage([12]));
     renderDetail(LIVE);
 
-    expect(await screen.findByRole("rowheader", { name: /orders-api/ })).toHaveTextContent(
-      "Healthy",
-    );
-    expect(screen.getByText(/^Last reading at/)).toHaveTextContent("0:12");
+    await openPiece("orders-api");
+    expect(within(deck()).getByText("Healthy")).toBeVisible();
+    expect(figure(/^Requests 120/)).toBeVisible();
   });
 
   it("shows the design from the first second, before there is any reading", async () => {
@@ -932,10 +984,22 @@ describe("LiveRunRoute", () => {
     getExecutionMetrics.mockResolvedValue({ ...metricsPage([]), components: [] });
     renderDetail(LIVE);
 
-    expect(await screen.findByText(/^The components are starting/)).toBeVisible();
+    await screen.findByRole("list", { name: "Connections" });
     expect(board()).toBeInTheDocument();
-    expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+    expect(piece("orders-api")).toHaveTextContent("Starting");
     expect(screen.getByRole("button", { name: "Stop run" })).toBeEnabled();
+  });
+
+  it("says on the load itself that it has ended", async () => {
+    const ended = {
+      ...running,
+      workload: { ...running.workload!, summaryCollectedAt: at(25), completed: true },
+    };
+    getCurrentExecution.mockResolvedValue(ended);
+    getExecutionDetail.mockResolvedValue(ended);
+    renderDetail(LIVE);
+    await screen.findByRole("list", { name: "Connections" });
+    expect(piece("Load")).toHaveTextContent("Load ended");
   });
 
   it("takes the address of a run that has not ended to the live view", async () => {
@@ -987,17 +1051,17 @@ describe("LiveRunRoute", () => {
     getExecutionMetrics.mockResolvedValue(metricsPage(everyFive(10, 90)));
     renderDetail();
 
-    const table = await screen.findByRole("table", { name: "Components" });
-    const headers = within(table)
+    await report();
+    const headers = within(screen.getByRole("table", { name: "Components" }))
       .getAllByRole("rowheader")
       .map((cell) => cell.textContent?.trim());
-    expect(headers).toEqual(["Load", "orders-api", "orders-db"]);
+    expect(headers).toEqual(["orders-api", "orders-db"]);
     expect(screen.queryByText(/\/var\/lib\/postgresql/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/PERSISTENT/i)).not.toBeInTheDocument();
 
-    fireEvent.click(within(table).getByRole("button", { name: /orders-db/ }));
-    expect(await screen.findByText("postgres:18.7-alpine")).toBeVisible();
-    expect(screen.getByText("50% of one core")).toBeVisible();
-    expect(screen.getByText("384 MiB")).toBeVisible();
+    const db = within(screen.getByRole("article", { name: "orders-db" }));
+    expect(db.getByText("postgres:18.7-alpine")).toBeVisible();
+    expect(db.getByText("50% of one core")).toBeVisible();
+    expect(db.getByText("384 MiB")).toBeVisible();
   });
 });

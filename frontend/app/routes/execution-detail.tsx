@@ -14,8 +14,6 @@ import {
   DetailsError,
   loadOrNotFound,
 } from "~/features/projects/components/details-page";
-import ScenarioSwitcher from "~/features/projects/components/scenario-switcher";
-import ScenarioBar from "~/features/scenario-canvas/components/scenario-bar";
 
 export function meta({ loaderData }: Route.MetaArgs) {
   const title = loaderData
@@ -72,27 +70,13 @@ export default function ExecutionDetailRoute({
   loaderData: { project, scenario, runs, neighbours, run, route },
 }: Pick<Route.ComponentProps, "loaderData">) {
   return (
-    <div className="flex min-h-svh flex-col lg:h-svh">
-      <ScenarioBar
-        project={project}
-        scenario={scenario}
-        view="runs"
-        live={runs?.live != null}
-        switcher={
-          <ScenarioSwitcher
-            projectId={project.id}
-            scenarioId={scenario.id}
-            view="executions"
-          />
-        }
-      />
-      <RunStage
-        run={run}
-        runs={runs}
-        {...neighbours}
-        route={route}
-        scenarioName={scenario.name}
-      />
-    </div>
+    <RunStage
+      run={run}
+      runs={runs}
+      {...neighbours}
+      route={route}
+      project={project}
+      scenario={scenario}
+    />
   );
 }

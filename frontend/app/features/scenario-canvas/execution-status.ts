@@ -51,7 +51,9 @@ export function executionView(execution: ExecutionDTO): StatusView {
     return { label: "Time limit reached, stopping", tone: "paused" };
   }
   if (execution.phase === "RUNNING")
-    return { label: "Running", tone: "healthy" };
+    return execution.recoverySecondsLeft != null
+      ? { label: "Recovering", tone: "recovering" }
+      : { label: "Running", tone: "healthy" };
   return {
     label: execution.phase === "RESERVED" ? "Reserved" : "Starting",
     tone: "recovering",

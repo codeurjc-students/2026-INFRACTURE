@@ -4,11 +4,11 @@ import {
   docker,
   experimentResources,
   openPiece,
+  piece,
   PASSWORD,
   platformSql,
   post,
   register,
-  row,
   runUntilHealthy,
   stop,
   suffix,
@@ -113,7 +113,7 @@ test("browses the examples, keeps them and own data through two restarts and run
     await example("Complete platform").click();
     await example("Balanced task platform").click();
     await runUntilHealthy(page, 240_000);
-    await expect(row(page, "balancer")).toContainText("Healthy");
+    await expect(piece(page, "balancer")).toContainText("Healthy");
     await openPiece(page, "Load");
     await expect(
       page.getByText("Sending traffic", { exact: true }),

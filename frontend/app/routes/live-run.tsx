@@ -8,9 +8,7 @@ import {
   DetailsError,
   loadOrNotFound,
 } from "~/features/projects/components/details-page";
-import ScenarioSwitcher from "~/features/projects/components/scenario-switcher";
 import { getCurrentExecution } from "~/features/scenario-canvas/api/execution-service";
-import ScenarioBar from "~/features/scenario-canvas/components/scenario-bar";
 
 export function meta({ loaderData }: Route.MetaArgs) {
   return [
@@ -48,26 +46,12 @@ export default function LiveRunRoute({
   loaderData: { project, scenario, run, route },
 }: Pick<Route.ComponentProps, "loaderData">) {
   return (
-    <div className="flex min-h-svh flex-col lg:h-svh">
-      <ScenarioBar
-        project={project}
-        scenario={scenario}
-        view="live"
-        live
-        switcher={
-          <ScenarioSwitcher
-            projectId={project.id}
-            scenarioId={scenario.id}
-            view="executions"
-          />
-        }
-      />
-      <LiveStage
-        key={run.execution.id}
-        loaded={run}
-        route={route}
-        scenarioName={scenario.name}
-      />
-    </div>
+    <LiveStage
+      key={run.execution.id}
+      loaded={run}
+      route={route}
+      project={project}
+      scenario={scenario}
+    />
   );
 }

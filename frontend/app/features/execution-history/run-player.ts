@@ -17,8 +17,8 @@ export function firstSpeed(length: number) {
 }
 
 // Goes along a finished run like a video. Without a moment, the page shows the whole run.
-export function useRunPlayer(length: number) {
-  const [at, setAt] = useState<number | null>(null);
+export function useRunPlayer(length: number, startAt: number | null = null) {
+  const [at, setAt] = useState(startAt);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(() => firstSpeed(length));
 
@@ -39,6 +39,12 @@ export function useRunPlayer(length: number) {
     setSpeed,
     // Goes on from there if it was playing.
     goTo: setAt,
+    // From one moment, as it happened.
+    watch(from: number) {
+      setSpeed(1);
+      setAt(from);
+      setPlaying(true);
+    },
     showAll() {
       setPlaying(false);
       setAt(null);

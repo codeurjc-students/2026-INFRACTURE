@@ -73,19 +73,29 @@ La carga reproducible (`CONSTANT_HTTP`, `REPEATED_READ`, `WEIGHTED_CRUD` o `TASK
 
 Al pulsar **Run**, la aplicación guarda los cambios pendientes, valida la revisión exacta, reserva el turno único de ejecución local y levanta los contenedores del experimento en una red Docker aislada.
 
-Mientras el experimento está en marcha se abre la pestaña **Live**: arriba el diseño en funcionamiento con el tráfico de cada conexión, en medio una gráfica y debajo una tabla con todas las medidas de cada componente (tráfico, problemas, CPU, memoria y métricas Prometheus leídas cada 5 segundos, con opción de ver la última lectura o el acumulado desde el inicio). Al pulsar cualquier cifra la gráfica pasa a dibujarla, y al pulsar un componente se abren sus medidas, configuración y eventos. Desde **What happened** se consultan en directo los eventos y logs (sin contraseñas ni tokens), junto a la cuenta atrás hasta el límite automático de 30 minutos y el botón **Stop**.
+Mientras el experimento está en marcha se abre la pestaña **Live**, que se ve de un vistazo y sin abrir nada:
 
-Mientras corre el experimento, **Design** pasa a solo lectura. Al pulsar **Stop** se detiene primero la carga y se limpian los contenedores, la red y los volúmenes del experimento; la vista pasa automáticamente a **Runs**. Si el backend se reinicia en mitad de una ejecución, al volver la marca como interrumpida sin reanudarla y limpia los recursos pendientes.
+- **El diseño en funcionamiento** ocupa la pantalla: el estado, la CPU y la memoria de cada componente y lo que pasa por cada conexión. Las peticiones que fallan se ven en rojo.
+- **Los mandos de abajo** enseñan las cifras de todo el sistema y una gráfica. Al pulsar una cifra se dibuja esa cifra.
+- **Al pulsar un componente** sale todo lo que se mide de él, también lo que está a cero: aciertos y fallos de caché, consultas, tareas publicadas, completadas, reintentadas y fallidas, mensajes en cola, lo enviado a cada servicio y si el balanceador lo ha sacado, CPU y memoria. **Settings** abre su configuración, sus límites y su imagen.
+
+**Live** enseña siempre el presente; para volver atrás está **Runs**.
+
+Durante la ejecución se puede **parar un componente de golpe**, como si se cayera, y volver a arrancarlo con los mismos datos: al elegirlo, su marco enseña **Stop** y después **Start**. La máquina se vuelve roja, se ve a quién más afecta y la gráfica marca el tramo. Al arrancarlo hay un minuto para que todo vuelva a estar sano: la barra dice **Recovering** y cuánto queda.
+
+**Events** abre a un lado los eventos y los logs (sin contraseñas ni tokens) de todo el sistema o del componente elegido. En la barra están la cuenta atrás hasta el límite automático de 30 minutos y el botón **Stop run**. Las métricas se leen cada 5 segundos.
+
+Mientras corre el experimento, **Design** pasa a solo lectura. Al pulsar **Stop run** (o **Stop** en Design) se detiene primero la carga y se limpian los contenedores, la red y los volúmenes del experimento; la vista pasa automáticamente a **Runs**. Si el backend se reinicia en mitad de una ejecución, al volver la marca como interrumpida sin reanudarla y limpia los recursos pendientes.
 
 ![Vista Live con tráfico, gráfica y medidas en tiempo real](images/v0.1/08-scenario-live.png)
 
 ### Ejecuciones terminadas (`Runs`)
 
-Cada escenario reúne sus ejecuciones terminadas en la pestaña **Runs**, abriendo la más reciente. Un desplegable lista el historial por días (10 por página con *More results* y filtro para ver solo las fallidas) mostrando el resultado real y la duración.
+Cada escenario reúne sus ejecuciones terminadas en la pestaña **Runs**, abriendo la más reciente. Desde la barra se pasa a la anterior o a la siguiente, y una lista plegable reúne el historial por días (10 por página con *More results* y filtro para ver solo las fallidas) con el resultado real y la duración.
 
-Cada ejecución se lee igual que en **Live**: un resumen inicial con lo más relevante (fallos, componentes cerca de su límite o trabajo acumulado), el diseño congelado con lo ocurrido por cada conexión, una sola gráfica y la tabla de medidas propias de cada componente (`HTTP Service`, `Redis`, `PostgreSQL`, `RabbitMQ`, `Worker`, `Load Balancer` y carga).
+Una ejecución terminada tiene dos vistas. **Replay** es la misma pantalla que **Live**, pero se recorre como un vídeo con **Play**, pausa y velocidades de 1× a 60×, o moviendo el cursor sobre la gráfica. Si algo cayó, *Watch the failure* reproduce ese momento a velocidad real desde diez segundos antes. **What happened** ordena los eventos y los logs, y pulsar uno lleva a su momento. **Report** reúne lo que se consulta con calma: las conclusiones en pocas frases, los totales de la carga, una tabla que compara los componentes y, de cada uno, todas sus medidas, su configuración, sus límites y su última respuesta.
 
-Una ejecución terminada puede recorrerse como un vídeo con **Play**, pausa, velocidades de 1× a 60× y salto directo al inicio del fallo, o moviendo el cursor sobre la gráfica para inspeccionar cualquier instante. El diseño, la carga y su resumen se conservan indefinidamente; los logs se retienen 7 días y los eventos y métricas 30 días por defecto, distinguiendo siempre dato caducado, cero real y ausencia de lectura.
+El diseño, la carga y su resumen se conservan indefinidamente; los logs se retienen 7 días y los eventos y métricas 30 días por defecto, distinguiendo siempre dato caducado, cero real y ausencia de lectura.
 
 ![Vista Runs con resumen, reproductor y medidas de la ejecución](images/v0.1/09-scenario-runs.png)
 

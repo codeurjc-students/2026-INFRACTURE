@@ -1,11 +1,11 @@
 import { expect } from "@playwright/test";
 import {
   experimentResources,
-  line,
+  openEvents,
   openPiece,
+  piece,
   post,
   register,
-  row,
   run,
   status,
   test,
@@ -80,9 +80,9 @@ test("clones a public scenario into a new private project and runs it on Docker"
       await expect(status(clonerPage)).toHaveText("Running", {
         timeout: 180_000,
       });
-      await expect(row(clonerPage, "HTTP Service")).toContainText("Healthy");
+      await expect(piece(clonerPage, "HTTP Service")).toContainText("Healthy");
       await openPiece(clonerPage, "HTTP Service");
-      await expect(line(clonerPage, "Last answer")).toContainText(
+      await expect(await openEvents(clonerPage)).toContainText(
         '"component":"HTTP Service"',
         { timeout: 30_000 },
       );
