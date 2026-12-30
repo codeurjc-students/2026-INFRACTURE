@@ -39,6 +39,7 @@ class ComposeRuntimeEngineIntegrationTests {
     private final ComposeRuntimeEngine engine = new ComposeRuntimeEngine(JsonMapper.builder().build(),
             new ExecutionCredentials(), "");
     private static final UUID PROBE = UUID.fromString("0b6c1f4e-8a2d-4e7b-9c3f-5d1a2b3c4d5e");
+    private static final UUID CALLER = UUID.fromString("1c7d2f5a-9b3e-4f8c-ad4a-6e2b3c4d5e6f");
     private static final Limits LIMITS = new Limits(0.5, 384L << 20, 200);
     private static final LoadSummary SUMMARY = new LoadSummary(3L, 0L, 0L, 1.5, 2.0, null);
     private static final BooleanSupplier NEVER = () -> false;
@@ -329,6 +330,30 @@ class ComposeRuntimeEngineIntegrationTests {
     }
 
     @Test
+    void stopAndStartComponentPreserveContainerIdWithoutStartingStoppedDependencies() {
+        ExecutionPlan plan = dependentPlan();
+        engine.up(plan, NEVER);
+
+        String probeBefore = containerId(PROBE);
+        String callerBefore = containerId(CALLER);
+
+        engine.stopComponent(plan, PROBE);
+        engine.stopComponent(plan, CALLER);
+        assertThat(engine.componentStatus(plan, PROBE)).isEqualTo(ComponentStatus.EXITED);
+        assertThat(engine.componentStatus(plan, CALLER)).isEqualTo(ComponentStatus.EXITED);
+
+        // Starting the dependent node via docker container start must NOT start its stopped depends_on target.
+        engine.startComponent(plan, CALLER);
+        assertThat(containerId(CALLER)).isEqualTo(callerBefore);
+        assertThat(engine.componentStatus(plan, CALLER)).isNotEqualTo(ComponentStatus.EXITED);
+        assertThat(engine.componentStatus(plan, PROBE)).isEqualTo(ComponentStatus.EXITED);
+
+        engine.startComponent(plan, PROBE);
+        assertThat(containerId(PROBE)).isEqualTo(probeBefore);
+        assertThat(engine.componentStatus(plan, PROBE)).isNotEqualTo(ComponentStatus.EXITED);
+    }
+
+    @Test
     void leavesContainersOfOtherExecutionsAlone() {
         String other = docker("container", "run", "-d", "--quiet", "--label", label(PlanCompiler.INSTANCE_LABEL),
                 "--label", PlanCompiler.EXECUTION_LABEL + "=2", "busybox:1.37", "sleep", "300").getLast();
@@ -363,6 +388,25 @@ class ComposeRuntimeEngineIntegrationTests {
                 new Node(PROBE, "probe", new Container("busybox:1.37", List.of("sh", "-c", script), null, List.of()),
                         new Wiring(environment, Map.of(), List.of()), health, null, null, LIMITS);
         return new ExecutionPlan("infracture-" + instance + "-exec-1", labels, List.of(probe), null);
+    }
+
+    private ExecutionPlan dependentPlan() {
+        HttpProbe health = new HttpProbe(8080, "/health", 1, 2, 1, 10);
+        Node probe =
+                new Node(PROBE, "probe", new Container("busybox:1.37", List.of("sh", "-c", SERVE), null, List.of()),
+                        new Wiring(Map.of(), Map.of(), List.of()), health, null, null, LIMITS);
+        Node caller =
+                new Node(CALLER, "caller", new Container("busybox:1.37", List.of("sh", "-c", SERVE), null, List.of()),
+                        new Wiring(Map.of(), Map.of(), List.of(PROBE)), health, null, null, LIMITS);
+        return new ExecutionPlan("infracture-" + instance + "-exec-1", labels, List.of(probe, caller), null);
+    }
+
+    private String containerId(UUID componentKey) {
+        List<String> ids = docker("container", "ls", "-aq", "--no-trunc",
+                "--filter", label(),
+                "--filter", "label=" + PlanCompiler.COMPONENT_LABEL + "=" + componentKey);
+        assertThat(ids).hasSize(1);
+        return ids.getFirst();
     }
 
     // A shell stands in for k6: it prints the summary line when it ends, as the load scripts do.

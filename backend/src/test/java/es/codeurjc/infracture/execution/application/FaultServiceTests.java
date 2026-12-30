@@ -22,6 +22,7 @@ import es.codeurjc.infracture.identity.domain.UserRole;
 import es.codeurjc.infracture.project.domain.ComponentDraft;
 import es.codeurjc.infracture.project.domain.Project;
 import es.codeurjc.infracture.project.domain.Scenario;
+import es.codeurjc.infracture.project.domain.Workload;
 import es.codeurjc.infracture.shared.ConflictException;
 import es.codeurjc.infracture.shared.InvalidDataException;
 import es.codeurjc.infracture.shared.NotFoundException;
@@ -134,5 +135,51 @@ class FaultServiceTests {
         when(faults.findByIdAndExecutionId(999L, 12L)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.endFault("alice@example.com", 1L, 2L, 12L, 999L))
                 .isInstanceOf(NotFoundException.class);
+    }
+
+    @Test
+    void acceptsStopFaultForAllSixComponentTypesIncludingWorkloadTarget() {
+        Map<String, ComponentTemplate> templates = Map.of(
+                "load-balancer", new ComponentTemplate("load-balancer", "Load Balancer", ComponentType.LOAD_BALANCER,
+                        true, new ComponentConfiguration("ROUND_ROBIN", Map.of())),
+                "http-service", new ComponentTemplate("http-service", "HTTP Service", ComponentType.HTTP_SERVICE,
+                        true, new ComponentConfiguration("STATELESS", Map.of())),
+                "worker", new ComponentTemplate("worker", "Worker", ComponentType.WORKER,
+                        true, new ComponentConfiguration("CONSUMER", Map.of())),
+                "postgresql", new ComponentTemplate("postgresql", "PostgreSQL", ComponentType.POSTGRESQL,
+                        true, new ComponentConfiguration("DEFAULT", Map.of())),
+                "redis", new ComponentTemplate("redis", "Redis", ComponentType.REDIS,
+                        true, new ComponentConfiguration("DEFAULT", Map.of())),
+                "rabbitmq", new ComponentTemplate("rabbitmq", "RabbitMQ", ComponentType.RABBITMQ,
+                        true, new ComponentConfiguration("DEFAULT", Map.of())));
+        List<ComponentDraft> drafts = templates.keySet().stream()
+                .map(key -> new ComponentDraft(UUID.randomUUID(), key, key + "-node", 0, 0,
+                        templates.get(key).getInitialConfiguration()))
+                .toList();
+        UUID lbKey = drafts.stream().filter(d -> d.templateKey().equals("load-balancer")).findFirst().orElseThrow()
+                .key();
+        Scenario allTypesScenario = new Scenario(new Project(
+                new User("bob", "hash", "bob@example.com", "Bob", UserRole.USER), "All6", null), "All6", null);
+        allTypesScenario.replaceGraph(1, drafts, List.of(),
+                new Workload(lbKey, "CONSTANT_HTTP", Map.of(), 1),
+                templates);
+        Execution allTypesExec = new Execution(allTypesScenario, Map.of(
+                ComponentType.LOAD_BALANCER, 1,
+                ComponentType.HTTP_SERVICE, 1,
+                ComponentType.WORKER, 1,
+                ComponentType.POSTGRESQL, 1,
+                ComponentType.REDIS, 1,
+                ComponentType.RABBITMQ, 1), 1);
+        ReflectionTestUtils.setField(allTypesExec, "id", 99L);
+        allTypesExec.startStarting();
+        allTypesExec.markRunning(T0, Duration.ofMinutes(30));
+        when(executionService.ownExecution("bob@example.com", 1L, 2L, 99L, true)).thenReturn(allTypesExec);
+
+        for (ComponentDraft draft : drafts) {
+            FaultAction fault = service.requestFault(8L, "bob@example.com", 1L, 2L, 99L,
+                    FaultKind.STOP, FaultTargetKind.COMPONENT, draft.key().toString());
+            assertThat(fault.getStatus()).isEqualTo(FaultStatus.PENDING);
+            assertThat(fault.getTargetKey()).isEqualTo(draft.key().toString());
+        }
     }
 }

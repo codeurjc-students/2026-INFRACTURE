@@ -37,8 +37,9 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-// Drives the real fault REST API against the real ComposeRuntimeEngine and real Docker containers across
-// all six component types, including Load Balancer and workload target, multi-fault isolation and permissions.
+// Drives the real fault REST API against the real ComposeRuntimeEngine and official PostgreSQL, RabbitMQ
+// and Redis images (no locally built demo-app/load-balancer images required in backend CI), verifying
+// container ID preservation, simultaneous faults, permissions, FAULT events and Stop cleanup.
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @TestPropertySource(locations = "classpath:admin-test.properties", properties = {
         "infracture.execution.reconciler.enabled=false",
@@ -46,12 +47,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
         "infracture.execution.events.poll-interval=1h" })
 class FaultApiSystemTests {
 
-    private static final String LB = "11111111-1111-4111-8111-111111111111";
-    private static final String API = "22222222-2222-4222-8222-222222222222";
     private static final String DB = "33333333-3333-4333-8333-333333333333";
     private static final String CACHE = "44444444-4444-4444-8444-444444444444";
     private static final String BROKER = "55555555-5555-4555-8555-555555555555";
-    private static final String WORKER = "66666666-6666-4666-8666-666666666666";
 
     static final TestDatabase testDatabase = TestDatabase.create();
 
@@ -116,13 +114,13 @@ class FaultApiSystemTests {
     }
 
     @Test
-    void stopsAndStartsAllSixTypesPreservesIsolationEnforcesPermissionsAndCleansUpOnStop() throws Exception {
+    void stopsAndStartsComponentsPreservesContainerIdsEnforcesPermissionsAndCleansUpOnStop() throws Exception {
         ApiSession owner = ApiSession.signUp(port);
         ApiSession other = ApiSession.signUp(port);
         ApiSession admin = ApiSession.login(port, "admin@example.com", "A secure initial admin 2026!");
 
-        String scenario = createScenario(owner, "Six-type fault lab");
-        owner.write().body(sixTypeGraph()).put(scenario + "/graph").then().statusCode(200);
+        String scenario = createScenario(owner, "Official image fault lab");
+        owner.write().body(officialImagesGraph()).put(scenario + "/graph").then().statusCode(200);
 
         JsonPath reserved = owner.write().body("{\"revision\":2}").post(scenario + "/executions")
                 .then().statusCode(202)
@@ -132,7 +130,7 @@ class FaultApiSystemTests {
         ExecutionPlan plan = executions.findById(executionId).orElseThrow().getPlan();
         startedPlans.add(plan);
 
-        // Start all six components + k6 workload on real Docker.
+        // Start PostgreSQL, Redis and RabbitMQ on real Docker.
         reconciler.reconcile();
         owner.read().get(execUrl).then().statusCode(200).body("phase", equalTo("RUNNING"));
 
@@ -150,9 +148,9 @@ class FaultApiSystemTests {
         other.write().body(stopRequest(DB)).post(execUrl + "/faults").then().statusCode(404);
         admin.write().body(stopRequest(DB)).post(execUrl + "/faults").then().statusCode(404);
 
-        // Simultaneous faults on DB and API: verify starting API does NOT start DB (depends_on isolation).
+        // Simultaneous faults on DB and BROKER: ending BROKER leaves DB stopped and ACTIVE.
         String dbContainerBefore = containerId(plan, DB);
-        String apiContainerBefore = containerId(plan, API);
+        String brokerContainerBefore = containerId(plan, BROKER);
 
         long dbFaultId = owner.write().body(stopRequest(DB)).post(execUrl + "/faults")
                 .then().statusCode(202)
@@ -167,64 +165,55 @@ class FaultApiSystemTests {
         other.write().post(execUrl + "/faults/" + dbFaultId + "/end").then().statusCode(404);
         admin.write().post(execUrl + "/faults/" + dbFaultId + "/end").then().statusCode(404);
 
-        long apiFaultId = owner.write().body(stopRequest(API)).post(execUrl + "/faults")
+        long brokerFaultId = owner.write().body(stopRequest(BROKER)).post(execUrl + "/faults")
                 .then().statusCode(202)
                 .extract().jsonPath().getLong("id");
 
         reconciler.reconcile();
         assertThat(engine.componentStatus(plan, UUID.fromString(DB))).isEqualTo(ComponentStatus.EXITED);
-        assertThat(engine.componentStatus(plan, UUID.fromString(API))).isEqualTo(ComponentStatus.EXITED);
+        assertThat(engine.componentStatus(plan, UUID.fromString(BROKER))).isEqualTo(ComponentStatus.EXITED);
         owner.read().get(execUrl).then().statusCode(200)
                 .body("phase", equalTo("RUNNING"))
                 .body("stopCause", equalTo(null));
 
-        // End ONLY API fault -> DB must remain EXITED and its fault still ACTIVE.
-        owner.write().post(execUrl + "/faults/" + apiFaultId + "/end").then().statusCode(202)
+        // End ONLY BROKER fault -> DB must remain EXITED and its fault still ACTIVE.
+        owner.write().post(execUrl + "/faults/" + brokerFaultId + "/end").then().statusCode(202)
                 .body("status", equalTo("REVERTING"));
         reconciler.reconcile();
         assertThat(engine.componentStatus(plan, UUID.fromString(DB))).isEqualTo(ComponentStatus.EXITED);
-        assertThat(containerId(plan, API)).isEqualTo(apiContainerBefore);
-        JsonPath afterApiEnd = owner.read().get(execUrl).then().statusCode(200).extract().jsonPath();
-        assertThat(afterApiEnd.getString("faults.find { it.id == " + dbFaultId + " }.status")).isEqualTo("ACTIVE");
-        assertThat(afterApiEnd.getString("faults.find { it.id == " + apiFaultId + " }.status")).isEqualTo("ENDED");
-        assertThat(afterApiEnd.getObject("recoverySecondsLeft", Long.class)).isNull();
+        assertThat(containerId(plan, BROKER)).isEqualTo(brokerContainerBefore);
+        JsonPath afterBrokerEnd = owner.read().get(execUrl).then().statusCode(200).extract().jsonPath();
+        assertThat(afterBrokerEnd.getString("faults.find { it.id == " + dbFaultId + " }.status")).isEqualTo("ACTIVE");
+        assertThat(afterBrokerEnd.getString("faults.find { it.id == " + brokerFaultId + " }.status"))
+                .isEqualTo("ENDED");
+        assertThat(afterBrokerEnd.getObject("recoverySecondsLeft", Long.class)).isNull();
 
-        // End DB fault -> both DB and API recover on the same container IDs and close the recovery window.
+        // End DB fault -> both DB and BROKER recover on the same container IDs and close the recovery window.
         owner.write().post(execUrl + "/faults/" + dbFaultId + "/end").then().statusCode(202);
         reconciler.reconcile();
         assertThat(containerId(plan, DB)).isEqualTo(dbContainerBefore);
-        // API may have exited if it started while DB was still down; if so, stop+start API (M1) recovers it.
         waitUntilHealthy(plan, UUID.fromString(DB));
-        if (engine.componentStatus(plan, UUID.fromString(API)) == ComponentStatus.EXITED) {
-            long retryApi = owner.write().body(stopRequest(API)).post(execUrl + "/faults")
-                    .then().statusCode(202).extract().jsonPath().getLong("id");
-            reconciler.reconcile();
-            owner.write().post(execUrl + "/faults/" + retryApi + "/end").then().statusCode(202);
-            reconciler.reconcile();
-        }
-        waitUntilHealthy(plan, UUID.fromString(API));
+        waitUntilHealthy(plan, UUID.fromString(BROKER));
         reconciler.reconcile();
         owner.read().get(execUrl).then().statusCode(200)
                 .body("phase", equalTo("RUNNING"))
                 .body("recoverySecondsLeft", equalTo(null));
 
-        // Stop & start the remaining four types: Load Balancer (workload target), Redis, RabbitMQ and Worker.
-        for (String key : List.of(LB, CACHE, BROKER, WORKER)) {
-            String beforeId = containerId(plan, key);
-            long faultId = owner.write().body(stopRequest(key)).post(execUrl + "/faults")
-                    .then().statusCode(202).extract().jsonPath().getLong("id");
-            reconciler.reconcile();
-            assertThat(engine.componentStatus(plan, UUID.fromString(key))).isEqualTo(ComponentStatus.EXITED);
+        // Stop & start Redis too, keeping the same container ID.
+        String cacheBeforeId = containerId(plan, CACHE);
+        long cacheFaultId = owner.write().body(stopRequest(CACHE)).post(execUrl + "/faults")
+                .then().statusCode(202).extract().jsonPath().getLong("id");
+        reconciler.reconcile();
+        assertThat(engine.componentStatus(plan, UUID.fromString(CACHE))).isEqualTo(ComponentStatus.EXITED);
 
-            owner.write().post(execUrl + "/faults/" + faultId + "/end").then().statusCode(202);
-            reconciler.reconcile();
-            assertThat(containerId(plan, key)).isEqualTo(beforeId);
-            waitUntilHealthy(plan, UUID.fromString(key));
-            reconciler.reconcile();
-            owner.read().get(execUrl).then().statusCode(200)
-                    .body("phase", equalTo("RUNNING"))
-                    .body("recoverySecondsLeft", equalTo(null));
-        }
+        owner.write().post(execUrl + "/faults/" + cacheFaultId + "/end").then().statusCode(202);
+        reconciler.reconcile();
+        assertThat(containerId(plan, CACHE)).isEqualTo(cacheBeforeId);
+        waitUntilHealthy(plan, UUID.fromString(CACHE));
+        reconciler.reconcile();
+        owner.read().get(execUrl).then().statusCode(200)
+                .body("phase", equalTo("RUNNING"))
+                .body("recoverySecondsLeft", equalTo(null));
 
         // Verify FAULT event envelope in event-page keeps kind=EVENT and type=FAULT without collisions.
         JsonPath eventPage = owner.read().get(execUrl + "/event-page?category=EVENTS&limit=200")
@@ -281,31 +270,19 @@ class FaultApiSystemTests {
                 """.formatted(componentKey);
     }
 
-    private static String sixTypeGraph() {
+    private static String officialImagesGraph() {
         return """
                 {
                   "revision": 1,
                   "components": [
-                    {"key":"%s","templateKey":"load-balancer","name":"edge-lb","position":{"x":0,"y":0},"profile":"ROUND_ROBIN","parameters":{"healthCheckIntervalMs":1000,"unhealthyThreshold":2,"healthyThreshold":1}},
-                    {"key":"%s","templateKey":"http-service","name":"orders-api","position":{"x":240,"y":0},"profile":"DATABASE_CRUD","parameters":{"responseDelayMs":0,"responseJitterMs":0,"maxConcurrentRequests":20,"errorRatePercent":0}},
-                    {"key":"%s","templateKey":"postgresql","name":"orders-db","position":{"x":480,"y":0},"profile":"DEFAULT","parameters":{"queryDelayMs":0}},
-                    {"key":"%s","templateKey":"redis","name":"cache-redis","position":{"x":480,"y":180},"profile":"DEFAULT","parameters":{}},
-                    {"key":"%s","templateKey":"rabbitmq","name":"orders-queue","position":{"x":240,"y":180},"profile":"DEFAULT","parameters":{}},
-                    {"key":"%s","templateKey":"worker","name":"orders-worker","position":{"x":0,"y":180},"profile":"CONSUMER","parameters":{"processingMs":50,"concurrency":1,"failurePercent":0,"maxAttempts":2}}
+                    {"key":"%s","templateKey":"postgresql","name":"orders-db","position":{"x":0,"y":0},"profile":"DEFAULT","parameters":{"queryDelayMs":0}},
+                    {"key":"%s","templateKey":"redis","name":"cache-redis","position":{"x":240,"y":0},"profile":"DEFAULT","parameters":{}},
+                    {"key":"%s","templateKey":"rabbitmq","name":"orders-queue","position":{"x":480,"y":0},"profile":"DEFAULT","parameters":{}}
                   ],
-                  "connections": [
-                    {"sourceKey":"%s","port":"backends","targetKey":"%s"},
-                    {"sourceKey":"%s","port":"database","targetKey":"%s"},
-                    {"sourceKey":"%s","port":"queue","targetKey":"%s"}
-                  ],
-                  "workload": {
-                    "targetKey": "%s",
-                    "profile": "CONSTANT_HTTP",
-                    "parameters": {"requestsPerSecond": 2, "virtualUsers": 1, "durationSeconds": 60},
-                    "seed": 42
-                  }
+                  "connections": [],
+                  "workload": null
                 }
-                """.formatted(LB, API, DB, CACHE, BROKER, WORKER, LB, API, API, DB, WORKER, BROKER, LB);
+                """.formatted(DB, CACHE, BROKER);
     }
 
     private static String containerId(ExecutionPlan plan, String componentKey)
