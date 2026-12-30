@@ -229,6 +229,15 @@ export default function RunBoard({
       onClick={(event) => {
         if (!(event.target as Element).closest("button")) onSelect(null);
       }}
+      onKeyDown={(event) => {
+        const action = (event.target as Element).closest(".run-board-action");
+        if (event.key !== "Escape" || !action) return;
+        event.stopPropagation();
+        // The button goes away, and the keyboard goes back to its piece.
+        const piece = action.previousElementSibling;
+        onSelect(null);
+        (piece as HTMLElement).focus();
+      }}
     >
       <div
         role="group"
@@ -338,14 +347,6 @@ export default function RunBoard({
                       "--drawing": `${PIECE_BOX.height * scale}px`,
                     } as CSSProperties
                   }
-                  onKeyDown={(event) => {
-                    if (event.key !== "Escape") return;
-                    event.stopPropagation();
-                    // The button goes away, and the keyboard goes back to its piece.
-                    const piece = event.currentTarget.previousElementSibling;
-                    onSelect(null);
-                    (piece as HTMLElement).focus();
-                  }}
                 >
                   {button}
                 </div>
