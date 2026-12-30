@@ -83,6 +83,9 @@ class LoadBalancerDriver implements ComponentDriver {
         Map<String, MetricSeries> series = new LinkedHashMap<>();
         series.put("requests", MetricSeries.counter("haproxy_backend_http_requests_total", null,
                 Map.of("proxy", PROXY_NAME), null));
+        // Its own 503s when no backend is left, and the errors of the services it passes on.
+        series.put("errors", MetricSeries.counter("haproxy_backend_http_responses_total", null,
+                Map.of("proxy", PROXY_NAME, "code", "5xx"), null));
         series.put("active_backends", MetricSeries.gauge("haproxy_backend_active_servers", null,
                 Map.of("proxy", PROXY_NAME), null));
         for (Dependency backend : dependencies.getOrDefault(BACKENDS_PORT, List.of())) {
