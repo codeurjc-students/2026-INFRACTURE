@@ -34,12 +34,16 @@ public interface ExecutionMapper {
                 .map(connection -> new ExecutedConnectionDTO(
                         connection.sourceKey(), connection.port(), connection.targetKey()))
                 .toList();
+        List<FaultActionDTO> faults = view.faults().stream()
+                .map(FaultActionDTO::from)
+                .toList();
         EvidenceRetentionPolicy policy = view.retention();
         ExecutionEvidenceDTO evidence = new ExecutionEvidenceDTO(
                 new ExecutionEvidenceDTO.Category(policy.logsDays(), execution.getLogsPurgedAt()),
                 new ExecutionEvidenceDTO.Category(policy.eventsDays(), execution.getEventsPurgedAt()),
                 new ExecutionEvidenceDTO.Category(policy.metricsDays(), execution.getMetricsPurgedAt()));
-        return toDTO(execution, components, connections, view.secondsLeft(), evidence);
+        return toDTO(execution, components, connections, faults, view.secondsLeft(), view.recoverySecondsLeft(),
+                evidence);
     }
 
     @Mapping(target = "projectId", source = "execution.scenario.project.id")
@@ -47,13 +51,17 @@ public interface ExecutionMapper {
     @Mapping(target = "scenarioName", expression = "java(execution.getEffectiveScenarioName())")
     @Mapping(target = "components", source = "components")
     @Mapping(target = "connections", source = "connections")
+    @Mapping(target = "faults", source = "faults")
     @Mapping(target = "secondsLeft", source = "secondsLeft")
+    @Mapping(target = "recoverySecondsLeft", source = "recoverySecondsLeft")
     @Mapping(target = "evidence", source = "evidence")
     ExecutionDTO toDTO(
             Execution execution,
             List<ExecutedComponentDTO> components,
             List<ExecutedConnectionDTO> connections,
+            List<FaultActionDTO> faults,
             Long secondsLeft,
+            Long recoverySecondsLeft,
             ExecutionEvidenceDTO evidence);
 
     @Mapping(target = "projectId", source = "scenario.project.id")

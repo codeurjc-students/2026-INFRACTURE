@@ -39,6 +39,7 @@ public class ExecutionEvent {
     public static final String CLEANUP_FAILED = "CLEANUP_FAILED";
     public static final String RESPONSE = "RESPONSE";
     public static final String LOGS_OMITTED = "LOGS_OMITTED";
+    public static final String FAULT = "FAULT";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

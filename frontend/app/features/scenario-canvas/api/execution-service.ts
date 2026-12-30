@@ -1,5 +1,5 @@
 import { apiFetch } from "~/shared/api/api-fetch";
-import type { ExecutionDTO } from "../model/ExecutionDTO";
+import type { ExecutionDTO, FaultActionDTO } from "../model/ExecutionDTO";
 import type { ExecutionMetricsDTO } from "../model/ExecutionMetricsDTO";
 
 // URL of a scenario's executions. Ids are encoded because they come from the route.
@@ -58,6 +58,36 @@ export function stopExecution(
 ): Promise<ExecutionDTO> {
   return apiFetch<ExecutionDTO>(
     `${executionsPath(projectId, scenarioId)}/${executionId}/stop`,
+    { method: "POST" },
+  );
+}
+
+export function requestComponentFault(
+  projectId: string,
+  scenarioId: string,
+  executionId: number,
+  componentKey: string,
+): Promise<FaultActionDTO> {
+  return apiFetch<FaultActionDTO>(
+    `${executionsPath(projectId, scenarioId)}/${executionId}/faults`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        kind: "STOP",
+        target: { kind: "COMPONENT", key: componentKey },
+      }),
+    },
+  );
+}
+
+export function endExecutionFault(
+  projectId: string,
+  scenarioId: string,
+  executionId: number,
+  faultId: number,
+): Promise<FaultActionDTO> {
+  return apiFetch<FaultActionDTO>(
+    `${executionsPath(projectId, scenarioId)}/${executionId}/faults/${faultId}/end`,
     { method: "POST" },
   );
 }

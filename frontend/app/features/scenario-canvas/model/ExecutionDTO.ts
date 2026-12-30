@@ -1,6 +1,31 @@
 import type { ExecutedComponentDTO } from "./ExecutedComponentDTO";
 import type { ExecutedWorkloadDTO } from "./ExecutedWorkloadDTO";
 
+export type FaultTargetKind = "COMPONENT";
+export type FaultKind = "STOP";
+export type FaultStatus =
+  | "PENDING"
+  | "ACTIVE"
+  | "REVERTING"
+  | "ENDED"
+  | "FAILED";
+
+export interface FaultTargetDTO {
+  kind: FaultTargetKind;
+  key: string;
+}
+
+export interface FaultActionDTO {
+  id: number;
+  kind: FaultKind;
+  target: FaultTargetDTO;
+  status: FaultStatus;
+  requestedAt: string;
+  startedAt: string | null;
+  endedAt: string | null;
+  failureReason: string | null;
+}
+
 export interface ExecutedConnectionDTO {
   sourceKey: string;
   port: string;
@@ -65,6 +90,8 @@ export interface ExecutionDTO {
   deadlineAt: string | null;
   // Whole seconds until the deadline by the server's clock, or null when no countdown applies.
   secondsLeft: number | null;
+  // Whole seconds remaining in the post-fault recovery window, or null when no window applies.
+  recoverySecondsLeft?: number | null;
   releasedAt: string | null;
   components: ExecutedComponentDTO[];
   // null when the scenario had no load.
@@ -75,5 +102,6 @@ export interface ExecutionDTO {
   scenarioName?: string;
   durationSeconds?: number | null;
   connections?: ExecutedConnectionDTO[];
+  faults?: FaultActionDTO[];
   evidence?: ExecutionEvidenceDTO;
 }

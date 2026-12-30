@@ -26,6 +26,15 @@ public interface RuntimeEngine {
     // The status of each node and of the load. A node or load whose container no longer exists is missing.
     RuntimeStatus status(ExecutionPlan plan);
 
+    // Stops one component abruptly (SIGKILL) without touching other services.
+    void stopComponent(ExecutionPlan plan, UUID componentKey);
+
+    // Starts the existing container of one component without starting its dependencies.
+    void startComponent(ExecutionPlan plan, UUID componentKey);
+
+    // Status of one component's container with a short fault timeout, or null if the container does not exist.
+    ComponentStatus componentStatus(ExecutionPlan plan, UUID componentKey);
+
     // What the plan's nodes and load printed, oldest first, from since on (everything when since is null).
     // Docker includes lines printed exactly at since, so the caller drops what it already has.
     List<LogLine> logs(ExecutionPlan plan, Instant since);

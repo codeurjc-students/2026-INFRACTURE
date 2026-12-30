@@ -161,6 +161,23 @@ describe("run findings", () => {
     expect(texts(run, 55)).toContain("tasks-queue stopped");
   });
 
+  it("deduplicates repeated stops of the same component and names UNHEALTHY as became unhealthy", () => {
+    const run = record(
+      () => ({}),
+      {},
+      [
+        { kind: "STATE", componentKey: "queue", status: "EXITED", at: at(10) },
+        { kind: "STATE", componentKey: "queue", status: "HEALTHY", at: at(20) },
+        { kind: "STATE", componentKey: "queue", status: "EXITED", at: at(30) },
+        { kind: "STATE", componentKey: "api", status: "UNHEALTHY", at: at(35) },
+      ],
+    );
+    expect(texts(run, null)).toEqual([
+      "tasks-queue stopped and the rest went on",
+      "tasks-api became unhealthy and the rest went on",
+    ]);
+  });
+
   it("warns about a component near its limit and about work that piles up", () => {
     const run = record((second) => ({
       memory: second >= 30 ? 92 : 40,

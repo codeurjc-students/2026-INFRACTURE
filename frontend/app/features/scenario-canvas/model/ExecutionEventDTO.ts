@@ -10,7 +10,13 @@ export interface ExecutionEventDTO {
   // STATE: what Docker says about the node.
   status?: "STARTING" | "HEALTHY" | "UNHEALTHY" | "EXITED";
   // EVENT: which lifecycle step it records.
-  type?: "PHASE" | "STOP" | "CLEANUP_FAILED" | "RESPONSE" | "LOGS_OMITTED";
+  type?:
+    | "PHASE"
+    | "STOP"
+    | "CLEANUP_FAILED"
+    | "RESPONSE"
+    | "LOGS_OMITTED"
+    | "FAULT";
   phase?: "RESERVED" | "STARTING" | "RUNNING" | "STOPPING" | "RELEASED";
   cause?:
     | "STOP_REQUESTED"
@@ -23,6 +29,13 @@ export interface ExecutionEventDTO {
   attempt?: number;
   response?: string;
   count?: number;
+  // FAULT: controlled fault transition without colliding with envelope "kind" or STATE "status".
+  faultId?: number;
+  faultKind?: "STOP";
+  faultStatus?: "PENDING" | "ACTIVE" | "REVERTING" | "ENDED" | "FAILED";
+  targetKind?: "COMPONENT";
+  targetKey?: string;
+  startedAt?: string | null;
   // LOG: the line, already cleaned of secrets and cut to 500 characters.
   line?: string;
 }

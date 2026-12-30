@@ -50,15 +50,21 @@ export function findingsOf(run: RunRecord, t: number | null): Finding[] {
     components.find(({ key }) => key === id)?.name;
 
   const failure = failureOf(run);
+  // Keep one finding per component so stopping the same component twice never duplicates lines or React keys.
+  const fallByComponent = new Map<string, (typeof run.events)[number]>();
   for (const fall of fallsOf(run)) {
     if (fall.t > end || !fall.componentKey) continue;
-    const ended = failure?.key === fall.componentKey;
+    fallByComponent.set(fall.componentKey, fall);
+  }
+  for (const [componentKey, fall] of fallByComponent) {
+    const ended = failure?.key === componentKey;
     // The title already says why the run ended.
     if (ended && t === null) continue;
+    const verb = fall.status === "UNHEALTHY" ? "became unhealthy" : "stopped";
     found.push({
-      text: `${nameOf(fall.componentKey)} stopped${ended ? "" : " and the rest went on"}`,
+      text: `${nameOf(componentKey)} ${verb}${ended ? "" : " and the rest went on"}`,
       tone: "failed",
-      id: fall.componentKey,
+      id: componentKey,
     });
   }
 

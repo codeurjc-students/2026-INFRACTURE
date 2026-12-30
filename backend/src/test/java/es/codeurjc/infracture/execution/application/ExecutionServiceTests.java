@@ -21,6 +21,7 @@ import es.codeurjc.infracture.execution.domain.ExecutionPlan.Node;
 import es.codeurjc.infracture.execution.domain.Phase;
 import es.codeurjc.infracture.execution.domain.StopCause;
 import es.codeurjc.infracture.execution.persistence.ExecutionRepository;
+import es.codeurjc.infracture.execution.persistence.FaultActionRepository;
 import es.codeurjc.infracture.identity.application.UserService;
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.identity.domain.UserRole;
@@ -75,13 +76,14 @@ class ExecutionServiceTests {
                     new ComponentConfiguration("DEFAULT", PG_PARAMS)));
 
     private final ExecutionRepository repository = mock(ExecutionRepository.class);
+    private final FaultActionRepository faultRepository = mock(FaultActionRepository.class);
     private final ScenarioService scenarioService = mock(ScenarioService.class);
     private final UserService userService = mock(UserService.class);
     private final ContractCatalog contracts = ContractCatalogs.standard();
     private static final Instant NOW = Instant.parse("2026-11-21T10:00:00Z");
     private final InMemoryExecutionEvents events = new InMemoryExecutionEvents();
     private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
-    private final ExecutionService service = new ExecutionService(repository, scenarioService,
+    private final ExecutionService service = new ExecutionService(repository, faultRepository, scenarioService,
             new ScenarioValidator(contracts), contracts,
             new PlanCompiler(List.of(new HttpServiceDriver("infracture/demo-app:0.1.0")), "local",
                     "infracture/load-generator:0.1.0"),
@@ -200,7 +202,7 @@ class ExecutionServiceTests {
     // Run asks the drivers, so a type runs as soon as a driver declares its profile.
     @Test
     void reservesNodesOfAnyProfileADriverDeclares() {
-        ExecutionService withBroker = new ExecutionService(repository, scenarioService,
+        ExecutionService withBroker = new ExecutionService(repository, faultRepository, scenarioService,
                 new ScenarioValidator(contracts), contracts,
                 new PlanCompiler(List.of(new HttpServiceDriver("infracture/demo-app:0.1.0"), new StubRabbitmqDriver()),
                         "local", "infracture/load-generator:0.1.0"),
@@ -248,7 +250,7 @@ class ExecutionServiceTests {
                         Map.of(), new HttpProbe(8080, "/health", 2, 2, 15, 60));
             }
         };
-        ExecutionService withWorker = new ExecutionService(repository, scenarioService,
+        ExecutionService withWorker = new ExecutionService(repository, faultRepository, scenarioService,
                 new ScenarioValidator(contracts), contracts,
                 new PlanCompiler(List.of(queueOnlyWorkerDriver,
                         new RabbitmqDriver("rabbitmq:test"), new PostgresqlDriver("postgres:test")),

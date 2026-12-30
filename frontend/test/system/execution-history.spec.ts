@@ -120,7 +120,7 @@ test("browses own execution history with immutable snapshots, retention expirati
       contentType: "image/png",
     });
 
-    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await page.getByRole("button", { name: "Stop run", exact: true }).click();
     await expect(page).toHaveURL(`${scenarioPath}/executions/${execution.id}`, {
       timeout: 30_000,
     });

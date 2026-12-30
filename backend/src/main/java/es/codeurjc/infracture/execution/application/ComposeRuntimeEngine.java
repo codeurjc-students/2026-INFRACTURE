@@ -45,6 +45,8 @@ class ComposeRuntimeEngine implements RuntimeEngine {
 
     static final Duration START_TIMEOUT = Duration.ofMinutes(5);
     static final Duration STOP_TIMEOUT = Duration.ofMinutes(2);
+    // Short enough that Stop never waits minutes behind an individual fault operation.
+    static final Duration FAULT_TIMEOUT = Duration.ofSeconds(20);
     // Containers first: Docker keeps a network or volume that is in use.
     private static final List<String> RESOURCE_KINDS = List.of("container", "network", "volume");
     // Compose prints the cause last, so the reason keeps the end.
@@ -134,6 +136,50 @@ class ComposeRuntimeEngine implements RuntimeEngine {
             }
         }
         return new RuntimeStatus(statuses, load);
+    }
+
+    @Override
+    public void stopComponent(ExecutionPlan plan, UUID componentKey) {
+        Node node = requireNode(plan, componentKey);
+        // Verify the container exists so a missing container fails cleanly rather than exiting 0 silently.
+        findComponentContainer(plan, componentKey);
+        compose(plan, FAULT_TIMEOUT, List.of(), "kill", node.host());
+    }
+
+    @Override
+    public void startComponent(ExecutionPlan plan, UUID componentKey) {
+        requireNode(plan, componentKey);
+        // Starts only this container; `docker compose start` would also start depends_on dependencies.
+        String containerId = findComponentContainer(plan, componentKey);
+        docker(List.of("container", "start", containerId), FAULT_TIMEOUT);
+    }
+
+    @Override
+    public ComponentStatus componentStatus(ExecutionPlan plan, UUID componentKey) {
+        Node node = requireNode(plan, componentKey);
+        for (PsLine container : ps(plan, FAULT_TIMEOUT, node.host())) {
+            if (node.host().equals(container.service())) {
+                return ComponentStatus.of(container.state(), container.health());
+            }
+        }
+        return null;
+    }
+
+    private static Node requireNode(ExecutionPlan plan, UUID componentKey) {
+        return plan.nodes().stream()
+                .filter(node -> componentKey.equals(node.key()))
+                .findFirst()
+                .orElseThrow(() -> new RuntimeEngineException("Unknown component " + componentKey));
+    }
+
+    private String findComponentContainer(ExecutionPlan plan, UUID componentKey) {
+        Map<String, String> labels = new LinkedHashMap<>(plan.labels());
+        labels.put(PlanCompiler.COMPONENT_LABEL, componentKey.toString());
+        List<String> ids = find("container", labels, FAULT_TIMEOUT);
+        if (ids.isEmpty()) {
+            throw new RuntimeEngineException("Container for component %s not found".formatted(componentKey));
+        }
+        return ids.getFirst();
     }
 
     @Override
@@ -476,13 +522,21 @@ class ComposeRuntimeEngine implements RuntimeEngine {
 
     // only docker comands not compose
     private static String docker(List<String> arguments) {
+        return docker(arguments, STOP_TIMEOUT);
+    }
+
+    private static String docker(List<String> arguments, Duration timeout) {
         List<String> command = new ArrayList<>(List.of("docker"));
         command.addAll(arguments);
-        return execute("docker " + arguments.get(0) + " " + arguments.get(1), command, null, Map.of(), STOP_TIMEOUT,
+        return execute("docker " + arguments.get(0) + " " + arguments.get(1), command, null, Map.of(), timeout,
                 NEVER);
     }
 
     private static List<String> find(String kind, Map<String, String> labels) {
+        return find(kind, labels, STOP_TIMEOUT);
+    }
+
+    private static List<String> find(String kind, Map<String, String> labels, Duration timeout) {
         List<String> arguments = new ArrayList<>(List.of(kind, "ls", "-q"));
         if (kind.equals("container")) {
             arguments.add("--all");
@@ -493,7 +547,7 @@ class ComposeRuntimeEngine implements RuntimeEngine {
             arguments.add("label=" + label.getKey() + "=" + label.getValue());
         }
         List<String> ids = new ArrayList<>();
-        for (String line : docker(arguments).split("\\R")) {
+        for (String line : docker(arguments, timeout).split("\\R")) {
             if (!line.isBlank()) {
                 ids.add(line.strip());
             }

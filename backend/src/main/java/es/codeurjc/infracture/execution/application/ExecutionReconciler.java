@@ -1,13 +1,18 @@
 package es.codeurjc.infracture.execution.application;
 
-import es.codeurjc.infracture.catalog.application.LoadBalancerDefinition;
 import es.codeurjc.infracture.catalog.domain.ComponentType;
+import es.codeurjc.infracture.execution.application.ExecutionHealthEvaluator.Action;
+import es.codeurjc.infracture.execution.application.ExecutionHealthEvaluator.Evaluation;
+import es.codeurjc.infracture.execution.application.FaultReconciler.PendingWork;
 import es.codeurjc.infracture.execution.domain.ExecutedComponent;
 import es.codeurjc.infracture.execution.domain.ExecutedWorkload;
 import es.codeurjc.infracture.execution.domain.Execution;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan;
+import es.codeurjc.infracture.execution.domain.FaultAction;
+import es.codeurjc.infracture.execution.domain.FaultStatus;
 import es.codeurjc.infracture.execution.domain.Phase;
 import es.codeurjc.infracture.execution.persistence.ExecutionRepository;
+import es.codeurjc.infracture.execution.persistence.FaultActionRepository;
 import es.codeurjc.infracture.project.domain.Connection;
 import es.codeurjc.infracture.shared.DeletionWorkEvent;
 import es.codeurjc.infracture.shared.ReviewLoop;
@@ -41,14 +46,18 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class ExecutionReconciler {
 
     private final ExecutionRepository repository;
+    private final FaultActionRepository faults;
     private final RuntimeEngine engine;
     private final ExecutionJournal journal;
     private final ServiceProbe probe;
+    private final FaultReconciler faultReconciler;
+    private final ExecutionHealthEvaluator healthEvaluator;
     private final ApplicationEventPublisher eventPublisher;
     private final Duration maxDuration;
     private final Duration cleanupPause;
     private final Duration activeInterval;
     private final Duration idleInterval;
+    private final Duration recoveryWindow;
     private final Clock clock;
     private final TransactionTemplate transactions;
     private final Instant processStartedAt;
@@ -58,22 +67,28 @@ public class ExecutionReconciler {
     // Lets TelemetryCollector skip queries outside RUNNING.
     private volatile boolean sampling;
 
-    public ExecutionReconciler(ExecutionRepository repository, RuntimeEngine engine, ExecutionJournal journal,
-            ServiceProbe probe, ApplicationEventPublisher eventPublisher,
+    public ExecutionReconciler(ExecutionRepository repository, FaultActionRepository faults, RuntimeEngine engine,
+            ExecutionJournal journal, ServiceProbe probe, FaultReconciler faultReconciler,
+            ExecutionHealthEvaluator healthEvaluator, ApplicationEventPublisher eventPublisher,
             @Value("${infracture.execution.max-duration:30m}") Duration maxDuration,
             @Value("${infracture.execution.cleanup-retry-pause:10s}") Duration cleanupPause,
             @Value("${infracture.execution.reconcile-interval:2s}") Duration activeInterval,
             @Value("${infracture.execution.idle-review-interval:5m}") Duration idleInterval,
+            @Value("${infracture.execution.recovery-window:60s}") Duration recoveryWindow,
             Clock clock, PlatformTransactionManager transactionManager) {
         this.repository = repository;
+        this.faults = faults;
         this.engine = engine;
         this.journal = journal;
         this.probe = probe;
+        this.faultReconciler = faultReconciler;
+        this.healthEvaluator = healthEvaluator;
         this.eventPublisher = eventPublisher;
         this.maxDuration = maxDuration;
         this.cleanupPause = cleanupPause;
         this.activeInterval = ReviewLoop.requirePositive(activeInterval, "reconcile-interval");
         this.idleInterval = ReviewLoop.requirePositive(idleInterval, "idle-review-interval");
+        this.recoveryWindow = ReviewLoop.requirePositive(recoveryWindow, "recovery-window");
         this.clock = clock;
         this.transactions = new TransactionTemplate(transactionManager);
         this.processStartedAt = clock.instant();
@@ -100,6 +115,17 @@ public class ExecutionReconciler {
                 yield activeInterval;
             }
             case RUNNING -> {
+                if (!step.faultWork().isEmpty()) {
+                    boolean engineHealthy = faultReconciler.process(execution, step.faultWork(),
+                            () -> isStopping(execution.getId()));
+                    if (!engineHealthy) {
+                        sampling = false;
+                        yield activeInterval;
+                    }
+                    if (isStopping(execution.getId())) {
+                        yield activeInterval;
+                    }
+                }
                 watch(execution, step.connections());
                 yield activeInterval;
             }
@@ -107,26 +133,30 @@ public class ExecutionReconciler {
         };
     }
 
-    private record Step(Execution execution, List<Connection> connections, Duration nextWait) {
+    private record Step(Execution execution, List<Connection> connections, List<PendingWork> faultWork,
+            Duration nextWait) {
     }
 
     // Records the next phase and returns the execution when that phase needs Docker.
     private Step nextStep() {
         Optional<Execution> active = repository.findForUpdateByReleasedAtIsNull();
         if (active.isEmpty()) {
-            return new Step(null, List.of(), idleInterval);
+            return new Step(null, List.of(), List.of(), idleInterval);
         }
         Execution execution = active.get();
         Instant now = clock.instant();
         ExecutionJournal.Mark before = ExecutionJournal.mark(execution);
         boolean needsDocker = advance(execution, now);
         journal.recordChanges(before, execution, now);
+        if (execution.getPhase() == Phase.STOPPING && before.phase() != Phase.STOPPING) {
+            closeOpenFaults(execution.getId(), now);
+        }
         if (!needsDocker) {
             // Exhausted cleanups and aborted starts wait for manual Stop/Retry.
             Duration nextWait = execution.getPhase() == Phase.STOPPING && !execution.isCleanupRetryNeeded()
                     ? activeInterval
                     : idleInterval;
-            return new Step(null, List.of(), nextWait);
+            return new Step(null, List.of(), List.of(), nextWait);
         }
         // The steps below run after this transaction ends, so the frozen load (and connections while watching
         // executions with a Load Balancer, so redundant backend checks work without a session) are copied now.
@@ -136,7 +166,28 @@ public class ExecutionReconciler {
                         .anyMatch(component -> component.getType() == ComponentType.LOAD_BALANCER)
                                 ? List.copyOf(execution.getConnections())
                                 : List.of();
-        return new Step(execution, connections, activeInterval);
+        List<PendingWork> faultWork = execution.getPhase() == Phase.RUNNING
+                ? pendingFaultWork(execution.getId())
+                : List.of();
+        return new Step(execution, connections, faultWork, activeInterval);
+    }
+
+    private void closeOpenFaults(Long executionId, Instant now) {
+        List<FaultAction> open = faults.findByExecutionIdAndStatusInOrderByIdAsc(executionId, FaultStatus.OPEN);
+        for (FaultAction fault : open) {
+            fault.markEnded(now);
+            faults.saveAndFlush(fault);
+            journal.recordFault(executionId, fault, now);
+        }
+    }
+
+    private List<PendingWork> pendingFaultWork(Long executionId) {
+        return faults.findByExecutionIdAndStatusInOrderByIdAsc(executionId, FaultStatus.WORK).stream()
+                .map(fault -> new PendingWork(
+                        fault.getId(),
+                        UUID.fromString(fault.getTargetKey()),
+                        fault.getStatus() == FaultStatus.REVERTING))
+                .toList();
     }
 
     // Takes the next phase on the locked row and tells whether that phase needs Docker now.
@@ -226,8 +277,11 @@ public class ExecutionReconciler {
         }
     }
 
-    // Started is not the same as working: a node that falls over later fails the execution.
+    // Started is not the same as working: an unexpected failure fails the execution, while active faults
+    // and their recovery window keep the experiment alive.
     private void watch(Execution execution, List<Connection> connections) {
+        // Captured before Docker so a slow status() never expires the recovery window falsely.
+        Instant observedAt = clock.instant();
         RuntimeStatus statuses;
         try {
             statuses = engine.status(execution.getPlan());
@@ -236,88 +290,42 @@ public class ExecutionReconciler {
             update(execution.getId(), locked -> locked.fail(exception.getMessage()));
             return;
         }
-        String nodeDown = recordStatuses(execution, connections, statuses);
-        String broken = nodeDown == null && statuses.load() == ComponentStatus.EXITED
-                ? collectEndedLoad(execution)
-                : nodeDown;
-        if (broken != null) {
-            sampling = false;
-            update(execution.getId(), locked -> locked.fail(broken));
-        }
-        readLogs(execution);
-    }
-
-    // Returns why the execution fails when a node is down, or null when all are up (or only a redundant
-    // Load Balancer backend is down while another backend remains healthy).
-    private String recordStatuses(Execution execution, List<Connection> connections, RuntimeStatus statuses) {
-        String broken = null;
         Map<UUID, ComponentStatus> byNode = new LinkedHashMap<>();
         for (ExecutedComponent component : execution.getComponents()) {
             ComponentStatus status = statuses.nodes().getOrDefault(component.getKey(), ComponentStatus.EXITED);
             byNode.put(component.getKey(), status);
         }
-        for (ExecutedComponent component : execution.getComponents()) {
-            ComponentStatus status = byNode.get(component.getKey());
-            if (status != ComponentStatus.UNHEALTHY && status != ComponentStatus.EXITED) {
-                continue;
+        // Record states, evaluate health and update the recovery window in one locked transaction so
+        // browsers refetching on a STATE event never see a stale recovery countdown.
+        boolean failedNow = transactions.execute(status -> {
+            Execution locked = repository.findForUpdateById(execution.getId()).orElseThrow();
+            ExecutionJournal.Mark before = ExecutionJournal.mark(locked);
+            journal.recordStates(locked.getId(), byNode, observedAt);
+            Evaluation evaluation = Evaluation.NONE;
+            if (locked.getPhase() == Phase.RUNNING) {
+                boolean hasAppliedFault = faults.existsByExecutionIdAndStatusIn(locked.getId(), FaultStatus.APPLIED);
+                evaluation = healthEvaluator.evaluate(locked, connections, byNode, hasAppliedFault, observedAt,
+                        recoveryWindow);
+                if (evaluation.action() == Action.CLOSE_RECOVERY_WINDOW) {
+                    locked.clearRecoveryWindow();
+                } else if (evaluation.isFail()) {
+                    locked.fail(evaluation.failureReason());
+                }
             }
-            if (isToleratedBackendFailure(component.getKey(), execution, connections, byNode)) {
-                continue;
-            }
-            broken = status == ComponentStatus.UNHEALTHY
-                    ? component.getName() + " is unhealthy"
-                    : component.getName() + " stopped";
-            break;
-        }
-        transactions.executeWithoutResult(status -> journal.recordStates(execution.getId(), byNode, clock.instant()));
-        return broken;
-    }
-
-    // A stopped or unhealthy backend behind a Load Balancer does not fail the execution as long as nothing
-    // else directly depends on it (neither the workload nor any non-balancer node) and every Load Balancer
-    // targeting it is itself up with at least one other healthy backend.
-    private static boolean isToleratedBackendFailure(UUID key, Execution execution, List<Connection> connections,
-            Map<UUID, ComponentStatus> statuses) {
-        if (connections.isEmpty()) {
-            return false;
-        }
-        ExecutedWorkload workload = execution.getWorkload();
-        if (workload != null && key.equals(workload.getTargetKey())) {
-            return false;
-        }
-        Map<UUID, ComponentType> types = new HashMap<>();
-        for (ExecutedComponent component : execution.getComponents()) {
-            types.put(component.getKey(), component.getType());
-        }
-        Set<UUID> balancers = new HashSet<>();
-        for (Connection connection : connections) {
-            if (!key.equals(connection.targetKey())) {
-                continue;
-            }
-            if (types.get(connection.sourceKey()) != ComponentType.LOAD_BALANCER
-                    || !LoadBalancerDefinition.BACKENDS_PORT.equals(connection.port())) {
-                return false;
-            }
-            balancers.add(connection.sourceKey());
-        }
-        if (balancers.isEmpty()) {
-            return false;
-        }
-        for (UUID balancer : balancers) {
-            ComponentStatus balancerStatus = statuses.get(balancer);
-            if (balancerStatus == ComponentStatus.UNHEALTHY || balancerStatus == ComponentStatus.EXITED) {
-                return false;
-            }
-            boolean hasHealthyPeer = connections.stream()
-                    .filter(connection -> balancer.equals(connection.sourceKey())
-                            && LoadBalancerDefinition.BACKENDS_PORT.equals(connection.port()))
-                    .map(Connection::targetKey)
-                    .anyMatch(peer -> !peer.equals(key) && statuses.get(peer) == ComponentStatus.HEALTHY);
-            if (!hasHealthyPeer) {
-                return false;
+            journal.recordChanges(before, locked, observedAt);
+            return evaluation.isFail();
+        });
+        if (!failedNow && statuses.load() == ComponentStatus.EXITED) {
+            String loadError = collectEndedLoad(execution);
+            if (loadError != null) {
+                failedNow = true;
+                update(execution.getId(), locked -> locked.fail(loadError));
             }
         }
-        return true;
+        if (failedNow) {
+            sampling = false;
+        }
+        readLogs(execution);
     }
 
     // Logs are evidence, not health: when Docker cannot give them, the experiment goes on without them.

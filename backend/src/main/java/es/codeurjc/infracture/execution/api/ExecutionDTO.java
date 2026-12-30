@@ -28,6 +28,8 @@ public record ExecutionDTO(
         Instant deadlineAt,
         // Whole seconds until the deadline by the server's clock, or null when no countdown applies.
         Long secondsLeft,
+        // Whole seconds remaining in the post-fault recovery window, or null when no window applies.
+        Long recoverySecondsLeft,
         Instant releasedAt,
         List<ExecutedComponentDTO> components,
         // Null when the scenario had no load.
@@ -39,5 +41,6 @@ public record ExecutionDTO(
         String scenarioName,
         Long durationSeconds,
         List<ExecutedConnectionDTO> connections,
+        List<FaultActionDTO> faults,
         ExecutionEvidenceDTO evidence) {
 }

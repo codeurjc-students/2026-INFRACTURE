@@ -97,6 +97,10 @@ public class Execution {
     @Column(name = "deadline_at")
     private Instant deadlineAt;
 
+    // Set when the last applied fault ends while RUNNING; cleared once every node is healthy or on stop.
+    @Column(name = "recovery_deadline_at")
+    private Instant recoveryDeadlineAt;
+
     // Set by the first backend restart that found the execution open (#90); later restarts keep it.
     @Column(name = "interrupted_at")
     private Instant interruptedAt;
@@ -204,6 +208,30 @@ public class Execution {
         return Math.max(0, Duration.between(now, deadlineAt).toSeconds());
     }
 
+    // Allowed while RUNNING even if Stop already arrived, so a revert committing after Stop still protects
+    // the final watch tick before beginStopping() clears the window.
+    public void openRecoveryWindow(Instant now, Duration window) {
+        if (phase != Phase.RUNNING) {
+            return;
+        }
+        recoveryDeadlineAt = now.plus(window);
+    }
+
+    public void clearRecoveryWindow() {
+        recoveryDeadlineAt = null;
+    }
+
+    public boolean isRecoveryExpired(Instant observedAt) {
+        return recoveryDeadlineAt != null && !observedAt.isBefore(recoveryDeadlineAt);
+    }
+
+    public Long recoverySecondsLeft(Instant now) {
+        if (phase != Phase.RUNNING || stopCause != null || recoveryDeadlineAt == null) {
+            return null;
+        }
+        return Math.max(0, Duration.between(now, recoveryDeadlineAt).toSeconds());
+    }
+
     // Stop during a failed cleanup asks for a new round of attempts at once. The last error stays
     // visible until one of them succeeds.
     public void requestStop() {
@@ -252,6 +280,7 @@ public class Execution {
             throw new IllegalStateException("Execution %d has nothing to stop in phase %s".formatted(id, phase));
         }
         phase = Phase.STOPPING;
+        recoveryDeadlineAt = null;
     }
 
     public void recordCleanupFailure(String reason, Instant now) {
@@ -400,6 +429,10 @@ public class Execution {
 
     public Instant getDeadlineAt() {
         return deadlineAt;
+    }
+
+    public Instant getRecoveryDeadlineAt() {
+        return recoveryDeadlineAt;
     }
 
     public Instant getInterruptedAt() {

@@ -189,8 +189,14 @@
   }
 }
 
-.run-board-node {
+.run-board-slot {
   position: absolute;
+}
+.run-board-node {
+  position: relative;
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
   border-radius: 12px;
   cursor: pointer;
 
@@ -217,6 +223,176 @@
   &:focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: -2px;
+  }
+}
+/* Compact single-button pill tucked inside the top of the selected node's own slot, never covering neighbours. */
+.run-board-action {
+  position: absolute;
+  inset: 0.25rem auto auto 50%;
+  z-index: 4;
+  translate: -50% 0;
+}
+.run-fault-action {
+  &[aria-disabled="true"] {
+    opacity: 0.6;
+    cursor: default;
+  }
+  &.is-compact {
+    min-block-size: 1.625rem;
+    block-size: auto;
+    padding: 0.125rem 0.5rem;
+    font-size: 12px;
+    line-height: 16px;
+  }
+}
+.run-fault-inject {
+  border-color: transparent;
+  background: var(--failed-fill);
+  color: var(--on-failed);
+
+  &:hover:not([aria-disabled="true"]) {
+    background: color-mix(in oklch, var(--failed-fill) 88%, var(--ink));
+  }
+}
+.run-fault-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.75rem;
+  align-items: center;
+  font-size: 13px;
+  line-height: 18px;
+}
+.run-fault-chip {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.1875rem 0.375rem 0.1875rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+
+  &.is-active {
+    border-color: color-mix(in oklch, var(--failed-text) 40%, var(--border));
+  }
+}
+.run-fault-chip-name {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  font-weight: 560;
+  color: var(--ink);
+  cursor: pointer;
+
+  .is-active & {
+    color: var(--failed-text);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+.run-fault-chip-meta {
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.run-fault-chip-start {
+  display: inline-flex;
+  gap: 0.25rem;
+  align-items: center;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--ground);
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--ink);
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: var(--surface-selected);
+  }
+  &:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
+}
+.run-fault-recovery {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  color: var(--recovering-text);
+  font-weight: 520;
+  font-variant-numeric: tabular-nums;
+}
+.run-fault-error {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  color: var(--failed-text);
+
+  button {
+    display: inline-grid;
+    place-items: center;
+    padding: 0.125rem;
+    border-radius: 4px;
+    color: inherit;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--ring);
+    }
+  }
+}
+/* Hairline fault spans stacked above full-width tracks so percentages align directly with the chart axis. */
+.run-fault-spans {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-block-start: 0.375rem;
+}
+.run-fault-span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  inline-size: 100%;
+  padding: 0.125rem 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-muted);
+  text-align: start;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--ink);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+.run-fault-span-label {
+  white-space: nowrap;
+}
+.run-fault-span-track {
+  position: relative;
+  display: block;
+  inline-size: 100%;
+  block-size: 3px;
+  border-radius: 2px;
+  background: var(--surface-selected);
+}
+.run-fault-span-bar {
+  position: absolute;
+  inset-block: 0;
+  border-radius: 2px;
+  background: var(--failed-text);
+
+  .is-active & {
+    background: var(--failed-fill);
   }
 }
 .run-board-flow {

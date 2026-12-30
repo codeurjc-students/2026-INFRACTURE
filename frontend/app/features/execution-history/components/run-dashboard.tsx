@@ -15,6 +15,7 @@ import {
   missesCounters,
   type RunFailure,
 } from "../run-series";
+import { FaultStrip, type FaultControls } from "./fault-controls";
 import RunBoard from "./run-board";
 import { MomentProvider } from "./run-chart";
 import { PieceDetail } from "./run-details";
@@ -184,12 +185,14 @@ export default function RunDashboard({
   selected,
   onSelect,
   logPulse = 0,
+  faultControls,
 }: {
   run: RunRecord;
   route: { projectId: string; scenarioId: string };
   selected: string | null;
   onSelect: (key: string | null) => void;
   logPulse?: number;
+  faultControls?: FaultControls;
 }) {
   const live = isLive(run);
   const { length } = run;
@@ -254,8 +257,14 @@ export default function RunDashboard({
           else open(id!);
         }}
       />
+      <FaultStrip run={run} controls={faultControls} onSelect={open} />
       <div className="run-board-fit">
-        <RunBoard run={run} selected={selected} onSelect={open} />
+        <RunBoard
+          run={run}
+          selected={selected}
+          onSelect={open}
+          faultControls={faultControls}
+        />
       </div>
       {!measured && (
         <p className="type-small text-muted-foreground">
@@ -277,6 +286,7 @@ export default function RunDashboard({
           run={run}
           id={shown.id}
           measure={measureOf(run, shown)!}
+          onJump={(second) => player.goTo(Math.min(length, second))}
           onClear={
             shown.id === first.id && shown.name === first.name
               ? undefined
@@ -318,6 +328,7 @@ export default function RunDashboard({
             logs={logs}
             withLogs={ownLogs}
             onLogs={setOwnLogs}
+            faultControls={faultControls}
           />
         ) : (
           <>

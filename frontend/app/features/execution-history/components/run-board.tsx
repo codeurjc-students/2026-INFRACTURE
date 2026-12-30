@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { useMemo, type CSSProperties } from "react";
+import { useMemo, useRef, type CSSProperties } from "react";
 import {
   AXIS,
   NODE_WIDTH,
@@ -34,6 +34,12 @@ import {
   statusAt,
   valueAt,
 } from "../run-series";
+import {
+  canInjectFaults,
+  FaultActionButton,
+  openFaultFor,
+  type FaultControls,
+} from "./fault-controls";
 import { useMoment } from "./run-chart";
 
 const COLUMN = 290;
@@ -51,13 +57,17 @@ export default function RunBoard({
   run,
   selected,
   onSelect,
+  faultControls,
 }: {
   run: RunRecord;
   selected: string | null;
   onSelect: (key: string | null) => void;
+  faultControls?: FaultControls;
 }) {
   const { t } = useMoment();
+  const nodeButtons = useRef(new Map<string, HTMLButtonElement | null>());
   const { components, workload } = run.execution;
+  const interactiveFaults = Boolean(faultControls && canInjectFaults(run));
   const measured = run.samples.size > 0;
   const counted = measured && !missesCounters(run);
   const summary = workload?.summary;
@@ -116,7 +126,11 @@ export default function RunBoard({
     left: `${((x + SIDE) / width) * 100}%`,
     top: `${((y + MARGIN) / height) * 100}%`,
   });
-  const failed = (key: string) => isDown(run, key, t);
+  // Only apply live open-fault overrides when viewing the present; scrubbing to the past uses statusAt.
+  const atPresent = isLive(run) && (t === null || t >= run.length);
+  const failed = (key: string) =>
+    isDown(run, key, t) ||
+    (atPresent && openFaultFor(run.execution, key)?.status === "ACTIVE");
 
   const wires = staticWires.map((wire) => ({
     ...wire,
@@ -139,6 +153,10 @@ export default function RunBoard({
         extra: true,
       };
     }
+    const openFault = atPresent ? openFaultFor(run.execution, key) : undefined;
+    if (openFault?.status === "PENDING") return { text: "Stopping…" };
+    if (openFault?.status === "REVERTING") return { text: "Starting…" };
+    if (openFault?.status === "ACTIVE") return { text: "Stopped" };
     const status = statusAt(run, key, t);
     if (failed(key) || !measured) {
       const gone = run.execution.evidence?.events.expiredAt
@@ -191,27 +209,58 @@ export default function RunBoard({
       </svg>
       {all.map(({ key, name, x, y }) => {
         const { text, extra } = lineUnder(key);
+        const openFault = openFaultFor(run.execution, key);
+        const showInlineAction =
+          interactiveFaults && selected === key && key !== LOAD && faultControls;
         return (
-          <button
+          <div
             key={key}
-            type="button"
-            className={cn("run-board-node", failed(key) && "is-failed")}
-            aria-pressed={selected === key}
+            className="run-board-slot"
             style={{
               ...place(x + 8, y - 8),
               width: `${((NODE_WIDTH - 16) / width) * 100}%`,
               // The drawing grows with the board; its name does not.
               height: `calc(${((STAGE_HEIGHT + 8) / height) * 100}% + 2.5rem)`,
             }}
-            onClick={() => onSelect(selected === key ? null : key)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && selected === key) {
+                event.stopPropagation();
+                onSelect(null);
+                nodeButtons.current.get(key)?.focus();
+              }
+            }}
           >
-            <span>
-              <strong>{name}</strong>{" "}
-              <span className={extra ? "run-board-extra" : undefined}>
-                {text}
+            <button
+              ref={(el) => {
+                if (el) nodeButtons.current.set(key, el);
+                else nodeButtons.current.delete(key);
+              }}
+              type="button"
+              className={cn("run-board-node", failed(key) && "is-failed")}
+              aria-pressed={selected === key}
+              onClick={() => onSelect(selected === key ? null : key)}
+            >
+              <span>
+                <strong>{name}</strong>{" "}
+                <span className={extra ? "run-board-extra" : undefined}>
+                  {text}
+                </span>
               </span>
-            </span>
-          </button>
+            </button>
+            {showInlineAction && (
+              <div className="run-board-action">
+                <FaultActionButton
+                  componentKey={key}
+                  componentName={name}
+                  fault={openFault}
+                  busy={faultControls.busyKeys.has(key)}
+                  compact
+                  onStop={faultControls.stopComponent}
+                  onStart={faultControls.startComponent}
+                />
+              </div>
+            )}
+          </div>
         );
       })}
       <ul aria-label="Connections">

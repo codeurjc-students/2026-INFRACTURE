@@ -17,6 +17,7 @@ import es.codeurjc.infracture.execution.domain.Outcome;
 import es.codeurjc.infracture.execution.domain.Phase;
 import es.codeurjc.infracture.execution.domain.StopCause;
 import es.codeurjc.infracture.execution.persistence.ExecutionRepository;
+import es.codeurjc.infracture.execution.persistence.FaultActionRepository;
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.identity.domain.UserRole;
 import es.codeurjc.infracture.project.domain.ComponentDraft;
@@ -61,6 +62,7 @@ class ExecutionReconcilerTests {
     private static final LoadSummary SUMMARY = new LoadSummary(100L, 0L, 0L, 52.5, 61.0, null);
 
     private final ExecutionRepository repository = mock(ExecutionRepository.class);
+    private final FaultActionRepository faultRepository = mock(FaultActionRepository.class);
     private final FakeEngine engine = new FakeEngine();
     private final PlanCompiler planCompiler =
             new PlanCompiler(List.of(new HttpServiceDriver("infracture/demo-app:0.1.0"),
@@ -703,8 +705,13 @@ class ExecutionReconcilerTests {
     }
 
     private ExecutionReconciler reconciler(Duration cleanupPause, Clock clock) {
-        return new ExecutionReconciler(repository, engine, journal, probe, eventPublisher, Duration.ofMinutes(30),
-                cleanupPause, ACTIVE, IDLE, clock, mock(PlatformTransactionManager.class));
+        PlatformTransactionManager tx = mock(PlatformTransactionManager.class);
+        Duration recoveryWindow = Duration.ofSeconds(60);
+        FaultReconciler faultReconciler =
+                new FaultReconciler(repository, faultRepository, engine, journal, recoveryWindow, clock, tx);
+        return new ExecutionReconciler(repository, faultRepository, engine, journal, probe, faultReconciler,
+                new ExecutionHealthEvaluator(), eventPublisher, Duration.ofMinutes(30),
+                cleanupPause, ACTIVE, IDLE, recoveryWindow, clock, tx);
     }
 
     @Test
@@ -970,6 +977,24 @@ class ExecutionReconcilerTests {
                 throw statusFailure;
             }
             return status;
+        }
+
+        @Override
+        public void stopComponent(ExecutionPlan plan, UUID componentKey) {
+            calls.add("stop-component " + componentKey);
+        }
+
+        @Override
+        public void startComponent(ExecutionPlan plan, UUID componentKey) {
+            calls.add("start-component " + componentKey);
+        }
+
+        @Override
+        public ComponentStatus componentStatus(ExecutionPlan plan, UUID componentKey) {
+            if (statusFailure != null) {
+                throw statusFailure;
+            }
+            return status.nodes().get(componentKey);
         }
 
         // Like Docker, a line printed exactly at since comes back again.

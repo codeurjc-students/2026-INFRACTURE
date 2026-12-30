@@ -880,7 +880,7 @@ describe("LiveRunRoute", () => {
       expect(clock).toHaveTextContent("Last reading at 0:40");
 
       stopExecution.mockRejectedValueOnce(new HttpError(503, "Docker does not answer"));
-      fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+      fireEvent.click(screen.getByRole("button", { name: "Stop run" }));
       expect(await screen.findByText("Docker does not answer")).toBeVisible();
 
       stopExecution.mockResolvedValue({
@@ -888,7 +888,7 @@ describe("LiveRunRoute", () => {
         phase: "STOPPING",
         stopCause: "STOP_REQUESTED",
       });
-      fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+      fireEvent.click(screen.getByRole("button", { name: "Stop run" }));
       expect(await screen.findByRole("button", { name: "Stopping…" })).toBeDisabled();
       expect(stopExecution).toHaveBeenLastCalledWith("1", "2", 42);
 
@@ -935,12 +935,12 @@ describe("LiveRunRoute", () => {
     expect(await screen.findByText(/^The components are starting/)).toBeVisible();
     expect(board()).toBeInTheDocument();
     expect(screen.queryByRole("slider")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Stop" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Stop run" })).toBeEnabled();
   });
 
   it("takes the address of a run that has not ended to the live view", async () => {
     renderDetail();
-    expect(await screen.findByRole("button", { name: "Stop" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Stop run" })).toBeVisible();
   });
 
   it("opens the live view from Runs when nothing has ended yet", async () => {
@@ -948,7 +948,7 @@ describe("LiveRunRoute", () => {
       finished(runsPage([]), summary(42, { phase: "RUNNING" })),
     );
     renderDetail("/projects/1/scenarios/2/executions");
-    expect(await screen.findByRole("button", { name: "Stop" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Stop run" })).toBeVisible();
   });
 
   it("goes back to the design when nothing is running", async () => {
