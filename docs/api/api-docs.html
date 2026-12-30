@@ -265,6 +265,11 @@ font-style: italic;
   <ul>
   <li><a href="#getMetrics"><code><span class="http-method">get</span> /api/v1/projects/{projectId}/scenarios/{scenarioId}/executions/{executionId}/metrics</code></a></li>
   </ul>
+  <h4><a href="#FaultController">FaultController</a></h4>
+  <ul>
+  <li><a href="#end"><code><span class="http-method">post</span> /api/v1/projects/{projectId}/scenarios/{scenarioId}/executions/{executionId}/faults/{faultId}/end</code></a></li>
+  <li><a href="#request"><code><span class="http-method">post</span> /api/v1/projects/{projectId}/scenarios/{scenarioId}/executions/{executionId}/faults</code></a></li>
+  </ul>
   <h4><a href="#ProjectController">ProjectController</a></h4>
   <ul>
   <li><a href="#changeVisibility"><code><span class="http-method">put</span> /api/v1/projects/{id}/visibility</code></a></li>
@@ -289,6 +294,7 @@ font-style: italic;
   <li><a href="#getPublicCover"><code><span class="http-method">get</span> /api/v1/public/projects/{id}/cover</code></a></li>
   <li><a href="#getPublicProject"><code><span class="http-method">get</span> /api/v1/public/projects/{id}</code></a></li>
   <li><a href="#getPublicProjects"><code><span class="http-method">get</span> /api/v1/public/projects</code></a></li>
+  <li><a href="#getPublicStarHistory"><code><span class="http-method">get</span> /api/v1/public/projects/{id}/star-history</code></a></li>
   </ul>
   <h4><a href="#PublicScenarioController">PublicScenarioController</a></h4>
   <ul>
@@ -436,6 +442,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -444,12 +456,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -549,6 +555,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -557,12 +569,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -665,6 +671,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -673,12 +685,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -787,6 +793,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -795,12 +807,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -878,6 +884,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -886,12 +898,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">202</h4>
     Accepted
@@ -974,6 +980,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -982,12 +994,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -1077,6 +1083,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -1085,12 +1097,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -1192,6 +1198,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -1200,12 +1212,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -1339,6 +1345,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -1347,12 +1359,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -1454,6 +1460,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -1462,12 +1474,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -1547,6 +1553,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -1555,12 +1567,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">202</h4>
     Accepted
@@ -1698,6 +1704,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -1706,12 +1718,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -1805,6 +1811,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -1813,12 +1825,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -1913,6 +1919,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -1921,12 +1933,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -2042,6 +2048,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -2050,12 +2062,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -2159,6 +2165,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -2167,12 +2179,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -2249,6 +2255,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -2257,12 +2269,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">202</h4>
     Accepted
@@ -2351,6 +2357,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -2359,12 +2371,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -2472,6 +2478,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -2480,12 +2492,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -2588,6 +2594,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -2596,12 +2608,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -2739,6 +2745,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -2747,12 +2759,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -2855,6 +2861,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -2863,12 +2875,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -2971,6 +2977,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -2979,12 +2991,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -3099,6 +3105,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -3107,12 +3119,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -3184,6 +3190,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -3192,12 +3204,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">204</h4>
     No Content
@@ -3293,6 +3299,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -3301,12 +3313,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -3377,6 +3383,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -3385,12 +3397,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">204</h4>
     No Content
@@ -3474,6 +3480,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -3482,12 +3494,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -3716,6 +3722,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -3724,12 +3736,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -3998,6 +4004,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -4006,12 +4018,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -4115,6 +4121,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -4123,12 +4135,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -4194,8 +4200,6 @@ font-style: italic;
     <h3 class="field-label">Example data</h3>
     <div class="example-data-content-type">Content-Type: */*</div>
     <pre class="example"><code>{
-  "phase" : "RESERVED",
-  "cleanupRetryNeeded" : true,
   "interruptedPhase" : "RESERVED",
   "releasedAt" : "2000-01-23T04:56:07.000+00:00",
   "components" : [ {
@@ -4204,10 +4208,10 @@ font-style: italic;
     "name" : "name",
     "type" : "HTTP_SERVICE",
     "parameters" : {
-      "key" : 7
+      "key" : 9
     },
     "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
-    "contractVersion" : 2,
+    "contractVersion" : 7,
     "status" : "STARTING"
   }, {
     "response" : "response",
@@ -4215,64 +4219,58 @@ font-style: italic;
     "name" : "name",
     "type" : "HTTP_SERVICE",
     "parameters" : {
-      "key" : 7
+      "key" : 9
     },
     "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
-    "contractVersion" : 2,
+    "contractVersion" : 7,
     "status" : "STARTING"
   } ],
   "interruptedAt" : "2000-01-23T04:56:07.000+00:00",
-  "scenarioRevision" : 1,
+  "recoverySecondsLeft" : 2,
   "evidence" : {
     "metrics" : {
       "expiredAt" : "2000-01-23T04:56:07.000+00:00",
-      "retentionDays" : 6
+      "retentionDays" : 5
     },
     "logs" : {
       "expiredAt" : "2000-01-23T04:56:07.000+00:00",
-      "retentionDays" : 6
+      "retentionDays" : 5
     },
     "events" : {
       "expiredAt" : "2000-01-23T04:56:07.000+00:00",
-      "retentionDays" : 6
+      "retentionDays" : 5
     }
   },
-  "durationSeconds" : 2,
-  "workload" : {
-    "summary" : {
-      "droppedIterations" : 1,
-      "operations" : {
-        "key" : {
-          "requests" : 6,
-          "failedRequests" : 7,
-          "p95LatencyMs" : 4.965218492984954,
-          "averageLatencyMs" : 1.1730742509559433
-        }
-      },
-      "requests" : 4,
-      "failedRequests" : 7,
-      "p95LatencyMs" : 1.4894159098541704,
-      "averageLatencyMs" : 1.0246457001441578
+  "durationSeconds" : 6,
+  "faults" : [ {
+    "requestedAt" : "2000-01-23T04:56:07.000+00:00",
+    "kind" : "STOP",
+    "endedAt" : "2000-01-23T04:56:07.000+00:00",
+    "failureReason" : "failureReason",
+    "startedAt" : "2000-01-23T04:56:07.000+00:00",
+    "id" : 6,
+    "target" : {
+      "kind" : "COMPONENT",
+      "key" : "key"
     },
-    "summaryCollectedAt" : "2000-01-23T04:56:07.000+00:00",
-    "seed" : 2,
-    "profile" : "profile",
-    "completed" : true,
-    "targetKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
-    "parameters" : {
-      "key" : 3
+    "status" : "PENDING"
+  }, {
+    "requestedAt" : "2000-01-23T04:56:07.000+00:00",
+    "kind" : "STOP",
+    "endedAt" : "2000-01-23T04:56:07.000+00:00",
+    "failureReason" : "failureReason",
+    "startedAt" : "2000-01-23T04:56:07.000+00:00",
+    "id" : 6,
+    "target" : {
+      "kind" : "COMPONENT",
+      "key" : "key"
     },
-    "contractVersion" : 9
-  },
+    "status" : "PENDING"
+  } ],
   "stopCause" : "STOP_REQUESTED",
   "createdAt" : "2000-01-23T04:56:07.000+00:00",
-  "cleanupError" : "cleanupError",
-  "failureReason" : "failureReason",
   "id" : 0,
-  "cleanupFailures" : 5,
   "deadlineAt" : "2000-01-23T04:56:07.000+00:00",
-  "secondsLeft" : 5,
-  "scenarioId" : 6,
   "plan" : {
     "nodes" : [ {
       "container" : {
@@ -4285,7 +4283,7 @@ font-style: italic;
           "kind" : "EPHEMERAL"
         } ],
         "user" : {
-          "uid" : 5,
+          "uid" : 9,
           "gid" : 9
         },
         "command" : [ "command", "command" ]
@@ -4307,18 +4305,18 @@ font-style: italic;
       },
       "host" : "host",
       "health" : {
-        "retries" : 8,
-        "timeoutSeconds" : 6,
+        "retries" : 9,
+        "timeoutSeconds" : 8,
         "type" : "type",
-        "startPeriodSeconds" : 9,
+        "startPeriodSeconds" : 6,
         "command" : [ "command", "command" ],
-        "intervalSeconds" : 9
+        "intervalSeconds" : 6
       },
       "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
       "limits" : {
-        "memoryBytes" : 3,
-        "cpus" : 6.438423552598547,
-        "pids" : 6
+        "memoryBytes" : 6,
+        "cpus" : 3.5571952270680973,
+        "pids" : 1
       },
       "wiring" : {
         "environment" : {
@@ -4340,7 +4338,7 @@ font-style: italic;
           "kind" : "EPHEMERAL"
         } ],
         "user" : {
-          "uid" : 5,
+          "uid" : 9,
           "gid" : 9
         },
         "command" : [ "command", "command" ]
@@ -4362,18 +4360,18 @@ font-style: italic;
       },
       "host" : "host",
       "health" : {
-        "retries" : 8,
-        "timeoutSeconds" : 6,
+        "retries" : 9,
+        "timeoutSeconds" : 8,
         "type" : "type",
-        "startPeriodSeconds" : 9,
+        "startPeriodSeconds" : 6,
         "command" : [ "command", "command" ],
-        "intervalSeconds" : 9
+        "intervalSeconds" : 6
       },
       "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
       "limits" : {
-        "memoryBytes" : 3,
-        "cpus" : 6.438423552598547,
-        "pids" : 6
+        "memoryBytes" : 6,
+        "cpus" : 3.5571952270680973,
+        "pids" : 1
       },
       "wiring" : {
         "environment" : {
@@ -4392,9 +4390,9 @@ font-style: italic;
       },
       "command" : [ "command", "command" ],
       "limits" : {
-        "memoryBytes" : 3,
-        "cpus" : 6.438423552598547,
-        "pids" : 6
+        "memoryBytes" : 6,
+        "cpus" : 3.5571952270680973,
+        "pids" : 1
       },
       "target" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91"
     },
@@ -4403,7 +4401,6 @@ font-style: italic;
       "key" : "labels"
     }
   },
-  "projectId" : 1,
   "scenarioName" : "scenarioName",
   "outcome" : "COMPLETED",
   "connections" : [ {
@@ -4414,13 +4411,46 @@ font-style: italic;
     "sourceKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
     "port" : "port",
     "targetKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91"
-  } ]
+  } ],
+  "phase" : "RESERVED",
+  "cleanupRetryNeeded" : true,
+  "scenarioRevision" : 1,
+  "workload" : {
+    "summary" : {
+      "droppedIterations" : 1,
+      "operations" : {
+        "key" : {
+          "requests" : 7,
+          "failedRequests" : 1,
+          "p95LatencyMs" : 5.025004791520295,
+          "averageLatencyMs" : 4.965218492984954
+        }
+      },
+      "requests" : 7,
+      "failedRequests" : 1,
+      "p95LatencyMs" : 6.84685269835264,
+      "averageLatencyMs" : 1.4894159098541704
+    },
+    "summaryCollectedAt" : "2000-01-23T04:56:07.000+00:00",
+    "seed" : 4,
+    "profile" : "profile",
+    "completed" : true,
+    "targetKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
+    "parameters" : {
+      "key" : 2
+    },
+    "contractVersion" : 3
+  },
+  "cleanupError" : "cleanupError",
+  "failureReason" : "failureReason",
+  "cleanupFailures" : 5,
+  "secondsLeft" : 5,
+  "scenarioId" : 6,
+  "projectId" : 2
 }</code></pre>
     <h3 class="field-label">Example data</h3>
     <div class="example-data-content-type">Content-Type: */*</div>
     <pre class="example"><code>{
-  "phase" : "RESERVED",
-  "cleanupRetryNeeded" : true,
   "interruptedPhase" : "RESERVED",
   "releasedAt" : "2000-01-23T04:56:07.000+00:00",
   "components" : [ {
@@ -4429,10 +4459,10 @@ font-style: italic;
     "name" : "name",
     "type" : "HTTP_SERVICE",
     "parameters" : {
-      "key" : 7
+      "key" : 9
     },
     "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
-    "contractVersion" : 2,
+    "contractVersion" : 7,
     "status" : "STARTING"
   }, {
     "response" : "response",
@@ -4440,64 +4470,58 @@ font-style: italic;
     "name" : "name",
     "type" : "HTTP_SERVICE",
     "parameters" : {
-      "key" : 7
+      "key" : 9
     },
     "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
-    "contractVersion" : 2,
+    "contractVersion" : 7,
     "status" : "STARTING"
   } ],
   "interruptedAt" : "2000-01-23T04:56:07.000+00:00",
-  "scenarioRevision" : 1,
+  "recoverySecondsLeft" : 2,
   "evidence" : {
     "metrics" : {
       "expiredAt" : "2000-01-23T04:56:07.000+00:00",
-      "retentionDays" : 6
+      "retentionDays" : 5
     },
     "logs" : {
       "expiredAt" : "2000-01-23T04:56:07.000+00:00",
-      "retentionDays" : 6
+      "retentionDays" : 5
     },
     "events" : {
       "expiredAt" : "2000-01-23T04:56:07.000+00:00",
-      "retentionDays" : 6
+      "retentionDays" : 5
     }
   },
-  "durationSeconds" : 2,
-  "workload" : {
-    "summary" : {
-      "droppedIterations" : 1,
-      "operations" : {
-        "key" : {
-          "requests" : 6,
-          "failedRequests" : 7,
-          "p95LatencyMs" : 4.965218492984954,
-          "averageLatencyMs" : 1.1730742509559433
-        }
-      },
-      "requests" : 4,
-      "failedRequests" : 7,
-      "p95LatencyMs" : 1.4894159098541704,
-      "averageLatencyMs" : 1.0246457001441578
+  "durationSeconds" : 6,
+  "faults" : [ {
+    "requestedAt" : "2000-01-23T04:56:07.000+00:00",
+    "kind" : "STOP",
+    "endedAt" : "2000-01-23T04:56:07.000+00:00",
+    "failureReason" : "failureReason",
+    "startedAt" : "2000-01-23T04:56:07.000+00:00",
+    "id" : 6,
+    "target" : {
+      "kind" : "COMPONENT",
+      "key" : "key"
     },
-    "summaryCollectedAt" : "2000-01-23T04:56:07.000+00:00",
-    "seed" : 2,
-    "profile" : "profile",
-    "completed" : true,
-    "targetKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
-    "parameters" : {
-      "key" : 3
+    "status" : "PENDING"
+  }, {
+    "requestedAt" : "2000-01-23T04:56:07.000+00:00",
+    "kind" : "STOP",
+    "endedAt" : "2000-01-23T04:56:07.000+00:00",
+    "failureReason" : "failureReason",
+    "startedAt" : "2000-01-23T04:56:07.000+00:00",
+    "id" : 6,
+    "target" : {
+      "kind" : "COMPONENT",
+      "key" : "key"
     },
-    "contractVersion" : 9
-  },
+    "status" : "PENDING"
+  } ],
   "stopCause" : "STOP_REQUESTED",
   "createdAt" : "2000-01-23T04:56:07.000+00:00",
-  "cleanupError" : "cleanupError",
-  "failureReason" : "failureReason",
   "id" : 0,
-  "cleanupFailures" : 5,
   "deadlineAt" : "2000-01-23T04:56:07.000+00:00",
-  "secondsLeft" : 5,
-  "scenarioId" : 6,
   "plan" : {
     "nodes" : [ {
       "container" : {
@@ -4510,7 +4534,7 @@ font-style: italic;
           "kind" : "EPHEMERAL"
         } ],
         "user" : {
-          "uid" : 5,
+          "uid" : 9,
           "gid" : 9
         },
         "command" : [ "command", "command" ]
@@ -4532,18 +4556,18 @@ font-style: italic;
       },
       "host" : "host",
       "health" : {
-        "retries" : 8,
-        "timeoutSeconds" : 6,
+        "retries" : 9,
+        "timeoutSeconds" : 8,
         "type" : "type",
-        "startPeriodSeconds" : 9,
+        "startPeriodSeconds" : 6,
         "command" : [ "command", "command" ],
-        "intervalSeconds" : 9
+        "intervalSeconds" : 6
       },
       "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
       "limits" : {
-        "memoryBytes" : 3,
-        "cpus" : 6.438423552598547,
-        "pids" : 6
+        "memoryBytes" : 6,
+        "cpus" : 3.5571952270680973,
+        "pids" : 1
       },
       "wiring" : {
         "environment" : {
@@ -4565,7 +4589,7 @@ font-style: italic;
           "kind" : "EPHEMERAL"
         } ],
         "user" : {
-          "uid" : 5,
+          "uid" : 9,
           "gid" : 9
         },
         "command" : [ "command", "command" ]
@@ -4587,18 +4611,18 @@ font-style: italic;
       },
       "host" : "host",
       "health" : {
-        "retries" : 8,
-        "timeoutSeconds" : 6,
+        "retries" : 9,
+        "timeoutSeconds" : 8,
         "type" : "type",
-        "startPeriodSeconds" : 9,
+        "startPeriodSeconds" : 6,
         "command" : [ "command", "command" ],
-        "intervalSeconds" : 9
+        "intervalSeconds" : 6
       },
       "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
       "limits" : {
-        "memoryBytes" : 3,
-        "cpus" : 6.438423552598547,
-        "pids" : 6
+        "memoryBytes" : 6,
+        "cpus" : 3.5571952270680973,
+        "pids" : 1
       },
       "wiring" : {
         "environment" : {
@@ -4617,9 +4641,9 @@ font-style: italic;
       },
       "command" : [ "command", "command" ],
       "limits" : {
-        "memoryBytes" : 3,
-        "cpus" : 6.438423552598547,
-        "pids" : 6
+        "memoryBytes" : 6,
+        "cpus" : 3.5571952270680973,
+        "pids" : 1
       },
       "target" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91"
     },
@@ -4628,7 +4652,6 @@ font-style: italic;
       "key" : "labels"
     }
   },
-  "projectId" : 1,
   "scenarioName" : "scenarioName",
   "outcome" : "COMPLETED",
   "connections" : [ {
@@ -4639,7 +4662,42 @@ font-style: italic;
     "sourceKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
     "port" : "port",
     "targetKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91"
-  } ]
+  } ],
+  "phase" : "RESERVED",
+  "cleanupRetryNeeded" : true,
+  "scenarioRevision" : 1,
+  "workload" : {
+    "summary" : {
+      "droppedIterations" : 1,
+      "operations" : {
+        "key" : {
+          "requests" : 7,
+          "failedRequests" : 1,
+          "p95LatencyMs" : 5.025004791520295,
+          "averageLatencyMs" : 4.965218492984954
+        }
+      },
+      "requests" : 7,
+      "failedRequests" : 1,
+      "p95LatencyMs" : 6.84685269835264,
+      "averageLatencyMs" : 1.4894159098541704
+    },
+    "summaryCollectedAt" : "2000-01-23T04:56:07.000+00:00",
+    "seed" : 4,
+    "profile" : "profile",
+    "completed" : true,
+    "targetKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
+    "parameters" : {
+      "key" : 2
+    },
+    "contractVersion" : 3
+  },
+  "cleanupError" : "cleanupError",
+  "failureReason" : "failureReason",
+  "cleanupFailures" : 5,
+  "secondsLeft" : 5,
+  "scenarioId" : 6,
+  "projectId" : 2
 }</code></pre>
 
     <h3 class="field-label">Produces</h3>
@@ -4663,6 +4721,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -4671,12 +4735,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -4789,6 +4847,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -4797,12 +4861,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -4870,8 +4928,6 @@ font-style: italic;
     <h3 class="field-label">Example data</h3>
     <div class="example-data-content-type">Content-Type: */*</div>
     <pre class="example"><code>{
-  "phase" : "RESERVED",
-  "cleanupRetryNeeded" : true,
   "interruptedPhase" : "RESERVED",
   "releasedAt" : "2000-01-23T04:56:07.000+00:00",
   "components" : [ {
@@ -4880,10 +4936,10 @@ font-style: italic;
     "name" : "name",
     "type" : "HTTP_SERVICE",
     "parameters" : {
-      "key" : 7
+      "key" : 9
     },
     "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
-    "contractVersion" : 2,
+    "contractVersion" : 7,
     "status" : "STARTING"
   }, {
     "response" : "response",
@@ -4891,64 +4947,58 @@ font-style: italic;
     "name" : "name",
     "type" : "HTTP_SERVICE",
     "parameters" : {
-      "key" : 7
+      "key" : 9
     },
     "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
-    "contractVersion" : 2,
+    "contractVersion" : 7,
     "status" : "STARTING"
   } ],
   "interruptedAt" : "2000-01-23T04:56:07.000+00:00",
-  "scenarioRevision" : 1,
+  "recoverySecondsLeft" : 2,
   "evidence" : {
     "metrics" : {
       "expiredAt" : "2000-01-23T04:56:07.000+00:00",
-      "retentionDays" : 6
+      "retentionDays" : 5
     },
     "logs" : {
       "expiredAt" : "2000-01-23T04:56:07.000+00:00",
-      "retentionDays" : 6
+      "retentionDays" : 5
     },
     "events" : {
       "expiredAt" : "2000-01-23T04:56:07.000+00:00",
-      "retentionDays" : 6
+      "retentionDays" : 5
     }
   },
-  "durationSeconds" : 2,
-  "workload" : {
-    "summary" : {
-      "droppedIterations" : 1,
-      "operations" : {
-        "key" : {
-          "requests" : 6,
-          "failedRequests" : 7,
-          "p95LatencyMs" : 4.965218492984954,
-          "averageLatencyMs" : 1.1730742509559433
-        }
-      },
-      "requests" : 4,
-      "failedRequests" : 7,
-      "p95LatencyMs" : 1.4894159098541704,
-      "averageLatencyMs" : 1.0246457001441578
+  "durationSeconds" : 6,
+  "faults" : [ {
+    "requestedAt" : "2000-01-23T04:56:07.000+00:00",
+    "kind" : "STOP",
+    "endedAt" : "2000-01-23T04:56:07.000+00:00",
+    "failureReason" : "failureReason",
+    "startedAt" : "2000-01-23T04:56:07.000+00:00",
+    "id" : 6,
+    "target" : {
+      "kind" : "COMPONENT",
+      "key" : "key"
     },
-    "summaryCollectedAt" : "2000-01-23T04:56:07.000+00:00",
-    "seed" : 2,
-    "profile" : "profile",
-    "completed" : true,
-    "targetKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
-    "parameters" : {
-      "key" : 3
+    "status" : "PENDING"
+  }, {
+    "requestedAt" : "2000-01-23T04:56:07.000+00:00",
+    "kind" : "STOP",
+    "endedAt" : "2000-01-23T04:56:07.000+00:00",
+    "failureReason" : "failureReason",
+    "startedAt" : "2000-01-23T04:56:07.000+00:00",
+    "id" : 6,
+    "target" : {
+      "kind" : "COMPONENT",
+      "key" : "key"
     },
-    "contractVersion" : 9
-  },
+    "status" : "PENDING"
+  } ],
   "stopCause" : "STOP_REQUESTED",
   "createdAt" : "2000-01-23T04:56:07.000+00:00",
-  "cleanupError" : "cleanupError",
-  "failureReason" : "failureReason",
   "id" : 0,
-  "cleanupFailures" : 5,
   "deadlineAt" : "2000-01-23T04:56:07.000+00:00",
-  "secondsLeft" : 5,
-  "scenarioId" : 6,
   "plan" : {
     "nodes" : [ {
       "container" : {
@@ -4961,7 +5011,7 @@ font-style: italic;
           "kind" : "EPHEMERAL"
         } ],
         "user" : {
-          "uid" : 5,
+          "uid" : 9,
           "gid" : 9
         },
         "command" : [ "command", "command" ]
@@ -4983,18 +5033,18 @@ font-style: italic;
       },
       "host" : "host",
       "health" : {
-        "retries" : 8,
-        "timeoutSeconds" : 6,
+        "retries" : 9,
+        "timeoutSeconds" : 8,
         "type" : "type",
-        "startPeriodSeconds" : 9,
+        "startPeriodSeconds" : 6,
         "command" : [ "command", "command" ],
-        "intervalSeconds" : 9
+        "intervalSeconds" : 6
       },
       "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
       "limits" : {
-        "memoryBytes" : 3,
-        "cpus" : 6.438423552598547,
-        "pids" : 6
+        "memoryBytes" : 6,
+        "cpus" : 3.5571952270680973,
+        "pids" : 1
       },
       "wiring" : {
         "environment" : {
@@ -5016,7 +5066,7 @@ font-style: italic;
           "kind" : "EPHEMERAL"
         } ],
         "user" : {
-          "uid" : 5,
+          "uid" : 9,
           "gid" : 9
         },
         "command" : [ "command", "command" ]
@@ -5038,18 +5088,18 @@ font-style: italic;
       },
       "host" : "host",
       "health" : {
-        "retries" : 8,
-        "timeoutSeconds" : 6,
+        "retries" : 9,
+        "timeoutSeconds" : 8,
         "type" : "type",
-        "startPeriodSeconds" : 9,
+        "startPeriodSeconds" : 6,
         "command" : [ "command", "command" ],
-        "intervalSeconds" : 9
+        "intervalSeconds" : 6
       },
       "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
       "limits" : {
-        "memoryBytes" : 3,
-        "cpus" : 6.438423552598547,
-        "pids" : 6
+        "memoryBytes" : 6,
+        "cpus" : 3.5571952270680973,
+        "pids" : 1
       },
       "wiring" : {
         "environment" : {
@@ -5068,9 +5118,9 @@ font-style: italic;
       },
       "command" : [ "command", "command" ],
       "limits" : {
-        "memoryBytes" : 3,
-        "cpus" : 6.438423552598547,
-        "pids" : 6
+        "memoryBytes" : 6,
+        "cpus" : 3.5571952270680973,
+        "pids" : 1
       },
       "target" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91"
     },
@@ -5079,7 +5129,6 @@ font-style: italic;
       "key" : "labels"
     }
   },
-  "projectId" : 1,
   "scenarioName" : "scenarioName",
   "outcome" : "COMPLETED",
   "connections" : [ {
@@ -5090,7 +5139,42 @@ font-style: italic;
     "sourceKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
     "port" : "port",
     "targetKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91"
-  } ]
+  } ],
+  "phase" : "RESERVED",
+  "cleanupRetryNeeded" : true,
+  "scenarioRevision" : 1,
+  "workload" : {
+    "summary" : {
+      "droppedIterations" : 1,
+      "operations" : {
+        "key" : {
+          "requests" : 7,
+          "failedRequests" : 1,
+          "p95LatencyMs" : 5.025004791520295,
+          "averageLatencyMs" : 4.965218492984954
+        }
+      },
+      "requests" : 7,
+      "failedRequests" : 1,
+      "p95LatencyMs" : 6.84685269835264,
+      "averageLatencyMs" : 1.4894159098541704
+    },
+    "summaryCollectedAt" : "2000-01-23T04:56:07.000+00:00",
+    "seed" : 4,
+    "profile" : "profile",
+    "completed" : true,
+    "targetKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
+    "parameters" : {
+      "key" : 2
+    },
+    "contractVersion" : 3
+  },
+  "cleanupError" : "cleanupError",
+  "failureReason" : "failureReason",
+  "cleanupFailures" : 5,
+  "secondsLeft" : 5,
+  "scenarioId" : 6,
+  "projectId" : 2
 }</code></pre>
 
     <h3 class="field-label">Produces</h3>
@@ -5114,6 +5198,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -5122,12 +5212,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -5205,8 +5289,6 @@ font-style: italic;
     <h3 class="field-label">Example data</h3>
     <div class="example-data-content-type">Content-Type: */*</div>
     <pre class="example"><code>{
-  "phase" : "RESERVED",
-  "cleanupRetryNeeded" : true,
   "interruptedPhase" : "RESERVED",
   "releasedAt" : "2000-01-23T04:56:07.000+00:00",
   "components" : [ {
@@ -5215,10 +5297,10 @@ font-style: italic;
     "name" : "name",
     "type" : "HTTP_SERVICE",
     "parameters" : {
-      "key" : 7
+      "key" : 9
     },
     "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
-    "contractVersion" : 2,
+    "contractVersion" : 7,
     "status" : "STARTING"
   }, {
     "response" : "response",
@@ -5226,64 +5308,58 @@ font-style: italic;
     "name" : "name",
     "type" : "HTTP_SERVICE",
     "parameters" : {
-      "key" : 7
+      "key" : 9
     },
     "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
-    "contractVersion" : 2,
+    "contractVersion" : 7,
     "status" : "STARTING"
   } ],
   "interruptedAt" : "2000-01-23T04:56:07.000+00:00",
-  "scenarioRevision" : 1,
+  "recoverySecondsLeft" : 2,
   "evidence" : {
     "metrics" : {
       "expiredAt" : "2000-01-23T04:56:07.000+00:00",
-      "retentionDays" : 6
+      "retentionDays" : 5
     },
     "logs" : {
       "expiredAt" : "2000-01-23T04:56:07.000+00:00",
-      "retentionDays" : 6
+      "retentionDays" : 5
     },
     "events" : {
       "expiredAt" : "2000-01-23T04:56:07.000+00:00",
-      "retentionDays" : 6
+      "retentionDays" : 5
     }
   },
-  "durationSeconds" : 2,
-  "workload" : {
-    "summary" : {
-      "droppedIterations" : 1,
-      "operations" : {
-        "key" : {
-          "requests" : 6,
-          "failedRequests" : 7,
-          "p95LatencyMs" : 4.965218492984954,
-          "averageLatencyMs" : 1.1730742509559433
-        }
-      },
-      "requests" : 4,
-      "failedRequests" : 7,
-      "p95LatencyMs" : 1.4894159098541704,
-      "averageLatencyMs" : 1.0246457001441578
+  "durationSeconds" : 6,
+  "faults" : [ {
+    "requestedAt" : "2000-01-23T04:56:07.000+00:00",
+    "kind" : "STOP",
+    "endedAt" : "2000-01-23T04:56:07.000+00:00",
+    "failureReason" : "failureReason",
+    "startedAt" : "2000-01-23T04:56:07.000+00:00",
+    "id" : 6,
+    "target" : {
+      "kind" : "COMPONENT",
+      "key" : "key"
     },
-    "summaryCollectedAt" : "2000-01-23T04:56:07.000+00:00",
-    "seed" : 2,
-    "profile" : "profile",
-    "completed" : true,
-    "targetKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
-    "parameters" : {
-      "key" : 3
+    "status" : "PENDING"
+  }, {
+    "requestedAt" : "2000-01-23T04:56:07.000+00:00",
+    "kind" : "STOP",
+    "endedAt" : "2000-01-23T04:56:07.000+00:00",
+    "failureReason" : "failureReason",
+    "startedAt" : "2000-01-23T04:56:07.000+00:00",
+    "id" : 6,
+    "target" : {
+      "kind" : "COMPONENT",
+      "key" : "key"
     },
-    "contractVersion" : 9
-  },
+    "status" : "PENDING"
+  } ],
   "stopCause" : "STOP_REQUESTED",
   "createdAt" : "2000-01-23T04:56:07.000+00:00",
-  "cleanupError" : "cleanupError",
-  "failureReason" : "failureReason",
   "id" : 0,
-  "cleanupFailures" : 5,
   "deadlineAt" : "2000-01-23T04:56:07.000+00:00",
-  "secondsLeft" : 5,
-  "scenarioId" : 6,
   "plan" : {
     "nodes" : [ {
       "container" : {
@@ -5296,7 +5372,7 @@ font-style: italic;
           "kind" : "EPHEMERAL"
         } ],
         "user" : {
-          "uid" : 5,
+          "uid" : 9,
           "gid" : 9
         },
         "command" : [ "command", "command" ]
@@ -5318,18 +5394,18 @@ font-style: italic;
       },
       "host" : "host",
       "health" : {
-        "retries" : 8,
-        "timeoutSeconds" : 6,
+        "retries" : 9,
+        "timeoutSeconds" : 8,
         "type" : "type",
-        "startPeriodSeconds" : 9,
+        "startPeriodSeconds" : 6,
         "command" : [ "command", "command" ],
-        "intervalSeconds" : 9
+        "intervalSeconds" : 6
       },
       "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
       "limits" : {
-        "memoryBytes" : 3,
-        "cpus" : 6.438423552598547,
-        "pids" : 6
+        "memoryBytes" : 6,
+        "cpus" : 3.5571952270680973,
+        "pids" : 1
       },
       "wiring" : {
         "environment" : {
@@ -5351,7 +5427,7 @@ font-style: italic;
           "kind" : "EPHEMERAL"
         } ],
         "user" : {
-          "uid" : 5,
+          "uid" : 9,
           "gid" : 9
         },
         "command" : [ "command", "command" ]
@@ -5373,18 +5449,18 @@ font-style: italic;
       },
       "host" : "host",
       "health" : {
-        "retries" : 8,
-        "timeoutSeconds" : 6,
+        "retries" : 9,
+        "timeoutSeconds" : 8,
         "type" : "type",
-        "startPeriodSeconds" : 9,
+        "startPeriodSeconds" : 6,
         "command" : [ "command", "command" ],
-        "intervalSeconds" : 9
+        "intervalSeconds" : 6
       },
       "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
       "limits" : {
-        "memoryBytes" : 3,
-        "cpus" : 6.438423552598547,
-        "pids" : 6
+        "memoryBytes" : 6,
+        "cpus" : 3.5571952270680973,
+        "pids" : 1
       },
       "wiring" : {
         "environment" : {
@@ -5403,9 +5479,9 @@ font-style: italic;
       },
       "command" : [ "command", "command" ],
       "limits" : {
-        "memoryBytes" : 3,
-        "cpus" : 6.438423552598547,
-        "pids" : 6
+        "memoryBytes" : 6,
+        "cpus" : 3.5571952270680973,
+        "pids" : 1
       },
       "target" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91"
     },
@@ -5414,7 +5490,6 @@ font-style: italic;
       "key" : "labels"
     }
   },
-  "projectId" : 1,
   "scenarioName" : "scenarioName",
   "outcome" : "COMPLETED",
   "connections" : [ {
@@ -5425,7 +5500,42 @@ font-style: italic;
     "sourceKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
     "port" : "port",
     "targetKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91"
-  } ]
+  } ],
+  "phase" : "RESERVED",
+  "cleanupRetryNeeded" : true,
+  "scenarioRevision" : 1,
+  "workload" : {
+    "summary" : {
+      "droppedIterations" : 1,
+      "operations" : {
+        "key" : {
+          "requests" : 7,
+          "failedRequests" : 1,
+          "p95LatencyMs" : 5.025004791520295,
+          "averageLatencyMs" : 4.965218492984954
+        }
+      },
+      "requests" : 7,
+      "failedRequests" : 1,
+      "p95LatencyMs" : 6.84685269835264,
+      "averageLatencyMs" : 1.4894159098541704
+    },
+    "summaryCollectedAt" : "2000-01-23T04:56:07.000+00:00",
+    "seed" : 4,
+    "profile" : "profile",
+    "completed" : true,
+    "targetKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
+    "parameters" : {
+      "key" : 2
+    },
+    "contractVersion" : 3
+  },
+  "cleanupError" : "cleanupError",
+  "failureReason" : "failureReason",
+  "cleanupFailures" : 5,
+  "secondsLeft" : 5,
+  "scenarioId" : 6,
+  "projectId" : 2
 }</code></pre>
 
     <h3 class="field-label">Produces</h3>
@@ -5449,6 +5559,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -5457,12 +5573,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">202</h4>
     Accepted
@@ -5530,8 +5640,6 @@ font-style: italic;
     <h3 class="field-label">Example data</h3>
     <div class="example-data-content-type">Content-Type: */*</div>
     <pre class="example"><code>{
-  "phase" : "RESERVED",
-  "cleanupRetryNeeded" : true,
   "interruptedPhase" : "RESERVED",
   "releasedAt" : "2000-01-23T04:56:07.000+00:00",
   "components" : [ {
@@ -5540,10 +5648,10 @@ font-style: italic;
     "name" : "name",
     "type" : "HTTP_SERVICE",
     "parameters" : {
-      "key" : 7
+      "key" : 9
     },
     "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
-    "contractVersion" : 2,
+    "contractVersion" : 7,
     "status" : "STARTING"
   }, {
     "response" : "response",
@@ -5551,64 +5659,58 @@ font-style: italic;
     "name" : "name",
     "type" : "HTTP_SERVICE",
     "parameters" : {
-      "key" : 7
+      "key" : 9
     },
     "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
-    "contractVersion" : 2,
+    "contractVersion" : 7,
     "status" : "STARTING"
   } ],
   "interruptedAt" : "2000-01-23T04:56:07.000+00:00",
-  "scenarioRevision" : 1,
+  "recoverySecondsLeft" : 2,
   "evidence" : {
     "metrics" : {
       "expiredAt" : "2000-01-23T04:56:07.000+00:00",
-      "retentionDays" : 6
+      "retentionDays" : 5
     },
     "logs" : {
       "expiredAt" : "2000-01-23T04:56:07.000+00:00",
-      "retentionDays" : 6
+      "retentionDays" : 5
     },
     "events" : {
       "expiredAt" : "2000-01-23T04:56:07.000+00:00",
-      "retentionDays" : 6
+      "retentionDays" : 5
     }
   },
-  "durationSeconds" : 2,
-  "workload" : {
-    "summary" : {
-      "droppedIterations" : 1,
-      "operations" : {
-        "key" : {
-          "requests" : 6,
-          "failedRequests" : 7,
-          "p95LatencyMs" : 4.965218492984954,
-          "averageLatencyMs" : 1.1730742509559433
-        }
-      },
-      "requests" : 4,
-      "failedRequests" : 7,
-      "p95LatencyMs" : 1.4894159098541704,
-      "averageLatencyMs" : 1.0246457001441578
+  "durationSeconds" : 6,
+  "faults" : [ {
+    "requestedAt" : "2000-01-23T04:56:07.000+00:00",
+    "kind" : "STOP",
+    "endedAt" : "2000-01-23T04:56:07.000+00:00",
+    "failureReason" : "failureReason",
+    "startedAt" : "2000-01-23T04:56:07.000+00:00",
+    "id" : 6,
+    "target" : {
+      "kind" : "COMPONENT",
+      "key" : "key"
     },
-    "summaryCollectedAt" : "2000-01-23T04:56:07.000+00:00",
-    "seed" : 2,
-    "profile" : "profile",
-    "completed" : true,
-    "targetKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
-    "parameters" : {
-      "key" : 3
+    "status" : "PENDING"
+  }, {
+    "requestedAt" : "2000-01-23T04:56:07.000+00:00",
+    "kind" : "STOP",
+    "endedAt" : "2000-01-23T04:56:07.000+00:00",
+    "failureReason" : "failureReason",
+    "startedAt" : "2000-01-23T04:56:07.000+00:00",
+    "id" : 6,
+    "target" : {
+      "kind" : "COMPONENT",
+      "key" : "key"
     },
-    "contractVersion" : 9
-  },
+    "status" : "PENDING"
+  } ],
   "stopCause" : "STOP_REQUESTED",
   "createdAt" : "2000-01-23T04:56:07.000+00:00",
-  "cleanupError" : "cleanupError",
-  "failureReason" : "failureReason",
   "id" : 0,
-  "cleanupFailures" : 5,
   "deadlineAt" : "2000-01-23T04:56:07.000+00:00",
-  "secondsLeft" : 5,
-  "scenarioId" : 6,
   "plan" : {
     "nodes" : [ {
       "container" : {
@@ -5621,7 +5723,7 @@ font-style: italic;
           "kind" : "EPHEMERAL"
         } ],
         "user" : {
-          "uid" : 5,
+          "uid" : 9,
           "gid" : 9
         },
         "command" : [ "command", "command" ]
@@ -5643,18 +5745,18 @@ font-style: italic;
       },
       "host" : "host",
       "health" : {
-        "retries" : 8,
-        "timeoutSeconds" : 6,
+        "retries" : 9,
+        "timeoutSeconds" : 8,
         "type" : "type",
-        "startPeriodSeconds" : 9,
+        "startPeriodSeconds" : 6,
         "command" : [ "command", "command" ],
-        "intervalSeconds" : 9
+        "intervalSeconds" : 6
       },
       "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
       "limits" : {
-        "memoryBytes" : 3,
-        "cpus" : 6.438423552598547,
-        "pids" : 6
+        "memoryBytes" : 6,
+        "cpus" : 3.5571952270680973,
+        "pids" : 1
       },
       "wiring" : {
         "environment" : {
@@ -5676,7 +5778,7 @@ font-style: italic;
           "kind" : "EPHEMERAL"
         } ],
         "user" : {
-          "uid" : 5,
+          "uid" : 9,
           "gid" : 9
         },
         "command" : [ "command", "command" ]
@@ -5698,18 +5800,18 @@ font-style: italic;
       },
       "host" : "host",
       "health" : {
-        "retries" : 8,
-        "timeoutSeconds" : 6,
+        "retries" : 9,
+        "timeoutSeconds" : 8,
         "type" : "type",
-        "startPeriodSeconds" : 9,
+        "startPeriodSeconds" : 6,
         "command" : [ "command", "command" ],
-        "intervalSeconds" : 9
+        "intervalSeconds" : 6
       },
       "key" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
       "limits" : {
-        "memoryBytes" : 3,
-        "cpus" : 6.438423552598547,
-        "pids" : 6
+        "memoryBytes" : 6,
+        "cpus" : 3.5571952270680973,
+        "pids" : 1
       },
       "wiring" : {
         "environment" : {
@@ -5728,9 +5830,9 @@ font-style: italic;
       },
       "command" : [ "command", "command" ],
       "limits" : {
-        "memoryBytes" : 3,
-        "cpus" : 6.438423552598547,
-        "pids" : 6
+        "memoryBytes" : 6,
+        "cpus" : 3.5571952270680973,
+        "pids" : 1
       },
       "target" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91"
     },
@@ -5739,7 +5841,6 @@ font-style: italic;
       "key" : "labels"
     }
   },
-  "projectId" : 1,
   "scenarioName" : "scenarioName",
   "outcome" : "COMPLETED",
   "connections" : [ {
@@ -5750,7 +5851,42 @@ font-style: italic;
     "sourceKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
     "port" : "port",
     "targetKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91"
-  } ]
+  } ],
+  "phase" : "RESERVED",
+  "cleanupRetryNeeded" : true,
+  "scenarioRevision" : 1,
+  "workload" : {
+    "summary" : {
+      "droppedIterations" : 1,
+      "operations" : {
+        "key" : {
+          "requests" : 7,
+          "failedRequests" : 1,
+          "p95LatencyMs" : 5.025004791520295,
+          "averageLatencyMs" : 4.965218492984954
+        }
+      },
+      "requests" : 7,
+      "failedRequests" : 1,
+      "p95LatencyMs" : 6.84685269835264,
+      "averageLatencyMs" : 1.4894159098541704
+    },
+    "summaryCollectedAt" : "2000-01-23T04:56:07.000+00:00",
+    "seed" : 4,
+    "profile" : "profile",
+    "completed" : true,
+    "targetKey" : "046b6c7f-0b8a-43b9-b35d-6489e6daee91",
+    "parameters" : {
+      "key" : 2
+    },
+    "contractVersion" : 3
+  },
+  "cleanupError" : "cleanupError",
+  "failureReason" : "failureReason",
+  "cleanupFailures" : 5,
+  "secondsLeft" : 5,
+  "scenarioId" : 6,
+  "projectId" : 2
 }</code></pre>
 
     <h3 class="field-label">Produces</h3>
@@ -5774,6 +5910,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -5782,12 +5924,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">202</h4>
     Accepted
@@ -5926,6 +6062,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -5934,12 +6076,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -6106,6 +6242,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -6115,15 +6257,254 @@ font-style: italic;
     <h4 class="field-label">500</h4>
     Internal Server Error
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">200</h4>
+    OK
+        <a href="#ExecutionMetricsDTO">ExecutionMetricsDTO</a>
+  </div> <!-- method -->
+  <hr/>
+  <h1><a name="FaultController">FaultController</a></h1>
+  <div class="method"><a name="end"/>
+    <div class="method-path">
+    <a class="up" href="#__Methods">Up</a>
+    <pre class="post"><code class="huge"><span class="http-method">post</span> /api/v1/projects/{projectId}/scenarios/{scenarioId}/executions/{executionId}/faults/{faultId}/end</code></pre></div>
+    <div class="method-summary"> (<span class="nickname">end</span>)</div>
+    <div class="method-notes"></div>
+
+    <h3 class="field-label">Path parameters</h3>
+    <div class="field-items">
+      <div class="param">projectId (required)</div>
+
+      <div class="param-desc"><span class="param-type">Path Parameter</span> &mdash;  default: null format: int64</div><div class="param">scenarioId (required)</div>
+
+      <div class="param-desc"><span class="param-type">Path Parameter</span> &mdash;  default: null format: int64</div><div class="param">executionId (required)</div>
+
+      <div class="param-desc"><span class="param-type">Path Parameter</span> &mdash;  default: null format: int64</div><div class="param">faultId (required)</div>
+
+      <div class="param-desc"><span class="param-type">Path Parameter</span> &mdash;  default: null format: int64</div>
+    </div>  <!-- field-items -->
+
+
+
+
+
+
+    <h3 class="field-label">Return type</h3>
+    <div class="return-type">
+      <a href="#FaultActionDTO">FaultActionDTO</a>
+
+    </div>
+
+    <!--Todo: process Response Object and its headers, schema, examples -->
+
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: */*</div>
+    <pre class="example"><code>{
+  "requestedAt" : "2000-01-23T04:56:07.000+00:00",
+  "kind" : "STOP",
+  "endedAt" : "2000-01-23T04:56:07.000+00:00",
+  "failureReason" : "failureReason",
+  "startedAt" : "2000-01-23T04:56:07.000+00:00",
+  "id" : 6,
+  "target" : {
+    "kind" : "COMPONENT",
+    "key" : "key"
+  },
+  "status" : "PENDING"
+}</code></pre>
+
+    <h3 class="field-label">Produces</h3>
+    This API call produces the following media types according to the <span class="header">Accept</span> request header;
+    the media type will be conveyed by the <span class="header">Content-Type</span> response header.
+    <ul>
+      <li><code>application/problem+json</code></li>
+      <li><code>*/*</code></li>
+    </ul>
+
+    <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">422</h4>
+    Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">400</h4>
+    Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">503</h4>
     Service Unavailable
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">401</h4>
     Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">200</h4>
-    OK
-        <a href="#ExecutionMetricsDTO">ExecutionMetricsDTO</a>
+    <h4 class="field-label">404</h4>
+    Not Found
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">403</h4>
+    Forbidden
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">500</h4>
+    Internal Server Error
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">202</h4>
+    Accepted
+        <a href="#FaultActionDTO">FaultActionDTO</a>
+  </div> <!-- method -->
+  <hr/>
+  <div class="method"><a name="request"/>
+    <div class="method-path">
+    <a class="up" href="#__Methods">Up</a>
+    <pre class="post"><code class="huge"><span class="http-method">post</span> /api/v1/projects/{projectId}/scenarios/{scenarioId}/executions/{executionId}/faults</code></pre></div>
+    <div class="method-summary"> (<span class="nickname">request</span>)</div>
+    <div class="method-notes"></div>
+
+    <h3 class="field-label">Path parameters</h3>
+    <div class="field-items">
+      <div class="param">projectId (required)</div>
+
+      <div class="param-desc"><span class="param-type">Path Parameter</span> &mdash;  default: null format: int64</div><div class="param">scenarioId (required)</div>
+
+      <div class="param-desc"><span class="param-type">Path Parameter</span> &mdash;  default: null format: int64</div><div class="param">executionId (required)</div>
+
+      <div class="param-desc"><span class="param-type">Path Parameter</span> &mdash;  default: null format: int64</div>
+    </div>  <!-- field-items -->
+
+    <h3 class="field-label">Consumes</h3>
+    This API call consumes the following media types via the <span class="header">Content-Type</span> request header:
+    <ul>
+      <li><code>application/json</code></li>
+    </ul>
+
+    <h3 class="field-label">Request body</h3>
+    <div class="field-items">
+      <div class="param">RequestFaultDTO <a href="#RequestFaultDTO">RequestFaultDTO</a> (required)</div>
+
+      <div class="param-desc"><span class="param-type">Body Parameter</span> &mdash;  </div>
+
+    </div>  <!-- field-items -->
+
+
+
+
+    <h3 class="field-label">Return type</h3>
+    <div class="return-type">
+      <a href="#FaultActionDTO">FaultActionDTO</a>
+
+    </div>
+
+    <!--Todo: process Response Object and its headers, schema, examples -->
+
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: */*</div>
+    <pre class="example"><code>{
+  "requestedAt" : "2000-01-23T04:56:07.000+00:00",
+  "kind" : "STOP",
+  "endedAt" : "2000-01-23T04:56:07.000+00:00",
+  "failureReason" : "failureReason",
+  "startedAt" : "2000-01-23T04:56:07.000+00:00",
+  "id" : 6,
+  "target" : {
+    "kind" : "COMPONENT",
+    "key" : "key"
+  },
+  "status" : "PENDING"
+}</code></pre>
+
+    <h3 class="field-label">Produces</h3>
+    This API call produces the following media types according to the <span class="header">Accept</span> request header;
+    the media type will be conveyed by the <span class="header">Content-Type</span> response header.
+    <ul>
+      <li><code>application/problem+json</code></li>
+      <li><code>*/*</code></li>
+    </ul>
+
+    <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">422</h4>
+    Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">400</h4>
+    Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">404</h4>
+    Not Found
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">403</h4>
+    Forbidden
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">500</h4>
+    Internal Server Error
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">202</h4>
+    Accepted
+        <a href="#FaultActionDTO">FaultActionDTO</a>
   </div> <!-- method -->
   <hr/>
   <h1><a name="ProjectController">ProjectController</a></h1>
@@ -6233,6 +6614,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -6241,12 +6628,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -6353,6 +6734,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -6361,12 +6748,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">201</h4>
     Created
@@ -6443,6 +6824,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -6451,12 +6838,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">202</h4>
     Accepted
@@ -6545,6 +6926,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -6553,12 +6940,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -6659,6 +7040,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -6667,12 +7054,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -6798,6 +7179,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -6806,12 +7193,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -6921,6 +7302,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -6929,12 +7316,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -7022,6 +7403,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -7030,12 +7417,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -7124,6 +7505,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -7132,12 +7519,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -7214,18 +7595,19 @@ font-style: italic;
     "totalElements" : 1
   },
   "content" : [ {
-    "coverUrl" : "coverUrl",
-    "createdAt" : "2000-01-23T04:56:07.000+00:00",
     "coverScenarioId" : 6,
-    "starCount" : 1,
     "visibility" : "PRIVATE",
     "publishedAt" : "2000-01-23T04:56:07.000+00:00",
     "author" : {
       "displayName" : "displayName",
       "username" : "username"
     },
-    "name" : "name",
+    "recentStarCount" : 5,
     "description" : "description",
+    "coverUrl" : "coverUrl",
+    "createdAt" : "2000-01-23T04:56:07.000+00:00",
+    "starCount" : 1,
+    "name" : "name",
     "shownScenario" : {
       "name" : "name",
       "id" : 5
@@ -7233,18 +7615,19 @@ font-style: italic;
     "id" : 0,
     "updatedAt" : "2000-01-23T04:56:07.000+00:00"
   }, {
-    "coverUrl" : "coverUrl",
-    "createdAt" : "2000-01-23T04:56:07.000+00:00",
     "coverScenarioId" : 6,
-    "starCount" : 1,
     "visibility" : "PRIVATE",
     "publishedAt" : "2000-01-23T04:56:07.000+00:00",
     "author" : {
       "displayName" : "displayName",
       "username" : "username"
     },
-    "name" : "name",
+    "recentStarCount" : 5,
     "description" : "description",
+    "coverUrl" : "coverUrl",
+    "createdAt" : "2000-01-23T04:56:07.000+00:00",
+    "starCount" : 1,
+    "name" : "name",
     "shownScenario" : {
       "name" : "name",
       "id" : 5
@@ -7275,6 +7658,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -7283,12 +7672,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -7410,6 +7793,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -7418,12 +7807,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -7536,6 +7919,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -7544,12 +7933,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -7638,6 +8021,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -7646,12 +8035,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -7740,6 +8123,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -7748,12 +8137,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -7866,6 +8249,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -7874,12 +8263,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -7996,6 +8379,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -8004,12 +8393,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -8092,6 +8475,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -8100,12 +8489,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -8206,6 +8589,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -8214,12 +8603,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -8302,18 +8685,19 @@ font-style: italic;
     "totalElements" : 1
   },
   "content" : [ {
-    "coverUrl" : "coverUrl",
-    "createdAt" : "2000-01-23T04:56:07.000+00:00",
     "coverScenarioId" : 6,
-    "starCount" : 1,
     "visibility" : "PRIVATE",
     "publishedAt" : "2000-01-23T04:56:07.000+00:00",
     "author" : {
       "displayName" : "displayName",
       "username" : "username"
     },
-    "name" : "name",
+    "recentStarCount" : 5,
     "description" : "description",
+    "coverUrl" : "coverUrl",
+    "createdAt" : "2000-01-23T04:56:07.000+00:00",
+    "starCount" : 1,
+    "name" : "name",
     "shownScenario" : {
       "name" : "name",
       "id" : 5
@@ -8321,18 +8705,19 @@ font-style: italic;
     "id" : 0,
     "updatedAt" : "2000-01-23T04:56:07.000+00:00"
   }, {
-    "coverUrl" : "coverUrl",
-    "createdAt" : "2000-01-23T04:56:07.000+00:00",
     "coverScenarioId" : 6,
-    "starCount" : 1,
     "visibility" : "PRIVATE",
     "publishedAt" : "2000-01-23T04:56:07.000+00:00",
     "author" : {
       "displayName" : "displayName",
       "username" : "username"
     },
-    "name" : "name",
+    "recentStarCount" : 5,
     "description" : "description",
+    "coverUrl" : "coverUrl",
+    "createdAt" : "2000-01-23T04:56:07.000+00:00",
+    "starCount" : 1,
+    "name" : "name",
     "shownScenario" : {
       "name" : "name",
       "id" : 5
@@ -8363,6 +8748,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -8372,15 +8763,123 @@ font-style: italic;
     <h4 class="field-label">500</h4>
     Internal Server Error
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">200</h4>
+    OK
+        <a href="#PagedModelPublicProjectDTO">PagedModelPublicProjectDTO</a>
+  </div> <!-- method -->
+  <hr/>
+  <div class="method"><a name="getPublicStarHistory"/>
+    <div class="method-path">
+    <a class="up" href="#__Methods">Up</a>
+    <pre class="get"><code class="huge"><span class="http-method">get</span> /api/v1/public/projects/{id}/star-history</code></pre></div>
+    <div class="method-summary"> (<span class="nickname">getPublicStarHistory</span>)</div>
+    <div class="method-notes"></div>
+
+    <h3 class="field-label">Path parameters</h3>
+    <div class="field-items">
+      <div class="param">id (required)</div>
+
+      <div class="param-desc"><span class="param-type">Path Parameter</span> &mdash;  default: null format: int64</div>
+    </div>  <!-- field-items -->
+
+
+
+
+
+
+    <h3 class="field-label">Return type</h3>
+    <div class="return-type">
+      <a href="#StarHistoryDTO">StarHistoryDTO</a>
+
+    </div>
+
+    <!--Todo: process Response Object and its headers, schema, examples -->
+
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: application/problem+json</div>
+    <pre class="example"><code>Custom MIME type example not yet supported: application/problem+json</code></pre>
+    <h3 class="field-label">Example data</h3>
+    <div class="example-data-content-type">Content-Type: */*</div>
+    <pre class="example"><code>{
+  "recentStars" : 0,
+  "firstStarDate" : "2000-01-23",
+  "grouping" : "DAY",
+  "points" : [ {
+    "total" : 1,
+    "added" : 6,
+    "from" : "2000-01-23",
+    "to" : "2000-01-23"
+  }, {
+    "total" : 1,
+    "added" : 6,
+    "from" : "2000-01-23",
+    "to" : "2000-01-23"
+  } ]
+}</code></pre>
+
+    <h3 class="field-label">Produces</h3>
+    This API call produces the following media types according to the <span class="header">Accept</span> request header;
+    the media type will be conveyed by the <span class="header">Content-Type</span> response header.
+    <ul>
+      <li><code>application/problem+json</code></li>
+      <li><code>*/*</code></li>
+    </ul>
+
+    <h3 class="field-label">Responses</h3>
+    <h4 class="field-label">429</h4>
+    Too Many Requests
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">422</h4>
+    Unprocessable Content
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">400</h4>
+    Bad Request
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">409</h4>
+    Conflict
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">503</h4>
     Service Unavailable
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">401</h4>
     Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">404</h4>
+    Not Found
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">403</h4>
+    Forbidden
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">500</h4>
+    Internal Server Error
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
-        <a href="#PagedModelPublicProjectDTO">PagedModelPublicProjectDTO</a>
+        <a href="#StarHistoryDTO">StarHistoryDTO</a>
   </div> <!-- method -->
   <hr/>
   <h1><a name="PublicScenarioController">PublicScenarioController</a></h1>
@@ -8515,6 +9014,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -8523,12 +9028,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -8623,6 +9122,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -8631,12 +9136,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -8752,6 +9251,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -8760,12 +9265,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -8878,6 +9377,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -8886,12 +9391,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -9003,6 +9502,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -9011,12 +9516,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -9099,6 +9598,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -9107,12 +9612,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -9207,6 +9706,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -9215,12 +9720,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -9331,6 +9830,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -9339,12 +9844,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">201</h4>
     Created
@@ -9449,6 +9948,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -9457,12 +9962,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">201</h4>
     Created
@@ -9541,6 +10040,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -9549,12 +10054,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">202</h4>
     Accepted
@@ -9711,6 +10210,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -9719,12 +10224,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -9819,6 +10318,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -9827,12 +10332,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -9926,6 +10425,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -9934,12 +10439,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -10055,6 +10554,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -10063,12 +10568,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -10237,6 +10736,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -10245,12 +10750,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -10357,6 +10856,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -10365,12 +10870,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -10442,6 +10941,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -10450,12 +10955,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">204</h4>
     No Content
@@ -10560,6 +11059,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -10568,12 +11073,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -10678,6 +11177,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -10686,12 +11191,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -10774,6 +11273,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -10782,12 +11287,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">202</h4>
     Accepted
@@ -10876,6 +11375,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -10884,12 +11389,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -10972,6 +11471,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -10980,12 +11485,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -11072,6 +11571,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -11080,12 +11585,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -11172,6 +11671,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -11180,12 +11685,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -11274,6 +11773,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -11282,12 +11787,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -11380,6 +11879,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -11388,12 +11893,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -11498,6 +11997,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -11506,12 +12011,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">201</h4>
     Created
@@ -11604,6 +12103,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -11612,12 +12117,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -11721,6 +12220,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -11729,12 +12234,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -11833,6 +12332,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -11841,12 +12346,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -11933,6 +12432,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -11941,12 +12446,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -12033,6 +12532,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -12041,12 +12546,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -12135,6 +12634,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -12143,12 +12648,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -12253,6 +12752,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -12261,12 +12766,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -12371,6 +12870,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -12379,12 +12884,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -12545,6 +13044,12 @@ font-style: italic;
     <h4 class="field-label">409</h4>
     Conflict
         <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">503</h4>
+    Service Unavailable
+        <a href="#ProblemDetail">ProblemDetail</a>
+    <h4 class="field-label">401</h4>
+    Unauthorized
+        <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">404</h4>
     Not Found
         <a href="#ProblemDetail">ProblemDetail</a>
@@ -12553,12 +13058,6 @@ font-style: italic;
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">500</h4>
     Internal Server Error
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">503</h4>
-    Service Unavailable
-        <a href="#ProblemDetail">ProblemDetail</a>
-    <h4 class="field-label">401</h4>
-    Unauthorized
         <a href="#ProblemDetail">ProblemDetail</a>
     <h4 class="field-label">200</h4>
     OK
@@ -12608,6 +13107,8 @@ font-style: italic;
     <li><a href="#ExecutionMetricsDTO"><code>ExecutionMetricsDTO</code> - </a></li>
     <li><a href="#ExecutionPlan"><code>ExecutionPlan</code> - </a></li>
     <li><a href="#ExecutionSummaryDTO"><code>ExecutionSummaryDTO</code> - </a></li>
+    <li><a href="#FaultActionDTO"><code>FaultActionDTO</code> - </a></li>
+    <li><a href="#FaultTargetDTO"><code>FaultTargetDTO</code> - </a></li>
     <li><a href="#FollowProfileDTO"><code>FollowProfileDTO</code> - </a></li>
     <li><a href="#HttpProbe"><code>HttpProbe</code> - </a></li>
     <li><a href="#Limits"><code>Limits</code> - </a></li>
@@ -12636,6 +13137,7 @@ font-style: italic;
     <li><a href="#PendingAccountDeletionDTO"><code>PendingAccountDeletionDTO</code> - </a></li>
     <li><a href="#PendingDeletionDTO"><code>PendingDeletionDTO</code> - </a></li>
     <li><a href="#PinProjectsDTO"><code>PinProjectsDTO</code> - </a></li>
+    <li><a href="#PointDTO"><code>PointDTO</code> - </a></li>
     <li><a href="#PortDTO"><code>PortDTO</code> - </a></li>
     <li><a href="#PositionDTO"><code>PositionDTO</code> - </a></li>
     <li><a href="#Probe"><code>Probe</code> - </a></li>
@@ -12647,6 +13149,7 @@ font-style: italic;
     <li><a href="#PublicProjectDTO"><code>PublicProjectDTO</code> - </a></li>
     <li><a href="#PublicScenarioGraphDTO"><code>PublicScenarioGraphDTO</code> - </a></li>
     <li><a href="#RegisterUserDTO"><code>RegisterUserDTO</code> - </a></li>
+    <li><a href="#RequestFaultDTO"><code>RequestFaultDTO</code> - </a></li>
     <li><a href="#RunAs"><code>RunAs</code> - </a></li>
     <li><a href="#RunExecutionDTO"><code>RunExecutionDTO</code> - </a></li>
     <li><a href="#SaveComponentDTO"><code>SaveComponentDTO</code> - </a></li>
@@ -12658,6 +13161,7 @@ font-style: italic;
     <li><a href="#SelectCoverScenarioDTO"><code>SelectCoverScenarioDTO</code> - </a></li>
     <li><a href="#ShownScenarioDTO"><code>ShownScenarioDTO</code> - </a></li>
     <li><a href="#SseEmitter"><code>SseEmitter</code> - </a></li>
+    <li><a href="#StarHistoryDTO"><code>StarHistoryDTO</code> - </a></li>
     <li><a href="#Storage"><code>Storage</code> - </a></li>
     <li><a href="#TargetDTO"><code>TargetDTO</code> - </a></li>
     <li><a href="#TemplateContractDTO"><code>TemplateContractDTO</code> - </a></li>
@@ -13031,6 +13535,7 @@ font-style: italic;
 <div class="param">createdAt (optional)</div><div class="param-desc"><span class="param-type"><a href="#DateTime">Date</a></span>  format: date-time</div>
 <div class="param">deadlineAt (optional)</div><div class="param-desc"><span class="param-type"><a href="#DateTime">Date</a></span>  format: date-time</div>
 <div class="param">secondsLeft (optional)</div><div class="param-desc"><span class="param-type"><a href="#long">Long</a></span>  format: int64</div>
+<div class="param">recoverySecondsLeft (optional)</div><div class="param-desc"><span class="param-type"><a href="#long">Long</a></span>  format: int64</div>
 <div class="param">releasedAt (optional)</div><div class="param-desc"><span class="param-type"><a href="#DateTime">Date</a></span>  format: date-time</div>
 <div class="param">components (optional)</div><div class="param-desc"><span class="param-type"><a href="#ExecutedComponentDTO">array[ExecutedComponentDTO]</a></span>  </div>
 <div class="param">workload (optional)</div><div class="param-desc"><span class="param-type"><a href="#ExecutedWorkloadDTO">ExecutedWorkloadDTO</a></span>  </div>
@@ -13039,6 +13544,7 @@ font-style: italic;
 <div class="param">scenarioName (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
 <div class="param">durationSeconds (optional)</div><div class="param-desc"><span class="param-type"><a href="#long">Long</a></span>  format: int64</div>
 <div class="param">connections (optional)</div><div class="param-desc"><span class="param-type"><a href="#ExecutedConnectionDTO">array[ExecutedConnectionDTO]</a></span>  </div>
+<div class="param">faults (optional)</div><div class="param-desc"><span class="param-type"><a href="#FaultActionDTO">array[FaultActionDTO]</a></span>  </div>
 <div class="param">evidence (optional)</div><div class="param-desc"><span class="param-type"><a href="#ExecutionEvidenceDTO">ExecutionEvidenceDTO</a></span>  </div>
     </div>  <!-- field-items -->
   </div>
@@ -13114,6 +13620,34 @@ font-style: italic;
 <div class="param">createdAt (optional)</div><div class="param-desc"><span class="param-type"><a href="#DateTime">Date</a></span>  format: date-time</div>
 <div class="param">releasedAt (optional)</div><div class="param-desc"><span class="param-type"><a href="#DateTime">Date</a></span>  format: date-time</div>
 <div class="param">durationSeconds (optional)</div><div class="param-desc"><span class="param-type"><a href="#long">Long</a></span>  format: int64</div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="FaultActionDTO"><code>FaultActionDTO</code> - </a> <a class="up" href="#__Models">Up</a></h3>
+    <div class='model-description'></div>
+    <div class="field-items">
+      <div class="param">id (optional)</div><div class="param-desc"><span class="param-type"><a href="#long">Long</a></span>  format: int64</div>
+<div class="param">kind (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+        <div class="param-enum-header">Enum:</div>
+        <div class="param-enum">STOP</div>
+<div class="param">target (optional)</div><div class="param-desc"><span class="param-type"><a href="#FaultTargetDTO">FaultTargetDTO</a></span>  </div>
+<div class="param">status (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+        <div class="param-enum-header">Enum:</div>
+        <div class="param-enum">PENDING</div><div class="param-enum">ACTIVE</div><div class="param-enum">REVERTING</div><div class="param-enum">ENDED</div><div class="param-enum">FAILED</div>
+<div class="param">requestedAt (optional)</div><div class="param-desc"><span class="param-type"><a href="#DateTime">Date</a></span>  format: date-time</div>
+<div class="param">startedAt (optional)</div><div class="param-desc"><span class="param-type"><a href="#DateTime">Date</a></span>  format: date-time</div>
+<div class="param">endedAt (optional)</div><div class="param-desc"><span class="param-type"><a href="#DateTime">Date</a></span>  format: date-time</div>
+<div class="param">failureReason (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="FaultTargetDTO"><code>FaultTargetDTO</code> - </a> <a class="up" href="#__Models">Up</a></h3>
+    <div class='model-description'></div>
+    <div class="field-items">
+      <div class="param">kind </div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+        <div class="param-enum-header">Enum:</div>
+        <div class="param-enum">COMPONENT</div>
+<div class="param">key </div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
     </div>  <!-- field-items -->
   </div>
   <div class="model">
@@ -13401,6 +13935,16 @@ font-style: italic;
     </div>  <!-- field-items -->
   </div>
   <div class="model">
+    <h3><a name="PointDTO"><code>PointDTO</code> - </a> <a class="up" href="#__Models">Up</a></h3>
+    <div class='model-description'></div>
+    <div class="field-items">
+      <div class="param">from (optional)</div><div class="param-desc"><span class="param-type"><a href="#date">date</a></span>  format: date</div>
+<div class="param">to (optional)</div><div class="param-desc"><span class="param-type"><a href="#date">date</a></span>  format: date</div>
+<div class="param">added (optional)</div><div class="param-desc"><span class="param-type"><a href="#long">Long</a></span>  format: int64</div>
+<div class="param">total (optional)</div><div class="param-desc"><span class="param-type"><a href="#long">Long</a></span>  format: int64</div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
     <h3><a name="PortDTO"><code>PortDTO</code> - </a> <a class="up" href="#__Models">Up</a></h3>
     <div class='model-description'></div>
     <div class="field-items">
@@ -13512,6 +14056,7 @@ font-style: italic;
 <div class="param">createdAt (optional)</div><div class="param-desc"><span class="param-type"><a href="#DateTime">Date</a></span>  format: date-time</div>
 <div class="param">updatedAt (optional)</div><div class="param-desc"><span class="param-type"><a href="#DateTime">Date</a></span>  format: date-time</div>
 <div class="param">shownScenario (optional)</div><div class="param-desc"><span class="param-type"><a href="#ShownScenarioDTO">ShownScenarioDTO</a></span>  </div>
+<div class="param">recentStarCount (optional)</div><div class="param-desc"><span class="param-type"><a href="#long">Long</a></span>  format: int64</div>
     </div>  <!-- field-items -->
   </div>
   <div class="model">
@@ -13532,6 +14077,16 @@ font-style: italic;
 <div class="param">displayName (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
 <div class="param">email (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
 <div class="param">password (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="RequestFaultDTO"><code>RequestFaultDTO</code> - </a> <a class="up" href="#__Models">Up</a></h3>
+    <div class='model-description'></div>
+    <div class="field-items">
+      <div class="param">kind </div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+        <div class="param-enum-header">Enum:</div>
+        <div class="param-enum">STOP</div>
+<div class="param">target </div><div class="param-desc"><span class="param-type"><a href="#FaultTargetDTO">FaultTargetDTO</a></span>  </div>
     </div>  <!-- field-items -->
   </div>
   <div class="model">
@@ -13630,6 +14185,18 @@ font-style: italic;
     <div class='model-description'></div>
     <div class="field-items">
       <div class="param">timeout (optional)</div><div class="param-desc"><span class="param-type"><a href="#long">Long</a></span>  format: int64</div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="StarHistoryDTO"><code>StarHistoryDTO</code> - </a> <a class="up" href="#__Models">Up</a></h3>
+    <div class='model-description'></div>
+    <div class="field-items">
+      <div class="param">grouping (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+        <div class="param-enum-header">Enum:</div>
+        <div class="param-enum">DAY</div><div class="param-enum">WEEK</div><div class="param-enum">MONTH</div>
+<div class="param">recentStars (optional)</div><div class="param-desc"><span class="param-type"><a href="#long">Long</a></span>  format: int64</div>
+<div class="param">firstStarDate (optional)</div><div class="param-desc"><span class="param-type"><a href="#date">date</a></span>  format: date</div>
+<div class="param">points (optional)</div><div class="param-desc"><span class="param-type"><a href="#PointDTO">array[PointDTO]</a></span>  </div>
     </div>  <!-- field-items -->
   </div>
   <div class="model">

@@ -1,5 +1,5 @@
 export type ProjectVisibility = "PRIVATE" | "PUBLIC";
-export type PublicProjectSort = "recent" | "name" | "load" | "stars";
+export type PublicProjectSort = "recent" | "trending" | "name" | "load" | "stars";
 export type StarredProjectSort = "starred" | "stars" | "name";
 
 export interface ProjectStarDTO {

@@ -99,6 +99,7 @@ function publicProject(id: number): PublicProjectDTO {
       displayName: `Author ${id}`,
     },
     starCount: id,
+    recentStarCount: 0,
     createdAt: "2026-10-19T10:00:00Z",
     updatedAt: "2026-10-20T10:00:00Z",
   };
@@ -282,6 +283,47 @@ describe("discover route", () => {
       sort: "stars",
       blocks: [],
     });
+  });
+
+  it("sorts Discover search by Trending (second option) and shows the 30-day gain cue only under Trending when positive", async () => {
+    const trendingPage: PageDTO<PublicProjectDTO> = {
+      content: [
+        { ...publicProject(9), starCount: 9, recentStarCount: 2 },
+        { ...publicProject(5), starCount: 15, recentStarCount: 0 },
+      ],
+      page: { size: 10, number: 0, totalElements: 2, totalPages: 1 },
+    };
+    vi.mocked(getPublicProjects).mockResolvedValue(trendingPage);
+    const router = renderDiscover({ path: "/discover?view=search&sort=stars" });
+
+    // Under Most stars, +2 in 30d must NOT appear even though recentStarCount is 2.
+    expect(await screen.findByText("9 stars")).toBeInTheDocument();
+    expect(screen.queryByText("+2 in 30d")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Sort by" }));
+    const options = await screen.findAllByRole("option");
+    expect(options.map((option) => option.textContent)).toEqual([
+      "Recently published",
+      "Trending",
+      "Most stars",
+      "Name (A–Z)",
+      "Highest load",
+    ]);
+    fireEvent.pointerDown(options[1]);
+    fireEvent.click(options[1]);
+
+    await waitFor(() =>
+      expect(router.state.location.search).toBe("?view=search&sort=trending"),
+    );
+    expect(getPublicProjects).toHaveBeenLastCalledWith({
+      page: 0,
+      q: "",
+      sort: "trending",
+      blocks: [],
+    });
+    expect(await screen.findByText("+2 in 30d")).toBeInTheDocument();
+    expect(screen.getByText("2 new in the last 30 days")).toBeInTheDocument();
+    expect(screen.queryByText("+0 in 30d")).not.toBeInTheDocument();
   });
 
   it("keeps the search when its own tab is pressed and the focus when a block is removed", async () => {

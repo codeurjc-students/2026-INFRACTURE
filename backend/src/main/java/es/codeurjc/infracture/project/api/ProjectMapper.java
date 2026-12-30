@@ -6,6 +6,7 @@ import es.codeurjc.infracture.project.application.ProjectStarState;
 import es.codeurjc.infracture.project.domain.AdminPendingProjectDeletion;
 import es.codeurjc.infracture.project.domain.PendingDeletion;
 import es.codeurjc.infracture.project.domain.Project;
+import es.codeurjc.infracture.project.domain.ProjectStarHistory;
 import es.codeurjc.infracture.project.domain.PublicProject;
 import org.mapstruct.Mapper;
 import org.mapstruct.MappingConstants;
@@ -21,13 +22,16 @@ public interface ProjectMapper {
         return toDTO(project, "/api/v1/public/projects/" + project.getId() + "/cover", starCount);
     }
 
-    default PublicProjectDTO toPublicDTO(PublicProject found, long starCount) {
+    default PublicProjectDTO toPublicDTO(PublicProject found, long starCount, long recentStarCount) {
         return new PublicProjectDTO(toPublicDTO(found.project(), starCount), found.scenarioId() == null
                 ? null
-                : new PublicProjectDTO.ShownScenarioDTO(found.scenarioId(), found.scenarioName()));
+                : new PublicProjectDTO.ShownScenarioDTO(found.scenarioId(), found.scenarioName()),
+                recentStarCount);
     }
 
     ProjectStarDTO toDTO(ProjectStarState state);
+
+    StarHistoryDTO toDTO(ProjectStarHistory history);
 
     default AdminProjectDTO toAdminDTO(Project project) {
         String coverUrl = project.getCoverImageKey() == null

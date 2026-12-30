@@ -31,6 +31,7 @@ import ProjectCard from "./project-card";
 
 const SORT_LABELS: Record<PublicProjectSort, string> = {
   recent: "Recently published",
+  trending: "Trending",
   stars: "Most stars",
   name: "Name (A–Z)",
   load: "Highest load",

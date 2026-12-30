@@ -10,7 +10,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   getProjectStar,
   getPublicProject,
+  getPublicProjectStarHistory,
   starProject,
+  unstarProject,
 } from "~/features/projects/api/project-service";
 import type { UserDTO } from "~/features/auth/model/UserDTO";
 import { getAllPublicScenarios } from "~/features/projects/api/scenario-service";
@@ -109,12 +111,26 @@ function renderPublicProject(id = "7", user: UserDTO | null = null) {
 }
 
 beforeEach(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
   vi.mocked(getPublicGraph).mockResolvedValue(graphOf());
+  vi.mocked(getPublicProjectStarHistory).mockResolvedValue({
+    grouping: "DAY",
+    recentStars: 0,
+    firstStarDate: null,
+    points: [],
+  });
 });
 
 afterEach(() => {
   activeRouters.splice(0).forEach((router) => router.dispose());
   vi.resetAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("public project route", () => {
@@ -273,8 +289,74 @@ describe("public project route", () => {
       await screen.findByRole("button", { name: "Star Cache lab, 5 stars" }),
     ).toHaveAttribute("aria-pressed", "true");
 
-    // Project owner sees a read-only count (no button, no getProjectStar call for owner).
+    // Project owner sees a read-only count (no button, no getProjectStar call for owner) and owner empty state in Star history tab.
     renderPublicProject("7", { username: "alice", displayName: "Alice", avatarUrl: null } as UserDTO);
     expect(await screen.findByText("4 stars")).toBeInTheDocument();
+    expect(getPublicProjectStarHistory).not.toHaveBeenCalled();
+    fireEvent.click(screen.getAllByRole("tab", { name: "Star history" }).at(-1)!);
+    expect(
+      await screen.findByRole("button", { name: "Copy public link" }),
+    ).toBeInTheDocument();
+  });
+
+  it("opens on Scenarios lazily without fetching star history, switches tabs via keyboard/click, and refreshes live on star/unstar", async () => {
+    vi.mocked(getPublicProject).mockResolvedValue({ ...publicProject, starCount: 0 });
+    vi.mocked(getAllPublicScenarios).mockResolvedValue([]);
+    vi.mocked(getProjectStar).mockResolvedValue({ starCount: 0, starred: false });
+    vi.mocked(starProject).mockResolvedValue({ starCount: 1, starred: true });
+    vi.mocked(unstarProject).mockResolvedValue({ starCount: 0, starred: false });
+    vi.mocked(getPublicProjectStarHistory)
+      .mockResolvedValueOnce({
+        grouping: "DAY",
+        recentStars: 0,
+        firstStarDate: null,
+        points: [],
+      })
+      .mockResolvedValueOnce({
+        grouping: "DAY",
+        recentStars: 1,
+        firstStarDate: "2026-12-30",
+        points: [
+          { from: "2026-12-29", to: "2026-12-29", added: 0, total: 0 },
+          { from: "2026-12-30", to: "2026-12-30", added: 1, total: 1 },
+        ],
+      })
+      .mockResolvedValueOnce({
+        grouping: "DAY",
+        recentStars: 0,
+        firstStarDate: null,
+        points: [],
+      });
+
+    renderPublicProject("7", { username: "bob", displayName: "Bob", avatarUrl: null } as UserDTO);
+    const scenariosTab = await screen.findByRole("tab", { name: "Scenarios" });
+    expect(scenariosTab).toHaveAttribute("aria-selected", "true");
+    expect(getPublicProjectStarHistory).not.toHaveBeenCalled();
+
+    // Switch to Star history with keyboard ArrowRight.
+    scenariosTab.focus();
+    fireEvent.keyDown(scenariosTab, { key: "ArrowRight" });
+    expect(screen.getByRole("tab", { name: "Star history" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(await screen.findByText("No stars yet")).toBeInTheDocument();
+
+    const headerStarBtn = screen.getByRole("button", {
+      name: "Star Cache lab, 0 stars",
+    });
+    await vi.waitFor(() =>
+      expect(headerStarBtn).toHaveAttribute("aria-disabled", "false"),
+    );
+    fireEvent.click(headerStarBtn);
+
+    expect(
+      await screen.findByRole("slider", { name: "Stars by day" }),
+    ).toHaveAttribute("aria-valuetext", "Today: 1 star, 1 new");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Star Cache lab, 1 star" }),
+    );
+    expect(await screen.findByText("No stars yet")).toBeInTheDocument();
   });
 });

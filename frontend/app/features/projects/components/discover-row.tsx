@@ -10,14 +10,18 @@ import ArchitectureSketch, { LoadMeter } from "./architecture-sketch";
 import FoundScenario from "./found-scenario";
 import { StarCount } from "./star-button";
 
+const numberFormat = new Intl.NumberFormat("en-GB");
+
 // A published project as one line of the list: its design, what it uses and the load it takes.
 export default function DiscoverRow({
   project,
   blocks,
+  trending = false,
   showAuthorOnMobile = false,
 }: {
   project: PublicProjectDTO;
   blocks: string[];
+  trending?: boolean;
   showAuthorOnMobile?: boolean;
 }) {
   const scenario = project.shownScenario;
@@ -73,6 +77,17 @@ export default function DiscoverRow({
         )}
         <LoadMeter graph={graph} className="text-muted-foreground" />
         <StarCount count={project.starCount} />
+        {trending && project.recentStarCount > 0 && (
+          <span className="type-small whitespace-nowrap text-foreground tabular-nums">
+            <span aria-hidden="true">
+              +{numberFormat.format(project.recentStarCount)} in 30d
+            </span>
+            <span className="sr-only">
+              {numberFormat.format(project.recentStarCount)} new in the last 30
+              days
+            </span>
+          </span>
+        )}
       </span>
       <span className="hidden flex-col items-end type-small text-muted-foreground md:flex">
         <span className="max-w-full truncate">

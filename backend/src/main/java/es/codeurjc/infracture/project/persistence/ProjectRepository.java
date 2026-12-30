@@ -6,6 +6,7 @@ import es.codeurjc.infracture.project.domain.Project;
 import es.codeurjc.infracture.project.domain.ProjectVisibility;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -215,6 +216,16 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
         Long getProjectId();
 
         long getStarCount();
+
+        long getRecentStarCount();
+    }
+
+    interface ProjectStarDayRow {
+        LocalDate getStarDate();
+
+        long getStarCount();
+
+        long getRecentStarCount();
     }
 
     String ACTIVE_STAR_COUNT = """
@@ -222,6 +233,14 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
              FROM project_stars ps_cnt
              JOIN users su ON su.id = ps_cnt.user_id AND su.active
              WHERE ps_cnt.project_id = p.id)
+            """;
+
+    String ACTIVE_RECENT_STAR_COUNT = """
+            (SELECT COUNT(*)
+             FROM project_stars ps_recent
+             JOIN users su ON su.id = ps_recent.user_id AND su.active
+             WHERE ps_recent.project_id = p.id
+               AND ps_recent.created_at >= :recentSince)
             """;
 
     String SHOWN_SCENARIO_LATERAL = """
@@ -283,10 +302,13 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
             ORDER BY
                 CASE WHEN :sort = 'NAME' THEN LOWER(p.name) END,
                 CASE WHEN :sort = 'NAME' THEN p.id END,
-                CASE WHEN :sort = 'STARS' THEN
+                CASE WHEN :sort = 'TRENDING' THEN
+            """ + ACTIVE_RECENT_STAR_COUNT + """
+                END DESC,
+                CASE WHEN :sort IN ('STARS', 'TRENDING') THEN
             """ + ACTIVE_STAR_COUNT + """
                 END DESC,
-                CASE WHEN :sort = 'STARS' THEN p.published_at END DESC,
+                CASE WHEN :sort IN ('STARS', 'TRENDING') THEN p.published_at END DESC,
                 CASE WHEN :sort = 'LOAD' THEN (
                     SELECT CAST(w.parameters ->> 'requestsPerSecond' AS INTEGER)
                     FROM scenario_workload w WHERE w.scenario_id = shown.id) END DESC NULLS LAST,
@@ -295,7 +317,15 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
             """, countQuery = "SELECT COUNT(*) " + PUBLIC_PROJECTS, nativeQuery = true)
     Page<PublicProjectRow> searchPublicProjects(@Param("author") String author, @Param("pattern") String pattern,
             @Param("blocks") String blocks, @Param("followerId") long followerId, @Param("sort") String sort,
-            Pageable pageable);
+            @Param("recentSince") Instant recentSince, Pageable pageable);
+
+    default Page<PublicProjectRow> searchPublicProjects(String author, String pattern, String blocks,
+            long followerId, String sort, Pageable pageable) {
+        if ("TRENDING".equals(sort)) {
+            throw new IllegalArgumentException("TRENDING sort requires a recentSince timestamp");
+        }
+        return searchPublicProjects(author, pattern, blocks, followerId, sort, Instant.EPOCH, pageable);
+    }
 
     @Query(value = """
             SELECT p.id AS "projectId", shown.id AS "scenarioId", shown.name AS "scenarioName"
@@ -343,13 +373,29 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
     long countActiveStars(@Param("projectId") Long projectId);
 
     @Query(value = """
-            SELECT ps.project_id AS "projectId", COUNT(*) AS "starCount"
+            SELECT ps.project_id AS "projectId",
+                   COUNT(*) AS "starCount",
+                   COUNT(*) FILTER (WHERE ps.created_at >= :recentSince) AS "recentStarCount"
             FROM project_stars ps
             JOIN users u ON u.id = ps.user_id AND u.active
             WHERE ps.project_id IN (:projectIds)
             GROUP BY ps.project_id
             """, nativeQuery = true)
-    List<ProjectStarCountRow> countActiveStarsByProjectIds(@Param("projectIds") Collection<Long> projectIds);
+    List<ProjectStarCountRow> countActiveStarsByProjectIds(@Param("projectIds") Collection<Long> projectIds,
+            @Param("recentSince") Instant recentSince);
+
+    @Query(value = """
+            SELECT CAST(ps.created_at AT TIME ZONE 'UTC' AS DATE) AS "starDate",
+                   COUNT(*) AS "starCount",
+                   COUNT(*) FILTER (WHERE ps.created_at >= :recentSince) AS "recentStarCount"
+            FROM project_stars ps
+            JOIN users u ON u.id = ps.user_id AND u.active
+            WHERE ps.project_id = :projectId
+            GROUP BY 1
+            ORDER BY 1
+            """, nativeQuery = true)
+    List<ProjectStarDayRow> countActiveStarsByUtcDay(@Param("projectId") Long projectId,
+            @Param("recentSince") Instant recentSince);
 
     @EntityGraph(attributePaths = "owner")
     @Query("""

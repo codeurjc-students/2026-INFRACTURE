@@ -33,7 +33,12 @@ export function parseDiscover(params: URLSearchParams): DiscoverParams {
         : "foryou",
     q,
     sort:
-      sort === "name" || sort === "load" || sort === "stars" ? sort : "recent",
+      sort === "trending" ||
+      sort === "name" ||
+      sort === "load" ||
+      sort === "stars"
+        ? sort
+        : "recent",
     blocks: params
       .getAll("blocks")
       .filter((type) => BLOCKS.includes(type))

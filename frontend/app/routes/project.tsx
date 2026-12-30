@@ -1,6 +1,6 @@
 import type { Route } from "./+types/project";
 import { PlusIcon } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, redirect } from "react-router";
 import { buttonVariants } from "~/components/ui/button";
 import { getComponentTemplates } from "~/features/component-catalogue/api/component-template-service";
@@ -26,6 +26,10 @@ import ProjectMenu from "~/features/projects/components/project-menu";
 import { TITLE_TRANSITION } from "~/features/projects/components/project-list";
 import ScenarioTable from "~/features/projects/components/scenario-table";
 import { StarCount } from "~/features/projects/components/star-button";
+import StarHistorySection, {
+  ProjectViewTabs,
+  type ProjectTab,
+} from "~/features/projects/components/star-history";
 import VisibilityMenu from "~/features/projects/components/visibility-menu";
 import {
   detailsErrorMessage,
@@ -139,6 +143,17 @@ export default function ProjectRoute({
   const total = scenarios.length;
   const previousTotal = useRef(total);
   const scenariosHeading = useRef<HTMLHeadingElement>(null);
+  const isPublic = project.visibility === "PUBLIC";
+  const [tab, setTab] = useState<ProjectTab>("scenarios");
+  const [tabKey, setTabKey] = useState(`${project.id}:${project.visibility}`);
+  const nextTabKey = `${project.id}:${project.visibility}`;
+  if (nextTabKey !== tabKey) {
+    setTabKey(nextTabKey);
+    if (!isPublic || !tabKey.startsWith(`${project.id}:`)) {
+      setTab("scenarios");
+    }
+  }
+  const activeTab: ProjectTab = isPublic ? tab : "scenarios";
 
   // The confirmed button leaves with its row, so the keyboard continues from the list.
   useEffect(() => {
@@ -196,49 +211,65 @@ export default function ProjectRoute({
         </div>
       </header>
 
-      <section aria-labelledby="scenarios-heading" className="pt-4">
-        <h2
-          ref={scenariosHeading}
-          id="scenarios-heading"
-          tabIndex={-1}
-          className="sr-only"
-        >
-          Scenarios
-        </h2>
-        <PendingDeletions
-          key={project.id}
-          deletions={deletions}
-          projectId={project.id}
-        />
-        {total > 0 ? (
-          <ScenarioTable
-            project={project}
-            scenarios={scenarios}
-            templates={templates}
-          />
+      {isPublic && <ProjectViewTabs tab={activeTab} onChange={setTab} />}
+
+      <div
+        role={isPublic ? "tabpanel" : undefined}
+        id={isPublic ? `project-panel-${activeTab}` : undefined}
+        aria-labelledby={isPublic ? `project-tab-${activeTab}` : undefined}
+      >
+        {activeTab === "scenarios" ? (
+          <section
+            aria-labelledby="scenarios-heading"
+            className={isPublic ? "pt-2" : "pt-4"}
+          >
+            <h2
+              ref={scenariosHeading}
+              id="scenarios-heading"
+              tabIndex={-1}
+              className="sr-only"
+            >
+              Scenarios
+            </h2>
+            <PendingDeletions
+              key={project.id}
+              deletions={deletions}
+              projectId={project.id}
+            />
+            {total > 0 ? (
+              <ScenarioTable
+                project={project}
+                scenarios={scenarios}
+                templates={templates}
+              />
+            ) : (
+              <div className="flex flex-wrap items-center gap-8 pt-4">
+                <EmptyCanvas className="w-40" />
+                <div className="flex max-w-[44ch] flex-col items-start gap-2">
+                  <h3 className="type-page-title">No scenarios yet</h3>
+                  <p className="type-body text-muted-foreground">
+                    Each scenario is one design with its own load. Add a second
+                    one with a single change and this page tells you what is
+                    different.
+                  </p>
+                  <Link
+                    to={newScenarioPath}
+                    className={buttonVariants({
+                      size: "lg",
+                      className: "mt-2 px-4",
+                    })}
+                  >
+                    <PlusIcon data-icon="inline-start" />
+                    Create your first scenario
+                  </Link>
+                </div>
+              </div>
+            )}
+          </section>
         ) : (
-          <div className="flex flex-wrap items-center gap-8 pt-4">
-            <EmptyCanvas className="w-40" />
-            <div className="flex max-w-[44ch] flex-col items-start gap-2">
-              <h3 className="type-page-title">No scenarios yet</h3>
-              <p className="type-body text-muted-foreground">
-                Each scenario is one design with its own load. Add a second one
-                with a single change and this page tells you what is different.
-              </p>
-              <Link
-                to={newScenarioPath}
-                className={buttonVariants({
-                  size: "lg",
-                  className: "mt-2 px-4",
-                })}
-              >
-                <PlusIcon data-icon="inline-start" />
-                Create your first scenario
-              </Link>
-            </div>
-          </div>
+          <StarHistorySection key={project.id} projectId={project.id} owner />
         )}
-      </section>
+      </div>
       <p className="type-small text-muted-foreground">
         Created {formatDate(project.createdAt)}, last edited{" "}
         {formatUpdated(project.updatedAt)}

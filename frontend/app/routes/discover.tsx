@@ -190,7 +190,7 @@ export default function DiscoverRoute({
             clearPath="/discover?view=search"
             q={q}
             sort={sort}
-            sorts={["recent", "stars", "name", "load"]}
+            sorts={["recent", "trending", "stars", "name", "load"]}
             blocks={blocks}
             following={following}
             followingPressed={wanted.following}
@@ -207,6 +207,7 @@ export default function DiscoverRoute({
               <DiscoverRow
                 project={project}
                 blocks={blocks}
+                trending={sort === "trending"}
                 showAuthorOnMobile={following}
               />
             )}

@@ -1120,6 +1120,14 @@ test("visitor signs in to star a project, checks /account Starred projects, sort
       name: `Sign in to star ${targetName}, 0 stars`,
     });
     await expect(signInStarLink).toBeVisible();
+    await expect(
+      visitor.getByRole("tab", { name: "Scenarios" }),
+    ).toHaveAttribute("aria-selected", "true");
+    await visitor.getByRole("tab", { name: "Star history" }).click();
+    const starHistorySection = visitor.getByRole("region", {
+      name: "Star history",
+    });
+    await expect(starHistorySection.getByText("No stars yet")).toBeVisible();
     await signInStarLink.click();
 
     await expect(visitor).toHaveURL(
@@ -1138,7 +1146,8 @@ test("visitor signs in to star a project, checks /account Starred projects, sort
     await expect(starBtn).toHaveAttribute("aria-disabled", "false");
     expect(putCalls).toBe(0);
 
-    // Toggle star with keyboard Enter, confirm focus stays and state persists after reload.
+    // Toggle star with keyboard Enter, confirm focus stays and Star history tab reflects the new star live.
+    await visitor.getByRole("tab", { name: "Star history" }).click();
     await starBtn.focus();
     await visitor.keyboard.press("Enter");
     const starredBtn = visitor.getByRole("button", {
@@ -1146,6 +1155,22 @@ test("visitor signs in to star a project, checks /account Starred projects, sort
     });
     await expect(starredBtn).toHaveAttribute("aria-pressed", "true");
     await expect(starredBtn).toBeFocused();
+    await expect(
+      starHistorySection.getByText("1 new in the last 30 days"),
+    ).toBeVisible();
+    await expect(
+      starHistorySection.getByText(
+        "Counts current stars only. Removing a star also removes it from the past.",
+      ),
+    ).toBeVisible();
+    await expect(
+      starHistorySection.getByRole("slider", { name: "Stars by day" }),
+    ).toHaveAttribute("aria-valuetext", "Today: 1 star, 1 new");
+    await expect(
+      starHistorySection.getByRole("table", {
+        name: "New and total stars by day, in UTC, latest first",
+      }),
+    ).toContainText("Today");
     await testInfo.attach("stars-project.png", {
       body: await visitor.screenshot({ fullPage: true }),
       contentType: "image/png",
@@ -1229,6 +1254,39 @@ test("visitor signs in to star a project, checks /account Starred projects, sort
       body: await visitor.screenshot({ fullPage: true }),
       contentType: "image/png",
     });
+
+    // Discover Search: sort by Trending, verify Star Target ranks ahead of Star Peer and shows +1 in 30d cue.
+    await visitor.getByRole("combobox", { name: "Sort by" }).click();
+    await visitor.getByRole("option", { name: "Trending" }).click();
+    await expect(visitor).toHaveURL(/sort=trending/);
+    await expect
+      .poll(async () => {
+        const texts = await visitor
+          .getByRole("list")
+          .getByRole("link")
+          .allTextContents();
+        const targetIdx = texts.findIndex((t) => t.includes(targetName));
+        const peerIdx = texts.findIndex((t) => t.includes(peerName));
+        return targetIdx >= 0 && peerIdx > targetIdx;
+      })
+      .toBe(true);
+    const targetRow = visitor
+      .getByRole("list")
+      .getByRole("link")
+      .filter({ hasText: targetName });
+    await expect(targetRow).toContainText("+1 in 30d");
+    await testInfo.attach("trending-discover.png", {
+      body: await visitor.screenshot({ fullPage: true }),
+      contentType: "image/png",
+    });
+
+    // Owner's project page shows Star history tab while public and hides it when made private.
+    await page.goto(`/projects/${targetId}`);
+    await page.getByRole("tab", { name: "Star history" }).click();
+    const ownerStarHistory = page.getByRole("region", { name: "Star history" });
+    await expect(
+      ownerStarHistory.getByText("1 new in the last 30 days"),
+    ).toBeVisible();
   });
 
   await test.step("Unpublishing hides the project and its star; republishing restores them", async () => {
@@ -1240,6 +1298,11 @@ test("visitor signs in to star a project, checks /account Starred projects, sort
       },
     );
     expect(unpub.status()).toBe(200);
+
+    await page.reload();
+    await expect(
+      page.getByRole("tab", { name: "Star history" }),
+    ).toHaveCount(0);
 
     await visitor.goto("/account");
     const starredSection = visitor.getByRole("region", {

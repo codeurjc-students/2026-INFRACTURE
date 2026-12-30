@@ -12,7 +12,12 @@ import es.codeurjc.infracture.project.persistence.ProjectRepository;
 import es.codeurjc.infracture.project.persistence.ScenarioRepository;
 import es.codeurjc.infracture.shared.TestDatabase;
 import es.codeurjc.infracture.shared.storage.ObjectStorage;
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -60,6 +65,9 @@ class ProjectStarApiSystemTests {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private Clock clock;
 
     @MockitoBean
     private ObjectStorage storage;
@@ -222,6 +230,92 @@ class ProjectStarApiSystemTests {
         assertThat(projectRepository.findById(projectA)).isEmpty();
         carol.read().get("/api/v1/projects/starred").then().statusCode(200)
                 .body("content.name", equalTo(List.of("Project B")));
+    }
+
+    @Test
+    void servesPublicStarHistoryWithoutLeaksHidesPrivateOrDeletingAndSortsDiscoverByTrending() {
+        ApiSession admin = ApiSession.login(port, ADMIN_EMAIL, ADMIN_PASSWORD);
+        ApiSession alice = ApiSession.signUp(port);
+        ApiSession bob = ApiSession.signUp(port);
+        ApiSession carol = ApiSession.signUp(port);
+        ApiSession dave = ApiSession.signUp(port);
+        var aliceMe = alice.read().get("/api/v1/users/me").jsonPath();
+        long aliceId = aliceMe.getLong("id");
+        String aliceEmail = aliceMe.getString("email");
+
+        long trendingId = createDrawnProject(alice, "Trending now", true);
+        long oldPopularId = createDrawnProject(alice, "Old popular", true);
+        long quietId = createDrawnProject(alice, "Quiet lab", true);
+        long privateId = createDrawnProject(alice, "Private lab", false);
+
+        // Anonymous visitor sees empty history on a public project with exact JSON keys (no starrer fields).
+        Map<String, Object> emptyBody = given().port(port)
+                .get("/api/v1/public/projects/" + trendingId + "/star-history")
+                .then().statusCode(200)
+                .body("grouping", equalTo("DAY"))
+                .body("recentStars", equalTo(0))
+                .body("points", hasSize(0))
+                .extract().as(Map.class);
+        assertThat(emptyBody.keySet()).containsExactlyInAnyOrder("grouping", "recentStars", "firstStarDate", "points");
+
+        // Private and missing projects return 404.
+        given().port(port).get("/api/v1/public/projects/" + privateId + "/star-history").then().statusCode(404);
+        given().port(port).get("/api/v1/public/projects/999999/star-history").then().statusCode(404);
+
+        // Give oldPopularId 3 stars backdated 40 days ago, and trendingId 1 star 2 days ago.
+        bob.write().put("/api/v1/projects/" + oldPopularId + "/star").then().statusCode(200);
+        carol.write().put("/api/v1/projects/" + oldPopularId + "/star").then().statusCode(200);
+        dave.write().put("/api/v1/projects/" + oldPopularId + "/star").then().statusCode(200);
+        bob.write().put("/api/v1/projects/" + trendingId + "/star").then().statusCode(200);
+
+        Instant now = clock.instant();
+        jdbcTemplate.update("UPDATE project_stars SET created_at = ? WHERE project_id = ?",
+                Timestamp.from(now.minus(Duration.ofDays(40))), oldPopularId);
+        jdbcTemplate.update("UPDATE project_stars SET created_at = ? WHERE project_id = ?",
+                Timestamp.from(now.minus(Duration.ofDays(2))), trendingId);
+
+        // Star history for trendingId matches count (1) and contains only aggregate point keys.
+        var historyPath = given().port(port)
+                .get("/api/v1/public/projects/" + trendingId + "/star-history")
+                .then().statusCode(200)
+                .body("grouping", equalTo("DAY"))
+                .body("recentStars", equalTo(1))
+                .extract().jsonPath();
+        List<Map<String, Object>> points = historyPath.getList("points");
+        assertThat(points).hasSize(4); // anchor + 3 days (day-2, day-1, today)
+        assertThat(points.getFirst().get("total")).isEqualTo(0);
+        assertThat(points.getLast().get("total")).isEqualTo(1);
+        for (Map<String, Object> point : points) {
+            assertThat(point.keySet()).containsExactlyInAnyOrder("from", "to", "added", "total");
+        }
+
+        // Discover sort=trending puts trendingId (1 recent, 1 total) ahead of oldPopularId (0 recent, 3 total) and
+        // quietId (0 recent, 0 total).
+        given().port(port).queryParam("sort", "trending").get("/api/v1/public/projects")
+                .then().statusCode(200)
+                .body("content.name", equalTo(List.of("Trending now", "Old popular", "Quiet lab")))
+                .body("content.starCount", equalTo(List.of(1, 3, 0)))
+                .body("content.recentStarCount", equalTo(List.of(1, 0, 0)));
+
+        // Unstarring removes the star from the past as well.
+        bob.write().delete("/api/v1/projects/" + trendingId + "/star").then().statusCode(200);
+        given().port(port).get("/api/v1/public/projects/" + trendingId + "/star-history")
+                .then().statusCode(200)
+                .body("recentStars", equalTo(0))
+                .body("points", hasSize(0));
+
+        // Deactivated owner hides star history with 404 until reactivated.
+        admin.write().post("/api/v1/admin/users/" + aliceId + "/deactivate").then().statusCode(200);
+        given().port(port).get("/api/v1/public/projects/" + oldPopularId + "/star-history").then().statusCode(404);
+        admin.write().post("/api/v1/admin/users/" + aliceId + "/reactivate").then().statusCode(200);
+        given().port(port).get("/api/v1/public/projects/" + oldPopularId + "/star-history").then().statusCode(200)
+                .body("recentStars", equalTo(0));
+
+        // Project pending deletion returns 404 immediately BEFORE completePending() runs.
+        ApiSession aliceReauth = ApiSession.login(port, aliceEmail, "A secure integration password 2026!");
+        aliceReauth.write().delete("/api/v1/projects/" + oldPopularId).then().statusCode(202);
+        given().port(port).get("/api/v1/public/projects/" + oldPopularId + "/star-history").then().statusCode(404);
+        deletionService.completePending();
     }
 
     private long createEmptyProject(ApiSession owner, String name, boolean publish) {
