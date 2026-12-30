@@ -178,25 +178,27 @@ describe("run series", () => {
     expect(shareOfLimit(steady, "missing", "cpu")).toEqual([]);
   });
 
-  it("takes the errors of a balancer from the services behind it", () => {
-    const balanced = record({
-      components: [
-        component("door", "LOAD_BALANCER"),
-        component("a", "HTTP_SERVICE"),
-        component("b", "HTTP_SERVICE"),
-      ],
-      connections: [
-        { sourceKey: "door", port: "backends", targetKey: "a" },
-        { sourceKey: "door", port: "backends", targetKey: "b" },
-      ],
-      series: {
-        door: () => ({ requests: 1, "backend:a:requests": 7 }),
-        a: () => ({ errors: 2 }),
-        b: () => ({ errors: 3 }),
-      },
-    });
-    expect(errorsOf(balanced, "door")[0].v).toBe(5);
-    expect(incoming(balanced, "a").totals[0].v).toBe(7);
+  it("counts what a balancer rejects itself, and in older runs only the errors of its services", () => {
+    const balanced = (door: Record<string, number>) =>
+      record({
+        components: [
+          component("door", "LOAD_BALANCER"),
+          component("a", "HTTP_SERVICE"),
+          component("b", "HTTP_SERVICE"),
+        ],
+        connections: [
+          { sourceKey: "door", port: "backends", targetKey: "a" },
+          { sourceKey: "door", port: "backends", targetKey: "b" },
+        ],
+        series: {
+          door: () => ({ requests: 1, "backend:a:requests": 7, ...door }),
+          a: () => ({ errors: 2 }),
+          b: () => ({ errors: 3 }),
+        },
+      });
+    expect(errorsOf(balanced({ errors: 85 }), "door")[0].v).toBe(85);
+    expect(errorsOf(balanced({}), "door")[0].v).toBe(5);
+    expect(incoming(balanced({}), "a").totals[0].v).toBe(7);
   });
 
   const failing = record({
@@ -218,12 +220,11 @@ describe("run series", () => {
     ],
   });
 
-  it("finds what failed, when, and where the trouble began", () => {
+  it("finds what failed, when, and its first errors", () => {
     expect(failureOf(failing)).toEqual({
       key: "worker",
       down: 290,
       firstError: 255,
-      began: 220,
     });
     expect(failureOf(steady)).toBeNull();
   });
@@ -239,8 +240,6 @@ describe("run series", () => {
         queue: () => ({}),
         worker: () => ({}),
       },
-      // Busy for a while at the start, which has nothing to do with the end.
-      memory: (second) => (second < 30 ? 95 : 40),
       events: [
         state(1, 60, "worker", "EXITED"),
         state(2, 290, "queue", "EXITED"),
@@ -252,7 +251,6 @@ describe("run series", () => {
       key: "queue",
       down: 290,
       firstError: null,
-      began: 260,
     });
   });
 
@@ -264,6 +262,34 @@ describe("run series", () => {
     expect(statusAt(steady, "api", 10)).toBeNull();
   });
 
+  it("takes a component as down while a fault lasts, and as starting until Docker sees it healthy", () => {
+    const run = record({
+      series: {},
+      events: [
+        state(1, 12, "api", "HEALTHY"),
+        state(2, 33, "api", "EXITED"),
+        state(3, 50, "api", "HEALTHY"),
+      ],
+      faults: [
+        {
+          target: { kind: "COMPONENT", key: "api" },
+          startedAt: at(30),
+          endedAt: at(40),
+        },
+      ] as ExecutionDTO["faults"],
+    });
+    const told = [29, 31, 39, 42, 50].map((second) =>
+      statusAt(run, "api", second),
+    );
+    expect(told).toEqual([
+      "HEALTHY",
+      "EXITED",
+      "EXITED",
+      "STARTING",
+      "HEALTHY",
+    ]);
+  });
+
   it("gives charts round scales and times", () => {
     expect([null, 0.2, 14, 21, 980].map(roundUp)).toEqual([1, 1, 15, 25, 1000]);
     expect(ticksOf([0, 72], 3)).toEqual([0, 30, 60]);
@@ -272,59 +298,55 @@ describe("run series", () => {
   });
 
   it("carries counter totals forward across a container restart while leaving gauges untouched", () => {
-    const restarted = toRunRecord(
-      execution({ durationSeconds: 20 }),
-      [],
-      {
-        components: [
-          {
-            key: "api",
-            name: "api",
-            cpuLimitPercent: 50,
-            memoryLimitBytes: 100,
-            counters: [
-              { name: "requests", kind: "COUNTER", unit: null },
-              { name: "active_backends", kind: "GAUGE", unit: null },
-            ],
-          },
-        ],
-        samples: [
-          {
-            id: 1,
-            componentKey: "api",
-            at: at(5),
-            cpuPercent: 10,
-            memoryBytes: 50,
-            counters: { requests: 200, active_backends: 2 },
-          },
-          {
-            id: 2,
-            componentKey: "api",
-            at: at(10),
-            cpuPercent: 10,
-            memoryBytes: 50,
-            counters: { requests: 500, active_backends: 1 },
-          },
-          // Container restarted: Prometheus counter drops back to 50.
-          {
-            id: 3,
-            componentKey: "api",
-            at: at(15),
-            cpuPercent: 10,
-            memoryBytes: 50,
-            counters: { requests: 50, active_backends: 2 },
-          },
-          {
-            id: 4,
-            componentKey: "api",
-            at: at(20),
-            cpuPercent: 10,
-            memoryBytes: 50,
-            counters: { requests: 120, active_backends: 1 },
-          },
-        ],
-      },
-    );
+    const restarted = toRunRecord(execution({ durationSeconds: 20 }), [], {
+      components: [
+        {
+          key: "api",
+          name: "api",
+          cpuLimitPercent: 50,
+          memoryLimitBytes: 100,
+          counters: [
+            { name: "requests", kind: "COUNTER", unit: null },
+            { name: "active_backends", kind: "GAUGE", unit: null },
+          ],
+        },
+      ],
+      samples: [
+        {
+          id: 1,
+          componentKey: "api",
+          at: at(5),
+          cpuPercent: 10,
+          memoryBytes: 50,
+          counters: { requests: 200, active_backends: 2 },
+        },
+        {
+          id: 2,
+          componentKey: "api",
+          at: at(10),
+          cpuPercent: 10,
+          memoryBytes: 50,
+          counters: { requests: 500, active_backends: 1 },
+        },
+        // Container restarted: Prometheus counter drops back to 50.
+        {
+          id: 3,
+          componentKey: "api",
+          at: at(15),
+          cpuPercent: 10,
+          memoryBytes: 50,
+          counters: { requests: 50, active_backends: 2 },
+        },
+        {
+          id: 4,
+          componentKey: "api",
+          at: at(20),
+          cpuPercent: 10,
+          memoryBytes: 50,
+          counters: { requests: 120, active_backends: 1 },
+        },
+      ],
+    });
 
     expect(readings(restarted, "api", ["requests"]).map((p) => p.v)).toEqual([
       200, 500, 550, 620,

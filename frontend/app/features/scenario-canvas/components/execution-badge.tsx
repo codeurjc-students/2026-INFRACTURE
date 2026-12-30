@@ -9,6 +9,8 @@ export function ExecutionBadge({
   execution,
 }: Readonly<{ execution: ExecutionDTO }>) {
   const view = executionView(execution);
+  const recovery = execution.recoverySecondsLeft ?? null;
+  const seconds = recovery ?? execution.secondsLeft;
   return (
     <>
       <output
@@ -24,8 +26,16 @@ export function ExecutionBadge({
         <StatusIcon tone={view.tone} />
         {view.label}
       </output>
-      {execution.secondsLeft !== null && (
-        <TimeLeft key={execution.secondsLeft} seconds={execution.secondsLeft} />
+      {seconds !== null && (
+        <TimeLeft
+          key={`${recovery !== null} ${seconds}`}
+          seconds={seconds}
+          title={
+            recovery === null
+              ? "The run stops by itself then"
+              : "The run fails if something is still down then"
+          }
+        />
       )}
     </>
   );
@@ -33,7 +43,10 @@ export function ExecutionBadge({
 
 // Counts down from the server's figure. Each new reading of the execution brings a new figure and
 // remounts it, so the server's clock always decides; the server, not this timer, ends the experiment.
-function TimeLeft({ seconds }: Readonly<{ seconds: number }>) {
+function TimeLeft({
+  seconds,
+  title,
+}: Readonly<{ seconds: number; title: string }>) {
   const [left, setLeft] = useState(seconds);
 
   useEffect(() => {
@@ -48,6 +61,7 @@ function TimeLeft({ seconds }: Readonly<{ seconds: number }>) {
     <span
       role="timer"
       aria-label="Time left"
+      title={title}
       className="shrink-0 font-mono text-sm text-muted-foreground tabular-nums"
     >
       {timeLeftLabel(left)}

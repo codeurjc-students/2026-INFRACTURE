@@ -58,6 +58,17 @@ describe("execution badge", () => {
     expect(screen.getByRole("timer")).toHaveTextContent("20:00 left");
   });
 
+  it("counts the time left to recover instead, after a fault", () => {
+    render(
+      <ExecutionBadge
+        execution={{ ...running(1200), recoverySecondsLeft: 56 }}
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Recovering");
+    act(() => vi.advanceTimersByTime(1000));
+    expect(screen.getByRole("timer")).toHaveTextContent("0:55 left");
+  });
+
   // The countdown changes every second, so it stays out of the live region the state is read from.
   it("keeps the countdown out of the announced state and hides it without a deadline", () => {
     const { rerender } = render(<ExecutionBadge execution={running(90)} />);

@@ -51,27 +51,12 @@ class LoadBalancerDriverIntegrationTests {
                         new Address(URI.create("http://localhost:9999/"), null)));
         String config = LoadBalancerDriver.renderConfig("ROUND_ROBIN", 500, 2, 2, distinctBackends);
 
-        ImageFromDockerfile image = new ImageFromDockerfile("infracture-test-load-balancer", true)
-                .withFileFromPath(".", Path.of("../load-balancer").toAbsolutePath().normalize());
-
-        try (GenericContainer<?> container = new GenericContainer<>(image)
-                .withExposedPorts(LoadBalancerDriver.PORT, LoadBalancerDriver.STATS_PORT)
-                .withEnv("HAPROXY_CONFIG", config)
-                .withCreateContainerCmdModifier(cmd -> cmd.getHostConfig()
-                        .withReadonlyRootfs(true)
-                        .withTmpFs(Map.of("/tmp", "rw,nosuid,nodev"))
-                        .withCapDrop(com.github.dockerjava.api.model.Capability.ALL)
-                        .withSecurityOpts(List.of("no-new-privileges:true")))
-                .waitingFor(Wait.forHttp("/health").forPort(LoadBalancerDriver.STATS_PORT)
-                        .forStatusCode(200).withStartupTimeout(Duration.ofSeconds(30)))) {
+        try (GenericContainer<?> container = loadBalancer(config)) {
             container.start();
 
             ExecResult check = container.execInContainer("haproxy", "-c", "-f", "/tmp/haproxy.cfg");
             assertThat(check.getExitCode()).as(check.getStderr()).isZero();
 
-            URI metricsUri = URI.create("http://" + container.getHost() + ":"
-                    + container.getMappedPort(LoadBalancerDriver.STATS_PORT)
-                    + "/metrics?scope=backend&scope=server");
             Map<String, MetricSeries> series = new LinkedHashMap<>();
             series.put("requests", MetricSeries.counter("haproxy_backend_http_requests_total", null,
                     Map.of("proxy", "servers"), null));
@@ -86,12 +71,7 @@ class LoadBalancerDriverIntegrationTests {
             series.put("down_state", MetricSeries.gauge("haproxy_server_status", "state",
                     Map.of("proxy", "servers", "server", "localhost", "state", "UP"), DOWN_BACKEND));
 
-            ExecutionPlan plan = new ExecutionPlan("test-lb", Map.of(), List.of(
-                    new Node(LB, "c-lb", new Container("infracture/load-balancer:0.1.0", null, null, List.of()),
-                            new Wiring(Map.of(), Map.of(), List.of()),
-                            new HttpProbe(LoadBalancerDriver.STATS_PORT, "/health", 2, 2, 15, 30),
-                            null, new Counters(metricsUri, series), new Limits(0.5, 384L << 20, 200))),
-                    null);
+            ExecutionPlan plan = plan(container, series);
 
             CounterScraper scraper = new CounterScraper(Duration.ofSeconds(5));
             try {
@@ -124,6 +104,73 @@ class LoadBalancerDriverIntegrationTests {
                 scraper.close();
             }
         }
+    }
+
+    // Without a backend, HAProxy answers by itself. No service sees those requests, so only it can count them.
+    @Test
+    void countsTheRequestsItRejectsWhenNoBackendIsLeft() throws Exception {
+        List<Dependency> backends = List.of(new Dependency(DOWN_BACKEND, "api-down",
+                new Address(URI.create("http://localhost:9999/"), null)));
+        String config = LoadBalancerDriver.renderConfig("ROUND_ROBIN", 500, 2, 2, backends);
+
+        try (GenericContainer<?> container = loadBalancer(config)) {
+            container.start();
+
+            Map<String, MetricSeries> series = new LinkedHashMap<>(new LoadBalancerDriver("unused")
+                    .counters("c-lb", null, Map.of("backends", backends)).series());
+            ExecutionPlan plan = plan(container, series);
+            CounterScraper scraper = new CounterScraper(Duration.ofSeconds(5));
+            try (HttpClient http = HttpClient.newHttpClient()) {
+                Instant deadline = Instant.now().plusSeconds(10);
+                while (!Double.valueOf(0.0).equals(scraper.scrape(plan).getOrDefault(LB, Map.of())
+                        .get("active_backends"))) {
+                    assertThat(Instant.now()).isBefore(deadline);
+                    Thread.sleep(200L);
+                }
+                for (int i = 0; i < 3; i++) {
+                    HttpResponse<String> response = http.send(
+                            HttpRequest.newBuilder(URI.create("http://" + container.getHost() + ":"
+                                    + container.getMappedPort(LoadBalancerDriver.PORT) + "/")).GET().build(),
+                            HttpResponse.BodyHandlers.ofString());
+                    assertThat(response.statusCode()).isEqualTo(503);
+                }
+
+                Map<String, Double> readings = scraper.scrape(plan).get(LB);
+                assertThat(readings)
+                        .containsEntry("requests", 3.0)
+                        .containsEntry("errors", 3.0)
+                        .containsEntry("backend:" + DOWN_BACKEND + ":requests", 0.0);
+            } finally {
+                scraper.close();
+            }
+        }
+    }
+
+    private static GenericContainer<?> loadBalancer(String config) {
+        ImageFromDockerfile image = new ImageFromDockerfile("infracture-test-load-balancer", true)
+                .withFileFromPath(".", Path.of("../load-balancer").toAbsolutePath().normalize());
+        return new GenericContainer<>(image)
+                .withExposedPorts(LoadBalancerDriver.PORT, LoadBalancerDriver.STATS_PORT)
+                .withEnv("HAPROXY_CONFIG", config)
+                .withCreateContainerCmdModifier(cmd -> cmd.getHostConfig()
+                        .withReadonlyRootfs(true)
+                        .withTmpFs(Map.of("/tmp", "rw,nosuid,nodev"))
+                        .withCapDrop(com.github.dockerjava.api.model.Capability.ALL)
+                        .withSecurityOpts(List.of("no-new-privileges:true")))
+                .waitingFor(Wait.forHttp("/health").forPort(LoadBalancerDriver.STATS_PORT)
+                        .forStatusCode(200).withStartupTimeout(Duration.ofSeconds(30)));
+    }
+
+    private static ExecutionPlan plan(GenericContainer<?> container, Map<String, MetricSeries> series) {
+        URI metricsUri = URI.create("http://" + container.getHost() + ":"
+                + container.getMappedPort(LoadBalancerDriver.STATS_PORT)
+                + "/metrics?scope=backend&scope=server");
+        return new ExecutionPlan("test-lb", Map.of(), List.of(
+                new Node(LB, "c-lb", new Container("infracture/load-balancer:0.1.0", null, null, List.of()),
+                        new Wiring(Map.of(), Map.of(), List.of()),
+                        new HttpProbe(LoadBalancerDriver.STATS_PORT, "/health", 2, 2, 15, 30),
+                        null, new Counters(metricsUri, series), new Limits(0.5, 384L << 20, 200))),
+                null);
     }
 
     private static Map<String, Double> waitForHealthCheckDrop(CounterScraper scraper, ExecutionPlan plan)

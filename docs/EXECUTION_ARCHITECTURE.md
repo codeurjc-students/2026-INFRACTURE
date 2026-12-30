@@ -643,7 +643,7 @@ Cada **5 s** (`fixedRate`), `TelemetryCollector.collect()` aplica el patrón de 
 | `POSTGRESQL` | `pg_isready` `:5432` | Medido en el cliente (`database_queries`, `results_written`). | Cliente que lo usa |
 | `REDIS` | `redis-cli ping` → `PONG` | Medido en el cliente (`cache_hits/misses/errors`, `results_written`). | Cliente que lo usa |
 | `RABBITMQ` | `rabbitmq-diagnostics check_port_connectivity` | `messages_ready` (`GAUGE`), `messages_unacked` (`GAUGE`), `messages_published`, `messages_delivered`. | `:15692/metrics` |
-| `LOAD_BALANCER` | `GET :8404/health` + sondas activas a cada backend | `requests`, `active_backends` (`GAUGE`) y, por cada backend (`subject`), `backend:<uuid>:requests` y `backend:<uuid>:up` (`state="UP"`). | `:8404/metrics` de HAProxy |
+| `LOAD_BALANCER` | `GET :8404/health` + sondas activas a cada backend | `requests`, `errors` (respuestas 5xx, también las que da HAProxy cuando no le queda ningún backend), `active_backends` (`GAUGE`) y, por cada backend (`subject`), `backend:<uuid>:requests` y `backend:<uuid>:up` (`state="UP"`). | `:8404/metrics` de HAProxy |
 | `Workload` (k6) | Estado del contenedor | `requests`, `failedRequests`, `droppedIterations`, `averageLatencyMs`, `p95LatencyMs`, `operations`. | Resumen final `INFRACTURE_SUMMARY` |
 
 ### 8.4 Cómo consume cada vista del frontend estos canales

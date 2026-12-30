@@ -329,7 +329,7 @@ Todo son ejemplos fijos: la landing no llama a la API, y sabe si hay sesión por
 | `components/workload-inspector.tsx` | Panel Load: añadir, configurar o quitar la carga (objetivo, perfil, números, suma en vivo de pesos y semilla). |
 | `components/issue-list.tsx`, `issue-note.tsx` | Panel de incidencias y una incidencia en una línea. Las de la carga abren el panel Load. |
 | `components/scenario-details.tsx` | Nombre y descripción del escenario en el panel lateral. |
-| `components/run-button.tsx`, `execution-badge.tsx`, `status-icon.tsx` | Botón Run/Stop/Retry cleanup, estado de la ejecución en la cabecera de Live e icono de cada estado. |
+| `components/run-button.tsx`, `execution-badge.tsx`, `status-icon.tsx` | Botón Run/Stop/Retry cleanup (en Live, *Stop run*), estado de la ejecución y tiempo que queda, o que queda para recuperarse, en la cabecera de Live, e icono de cada estado. |
 | `components/component-icon.tsx` | Icono vectorial y etiqueta legible (`formatComponentType`) de cada tipo de componente. |
 
 ### `features/execution-history`
@@ -339,14 +339,19 @@ Todo son ejemplos fijos: la landing no llama a la API, y sabe si hay sesión por
 | `api/execution-history-service.ts` | Llamadas HTTP al historial paginado (`GET /api/v1/executions`), las terminadas aparte de la que está en marcha, detalle de ejecución (`…/executions/{id}`) y páginas acotadas de eventos/logs (`…/event-page`). |
 | `run-record.ts` | Reúne lo que se sabe de una ejecución: la copia congelada, todas sus páginas de métricas y eventos, y si falta algo por no haber podido cargarse. Los logs se piden aparte. |
 | `run-series.ts` | Los cálculos, sin React: tráfico por segundo a partir de los contadores, porcentaje del límite, estado en cada momento, dónde empezó el fallo y las escalas de la gráfica. |
-| `run-measures.ts` | Todas las medidas de un componente, las cuente él o quien lo usa: orden, palabras, si es un problema, su valor en un momento o en total y cuántos problemas hubo hasta entonces. |
-| `run-findings.ts` | Lo que destaca de una ejecución, en frases: qué cayó, cuánto falló, quién se acercó a su límite y dónde se acumuló trabajo. |
-| `run-player.ts` | El reproductor de una ejecución terminada: momento, pausa y velocidades según su duración. |
+| `run-measures.ts` | Todas las medidas de un componente, las cuente él o quien lo usa: orden, palabras, si es un problema y su valor en un momento o en total. `figuresOf` da las que se enseñan bajo el dibujo: todas las de un componente o de la carga, y un resumen del sistema entero. |
+| `run-findings.ts` | Lo que destaca de una ejecución terminada, en frases para *Report*: qué cayó, cuánto falló, quién se acercó a su límite, dónde se acumuló trabajo o que todo va bien. |
+| `run-chapters.ts` | Las fases de una ejecución (arranque, con carga y final) y cuánto tiempo abarca la gráfica mientras sigue en marcha. |
+| `run-faults.ts` | Los fallos pedidos por el usuario: cuál sigue abierto, cuál no se pudo hacer y cuándo empezó y terminó cada uno. |
+| `run-player.ts` | El momento que se mira y el reproductor de una ejecución terminada: pausa, velocidades según su duración y ver un momento a velocidad real. |
 | `use-live-run.ts` | Sigue la ejecución en marcha y la para: recibe eventos y avisos de logs en tiempo real por SSE (`useExecutionEvents`), pide métricas incrementales cada 5 s (con respaldo si el SSE no está disponible) y, al llegar `RELEASED`, recarga la ruta para pasar a Runs. |
-| `run-layout.ts` | Coloca los componentes en columnas según quién llama a quién, porque la ejecución no guarda las posiciones del canvas. |
-| `components/live-stage.tsx`, `run-stage.tsx`, `run-frame.tsx` | Las cabeceras de la ejecución en marcha (tiempo, estado y Stop) y de una terminada (resultado, lista desplegable y avisos), y lo que comparten: pantalla completa y cifras. |
-| `components/run-dashboard.tsx`, `run-stage.css` | El cuerpo común de las dos: lo que destaca, el dibujo, la gráfica y la tabla. Guarda el momento y la medida elegidos. |
-| `components/run-board.tsx`, `run-timeline.tsx`, `run-chart.tsx`, `run-table.tsx`, `run-details.tsx`, `run-events.tsx`, `run-list.tsx` | Las piezas: el dibujo con su tráfico, la gráfica con los momentos señalados y sus controles, la tabla de componentes, el detalle de uno o de la carga, los eventos con sus logs y la lista de ejecuciones, de diez en diez y con filtro de fallos. |
+| `run-layout.ts` | Coloca los componentes en columnas según quién llama a quién, porque la ejecución no guarda las posiciones del canvas, y ajusta el tamaño del dibujo al sitio libre (`fitBoard`). |
+| `components/live-stage.tsx`, `run-stage.tsx`, `run-frame.tsx`, `run-notices.tsx` | La página de la ejecución en marcha (estado, tiempo y *Stop run* en la barra) y la de una terminada (resultado, anterior y siguiente, *Replay* o *Report* y la lista), lo que comparten (pantalla completa) y los avisos: por qué falló cuando no se ve en el dibujo, y los datos caducados o incompletos. |
+| `components/run-dashboard.tsx`, `run-stage.css` | El cuerpo común de las dos: el dibujo, los mandos y el panel lateral, de eventos o de configuración. Guarda el componente y la cifra elegidos y, en una ejecución terminada, el momento. |
+| `components/run-board.tsx`, `run-timeline.tsx`, `run-figures.tsx`, `run-chart.tsx`, `run-events.tsx` | Las piezas de esa pantalla: el dibujo con su tráfico, los mandos, las cifras, la gráfica con sus momentos señalados y el panel de los eventos y los logs. |
+| `components/run-setup.tsx` | Cómo estaba configurado un componente o la carga: en el panel lateral y en *Report*. |
+| `components/fault-controls.tsx` | El botón que para un componente y lo arranca otra vez, en todos sus estados. |
+| `components/run-report.tsx`, `run-table.tsx`, `run-list.tsx` | *Report*, con los totales, la configuración y la última respuesta de cada componente y de la carga; la tabla que los compara, y la lista de ejecuciones, de diez en diez y con filtro de fallos. |
 | `history-format.ts` | Etiquetas de resultado sin falsos éxitos según `stopCause`, formateo de duraciones/fechas. |
 
 ## Fuera de las aplicaciones

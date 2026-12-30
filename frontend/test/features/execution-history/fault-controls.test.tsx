@@ -1,6 +1,9 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import "../../react-flow-mocks";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import type { ComponentProps } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import RunDashboard from "~/features/execution-history/components/run-dashboard";
+import { failedFaults } from "~/features/execution-history/run-faults";
 import { toRunRecord } from "~/features/execution-history/run-record";
 import type {
   ExecutionDTO,
@@ -73,6 +76,15 @@ function makeRecord(overrides: Partial<ExecutionDTO> = {}) {
         at: at(5),
         status: "HEALTHY",
       },
+      {
+        id: 3,
+        executionId: 42,
+        componentKey: null,
+        kind: "EVENT",
+        type: "PHASE",
+        phase: "RUNNING",
+        at: at(5),
+      },
     ],
     {
       components: [
@@ -113,215 +125,136 @@ function makeRecord(overrides: Partial<ExecutionDTO> = {}) {
   );
 }
 
-describe("fault controls in Live and read-only Runs", () => {
-  it("exposes compact Stop on the selected board node and fallback in detail, with Escape returning focus", async () => {
-    const stopComponent = vi.fn();
-    const startComponent = vi.fn();
+const fault = (overrides: Partial<FaultActionDTO> = {}): FaultActionDTO => ({
+  id: 7,
+  kind: "STOP",
+  target: { kind: "COMPONENT", key: "db-1" },
+  status: "PENDING",
+  requestedAt: at(15),
+  startedAt: null,
+  endedAt: null,
+  failureReason: null,
+  ...overrides,
+});
+
+const controls = {
+  busyKeys: new Set<string>(),
+  error: null,
+  dismissError: vi.fn(),
+  stopComponent: vi.fn(),
+  startComponent: vi.fn(),
+};
+const released: Partial<ExecutionDTO> = {
+  phase: "RELEASED",
+  stopCause: "STOP_REQUESTED",
+  outcome: "COMPLETED",
+  releasedAt: at(60),
+  durationSeconds: 60,
+};
+
+const dashboard = (
+  overrides: Partial<ExecutionDTO>,
+  props: Partial<ComponentProps<typeof RunDashboard>> = {},
+) => (
+  <RunDashboard
+    run={makeRecord(overrides)}
+    route={{ projectId: "1", scenarioId: "2" }}
+    selected="db-1"
+    onSelect={vi.fn()}
+    faultControls={controls}
+    {...props}
+  />
+);
+// The one on the board. The other one is in the deck, for boards with small machines.
+const button = (name: string) => screen.getAllByRole("button", { name })[0];
+const piece = () => screen.getByRole("button", { name: /^orders-db/ });
+
+describe("fault controls", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("stops the chosen component from its own frame, and Escape goes back to it", () => {
     const onSelect = vi.fn();
-    const run = makeRecord();
+    render(dashboard({}, { onSelect }));
 
-    const { rerender } = render(
-      <RunDashboard
-        run={run}
-        route={{ projectId: "1", scenarioId: "2" }}
-        selected="db-1"
-        onSelect={onSelect}
-        faultControls={{
-          busyKeys: new Set(),
-          error: null,
-          dismissError: vi.fn(),
-          stopComponent,
-          startComponent,
-        }}
-      />,
-    );
+    fireEvent.click(button("Stop orders-db"));
+    expect(controls.stopComponent).toHaveBeenCalledWith("db-1");
 
-    // Two compact Stop buttons: one on the board node, one fallback in PieceDetail header.
-    const stopButtons = screen.getAllByRole("button", { name: "Stop orders-db" });
-    expect(stopButtons).toHaveLength(2);
-    stopButtons[0].focus();
-    fireEvent.click(stopButtons[0]);
-    expect(stopComponent).toHaveBeenCalledWith("db-1");
-
-    // Pressing Escape on the board action clears selection and returns DOM focus to the board node.
-    const dbBoardNode = screen.getByRole("button", { name: /^orders-db/ });
-    fireEvent.keyDown(stopButtons[0], { key: "Escape" });
+    button("Stop orders-db").focus();
+    fireEvent.keyDown(button("Stop orders-db"), { key: "Escape" });
     expect(onSelect).toHaveBeenCalledWith(null);
-    expect(dbBoardNode).toHaveFocus();
-
-    // PENDING uses the same <Button> with aria-disabled so keyboard focus stays intact.
-    const pendingFault: FaultActionDTO = {
-      id: 7,
-      kind: "STOP",
-      target: { kind: "COMPONENT", key: "db-1" },
-      status: "PENDING",
-      requestedAt: at(15),
-      startedAt: null,
-      endedAt: null,
-      failureReason: null,
-    };
-    rerender(
-      <RunDashboard
-        run={makeRecord({ faults: [pendingFault] })}
-        route={{ projectId: "1", scenarioId: "2" }}
-        selected="db-1"
-        onSelect={onSelect}
-        faultControls={{
-          busyKeys: new Set(),
-          error: null,
-          dismissError: vi.fn(),
-          stopComponent,
-          startComponent,
-        }}
-      />,
-    );
-    const pendingButton = screen.getAllByRole("button", {
-      name: "Stopping orders-db",
-    })[0];
-    expect(pendingButton).toHaveAttribute("aria-disabled", "true");
-    fireEvent.click(pendingButton);
-    expect(stopComponent).toHaveBeenCalledTimes(1);
-
-    // ACTIVE shows Start in board, strip and detail, and hairline span on timeline.
-    const activeFault: FaultActionDTO = {
-      ...pendingFault,
-      status: "ACTIVE",
-      startedAt: at(16),
-    };
-    rerender(
-      <RunDashboard
-        run={makeRecord({ faults: [activeFault] })}
-        route={{ projectId: "1", scenarioId: "2" }}
-        selected="db-1"
-        onSelect={onSelect}
-        faultControls={{
-          busyKeys: new Set(),
-          error: null,
-          dismissError: vi.fn(),
-          stopComponent,
-          startComponent,
-        }}
-      />,
-    );
-    const startButtons = screen.getAllByRole("button", { name: "Start orders-db" });
-    expect(startButtons.length).toBeGreaterThanOrEqual(2);
-    fireEvent.click(startButtons[0]);
-    expect(startComponent).toHaveBeenCalledWith(7, "db-1");
-    expect(
-      screen.getByRole("button", { name: /orders-db stopped from/ }),
-    ).toBeVisible();
+    expect(piece()).toHaveFocus();
   });
 
-  it("shows failed fault errors without marking active, displays recovery countdown, and stays read-only in Runs", async () => {
-    const failedFault: FaultActionDTO = {
-      id: 8,
-      kind: "STOP",
-      target: { kind: "COMPONENT", key: "db-1" },
+  it("keeps the button in its place while Docker stops it", () => {
+    render(dashboard({ faults: [fault()] }));
+    const stopping = button("Stopping orders-db");
+    expect(stopping).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(stopping);
+    expect(controls.stopComponent).not.toHaveBeenCalled();
+    expect(piece()).toHaveTextContent("Stopping…");
+  });
+
+  it("starts it again from its frame, also when nothing is chosen", () => {
+    const faults = [fault({ status: "ACTIVE", startedAt: at(8) })];
+    const { rerender } = render(dashboard({ faults }));
+    expect(piece()).toHaveTextContent("Stopped");
+    expect(screen.getByText("You stopped orders-db")).toBeVisible();
+    fireEvent.click(button("Start orders-db"));
+    expect(controls.startComponent).toHaveBeenCalledWith(7, "db-1");
+
+    rerender(dashboard({ faults }, { selected: null }));
+    fireEvent.click(screen.getByRole("button", { name: "Start orders-db" }));
+    expect(controls.startComponent).toHaveBeenCalledTimes(2);
+
+    rerender(
+      dashboard({
+        faults: [fault({ status: "REVERTING", startedAt: at(8) })],
+      }),
+    );
+    expect(piece()).toHaveTextContent("Starting");
+    expect(button("Starting orders-db")).toHaveAttribute("aria-disabled");
+  });
+
+  it("tells for a while why a component could not be stopped, and lets try again", () => {
+    const failed = fault({
       status: "FAILED",
-      requestedAt: at(20),
-      startedAt: null,
-      endedAt: at(22),
-      failureReason: "docker kill failed: permission denied",
-    };
-    render(
-      <RunDashboard
-        run={makeRecord({
-          faults: [failedFault],
-          recoverySecondsLeft: 48,
-        })}
-        route={{ projectId: "1", scenarioId: "2" }}
-        selected="db-1"
-        onSelect={vi.fn()}
-        faultControls={{
-          busyKeys: new Set(),
-          error: null,
-          dismissError: vi.fn(),
-          stopComponent: vi.fn(),
-          startComponent: vi.fn(),
-        }}
-      />,
-    );
-
-    expect(screen.getByText(/Recovering ·/)).toHaveTextContent("48s");
-    expect(
-      screen.getAllByRole("alert").some((el) =>
-        el.textContent?.includes("docker kill failed: permission denied"),
-      ),
-    ).toBe(true);
-    // Because the fault FAILED (never active), Stop is available again, not Start.
-    expect(
-      screen.getAllByRole("button", { name: "Stop orders-db" }).length,
-    ).toBeGreaterThan(0);
-
-    // Read-only Runs view (no faultControls, RELEASED) shows applied fault spans with no Stop/Start buttons.
-    const endedFault: FaultActionDTO = {
-      id: 9,
-      kind: "STOP",
-      target: { kind: "COMPONENT", key: "db-1" },
-      status: "ENDED",
-      requestedAt: at(10),
-      startedAt: at(11),
-      endedAt: at(30),
-      failureReason: null,
-    };
-    render(
-      <RunDashboard
-        run={makeRecord({
-          phase: "RELEASED",
-          stopCause: "STOP_REQUESTED",
-          outcome: "COMPLETED",
-          releasedAt: at(60),
-          durationSeconds: 60,
-          faults: [endedFault],
-        })}
-        route={{ projectId: "1", scenarioId: "2" }}
-        selected="db-1"
-        onSelect={vi.fn()}
-      />,
-    );
-
-    await waitFor(() => {
-      expect(
-        screen.getByRole("button", { name: /orders-db stopped from 0:11 to 0:30/ }),
-      ).toBeVisible();
+      endedAt: at(9),
+      failureReason: "Docker did not answer",
     });
-    expect(
-      screen.queryByRole("button", { name: "Start orders-db" }),
-    ).not.toBeInTheDocument();
-    // Finished Runs never mount the Live "Active faults" region.
-    expect(
-      screen.queryByRole("region", { name: "Active faults" }),
-    ).toBeInTheDocument(); // from the first Live render above; verify a standalone Runs render has none:
+    const run = makeRecord({ faults: [failed] });
+    expect(failedFaults(run)).toEqual([
+      {
+        id: 7,
+        title: "orders-db could not be stopped",
+        reason: "Docker did not answer",
+      },
+    ]);
+    expect(failedFaults({ ...run, length: 60 })).toEqual([]);
+    render(dashboard({ faults: [failed] }));
+    expect(button("Stop orders-db")).toBeVisible();
   });
 
-  it("never renders the Active faults strip in finished Runs even when a fault failed", () => {
-    const failedFault: FaultActionDTO = {
-      id: 10,
-      kind: "STOP",
-      target: { kind: "COMPONENT", key: "db-1" },
-      status: "FAILED",
-      requestedAt: at(20),
-      startedAt: null,
-      endedAt: at(22),
-      failureReason: "docker kill failed",
-    };
+  it("keeps the fault in the finished run, with its place on the chart and nothing to press", () => {
     render(
-      <RunDashboard
-        run={makeRecord({
-          phase: "RELEASED",
-          stopCause: "STOP_REQUESTED",
-          outcome: "COMPLETED",
-          releasedAt: at(60),
-          durationSeconds: 60,
-          faults: [failedFault],
-        })}
-        route={{ projectId: "1", scenarioId: "2" }}
-        selected={null}
-        onSelect={vi.fn()}
-      />,
+      dashboard(
+        {
+          ...released,
+          faults: [
+            fault({ status: "ENDED", startedAt: at(11), endedAt: at(30) }),
+          ],
+        },
+        { faultControls: undefined },
+      ),
     );
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "Along the run" })).getByRole(
+        "button",
+        { name: "You stopped orders-db" },
+      ),
+    );
+    expect(piece()).toHaveTextContent("Stopped");
     expect(
-      screen.queryByRole("region", { name: "Active faults" }),
+      screen.queryByRole("button", { name: /^(Stop|Start) orders-db/ }),
     ).not.toBeInTheDocument();
   });
 });

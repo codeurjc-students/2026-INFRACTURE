@@ -1,8 +1,11 @@
 import { ChevronLeftIcon, ChevronRightIcon, PanelLeftIcon } from "lucide-react";
 import { useState } from "react";
-import { useNavigate, useRevalidator } from "react-router";
+import { useNavigate } from "react-router";
 import { cn } from "cn";
-import Notice, { NoticeAction } from "~/components/notice";
+import type { ProjectDTO } from "~/features/projects/model/ProjectDTO";
+import type { ScenarioDTO } from "~/features/projects/model/ScenarioDTO";
+import ScenarioSwitcher from "~/features/projects/components/scenario-switcher";
+import ScenarioBar from "~/features/scenario-canvas/components/scenario-bar";
 import { StatusIcon } from "~/features/scenario-canvas/components/status-icon";
 import { toneText } from "~/features/scenario-canvas/execution-status";
 import type { FinishedRuns } from "../api/execution-history-service";
@@ -15,130 +18,60 @@ import {
 } from "../history-format";
 import type { ExecutionSummaryDTO } from "../model/ExecutionSummaryDTO";
 import type { RunRecord } from "../run-record";
-import { formatCount, LOAD } from "../run-series";
+import { LOAD } from "../run-series";
 import RunDashboard from "./run-dashboard";
-import {
-  FullScreenButton,
-  Headline,
-  IconButton,
-  useFullScreen,
-} from "./run-frame";
+import { FullScreenButton, IconButton, useFullScreen } from "./run-frame";
 import RunList, { runPath } from "./run-list";
+import RunNotices from "./run-notices";
+import RunReport from "./run-report";
 import "./run-stage.css";
+
+const VIEWS = { replay: "Replay", report: "Report" } as const;
+type ViewName = keyof typeof VIEWS;
 
 function Result({ run }: { run: RunRecord }) {
   const { execution } = run;
   const { label, tone } = executionOutcomeView(execution);
   return (
-    <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 type-body">
-      <span
-        className={cn("flex items-center gap-1.5 font-[620]", toneText[tone])}
-      >
+    <p className="run-result">
+      <span className={toneText[tone]}>
         <StatusIcon tone={tone} />
         {label}
       </span>
       {execution.durationSeconds != null && (
-        <span className="tabular-nums">
-          after {formatDuration(execution.durationSeconds)}
-        </span>
-      )}
-      <span className="text-muted-foreground">
-        {`revision ${execution.scenarioRevision}`}
-      </span>
-      {execution.failureReason && (
-        <span className="basis-full text-destructive [overflow-wrap:anywhere]">
-          {execution.failureReason}
+        // The bar has one line, and the clock below also says it.
+        <span className="lg:max-xl:hidden">
+          {`after ${formatDuration(execution.durationSeconds)}`}
         </span>
       )}
     </p>
   );
 }
 
-function LoadFigures({ run }: { run: RunRecord }) {
-  const summary = run.execution.workload?.summary;
-  if (!summary) return null;
-  const ms = (value: number | null) =>
-    value === null ? "–" : `${formatCount(value)} ms`;
-  return (
-    <Headline
-      figures={[
-        ["Requests", formatCount(summary.requests)],
-        [
-          "Failed",
-          formatCount(summary.failedRequests),
-          !!summary.failedRequests,
-        ],
-        ["Average answer", ms(summary.averageLatencyMs)],
-        ["95% within", ms(summary.p95LatencyMs)],
-      ]}
-    />
-  );
-}
-
-// What the numbers do not say about this run.
-export function Notices({
-  run,
-  scenarioName,
-}: {
-  run: RunRecord;
-  scenarioName: string;
-}) {
-  const revalidator = useRevalidator();
-  const { execution } = run;
-  return (
-    <>
-      {execution.scenarioName && execution.scenarioName !== scenarioName && (
-        <p className="type-small text-muted-foreground">
-          {`The scenario was called ${execution.scenarioName} then.`}
-        </p>
-      )}
-      {execution.interruptedAt && (
-        <p className="type-small text-degraded-text">
-          {`The backend restarted on ${formatTimestamp(execution.interruptedAt)} while it was ${(execution.interruptedPhase ?? "active").toLowerCase()}.`}
-        </p>
-      )}
-      {execution.cleanupFailures > 0 && execution.cleanupError && (
-        <Notice
-          title={`The cleanup failed ${execution.cleanupFailures === 1 ? "once" : `${execution.cleanupFailures} times`}`}
-          detail={execution.cleanupError}
-        />
-      )}
-      {run.incomplete && (
-        <Notice
-          title="Some readings or events could not be loaded"
-          actions={
-            <NoticeAction
-              disabled={revalidator.state === "loading"}
-              onClick={() => void revalidator.revalidate()}
-            >
-              Try again
-            </NoticeAction>
-          }
-        />
-      )}
-    </>
-  );
-}
-
-// One finished run of a scenario, the way to its other runs, and the whole screen for it when asked.
+// One finished run of a scenario: the same film as when it was live, or a report with everything it left.
 export default function RunStage({
   run,
   runs,
   older,
   newer,
   route,
-  scenarioName,
+  project,
+  scenario,
 }: {
   run: RunRecord;
   runs: FinishedRuns | null;
   older?: ExecutionSummaryDTO;
   newer?: ExecutionSummaryDTO;
   route: { projectId: string; scenarioId: string };
-  scenarioName: string;
+  project: Pick<ProjectDTO, "id" | "name">;
+  scenario: Pick<ScenarioDTO, "id" | "name">;
 }) {
   const { execution } = run;
   const { stage, full, toggle } = useFullScreen();
   const [listed, setListed] = useState(false);
+  const [view, setView] = useState<ViewName>("replay");
+  // Where the report sent the replay.
+  const [startAt, setStartAt] = useState<number | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const navigate = useNavigate();
   // The same component stays open from one run to the next, if both have it.
@@ -146,26 +79,29 @@ export default function RunStage({
     (selected === LOAD && execution.workload !== null) ||
     execution.components.some(({ key }) => key === selected);
 
+  function show(name: ViewName, second: number | null = null) {
+    setStartAt(second);
+    setView(name);
+  }
+
   return (
     <div ref={stage} className={cn("run-stage", full && "is-full")}>
-      {listed && (
-        <RunList
-          key={route.scenarioId}
-          scenarioId={Number(route.scenarioId)}
-          runs={runs}
-          current={execution.id}
-        />
-      )}
-      <main className="run-stage-main">
-        <header>
-          <div className="flex items-center gap-1">
-            <IconButton
-              label={listed ? "Hide the runs" : "Show the runs"}
-              aria-expanded={listed}
-              onClick={() => setListed(!listed)}
-            >
-              <PanelLeftIcon />
-            </IconButton>
+      <ScenarioBar
+        project={project}
+        scenario={scenario}
+        view="runs"
+        live={runs?.live != null}
+        switcher={
+          <ScenarioSwitcher
+            projectId={project.id}
+            scenarioId={scenario.id}
+            view="executions"
+          />
+        }
+      >
+        <div className="run-bar">
+          <Result run={run} />
+          <div className="flex items-center">
             <IconButton
               label="Older run"
               disabled={!older}
@@ -173,10 +109,7 @@ export default function RunStage({
             >
               <ChevronLeftIcon />
             </IconButton>
-            <h2
-              className="type-page-title"
-              title={formatTimestamp(execution.createdAt)}
-            >
+            <h2 title={formatTimestamp(execution.createdAt)}>
               {`${dayLabel(execution.createdAt)} at ${timeLabel(execution.createdAt)}`}
             </h2>
             <IconButton
@@ -187,9 +120,30 @@ export default function RunStage({
               <ChevronRightIcon />
             </IconButton>
           </div>
-          <Result run={run} />
-          <div className="ml-auto flex items-center gap-4">
-            <LoadFigures run={run} />
+          <div
+            role="group"
+            aria-label="How to see the run"
+            className="run-tabs"
+          >
+            {(Object.keys(VIEWS) as ViewName[]).map((name) => (
+              <button
+                key={name}
+                type="button"
+                aria-pressed={view === name}
+                onClick={() => show(name)}
+              >
+                {VIEWS[name]}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-1">
+            <IconButton
+              label={listed ? "Hide the runs" : "Show the runs"}
+              aria-expanded={listed}
+              onClick={() => setListed(!listed)}
+            >
+              <PanelLeftIcon />
+            </IconButton>
             <FullScreenButton
               full={full}
               onToggle={() => {
@@ -198,16 +152,38 @@ export default function RunStage({
               }}
             />
           </div>
-        </header>
-        <Notices run={run} scenarioName={scenarioName} />
-        <RunDashboard
-          key={execution.id}
-          run={run}
-          route={route}
-          selected={kept ? selected : null}
-          onSelect={setSelected}
-        />
-      </main>
+        </div>
+      </ScenarioBar>
+      <div className="run-stage-body">
+        {listed && (
+          <RunList
+            key={route.scenarioId}
+            scenarioId={Number(route.scenarioId)}
+            runs={runs}
+            current={execution.id}
+          />
+        )}
+        <main>
+          <RunNotices run={run} scenarioName={scenario.name} />
+          {view === "report" ? (
+            <RunReport
+              key={execution.id}
+              run={run}
+              route={route}
+              onGo={(second) => show("replay", second)}
+            />
+          ) : (
+            <RunDashboard
+              key={execution.id}
+              run={run}
+              route={route}
+              selected={kept ? selected : null}
+              onSelect={setSelected}
+              startAt={startAt}
+            />
+          )}
+        </main>
+      </div>
     </div>
   );
 }

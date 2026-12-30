@@ -1,100 +1,99 @@
-import { CrosshairIcon, PauseIcon, PlayIcon } from "lucide-react";
+import {
+  PauseIcon,
+  PlayIcon,
+  ScrollTextIcon,
+  SlidersHorizontalIcon,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button } from "~/components/ui/button";
-import { StatusIcon } from "~/features/scenario-canvas/components/status-icon";
-import { toneText } from "~/features/scenario-canvas/execution-status";
-import { findingsOf, type Finding } from "../run-findings";
-import { isMain, measuresOf } from "../run-measures";
+import { figuresOf, isMain } from "../run-measures";
+import { marksOf, spanFor } from "../run-chapters";
+import { canInjectFaults, openFaultFor } from "../run-faults";
 import { speedsFor, useRunPlayer } from "../run-player";
 import type { RunRecord } from "../run-record";
-import {
-  clock,
-  failureOf,
-  isLive,
-  LOAD,
-  missesCounters,
-  type RunFailure,
-} from "../run-series";
-import { FaultStrip, type FaultControls } from "./fault-controls";
+import { clock, failureOf, isLive, LOAD, secondsNow } from "../run-series";
+import { FaultButton, type FaultControls } from "./fault-controls";
 import RunBoard from "./run-board";
-import { MomentProvider } from "./run-chart";
-import { PieceDetail } from "./run-details";
+import { MomentProvider, useMoment, useTicking } from "./run-chart";
 import RunEvents, { useRunLogs } from "./run-events";
-import RunTable, { type Shown } from "./run-table";
+import RunSetup from "./run-setup";
 import RunTimeline from "./run-timeline";
 
-// What the chart draws until something else is pressed. Without a load, or without its counts, the processor
-// is all there is.
-const firstShown = (run: RunRecord): Shown =>
-  run.execution.workload && !missesCounters(run)
-    ? { id: LOAD, name: "traffic" }
-    : { id: run.execution.components[0].key, name: "cpu" };
+// Enough to see the system at work before it fails.
+const BEFORE = 10;
 
-const measureOf = (run: RunRecord, { id, name }: Shown) =>
-  measuresOf(run, id).find((one) => one.name === name);
-
-const FINDING_TONE = {
-  good: "healthy",
-  warning: "degraded",
-  failed: "failed",
-} as const;
-
-function Findings({
-  findings,
-  onOpen,
-}: {
-  findings: Finding[];
-  onOpen: (finding: Finding) => void;
-}) {
+function LiveControls() {
+  const { t, clock: read } = useMoment();
   return (
-    <ul aria-label="What stands out" className="run-findings">
-      {findings.map((finding) => (
-        <li key={finding.text}>
-          <span className={toneText[FINDING_TONE[finding.tone]]}>
-            <StatusIcon tone={FINDING_TONE[finding.tone]} />
-          </span>
-          {finding.id ? (
-            <button type="button" onClick={() => onOpen(finding)}>
-              {finding.text}
-            </button>
-          ) : (
-            finding.text
-          )}
-        </li>
-      ))}
-    </ul>
+    <>
+      <p className="run-clock">
+        <strong>{clock(useTicking(read) ?? t ?? 0)}</strong>
+      </p>
+      <p className="run-live">
+        <span aria-hidden="true" className="live-dot" />
+        Live
+      </p>
+    </>
   );
 }
 
 function PlayerControls({
   player,
-  length,
-  t,
-  failure,
+  fall,
+  empty,
 }: {
   player: ReturnType<typeof useRunPlayer>;
-  length: number;
-  t: number | null;
-  failure: RunFailure | null;
+  // When something went down, if anything did.
+  fall: number | null;
+  // Everything it left has expired.
+  empty: boolean;
 }) {
+  const { t, length } = useMoment();
   return (
     <>
-      <Button
-        type="button"
-        size="sm"
-        title="Goes along what was recorded. Nothing runs again."
-        onClick={player.toggle}
-      >
-        {player.playing ? (
-          <PauseIcon data-icon="inline-start" />
+      <p className="run-clock">
+        <strong>{clock(t ?? length)}</strong>{" "}
+        {t === null ? "in all" : `/ ${clock(length)}`}
+      </p>
+      <div className="flex gap-1.5">
+        <Button
+          type="button"
+          size="sm"
+          title="Goes along what was recorded. Nothing runs again."
+          disabled={empty}
+          onClick={player.toggle}
+        >
+          {player.playing ? (
+            <PauseIcon data-icon="inline-start" />
+          ) : (
+            <PlayIcon data-icon="inline-start" />
+          )}
+          {player.playing ? "Pause" : "Play"}
+        </Button>
+        {player.at !== null ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            title="See the totals of the whole run"
+            onClick={player.showAll}
+          >
+            Whole run
+          </Button>
         ) : (
-          <PlayIcon data-icon="inline-start" />
+          fall !== null && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              title="From ten seconds before, as it happened"
+              onClick={() => player.watch(Math.max(0, fall - BEFORE))}
+            >
+              Watch the failure
+            </Button>
+          )
         )}
-        {player.playing ? "Pause" : "Play"}
-      </Button>
-      <span className="run-clock">
-        <strong>{clock(t ?? 0)}</strong> / {clock(length)}
-      </span>
+      </div>
       <div role="group" aria-label="Speed" className="run-tabs">
         {speedsFor(length).map((speed) => (
           <button
@@ -112,79 +111,19 @@ function PlayerControls({
           </button>
         ))}
       </div>
-      {failure && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          title="Right before the trouble began"
-          onClick={() => player.goTo(Math.round(failure.began))}
-        >
-          <CrosshairIcon data-icon="inline-start" />
-          Go to the failure
-        </Button>
-      )}
-      {player.at !== null && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={player.showAll}
-        >
-          See the whole run
-        </Button>
-      )}
     </>
   );
 }
 
-function LiveControls({
-  now,
-  pinned,
-  following,
-  onFollow,
-}: {
-  now: number;
-  pinned: number | null;
-  following: boolean;
-  onFollow: (following: boolean) => void;
-}) {
-  return (
-    <>
-      <div role="group" aria-label="Figures" className="run-tabs">
-        {[true, false].map((follow) => (
-          <button
-            key={String(follow)}
-            type="button"
-            aria-pressed={pinned === null && following === follow}
-            onClick={() => onFollow(follow)}
-          >
-            {follow ? "Right now" : "Since the start"}
-          </button>
-        ))}
-      </div>
-      <span className="run-clock">
-        {pinned === null ? (
-          <>
-            Last reading at <strong>{clock(now)}</strong>
-          </>
-        ) : (
-          <>
-            Looking at <strong>{clock(pinned)}</strong>
-          </>
-        )}
-      </span>
-    </>
-  );
-}
-
-// A run in full: what stands out, the design at work, one chart to go along it, and every component below.
+// A run as a film: the design at work, and under it the figures and the only chart. While it goes on it is
+// always the present, and once it ends a player goes along it.
 export default function RunDashboard({
   run,
   route,
   selected,
   onSelect,
   logPulse = 0,
+  startAt = null,
   faultControls,
 }: {
   run: RunRecord;
@@ -192,52 +131,57 @@ export default function RunDashboard({
   selected: string | null;
   onSelect: (key: string | null) => void;
   logPulse?: number;
+  // The moment a finished run opens at.
+  startAt?: number | null;
+  // Only while it goes on.
   faultControls?: FaultControls;
 }) {
   const live = isLive(run);
   const { length } = run;
-  const player = useRunPlayer(length);
+  const player = useRunPlayer(length, startAt);
   const [pointed, setPointed] = useState<number | null>(null);
-  const [following, setFollowing] = useState(true);
-  const [chosen, setChosen] = useState<Shown | null>(null);
-  const [tab, setTab] = useState<"components" | "events">("components");
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [panel, setPanel] = useState<"events" | "settings" | null>(null);
+  const reading = panel === "events";
   // A component shows its logs from the start; the whole run has too many.
   const [allLogs, setAllLogs] = useState(false);
   const [ownLogs, setOwnLogs] = useState(true);
-  const wanted = selected ? ownLogs : tab === "events" && allLogs;
+  const withLogs = selected ? ownLogs : allLogs;
   const logs = useRunLogs(
     route,
     run.execution.id,
-    wanted,
+    reading && withLogs,
     live ? logPulse : null,
   );
 
-  const measured = run.samples.size > 0;
-  // Without readings there may still be events to go through.
-  const timed = measured || run.events.length > 0;
-  const latest = useMemo(() => {
-    let max = 0;
-    for (const own of run.samples.values()) {
-      const tail = own.at(-1);
-      if (tail && tail.t > max) max = tail.t;
-    }
-    return max;
-  }, [run]);
   // Up to the last thing known: a component may change between two readings.
-  const now = live && following && measured ? length : null;
-  const t = player.playing ? player.at : (pointed ?? player.at ?? now);
-  const failure = failureOf(run);
-  const findings = useMemo(() => findingsOf(run, t), [run, t]);
+  const t = live ? length : player.playing ? player.at : (pointed ?? player.at);
+  // The fall that ended the run, or else the first one it went through.
+  const fall =
+    failureOf(run)?.down ?? marksOf(run).find(({ key }) => key)?.t ?? null;
+  const figures = figuresOf(run, selected);
+  // Another piece may not have the same figure: then, the one that tells how its type is doing.
+  const drawn = figures.filter(({ fixed }) => !fixed);
+  const shown =
+    drawn.find(({ name }) => name === chosen) ?? drawn.find(isMain) ?? drawn[0];
+  const { execution } = run;
+  const read = useMemo(
+    () => (live ? () => secondsNow(execution) : null),
+    [live, execution],
+  );
 
-  // The run before may have had other components.
-  const first = firstShown(run);
-  const shown = chosen && measureOf(run, chosen) ? chosen : first;
+  const pin = (second: number) => player.goTo(Math.min(length, second));
+
+  function faultButton(id: string) {
+    if (!faultControls || !canInjectFaults(run) || id === LOAD) return null;
+    return <FaultButton run={run} id={id} controls={faultControls} />;
+  }
 
   function open(id: string | null) {
     onSelect(id);
-    if (id === null) return;
-    const measures = measuresOf(run, id);
-    setChosen({ id, name: (measures.find(isMain) ?? measures[0]).name });
+    setChosen(null);
+    // The whole system has no settings of its own.
+    if (id === null && panel === "settings") setPanel(null);
   }
 
   return (
@@ -245,140 +189,102 @@ export default function RunDashboard({
       value={{
         t,
         length,
-        failure: failure?.down ?? null,
-        onPoint: setPointed,
-        onPin: (second) => player.goTo(Math.min(length, second)),
+        span: live ? spanFor(length) : length,
+        moving: live || player.playing,
+        clock: read,
+        seek: live ? null : { onPoint: setPointed, onPin: pin },
       }}
     >
-      <Findings
-        findings={findings}
-        onOpen={({ id, measure }) => {
-          if (measure) setChosen({ id: id!, name: measure });
-          else open(id!);
+      <div
+        className="run-film"
+        onKeyDown={(event) => {
+          if (event.key !== "Escape" || document.fullscreenElement) return;
+          if (panel) setPanel(null);
+          else open(null);
         }}
-      />
-      <FaultStrip run={run} controls={faultControls} onSelect={open} />
-      <div className="run-board-fit">
-        <RunBoard
-          run={run}
-          selected={selected}
-          onSelect={open}
-          faultControls={faultControls}
-        />
-      </div>
-      {!measured && (
-        <p className="type-small text-muted-foreground">
-          {run.execution.evidence?.metrics.expiredAt
-            ? `Metrics are kept ${run.execution.evidence.metrics.retentionDays} days, and these are gone.`
-            : live
-              ? "The components are starting. The figures come once all of them are healthy."
-              : "There are no readings: they are taken while every component is healthy."}
-        </p>
-      )}
-      {missesCounters(run) && (
-        <p className="type-small text-muted-foreground">
-          No request counts were read in this run. Infracture gets them only
-          when its backend runs in Docker.
-        </p>
-      )}
-      {(live ? measured : timed) && (
+      >
+        <div className="run-screen">
+          <RunBoard
+            run={run}
+            selected={selected}
+            onSelect={open}
+            // One that was stopped can always be started, also when another is chosen.
+            action={(id) =>
+              id === selected || openFaultFor(execution, id)
+                ? faultButton(id)
+                : null
+            }
+          />
+        </div>
+        {reading && (
+          <RunEvents
+            key={selected ?? ""}
+            run={run}
+            only={selected ?? undefined}
+            logs={logs}
+            withLogs={withLogs}
+            onLogs={selected ? setOwnLogs : setAllLogs}
+            now={t}
+            onGo={live ? undefined : pin}
+            onClose={() => setPanel(null)}
+          />
+        )}
+        {panel === "settings" && selected !== null && (
+          <RunSetup
+            run={run}
+            id={selected}
+            onClose={() => setPanel(null)}
+          />
+        )}
         <RunTimeline
           run={run}
-          id={shown.id}
-          measure={measureOf(run, shown)!}
-          onJump={(second) => player.goTo(Math.min(length, second))}
-          onClear={
-            shown.id === first.id && shown.name === first.name
-              ? undefined
-              : () => setChosen(null)
+          id={selected}
+          figures={figures}
+          shown={shown}
+          onShow={setChosen}
+          onBack={() => open(null)}
+          tools={
+            <>
+              {selected !== null && faultButton(selected)}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-expanded={reading}
+                title="Every event in order, and the logs"
+                onClick={() => setPanel(reading ? null : "events")}
+              >
+                <ScrollTextIcon data-icon="inline-start" />
+                {live ? "Events" : "What happened"}
+              </Button>
+              {selected !== null && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-expanded={panel === "settings"}
+                  title="How it was set for this run"
+                  onClick={() =>
+                    setPanel(panel === "settings" ? null : "settings")
+                  }
+                >
+                  <SlidersHorizontalIcon data-icon="inline-start" />
+                  Settings
+                </Button>
+              )}
+            </>
           }
         >
           {live ? (
-            <LiveControls
-              now={latest}
-              pinned={player.at}
-              following={following}
-              onFollow={(follow) => {
-                setFollowing(follow);
-                player.showAll();
-              }}
-            />
+            <LiveControls />
           ) : (
             <PlayerControls
               player={player}
-              length={length}
-              t={t}
-              failure={failure}
+              fall={fall}
+              empty={run.samples.size === 0 && run.events.length === 0}
             />
           )}
         </RunTimeline>
-      )}
-      <div className="run-below">
-        {selected ? (
-          <PieceDetail
-            key={selected}
-            run={run}
-            id={selected}
-            shown={shown}
-            onShow={setChosen}
-            onBack={() => {
-              onSelect(null);
-              setChosen(null);
-            }}
-            logs={logs}
-            withLogs={ownLogs}
-            onLogs={setOwnLogs}
-            faultControls={faultControls}
-          />
-        ) : (
-          <>
-            <div className="run-below-head">
-              <div role="group" aria-label="Show" className="run-tabs">
-                <button
-                  type="button"
-                  aria-pressed={tab === "components"}
-                  onClick={() => setTab("components")}
-                >
-                  Components
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={tab === "events"}
-                  onClick={() => setTab("events")}
-                >
-                  What happened
-                </button>
-              </div>
-              {measured && tab === "components" && (
-                <p className="type-small text-muted-foreground">
-                  {t === null
-                    ? live
-                      ? "Totals since the start"
-                      : `Totals of the whole run. The components were last read at ${clock(latest)}`
-                    : t === now
-                      ? "Right now"
-                      : `At ${clock(t)}`}
-                  . Press a figure to see it in the chart.
-                </p>
-              )}
-            </div>
-            {tab === "components" ? (
-              <RunTable
-                run={run}
-                shown={shown}
-                onShow={setChosen}
-                onOpen={open}
-              />
-            ) : (
-              <RunEvents
-                run={run}
-                logs={logs}
-                withLogs={allLogs}
-                onLogs={setAllLogs}
-              />
-            )}
-          </>
-        )}
       </div>
     </MomentProvider>
   );

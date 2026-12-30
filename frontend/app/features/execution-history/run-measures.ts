@@ -1,5 +1,6 @@
 import { counterLabel } from "~/features/scenario-canvas/execution-counters";
 import type { MetricKind } from "~/features/scenario-canvas/model/ExecutionMetricsDTO";
+import { loadSpanOf } from "./run-chapters";
 import type { RunRecord } from "./run-record";
 import {
   addUp,
@@ -10,6 +11,7 @@ import {
   grown,
   incoming,
   LOAD,
+  missesCounters,
   peak,
   perSecond,
   readings,
@@ -33,6 +35,18 @@ export interface Measure {
   // What it was in the whole run, when the readings do not say it: the load knows everything it sent, and
   // the last value of an average is worth more than its highest one.
   overall?: number | null;
+  // From this second on, that is how much there was in all.
+  settled?: number;
+  // What the load was told to send, on the same scale as the chart.
+  asked?: number;
+  // The component each reading belongs to, when the measure follows the busiest one.
+  who?: string[];
+  // It is only known for the whole run, so there is nothing to draw.
+  fixed?: boolean;
+  // What a percentage of memory is taken from.
+  limitBytes?: number;
+  // Whether the balancer was sending to this service: 1 or 0.
+  up?: Point[];
 }
 
 // In the order they are shown.
@@ -159,7 +173,11 @@ export function trafficOf(run: RunRecord, id: string): Measure {
     label: capital(unit),
     words: unit,
     failed: receiver ? perSecond(errorsOf(run, receiver)) : [],
-    ...(id === LOAD && { overall: run.execution.workload?.summary?.requests }),
+    ...(id === LOAD && {
+      overall: run.execution.workload?.summary?.requests,
+      settled: loadSpanOf(run)?.[1],
+      asked: run.execution.workload?.parameters.requestsPerSecond,
+    }),
   });
   cache.traffic.set(id, result);
   return result;
@@ -179,6 +197,9 @@ export function usageOf(
     words: of === "cpu" ? "CPU" : "memory",
     kind: "GAUGE",
     unit: "%",
+    ...(of === "memory" && {
+      limitBytes: run.components.get(id)?.memoryLimitBytes,
+    }),
   });
   cache.usage.set(cacheKey, result);
   return result;
@@ -259,6 +280,7 @@ export function measuresOf(run: RunRecord, id: string): Measure[] {
         ? {
             label: `Sent to ${nameOf(run, subject)}`,
             words: `to ${nameOf(run, subject)}`,
+            up: readings(run, id, [`backend:${subject}:up`]),
           }
         : { kind, unit: unit === "ms" ? "ms" : undefined },
     ),
@@ -305,6 +327,10 @@ export function ownOf(run: RunRecord, id: string): Measure[] {
   return result;
 }
 
+// The balancer had taken that service out at that moment.
+export const isOut = ({ up }: Measure, t: number | null) =>
+  t !== null && up !== undefined && valueAt(up, t) === 0;
+
 export interface Reading {
   value: number | null;
   // The highest it reached, and not what it was.
@@ -313,9 +339,10 @@ export interface Reading {
 
 // A measure at one moment, or in the whole run up to its end.
 export function readingOf(
-  { kind, points, overall }: Measure,
+  { kind, points, overall, fixed }: Measure,
   t: number | null,
 ): Reading {
+  if (fixed) return { value: overall ?? null, most: false };
   if (t !== null)
     return {
       value: valueAt(kind === "COUNTER" ? perSecond(points) : points, t),
@@ -378,10 +405,169 @@ export function problemsOf(
     ].filter(({ count }) => count > 0);
   }
   const all = measuresOf(run, id).filter(({ bad }) => bad);
-  // A balancer does not count them, and a worker calls them tasks given up.
+  // A balancer of an older run does not count them, and a worker calls them tasks given up.
   if (!all.some(({ name }) => name === "tasks_failed" || name === "errors"))
     all.unshift(measure("errors", errorsOf(run, id)));
   return all
     .map((one) => ({ measure: one, count: upTo(one.points) }))
     .filter(({ count }) => count > 0);
+}
+
+// Requests that went wrong, for whoever counts them.
+function failedOf(run: RunRecord, id: string): Measure {
+  const load = id === LOAD;
+  const front = run.execution.workload?.targetKey;
+  const summary = run.execution.workload?.summary;
+  return measure("errors", errorsOf(run, load ? (front ?? "") : id), {
+    label: "Failed",
+    ...(load &&
+      summary && {
+        overall: summary.failedRequests,
+        settled: loadSpanOf(run)?.[1],
+      }),
+  });
+}
+
+// How long the answers took. k6 only tells it once the load ends.
+function answerTimes(run: RunRecord): Measure[] {
+  const summary = run.execution.workload?.summary;
+  if (!summary) return [];
+  return [
+    { label: "Average answer", value: summary.averageLatencyMs },
+    { label: "95% within", value: summary.p95LatencyMs },
+  ]
+    .filter(({ value }) => value !== null)
+    .map(({ label, value }) =>
+      measure(label, [], {
+        label,
+        kind: "GAUGE",
+        unit: "ms",
+        overall: value,
+        fixed: true,
+      }),
+    );
+}
+
+// The component that uses the largest part of its limit at each reading.
+function busiest(run: RunRecord, of: "cpu" | "memory"): Measure {
+  const all = run.execution.components.map(({ key, name }) => ({
+    name,
+    points: shareOfLimit(run, key, of),
+  }));
+  const longest = all.reduce<Point[]>(
+    (most, { points }) => (points.length > most.length ? points : most),
+    [],
+  );
+  const who: string[] = [];
+  const points = longest.map(({ t }, i) => {
+    let top: number | null = null;
+    who.push("");
+    for (const one of all) {
+      const v = one.points[i]?.v ?? null;
+      if (v === null || (top !== null && v <= top)) continue;
+      top = v;
+      who[i] = one.name;
+    }
+    return { t, v: top };
+  });
+  return measure(of, points, {
+    label: of === "cpu" ? "Highest CPU" : "Highest memory",
+    words: of === "cpu" ? "CPU" : "memory",
+    kind: "GAUGE",
+    unit: "%",
+    who,
+  });
+}
+
+const figuresCache = new WeakMap<RunRecord, Map<string, Measure[]>>();
+
+// What tells how the work of the whole system goes, whoever does it.
+function workOf(run: RunRecord): Measure[] {
+  const { components } = run.execution;
+  const named = (name: string, says: string) =>
+    components.flatMap(({ key, name: who }) =>
+      measuresOf(run, key)
+        .filter((one) => one.name === name)
+        .map((one) => ({
+          ...one,
+          name: `${name}:${key}`,
+          label: `${says} ${who}`,
+        })),
+    );
+  const workers = components.filter(({ type }) => type === "WORKER");
+  return [
+    ...named("messages_ready", "Waiting in"),
+    ...(workers.length > 0
+      ? [
+          measure(
+            "tasks_completed",
+            addUp(
+              workers.map(({ key }) => readings(run, key, ["tasks_completed"])),
+            ),
+          ),
+        ]
+      : []),
+    ...named("hit_share", "Answered by"),
+  ];
+}
+
+// Everything measured in one piece, also what stayed at zero, or what sums up the whole system.
+export function figuresOf(run: RunRecord, id: string | null): Measure[] {
+  let cache = figuresCache.get(run);
+  if (!cache) figuresCache.set(run, (cache = new Map()));
+  const cached = cache.get(id ?? "");
+  if (cached) return cached;
+  const counted = !missesCounters(run);
+  const load =
+    counted && run.execution.workload
+      ? [trafficOf(run, LOAD), failedOf(run, LOAD), ...answerTimes(run)]
+      : [];
+  let result: Measure[];
+  if (id === LOAD) result = load;
+  else if (id === null) {
+    result = [
+      ...load,
+      ...(counted ? workOf(run) : []),
+      busiest(run, "cpu"),
+      busiest(run, "memory"),
+    ];
+  } else {
+    const usage = [
+      { ...usageOf(run, id, "cpu"), label: "CPU" },
+      { ...usageOf(run, id, "memory"), label: "Memory" },
+    ];
+    const own = run.components.get(id)?.counters ?? [];
+    const has = (wanted: string) => own.some(({ name }) => name === wanted);
+    // A balancer of an older run does not count them, and a worker calls them tasks failed.
+    const countsErrors =
+      has("errors") ||
+      (!has("tasks_failed") && errorsOf(run, id).some(({ v }) => v !== null));
+    result = counted
+      ? [
+          trafficOf(run, id),
+          ...(countsErrors ? [failedOf(run, id)] : []),
+          ...measuresOf(run, id)
+            .slice(1, -2)
+            .filter(({ name }) => !IN_TRAFFIC.has(name)),
+          ...usage,
+        ]
+      : usage;
+  }
+  cache.set(id ?? "", result);
+  return result;
+}
+
+// The one figure that says how a piece is doing.
+export const mainOf = (run: RunRecord, id: string) =>
+  measuresOf(run, id).find(isMain);
+
+// Who a "busiest" measure talks about, at one moment or at its highest.
+export function whoAt({ who, points }: Measure, t: number | null) {
+  if (!who) return undefined;
+  let found = -1;
+  points.forEach(({ t: at, v }, i) => {
+    if (v === null) return;
+    if (t === null ? found < 0 || v > points[found].v! : at <= t) found = i;
+  });
+  return found < 0 ? undefined : who[found];
 }

@@ -1,6 +1,7 @@
 import { readsFromTarget } from "~/features/scenario-canvas/canvas-pieces";
 import type { NodeStatus } from "~/features/scenario-canvas/execution-status";
 import { PORT_COUNTERS } from "~/features/scenario-canvas/wire-traffic";
+import { appliedFaults, openFaultFor } from "./run-faults";
 import type { RunEvent, RunRecord } from "./run-record";
 
 export interface Point {
@@ -247,7 +248,7 @@ export function incoming(run: RunRecord, key: string) {
   return result;
 }
 
-// A balancer does not count errors: those of the services behind it are its own.
+// Older runs have no count of the balancer itself, only those of the services behind it.
 export function errorsOf(run: RunRecord, key: string): Point[] {
   const cache = cacheOf(run);
   const cached = cache.errors.get(key);
@@ -255,12 +256,13 @@ export function errorsOf(run: RunRecord, key: string): Point[] {
   const behind = (run.execution.connections ?? []).filter(
     ({ sourceKey, port }) => sourceKey === key && port === "backends",
   );
+  const own = readings(run, key, ["errors", "tasks_failed"]);
   const result =
-    behind.length > 0
+    behind.length > 0 && !own.some(({ v }) => v !== null)
       ? addUp(
           behind.map(({ targetKey }) => readings(run, targetKey, ["errors"])),
         )
-      : readings(run, key, ["errors", "tasks_failed"]);
+      : own;
   cache.errors.set(key, result);
   return result;
 }
@@ -364,7 +366,21 @@ export function statusAt(
   }
   const own = cache.stateEvents.get(key);
   const last = own ? lastAtOrBefore(own, t) : undefined;
-  return last?.status ?? "STARTING";
+  // A fault is known before Docker says that its container is gone, or that it is back.
+  const fault = appliedFaults(run)
+    .filter((one) => one.key === key && one.from <= t)
+    .at(-1);
+  if (fault && (fault.to ?? Infinity) > t)
+    return isLive(run) &&
+      openFaultFor(run.execution, key)?.status === "REVERTING"
+      ? "STARTING"
+      : "EXITED";
+  if (fault && last && last.t < fault.to! && isDownStatus(last.status))
+    return "STARTING";
+  if (last?.status) return last.status;
+  // The run only goes on once all of them are healthy, and that is known before each one says it.
+  const healthy = run.events.find(({ phase }) => phase === "RUNNING")?.t;
+  return healthy !== undefined && healthy <= t ? "HEALTHY" : "STARTING";
 }
 
 export const isDown = (run: RunRecord, key: string, t: number | null) =>
@@ -375,21 +391,6 @@ export interface RunFailure {
   // When the component went down.
   down: number;
   firstError: number | null;
-  // When the trouble before it began.
-  began: number;
-}
-
-const STRAINED = 80;
-
-// Since when a sign has been there without a break, up to the last reading before the fall.
-function lastingSince(
-  points: Point[],
-  down: number,
-  isSign: (v: number) => boolean,
-) {
-  const before = points.filter(({ t, v }) => t <= down && v !== null);
-  const calm = before.map(({ v }) => isSign(v!)).lastIndexOf(false);
-  return before[calm + 1]?.t ?? down;
 }
 
 // The falls before the run was told to stop. After that, everything goes down.
@@ -433,24 +434,12 @@ export function failureOf(run: RunRecord): RunFailure | null {
   const firstError = failing.length
     ? Math.min(...failing.map(({ t }) => t))
     : null;
-  const signs = [
-    down - 20,
-    ...errors.map((points) => lastingSince(points, down, (v) => v > 0)),
-    ...(["memory", "cpu"] as const).map((of) =>
-      lastingSince(shareOfLimit(run, key, of), down, (v) => v >= STRAINED),
-    ),
-  ];
-  const result: RunFailure = {
-    key,
-    down,
-    firstError,
-    began: Math.max(0, Math.min(...signs) - 10),
-  };
+  const result: RunFailure = { key, down, firstError };
   cache.failure = result;
   return result;
 }
 
-export const secondsNow = ({ execution }: RunRecord) =>
+export const secondsNow = (execution: RunRecord["execution"]) =>
   Math.max(0, (Date.now() - Date.parse(execution.createdAt)) / 1000);
 
 export const isLive = ({ execution }: RunRecord) =>

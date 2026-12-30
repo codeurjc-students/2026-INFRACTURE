@@ -1,5 +1,12 @@
-import { MaximizeIcon, MinimizeIcon } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { GaugeIcon, MaximizeIcon, MinimizeIcon } from "lucide-react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { Button } from "~/components/ui/button";
 
 // The browser may refuse the full screen. The run still fills the window.
@@ -26,6 +33,33 @@ export function useFullScreen() {
     else if (document.fullscreenElement) void document.exitFullscreen();
   }
   return { stage, full, toggle };
+}
+
+interface Size {
+  width: number;
+  height: number;
+}
+
+// The room an element has, before it is painted and whenever it changes.
+export function useSize(ref: RefObject<HTMLElement | null>, first: Size) {
+  const [size, setSize] = useState(first);
+  useLayoutEffect(() => {
+    const element = ref.current!;
+    const measure = () => {
+      const { clientWidth: width, clientHeight: height } = element;
+      if (width > 0 && height > 0)
+        setSize((before) =>
+          before.width === width && before.height === height
+            ? before
+            : { width, height },
+        );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref]);
+  return size;
 }
 
 export function IconButton({
@@ -67,20 +101,11 @@ export function FullScreenButton({
   );
 }
 
-// The figures of the load, beside the title of the run.
-export function Headline({
-  figures,
-}: {
-  figures: [label: string, value: string, failed?: boolean][];
-}) {
-  return (
-    <dl className="run-headline">
-      {figures.map(([label, value, failed]) => (
-        <div key={label}>
-          <dt>{label}</dt>
-          <dd className={failed ? "is-failed" : undefined}>{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
+export const LoadIcon = () => (
+  <span
+    aria-hidden="true"
+    className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent"
+  >
+    <GaugeIcon className="size-4" strokeWidth={1.6} />
+  </span>
+);

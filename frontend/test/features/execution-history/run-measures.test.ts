@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   figureOf,
+  figuresOf,
   isMain,
+  isOut,
   measuresOf,
   ownOf,
   problemsOf,
   readingOf,
+  whoAt,
   wordsFor,
 } from "~/features/execution-history/run-measures";
 import { toRunRecord } from "~/features/execution-history/run-record";
@@ -247,5 +250,173 @@ describe("run measures", () => {
     expect(failed(null)).toEqual([["given up", 3]]);
     expect(wordsFor("misses", "1")).toBe("miss");
     expect(wordsFor("misses", "60")).toBe("misses");
+  });
+});
+
+describe("a component that starts again", () => {
+  const run = record({
+    worker: {
+      type: "WORKER",
+      counters: [
+        ["tasks_completed"],
+        ["processing_time_avg_ms", "GAUGE", "ms"],
+      ],
+      series: {
+        tasks_completed: [40, 60, 10, 25],
+        processing_time_avg_ms: [90, 80, 20, 30],
+      },
+    },
+  });
+  const [done, perTask] = ["tasks_completed", "processing_time_avg_ms"].map(
+    (wanted) => measuresOf(run, "worker").find(({ name }) => name === wanted)!,
+  );
+
+  it("keeps what it had counted before, and not the level of a gauge", () => {
+    expect(figureOf(done, null)).toBe("85");
+    expect(figureOf(done, 15)).toBe("2/s");
+    expect(perTask.points.map(({ v }) => v)).toEqual([90, 80, 20, 30]);
+  });
+});
+
+describe("figures of a run", () => {
+  const run = record(
+    {
+      api: {
+        type: "HTTP_SERVICE",
+        counters: [["requests"], ["errors"], ["tasks_publish_failed"]],
+        series: {
+          requests: [0, 50, 100, 150],
+          errors: [0, 0, 0, 0],
+          tasks_publish_failed: [0, 0, 0, 0],
+        },
+      },
+      queue: {
+        type: "RABBITMQ",
+        counters: [["messages_ready", "GAUGE"], ["messages_delivered"]],
+        series: {
+          messages_ready: [0, 4, 9, 2],
+          messages_delivered: [0, 1, 2, 3],
+        },
+      },
+    },
+    [["api", "queue", "queue"]],
+  );
+  const names = (id: string | null) =>
+    figuresOf(run, id).map(({ label }) => label);
+
+  it("sums up the whole system, with every queue by its name", () => {
+    expect(names(null)).toEqual([
+      "Waiting in queue",
+      "Highest CPU",
+      "Highest memory",
+    ]);
+    const [waiting, cpu] = figuresOf(run, null);
+    expect(figureOf(waiting, 15)).toBe("9");
+    expect(figureOf(cpu, 15)).toBe("2%");
+    expect(whoAt(cpu, 15)).toBe("api");
+    expect(whoAt(waiting, 15)).toBeUndefined();
+  });
+
+  it("gives a component everything it measured, also the problems it did not have", () => {
+    expect(names("api")).toEqual([
+      "Requests",
+      "Failed",
+      "Publish failures",
+      "CPU",
+      "Memory",
+    ]);
+    expect(names("queue")).toEqual([
+      "Tasks",
+      "Messages waiting",
+      "Messages delivered",
+      "CPU",
+      "Memory",
+    ]);
+  });
+
+  it("adds up the tasks of every worker and says how much each cache answered", () => {
+    const worker = {
+      type: "WORKER",
+      counters: [["tasks_completed"], ["tasks_failed"]] as Descriptor[],
+      series: { tasks_completed: [1, 2, 3, 4], tasks_failed: [0, 0, 0, 0] },
+    };
+    const run = record(
+      {
+        one: worker,
+        two: worker,
+        api: {
+          type: "HTTP_SERVICE",
+          counters: [["cache_hits"], ["cache_misses"]],
+          series: { cache_hits: [0, 3, 6, 9], cache_misses: [0, 1, 1, 1] },
+        },
+        sessions: { type: "REDIS" },
+        queue: { type: "RABBITMQ" },
+      },
+      [
+        ["api", "cache", "sessions"],
+        ["one", "queue", "queue"],
+        ["two", "queue", "queue"],
+      ],
+    );
+    const whole = figuresOf(run, null);
+    expect(whole.map(({ label }) => label)).toEqual([
+      "Tasks completed",
+      "Answered by sessions",
+      "Highest CPU",
+      "Highest memory",
+    ]);
+    expect(whole.slice(0, 2).map((one) => figureOf(one, null))).toEqual([
+      "8",
+      "90%",
+    ]);
+    expect(figuresOf(run, "one").map(({ label }) => label)).toEqual([
+      "Tasks",
+      "Tasks failed",
+      "CPU",
+      "Memory",
+    ]);
+  });
+
+  it("counts the errors of an older balancer in the services behind it", () => {
+    const run = record(
+      {
+        door: { type: "LOAD_BALANCER", counters: [["requests"]] },
+        a: {
+          type: "HTTP_SERVICE",
+          counters: [["errors"]],
+          series: { errors: [0, 1, 2, 3] },
+        },
+      },
+      [["door", "backends", "a"]],
+    );
+    const failed = figuresOf(run, "door")[1];
+    expect(failed.label).toBe("Failed");
+    expect(figureOf(failed, null)).toBe("3");
+  });
+
+  it("knows when a balancer takes a service out, and how much memory there is", () => {
+    const run = record({
+      door: {
+        type: "LOAD_BALANCER",
+        counters: [
+          ["backend:a:up", "GAUGE", "state", "a"],
+          ["backend:a:requests", "COUNTER", undefined, "a"],
+        ],
+        series: {
+          "backend:a:up": [1, 1, 0, 1],
+          "backend:a:requests": [1, 2, 3, 4],
+        },
+      },
+      a: { type: "HTTP_SERVICE" },
+    });
+    const figures = figuresOf(run, "door");
+    const sent = figures.find(({ label }) => label === "Sent to a")!;
+    expect([10, 15, 20].map((t) => isOut(sent, t))).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    expect(isOut(sent, null)).toBe(false);
+    expect(figures.at(-1)).toMatchObject({ label: "Memory", limitBytes: 100 });
   });
 });

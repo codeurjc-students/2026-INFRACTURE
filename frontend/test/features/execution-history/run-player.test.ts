@@ -53,4 +53,15 @@ describe("run player", () => {
     act(() => result.current.showAll());
     expect(result.current).toMatchObject({ at: null, playing: false });
   });
+
+  it("plays from a moment as it happened, whatever the speed was", () => {
+    const { result } = renderHook(() => useRunPlayer(100, 5));
+    expect(result.current.at).toBe(5);
+
+    act(() => result.current.setSpeed(10));
+    act(() => result.current.watch(80));
+    act(() => vi.advanceTimersByTime(3_000));
+    expect(result.current).toMatchObject({ playing: true, speed: 1 });
+    expect(result.current.at).toBeCloseTo(83);
+  });
 });

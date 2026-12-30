@@ -66,7 +66,7 @@ Este documento actualiza el listado completo de funcionalidades del proyecto ind
 *Registrado y administrador*
 
 - Eventos y logs en vivo por Server-Sent Events con reconexión por cursor y ocultación de secretos, junto a la lectura cada 5 segundos de CPU, memoria y métricas Prometheus por componente.
-- Vista **Live** durante la ejecución y vista **Runs** por escenario para ejecuciones terminadas, con resumen automático, gráfica, tabla completa de medidas, reproductor temporal de 1× a 60× y paginación con filtro de fallos.
+- Vista **Live** durante la ejecución y vista **Runs** por escenario para ejecuciones terminadas, con el diseño en funcionamiento, todas las medidas de cada componente y una gráfica en una sola pantalla; en **Runs**, además, reproductor de 1× a 60×, salto al fallo, informe completo con conclusiones (*Report*) y paginación con filtro de fallos.
 - Instantáneas congeladas y retención configurable (7 días para logs, 30 días para eventos y métricas), conservando siempre el diseño y el resumen de carga.
 
 ### Administración

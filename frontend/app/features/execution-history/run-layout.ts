@@ -83,3 +83,79 @@ function withoutLoops(keys: string[], links: Link[]) {
   for (const key of keys) if (!done.has(key)) visit(key);
   return forward;
 }
+
+// Room kept around the drawings, in pixels: the names stay readable at any scale, so they do not grow with it.
+const EDGE = { x: 44, y: 16 };
+const NAME_ROOM = 60;
+const NAME_WIDTH = 168;
+const ROW_GAP = 14;
+const LEAST_SCALE = 0.42;
+const MOST_SCALE = 1.3;
+
+export interface BoardFit {
+  scale: number;
+  // In pixels. Larger than the room when not even the smallest scale fits, and then it scrolls.
+  width: number;
+  height: number;
+  // The top left corner of a drawing, in pixels.
+  place: (cell: Cell) => { x: number; y: number };
+}
+
+// The largest drawings that fit in the room. What is left over spreads them apart, up to a point.
+export function fitBoard(
+  cells: Cell[],
+  room: { width: number; height: number },
+  piece: { width: number; height: number },
+): BoardFit {
+  const columns = Math.max(0, ...cells.map(({ column }) => column));
+  const rows = Math.max(0, ...cells.map(({ row }) => row));
+  // What fits between two drawings: the figure of their cable.
+  const gap = room.width < 700 ? 56 : 88;
+  const inner = {
+    width: room.width - 2 * EDGE.x,
+    height: room.height - 2 * EDGE.y,
+  };
+  const scale = Math.min(
+    MOST_SCALE,
+    Math.max(
+      LEAST_SCALE,
+      Math.min(
+        (inner.width - columns * gap) / ((columns + 1) * piece.width),
+        (inner.height - (rows + 1) * NAME_ROOM - rows * ROW_GAP) /
+          ((rows + 1) * piece.height),
+      ),
+    ),
+  );
+  const own = { width: piece.width * scale, height: piece.height * scale };
+  const spread = (free: number, steps: number, least: number, extra: number) =>
+    steps === 0 ? 0 : Math.min(least + extra, Math.max(least, free / steps));
+  const step = {
+    x: spread(
+      inner.width - own.width,
+      columns,
+      Math.max(own.width + gap, NAME_WIDTH),
+      170,
+    ),
+    y: spread(
+      inner.height - own.height - NAME_ROOM,
+      rows,
+      own.height + NAME_ROOM + ROW_GAP,
+      80,
+    ),
+  };
+  const used = {
+    width: columns * step.x + own.width,
+    height: rows * step.y + own.height + NAME_ROOM,
+  };
+  const width = Math.max(room.width, used.width + 2 * EDGE.x);
+  const height = Math.max(room.height, used.height + 2 * EDGE.y);
+  return {
+    scale,
+    width,
+    height,
+    place: ({ column, row }) => ({
+      x: (width - used.width) / 2 + column * step.x,
+      y: (height - used.height) / 2 + row * step.y,
+    }),
+  };
+}

@@ -122,34 +122,52 @@ export async function select(page: Page, name: string) {
   ).toBeVisible();
 }
 
-// Opens a component, or the load, in the live view or in a finished run, with its figures since the start.
+// A component, or the load, on the board of the live view or of a finished run, with how it is doing.
+export const piece = (page: Page, name: string) =>
+  page
+    .getByRole("group", { name: "Components" })
+    .getByRole("button")
+    .filter({ has: page.getByText(name, { exact: true }) });
+
+// Shows the figures of a component, or of the load, under the board.
 export async function openPiece(page: Page, name: string) {
-  await page.locator(".run-board-node").filter({ hasText: name }).click();
+  await piece(page, name).click();
   await expect(
-    page.getByRole("heading", { name, level: 2, exact: true }),
+    page
+      .getByRole("region", { name: "Along the run" })
+      .getByRole("heading", { name, exact: true }),
   ).toBeVisible();
-  // The choice comes with the first reading, a few seconds after every component is healthy.
-  if (page.url().endsWith("/live"))
-    await page.getByRole("button", { name: "Since the start" }).click();
 }
 
-// One measure of the open component, such as "Requests 12".
-export const measure = (page: Page, text: RegExp) =>
-  page.locator(".run-measures").getByRole("button", { name: text });
+// One figure of the open component, such as "Requests 12 5/s now".
+export const figure = (page: Page, text: RegExp) =>
+  page.getByRole("group", { name: "Figures" }).getByRole("button", {
+    name: text,
+  });
 
-// One line of the summary or of the setup of the open component or load.
-export const line = (page: Page, label: string) =>
+// How much there was of something since the start, such as "12" requests.
+export const soFar = (page: Page, label: string, count = "[1-9]\\d*") =>
+  figure(page, new RegExp(`^${label} ${count}( |$)`));
+
+// What the whole system, or the open component, did and printed.
+export async function openEvents(page: Page) {
+  // It has one name while the run goes on, and another once it ends.
+  const name = /^(Events|What happened)$/;
+  await page.getByRole("button", { name }).click();
+  return page.getByRole("region", { name });
+}
+
+// One line of the report of a finished run, about a component or the load.
+export const line = (page: Page, name: string, label: string) =>
   page
-    .locator(".run-figures > div")
+    .locator(".run-report")
+    .getByLabel(name, { exact: true })
+    .locator(".run-facts > div")
     .filter({ has: page.getByText(label, { exact: true }) })
     .locator("dd");
 
-// The row of a component in the table of the live view or of a finished run.
-export const row = (page: Page, name: string) =>
-  page
-    .getByRole("table", { name: "Components" })
-    .getByRole("row")
-    .filter({ has: page.getByRole("rowheader", { name }) });
+export const openReport = (page: Page) =>
+  page.getByRole("button", { name: "Report", exact: true }).click();
 
 // Frames every node and waits until the canvas stops moving, so positions read afterwards stay valid.
 export async function fitView(page: Page) {

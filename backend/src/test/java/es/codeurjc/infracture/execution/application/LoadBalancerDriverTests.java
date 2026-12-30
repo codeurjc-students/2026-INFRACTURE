@@ -104,6 +104,8 @@ class LoadBalancerDriverTests {
         assertThat(counters.series()).containsExactly(
                 Map.entry("requests", MetricSeries.counter("haproxy_backend_http_requests_total", null,
                         Map.of("proxy", "servers"), null)),
+                Map.entry("errors", MetricSeries.counter("haproxy_backend_http_responses_total", null,
+                        Map.of("proxy", "servers", "code", "5xx"), null)),
                 Map.entry("active_backends", MetricSeries.gauge("haproxy_backend_active_servers", null,
                         Map.of("proxy", "servers"), null)),
                 Map.entry("backend:" + BACKEND_A + ":requests", MetricSeries.counter(

@@ -158,7 +158,7 @@ test("browses own execution history with immutable snapshots, retention expirati
     ).toHaveCount(0);
     await page.getByRole("button", { name: "What happened" }).click();
     await expect(page.getByText("Run reserved the scenario")).toBeVisible();
-    await page.getByRole("checkbox", { name: "Logs" }).check();
+    await page.getByRole("checkbox", { name: "With logs" }).check();
     await expect(
       page.getByText("No logs were collected in this run."),
     ).toBeVisible();
@@ -179,7 +179,7 @@ test("browses own execution history with immutable snapshots, retention expirati
     await page.reload();
     await page.getByRole("button", { name: "What happened" }).click();
     await expect(page.getByText("Run reserved the scenario")).toBeVisible();
-    await page.getByRole("checkbox", { name: "Logs" }).check();
+    await page.getByRole("checkbox", { name: "With logs" }).check();
     await expect(
       page.getByText("No logs were collected in this run."),
     ).toBeVisible();
@@ -191,9 +191,9 @@ test("browses own execution history with immutable snapshots, retention expirati
     );
     expect(day31.status()).toBe(200);
     await page.reload();
-    await expect(page.getByText("Status expired").first()).toBeVisible();
     await expectFrozenDesign(page);
-    await page.getByRole("button", { name: "What happened" }).click();
+    await page.getByRole("button", { name: "Report", exact: true }).click();
+    await expect(page.getByText("Status expired").first()).toBeVisible();
     await expect(
       page.getByText("Events are kept 30 days, and these are gone."),
     ).toBeVisible();

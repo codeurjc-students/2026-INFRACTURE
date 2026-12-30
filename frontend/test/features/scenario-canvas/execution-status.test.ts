@@ -39,6 +39,7 @@ describe("execution status", () => {
     [{ phase: "RESERVED" }, "Reserved", "recovering"],
     [{ phase: "STARTING" }, "Starting", "recovering"],
     [{ phase: "RUNNING" }, "Running", "healthy"],
+    [{ phase: "RUNNING", recoverySecondsLeft: 48 }, "Recovering", "recovering"],
     [{ phase: "RUNNING", stopCause: "STOP_REQUESTED" }, "Stopping", "paused"],
     [
       { phase: "STOPPING", stopCause: "TIME_LIMIT" },

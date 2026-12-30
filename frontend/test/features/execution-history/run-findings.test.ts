@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { findingsOf } from "~/features/execution-history/run-findings";
-import { toRunRecord } from "~/features/execution-history/run-record";
+import {
+  toRunRecord,
+  type RunRecord,
+} from "~/features/execution-history/run-record";
 import type { ExecutionDTO } from "~/features/scenario-canvas/model/ExecutionDTO";
 import type { ExecutionEventDTO } from "~/features/scenario-canvas/model/ExecutionEventDTO";
 
@@ -88,150 +91,124 @@ function record(
   );
 }
 
-const texts = (...args: Parameters<typeof findingsOf>) =>
-  findingsOf(...args).map(({ text }) => text);
+const texts = (run: RunRecord) => findingsOf(run).map(({ text }) => text);
+
+const RUNNING = { type: "PHASE", phase: "RUNNING", at: at(4) } as const;
+
+const load = (rest: object = {}) =>
+  ({ targetKey: "api", parameters: {}, summary: null, ...rest }) as never;
 
 describe("run findings", () => {
   it("says that all went well, and not only that there is nothing to say", () => {
-    expect(
-      findingsOf(
-        record(() => ({})),
-        null,
-      ),
-    ).toEqual([
-      {
-        text: "Nothing has failed and no component is near its limits",
-        tone: "good",
-      },
+    expect(findingsOf(record(() => ({}), { workload: null }))).toEqual([
+      { text: "Nothing failed in this run", tone: "good" },
     ]);
+    expect(
+      texts(
+        record(() => ({}), {
+          workload: load({
+            summary: {
+              requests: 600,
+              failedRequests: 0,
+              droppedIterations: 0,
+              averageLatencyMs: 7,
+            },
+          }),
+        }),
+      ),
+    ).toEqual(["All 600 requests were answered, in 7 ms on average"]);
   });
 
-  it("says how much failed and who stopped, only from the moment it happened", () => {
+  it("says how much failed and who stopped", () => {
     const run = record(
       (second) => ({ errors: Math.max(0, second - 40) }),
       {
-        workload: {
-          targetKey: "api",
-          parameters: {},
+        workload: load({
           summary: { requests: 600, failedRequests: 3, droppedIterations: 4 },
-        } as never,
+        }),
       },
       [
-        {
-          kind: "STATE",
-          componentKey: "queue",
-          status: "EXITED",
-          at: at(50),
-        },
+        RUNNING,
+        { kind: "STATE", componentKey: "queue", status: "EXITED", at: at(50) },
       ],
     );
 
-    expect(texts(run, 30)).toEqual([
-      "Nothing has failed and no component is near its limits",
-    ]);
-    expect(texts(run, 55)).toEqual([
-      "tasks-queue stopped and the rest went on",
-      "15 of 550 requests failed (3%)",
-    ]);
-    expect(texts(run, null)).toEqual([
+    expect(texts(run)).toEqual([
       "tasks-queue stopped and the rest went on",
       "3 of 600 requests failed (less than 1%)",
       "4 requests could not be sent in time",
     ]);
   });
 
-  it("does not repeat what the title says about the end of the run", () => {
+  it("says how long a component was down", () => {
+    const run = record(() => ({}), {}, [
+      RUNNING,
+      { kind: "STATE", componentKey: "queue", status: "EXITED", at: at(20) },
+      { kind: "STATE", componentKey: "queue", status: "HEALTHY", at: at(32) },
+    ]);
+
+    expect(texts(run)).toContain(
+      "tasks-queue stopped for 12 s and the rest went on",
+    );
+  });
+
+  it("begins with the reason when a component ended the run", () => {
     const run = record(
       () => ({}),
       {
         stopCause: "FAILURE",
         outcome: "FAILED",
-        failureReason: "tasks-queue stopped",
+        failureReason: "tasks-api stopped",
       } as never,
       [
-        {
-          kind: "STATE",
-          componentKey: "queue",
-          status: "EXITED",
-          at: at(50),
-        },
+        RUNNING,
+        { kind: "STATE", componentKey: "api", status: "EXITED", at: at(50) },
+        { type: "STOP", cause: "FAILURE", at: at(51) },
       ],
     );
-    expect(texts(run, null)).not.toContain("tasks-queue stopped");
-    expect(texts(run, 55)).toContain("tasks-queue stopped");
+    expect(texts(run)[0]).toBe("tasks-api stopped");
+    expect(texts(run).filter((text) => text.includes("stopped"))).toHaveLength(
+      1,
+    );
   });
 
-  it("deduplicates repeated stops of the same component and names UNHEALTHY as became unhealthy", () => {
-    const run = record(
-      () => ({}),
-      {},
-      [
-        { kind: "STATE", componentKey: "queue", status: "EXITED", at: at(10) },
-        { kind: "STATE", componentKey: "queue", status: "HEALTHY", at: at(20) },
-        { kind: "STATE", componentKey: "queue", status: "EXITED", at: at(30) },
-        { kind: "STATE", componentKey: "api", status: "UNHEALTHY", at: at(35) },
-      ],
-    );
-    expect(texts(run, null)).toEqual([
-      "tasks-queue stopped and the rest went on",
-      "tasks-api became unhealthy and the rest went on",
+  it("counts the falls of one component in one sentence, and says when another was not healthy", () => {
+    const run = record(() => ({}), {}, [
+      { kind: "STATE", componentKey: "queue", status: "EXITED", at: at(10) },
+      { kind: "STATE", componentKey: "queue", status: "HEALTHY", at: at(20) },
+      { kind: "STATE", componentKey: "queue", status: "EXITED", at: at(30) },
+      { kind: "STATE", componentKey: "api", status: "UNHEALTHY", at: at(35) },
+    ]);
+    expect(texts(run).slice(0, 2)).toEqual([
+      "tasks-queue stopped 2 times and the rest went on",
+      "tasks-api is not healthy and the rest went on",
     ]);
   });
 
   it("warns about a component near its limit and about work that piles up", () => {
-    const run = record((second) => ({
-      memory: second >= 30 ? 92 : 40,
-      waiting: second <= 40 ? second : 40 - (second - 40),
-    }));
-
-    expect(texts(run, 30)).toEqual([
-      "tasks-api is at 92% of its memory",
-      "Work is piling up in tasks-queue: 30 tasks waiting",
-    ]);
-    expect(texts(run, 60)).toContain(
-      "tasks-queue is catching up: 20 tasks waiting",
+    const run = record(
+      (second) => ({
+        memory: second >= 25 ? 92 : 40,
+        waiting: second <= 40 ? second : 40 - (second - 40),
+      }),
+      {},
+      [RUNNING],
     );
-    expect(findingsOf(run, null)).toEqual([
+
+    expect(findingsOf(run).slice(0, 2)).toEqual([
       {
         text: "tasks-api reached 92% of its memory",
         tone: "warning",
-        id: "api",
-        measure: "memory",
       },
       {
         text: "Work piled up in tasks-queue: up to 40 tasks waiting",
         tone: "warning",
-        id: "queue",
-        measure: "messages_ready",
       },
     ]);
   });
 
-  it("says when the load of a live run has ended, until it is stopped", () => {
-    const ended = {
-      phase: "RUNNING",
-      stopCause: null,
-      outcome: null,
-      workload: {
-        targetKey: "api",
-        parameters: {},
-        summaryCollectedAt: at(50),
-        completed: true,
-        summary: { requests: 600, failedRequests: 0, droppedIterations: 0 },
-      } as never,
-    } as Partial<ExecutionDTO>;
-    const hint = "The load has ended. Stop the run to keep it in Runs";
-    expect(
-      texts(
-        record(() => ({}), ended),
-        60,
-      ),
-    ).toContain(hint);
-    expect(
-      texts(
-        record(() => ({}), { ...ended, stopCause: "STOP_REQUESTED" } as never),
-        60,
-      ),
-    ).not.toContain(hint);
+  it("does not take the effort of starting for a component near its limit", () => {
+    const run = record((second) => ({ memory: second === 5 ? 98 : 40 }));
+    expect(texts(run).join()).not.toContain("98%");
   });
 });

@@ -17,6 +17,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Changed
 
+- **Live** and **Runs** now show a run on one screen: the working design fills the page with each component's status, CPU and memory, and one chart draws any figure. Choosing a component shows everything it measured, also at zero, and its settings.
+- **Live** always shows the present, and its **Stop** is now **Stop run**. Finished runs split into **Replay**, with **Watch the failure** at real speed, and **Report**, with its conclusions and every measure, setting, limit and last answer.
 - Sessions now survive backend restarts and upgrades via a persistent signing key (`INFRACTURE_JWT_SIGNING_KEY_FILE`, stored in `infracture-security-data`); deleting the key and restarting signs everyone out. Raw Compose installs must update their Compose file to mount the new volume or the backend refuses to start.
 - Changing an account email now requires confirming a 6-digit code sent to the new address at `/account/confirm-email-change` (`/api/v1/users/me/email-change/*`), replaces direct `PUT /api/v1/users/me/email`, and sends a masked security warning to the previous address; see `docs/api`.
 - New Infracture logo across the app and the landing page, now also shown as the browser tab icon.
@@ -26,6 +28,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Fixed
 
+- A Load Balancer now counts the requests it rejects itself when no backend is left, so its failures match those of the load. Earlier runs keep counting only the errors of its services.
+- Totals in **Live** and **Runs** keep what a component had counted before its container restarted, instead of starting again from zero.
 - **Live** execution views now receive phase changes and events immediately over Server-Sent Events (`GET /api/v1/projects/{projectId}/scenarios/{scenarioId}/executions/{executionId}/events`) instead of polling every 2 seconds, while reading incremental metrics every 5 seconds and fetching logs only when opened.
 - Open run views no longer miss an event when **Stop** arrives while logs are being saved. The event stream of a finished run with nothing left to send now ends with a `reset` carrying its final state, so clients stop reconnecting.
 
