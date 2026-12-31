@@ -228,6 +228,11 @@ function EmailSettingsSection({
           <p className="max-w-[56ch] type-body text-muted-foreground [overflow-wrap:anywhere]">
             {user.email}
           </p>
+          {!user.emailVerified && (
+            <p className="max-w-[56ch] type-caption text-muted-foreground">
+              Until you verify it, you can&apos;t reset a forgotten password.
+            </p>
+          )}
           {showStatus && (
             <p
               ref={statusRef}

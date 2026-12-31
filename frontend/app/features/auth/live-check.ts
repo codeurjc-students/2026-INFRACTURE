@@ -98,6 +98,8 @@ type Options<K extends string> = {
   confirm: readonly NoInfer<K>[];
   // Whether changing any field clears every field of a failed submission, because they failed together.
   clearsTogether?: boolean;
+  // Starting values when a step mounts with preserved input (e.g. returning to a password step).
+  initial?: Partial<Record<NoInfer<K>, string>>;
 };
 
 // How long the visitor pauses before a field is judged, so nothing flickers while they type.
@@ -109,11 +111,11 @@ const SETTLE_MS = 450;
 export function useLiveCheck<K extends string>(
   rules: Record<K, Rule>,
   failure: Failure<K> | undefined,
-  { confirm, clearsTogether = false }: Options<K>,
+  { confirm, clearsTogether = false, initial }: Options<K>,
 ) {
   const names = Object.keys(rules) as K[];
-  const [values, setValues] = useState<Values>({});
-  const [settled, setSettled] = useState<Values>({});
+  const [values, setValues] = useState<Values>(() => ({ ...initial }));
+  const [settled, setSettled] = useState<Values>(() => ({ ...initial }));
   const [left, setLeft] = useState<ReadonlySet<K>>(new Set());
   const [edited, setEdited] = useState<ReadonlySet<K>>(new Set());
   const [answered, setAnswered] = useState(failure);

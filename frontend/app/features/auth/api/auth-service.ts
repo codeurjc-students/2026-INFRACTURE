@@ -1,6 +1,7 @@
 import { apiFetch } from "~/shared/api/api-fetch";
 import type { EmailChangeStatusDTO } from "../model/EmailChangeStatusDTO";
 import type { EmailVerificationStatusDTO } from "../model/EmailVerificationStatusDTO";
+import type { PasswordRecoveryCodeDTO } from "../model/PasswordRecoveryCodeDTO";
 import type { RegisterUserDTO } from "../model/RegisterUserDTO";
 import type { UserDTO } from "../model/UserDTO";
 
@@ -119,5 +120,28 @@ export function verifyEmailCode(code: string): Promise<UserDTO> {
   return apiFetch<UserDTO>("/api/v1/users/me/email-verification/verify", {
     method: "POST",
     body: JSON.stringify({ code }),
+  });
+}
+
+export function requestPasswordRecoveryCode(
+  email: string,
+): Promise<PasswordRecoveryCodeDTO> {
+  return apiFetch<PasswordRecoveryCodeDTO>(
+    "/api/v1/auth/password-recovery/code",
+    {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    },
+  );
+}
+
+export function resetPasswordWithCode(payload: {
+  email: string;
+  code: string;
+  newPassword: string;
+}): Promise<void> {
+  return apiFetch<void>("/api/v1/auth/password-recovery/reset", {
+    method: "POST",
+    body: JSON.stringify(payload),
   });
 }

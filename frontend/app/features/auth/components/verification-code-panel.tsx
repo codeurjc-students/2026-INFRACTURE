@@ -1,17 +1,13 @@
-import { OTPInputContext, REGEXP_ONLY_DIGITS } from "input-otp";
 import { CircleAlertIcon, MailIcon } from "lucide-react";
 import {
-  useContext,
   useEffect,
   useId,
   useRef,
   useState,
-  type CSSProperties,
   type ReactNode,
 } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { Button } from "~/components/ui/button";
-import { InputOTP } from "~/components/ui/input-otp";
 import { Spinner } from "~/components/ui/spinner";
 import {
   requestEmailVerificationCode,
@@ -19,12 +15,14 @@ import {
 } from "../api/auth-service";
 import type { EmailVerificationStatusDTO } from "../model/EmailVerificationStatusDTO";
 import { HttpError } from "~/shared/api/api-fetch";
-import "./verification-code.css";
+import OtpCodeInput, {
+  OTP_CODE_LENGTH,
+  type OtpVisualState,
+} from "./otp-code-input";
 
-const CODE_LENGTH = 6;
 const REDIRECT_DELAY_MS = 650;
 
-type VisualState = "idle" | "verifying" | "valid" | "invalid";
+type VisualState = OtpVisualState;
 
 export type VerificationCodeStatus = Pick<
   EmailVerificationStatusDTO,
@@ -95,33 +93,6 @@ function prefersReducedMotion(): boolean {
     typeof window !== "undefined" &&
     typeof window.matchMedia === "function" &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}
-
-function AnimatedSlot({ index }: Readonly<{ index: number }>) {
-  const context = useContext(OTPInputContext);
-  const slot = context?.slots[index];
-  const char = slot?.char ?? "";
-  const isActive = Boolean(slot?.isActive);
-  const hasFakeCaret = Boolean(slot?.hasFakeCaret);
-
-  return (
-    <span
-      className="otp-cell"
-      data-slot="input-otp-slot"
-      data-active={isActive}
-      data-filled={Boolean(char)}
-      style={{ "--slot-index": index } as CSSProperties}
-      aria-hidden="true"
-    >
-      {char ? (
-        <span key={`${index}-${char}`} className="otp-digit">
-          {char}
-        </span>
-      ) : hasFakeCaret ? (
-        <span className="otp-caret" />
-      ) : null}
-    </span>
   );
 }
 
@@ -414,7 +385,7 @@ export default function VerificationCodePanel({
   }
 
   function handleChange(nextValue: string) {
-    const digitsOnly = nextValue.replace(/\D/g, "").slice(0, CODE_LENGTH);
+    const digitsOnly = nextValue.replace(/\D/g, "").slice(0, OTP_CODE_LENGTH);
     setCode(digitsOnly);
     if (visualState === "invalid") {
       setVisualState("idle");
@@ -452,46 +423,18 @@ export default function VerificationCodePanel({
             <label htmlFor={inputId} className="verify-label">
               {copy?.label ?? "Verification code"}
             </label>
-            <div
-              className="otp-shell"
-              data-state={isLocked ? "invalid" : visualState}
-              data-shake={
-                shakeCount === 0 ? "0" : shakeCount % 2 === 1 ? "1" : "2"
-              }
-            >
-              <InputOTP
-                ref={inputRef}
-                id={inputId}
-                maxLength={CODE_LENGTH}
-                value={code}
-                onChange={handleChange}
-                onComplete={submitCode}
-                pattern={REGEXP_ONLY_DIGITS}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                pushPasswordManagerStrategy="none"
-                autoFocus
-                disabled={inputDisabled}
-                aria-describedby={helpId}
-                aria-invalid={visualState === "invalid" || isLocked}
-                pasteTransformer={(pasted) =>
-                  pasted.replace(/\D/g, "").slice(0, CODE_LENGTH)
-                }
-                containerClassName="otp-shell has-disabled:opacity-100"
-              >
-                <div className="otp-cluster">
-                  <AnimatedSlot index={0} />
-                  <AnimatedSlot index={1} />
-                  <AnimatedSlot index={2} />
-                </div>
-                <span className="otp-dash" aria-hidden="true" />
-                <div className="otp-cluster">
-                  <AnimatedSlot index={3} />
-                  <AnimatedSlot index={4} />
-                  <AnimatedSlot index={5} />
-                </div>
-              </InputOTP>
-            </div>
+            <OtpCodeInput
+              id={inputId}
+              inputRef={inputRef}
+              value={code}
+              onChange={handleChange}
+              onComplete={submitCode}
+              disabled={inputDisabled}
+              visualState={isLocked ? "invalid" : visualState}
+              shakeCount={shakeCount}
+              describedBy={helpId}
+              invalid={visualState === "invalid" || isLocked}
+            />
           </div>
 
           {/* Ticking lockout time stays outside role="alert" so screen readers do not announce every second. */}

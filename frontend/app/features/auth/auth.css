@@ -55,6 +55,9 @@
   &:has(.verify-code) h1 {
     font-size: clamp(2.5rem, min(1.5rem + 7vw, 12.5svh), 7rem);
   }
+  &:has(.recovery-step) h1 {
+    font-size: clamp(1.75rem, min(8.5vw, 12.5svh), 7rem);
+  }
   form {
     display: grid;
     gap: 20px;
@@ -86,7 +89,7 @@
     font-weight: 500;
     transition: color 150ms ease;
   }
-  .panel [data-slot="field"]:focus-within [data-slot="field-label"] {
+  .panel [data-slot="field"]:has(.control:focus-within) [data-slot="field-label"] {
     color: var(--ink);
   }
   .panel [data-slot="field"][data-state="invalid"] [data-slot="field-label"] {
@@ -99,6 +102,25 @@
     line-height: 18px;
     text-align: end;
     text-wrap: balance;
+  }
+  .field-action-slot {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: end;
+  }
+  .field-action {
+    display: inline-block;
+    padding-block: 2px;
+    border-radius: 4px;
+    color: var(--ink-muted);
+    font-size: 13px;
+    line-height: 18px;
+    text-decoration: underline;
+    text-decoration-color: color-mix(in oklch, var(--ink-muted) 45%, transparent);
+    text-underline-offset: 0.25em;
+    transition:
+      color 140ms ease,
+      text-decoration-color 140ms ease;
   }
 
   .control {
@@ -158,7 +180,7 @@
       scale 180ms ease,
       background-color 150ms ease;
   }
-  [data-slot="field"]:focus-within .field-line::after {
+  .control:focus-within .field-line::after {
     scale: 1;
   }
 
@@ -342,12 +364,52 @@
     text-decoration-color: color-mix(in oklch, var(--ink) 35%, transparent);
     text-underline-offset: 0.25em;
   }
+  .recovery-note {
+    margin: 0;
+    color: var(--ink-muted);
+    font-size: 13.5px;
+    line-height: 20px;
+  }
+  .recovery-back {
+    appearance: none;
+    border: 0;
+    background: none;
+    padding: 6px 2px;
+    border-radius: 4px;
+    color: var(--ink-muted);
+    font-size: 14px;
+    font-weight: 500;
+    text-decoration: underline;
+    text-decoration-color: color-mix(in oklch, var(--ink) 30%, transparent);
+    text-underline-offset: 0.25em;
+    cursor: pointer;
+    transition:
+      color 140ms ease,
+      text-decoration-color 140ms ease;
+  }
+  .recovery-done {
+    display: grid;
+    justify-items: center;
+    gap: 24px;
+    text-align: center;
+  }
+  .recovery-done-lead {
+    margin: 0;
+    max-width: 36ch;
+    color: var(--ink-muted);
+    font-size: 15px;
+    line-height: 22px;
+    outline: none;
+  }
 }
 @media (hover: hover) and (pointer: fine) {
   .auth [data-state="idle"] .control:hover .field-line::before {
     background: var(--ink-muted);
   }
-  .auth .switch a:hover {
+  .auth .switch a:hover,
+  .auth .field-action:hover,
+  .auth .recovery-back:hover {
+    color: var(--ink);
     text-decoration-color: currentColor;
   }
 }

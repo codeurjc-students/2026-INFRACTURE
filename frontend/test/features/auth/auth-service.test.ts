@@ -14,7 +14,9 @@ import {
   removeAvatar,
   requestEmailChange,
   requestEmailVerificationCode,
+  requestPasswordRecoveryCode,
   resendEmailChangeCode,
+  resetPasswordWithCode,
   updateProfile,
   uploadAvatar,
   verifyEmailCode,
@@ -267,6 +269,46 @@ describe("auth service", () => {
     expect(fetch.mock.calls[4]).toMatchObject([
       "/api/v1/users/me/email-change",
       { method: "DELETE" },
+    ]);
+  });
+
+  it("requests a password recovery code and resets the password over /api/v1/auth/password-recovery", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({ resendAfterSeconds: 60 }, { status: 202 }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(
+      requestPasswordRecoveryCode("alice@example.com"),
+    ).resolves.toEqual({ resendAfterSeconds: 60 });
+    await expect(
+      resetPasswordWithCode({
+        email: "alice@example.com",
+        code: "123456",
+        newPassword: "A secure new password 2027!",
+      }),
+    ).resolves.toBeUndefined();
+
+    expect(fetch.mock.calls[0]).toMatchObject([
+      "/api/v1/auth/password-recovery/code",
+      {
+        method: "POST",
+        body: JSON.stringify({ email: "alice@example.com" }),
+      },
+    ]);
+    expect(fetch.mock.calls[1]).toMatchObject([
+      "/api/v1/auth/password-recovery/reset",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          email: "alice@example.com",
+          code: "123456",
+          newPassword: "A secure new password 2027!",
+        }),
+      },
     ]);
   });
 });

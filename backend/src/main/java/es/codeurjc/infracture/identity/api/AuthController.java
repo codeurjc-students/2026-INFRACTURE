@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import es.codeurjc.infracture.identity.application.PasswordRecoveryService;
 import es.codeurjc.infracture.security.jwt.AuthResponse;
 import es.codeurjc.infracture.security.jwt.LoginRequest;
 import es.codeurjc.infracture.security.jwt.UserLoginService;
@@ -20,9 +21,11 @@ import jakarta.servlet.http.HttpServletResponse;
 public class AuthController {
 
     private final UserLoginService userLoginService;
+    private final PasswordRecoveryService passwordRecoveryService;
 
-    public AuthController(UserLoginService userLoginService) {
+    public AuthController(UserLoginService userLoginService, PasswordRecoveryService passwordRecoveryService) {
         this.userLoginService = userLoginService;
+        this.passwordRecoveryService = passwordRecoveryService;
     }
 
     @PostMapping("/login")
@@ -48,6 +51,23 @@ public class AuthController {
     @GetMapping("/csrf")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void csrf() {
+    }
+
+    @PostMapping("/password-recovery/code")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public PasswordRecoveryCodeResponseDTO requestPasswordRecoveryCode(
+            @RequestBody(required = false) RequestPasswordRecoveryDTO body) {
+        long resendAfterSeconds = passwordRecoveryService.requestCode(body == null ? null : body.email());
+        return new PasswordRecoveryCodeResponseDTO(resendAfterSeconds);
+    }
+
+    @PostMapping("/password-recovery/reset")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resetPassword(@RequestBody(required = false) ResetPasswordDTO body) {
+        passwordRecoveryService.resetPassword(
+                body == null ? null : body.email(),
+                body == null ? null : body.code(),
+                body == null ? null : body.newPassword());
     }
 
 }

@@ -102,6 +102,11 @@ describe("verify email route", () => {
       "/",
     );
     expect(
+      screen.getByText(
+        "Until you verify it, you can't reset a forgotten password.",
+      ),
+    ).toBeInTheDocument();
+    expect(
       screen.getByRole("button", { name: /Send a new code in 0:40/ }),
     ).toBeDisabled();
 

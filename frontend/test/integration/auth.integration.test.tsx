@@ -11,6 +11,8 @@ import {
   login,
   logout,
   requestEmailVerificationCode,
+  requestPasswordRecoveryCode,
+  resetPasswordWithCode,
   verifyEmailCode,
 } from "~/features/auth/api/auth-service";
 import { requireUser } from "~/features/auth/session";
@@ -399,6 +401,80 @@ describe("auth client against the real API", () => {
 
       expect(denied).toBeInstanceOf(Response);
       expect((denied as Response).headers.get("Location")).toBe("/login?redirectTo=%2Faccount");
+    });
+
+    it("recovers a forgotten password with a real Mailpit code, revokes sessions and does not sign in automatically", async () => {
+      const currentPassword = `${newPassword}x`;
+      const recoveredPassword = "Recovered integration password 2028!";
+      await login(changedEmail, currentPassword);
+      const existingSession = ["AuthToken", "RefreshToken"].map(
+        (name) => [name, cookies.get(name)!] as const,
+      );
+      // Clear cookies so the recovery caller is completely unauthenticated.
+      cookies.delete("AuthToken");
+      cookies.delete("RefreshToken");
+
+      const codeResponse = await requestPasswordRecoveryCode(changedEmail);
+      expect(codeResponse.resendAfterSeconds).toBeGreaterThanOrEqual(0);
+
+      const codeMail = await waitForMailpitMessage(
+        changedEmail,
+        "Reset your Infracture password",
+        1,
+      );
+      const codeMatch = /Recovery code:\s*(\d{6})/.exec(codeMail.Text);
+      expect(codeMatch).not.toBeNull();
+      const recoveryCode = codeMatch![1];
+
+      await resetPasswordWithCode({
+        email: changedEmail,
+        code: recoveryCode,
+        newPassword: recoveredPassword,
+      });
+
+      // Recovery must not sign the caller in automatically.
+      expect(cookies.has("AuthToken")).toBe(false);
+      expect(cookies.has("RefreshToken")).toBe(false);
+
+      // The previous active session was revoked.
+      existingSession.forEach(([name, value]) => cookies.set(name, value));
+      await expect(getCurrentUser()).rejects.toMatchObject({ status: 401 });
+      cookies.delete("AuthToken");
+      cookies.delete("RefreshToken");
+
+      // Reusing the same code fails with uniform 400.
+      await expect(
+        resetPasswordWithCode({
+          email: changedEmail,
+          code: recoveryCode,
+          newPassword: "Another recovery password 2029!",
+        }),
+      ).rejects.toMatchObject({
+        status: 400,
+        message: "The code is invalid or has expired.",
+      });
+
+      const notice = await waitForMailpitMessage(
+        changedEmail,
+        "Your Infracture password was reset",
+        1,
+      );
+      expect(notice.Text).toContain("all active sessions on your account have been signed out");
+
+      await expect(login(changedEmail, currentPassword)).rejects.toMatchObject({ status: 401 });
+      await login(changedEmail, recoveredPassword);
+      await expect(getCurrentUser()).resolves.toMatchObject({ email: changedEmail });
+
+      // Restore the password expected by the subsequent self-deletion test.
+      await expect(
+        accountAction(
+          submit("/account", {
+            intent: "password",
+            currentPassword: recoveredPassword,
+            newPassword: currentPassword,
+          }) as never,
+        ),
+      ).resolves.toEqual({ saved: true });
     });
 
     it("deletes the own account with the current password and clears the session", async () => {

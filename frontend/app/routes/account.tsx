@@ -208,7 +208,7 @@ export default function AccountRoute({
           tone="warn"
           icon={TriangleAlertIcon}
           title="Email not verified"
-          detail="Confirm your email address so your account is ready."
+          detail="Until you verify it, you can't reset a forgotten password."
           actions={
             <Link to="/account/verify-email" className={noticeAction}>
               Verify email

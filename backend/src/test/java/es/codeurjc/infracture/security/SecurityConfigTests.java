@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import es.codeurjc.infracture.identity.api.AuthController;
+import es.codeurjc.infracture.identity.application.PasswordRecoveryService;
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.identity.domain.UserRole;
 import es.codeurjc.infracture.identity.persistence.UserRepository;
@@ -58,6 +59,9 @@ class SecurityConfigTests {
 
     @MockitoBean
     private UserRepository users;
+
+    @MockitoBean
+    private PasswordRecoveryService passwordRecoveryService;
 
     private User storedAccount(String encodedPassword) {
         User account = new User("student", encodedPassword, "student@example.com", "Student", UserRole.USER);
