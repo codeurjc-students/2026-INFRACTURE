@@ -177,6 +177,67 @@ class AccountMailServiceTests {
     }
 
     @Test
+    void buildsPasswordRecoveryCodeAndAllSessionsSignedOutNoticeWithoutSecrets() {
+        ApplicationEventPublisher codePublisher = mock(ApplicationEventPublisher.class);
+        Clock fixedClock = Clock.fixed(Instant.parse("2026-12-30T11:20:30Z"), ZoneOffset.UTC);
+        AccountMailService codeService = new AccountMailService(codePublisher, fixedClock);
+
+        User user = new User("alice_42", "encoded-hash-secret", "alice@example.com", "Alice <Admin>", UserRole.USER);
+        user.setId(7L);
+
+        codeService.queuePasswordRecoveryCode(user, "519204");
+
+        ArgumentCaptor<OutgoingMail> codeCaptor = ArgumentCaptor.forClass(OutgoingMail.class);
+        verify(codePublisher).publishEvent(codeCaptor.capture());
+        OutgoingMail codeMail = codeCaptor.getValue();
+
+        assertThat(codeMail.kind()).isEqualTo("password_recovery_code");
+        assertThat(codeMail.to()).isEqualTo("alice@example.com");
+        assertThat(codeMail.subject()).isEqualTo("Reset your Infracture password");
+        assertThat(codeMail.textBody())
+                .contains("INFRACTURE - Password recovery")
+                .contains("Recovery code: 519204")
+                .contains("10 minutes")
+                .doesNotContain("encoded-hash-secret");
+        assertThat(codeMail.htmlBody())
+                .contains("<strong>519204</strong>")
+                .contains("Alice &lt;Admin&gt;")
+                .doesNotContain("<Admin>")
+                .doesNotContain("encoded-hash-secret");
+        assertThat(codeMail.toString())
+                .isEqualTo("OutgoingMail[kind=password_recovery_code, userId=7]")
+                .doesNotContain("519204")
+                .doesNotContain("alice@example.com");
+
+        ApplicationEventPublisher noticePublisher = mock(ApplicationEventPublisher.class);
+        AccountMailService noticeService = new AccountMailService(noticePublisher, fixedClock);
+        noticeService.queuePasswordRecoveredNotice(user);
+
+        ArgumentCaptor<OutgoingMail> noticeCaptor = ArgumentCaptor.forClass(OutgoingMail.class);
+        verify(noticePublisher).publishEvent(noticeCaptor.capture());
+        OutgoingMail notice = noticeCaptor.getValue();
+
+        assertThat(notice.kind()).isEqualTo("password_recovered");
+        assertThat(notice.to()).isEqualTo("alice@example.com");
+        assertThat(notice.subject()).isEqualTo("Your Infracture password was reset");
+        assertThat(notice.textBody())
+                .contains("Your password was reset")
+                .contains("all active sessions on your account have been signed out")
+                .contains("All signed out")
+                .contains("2026-12-30 11:20:30 UTC")
+                .doesNotContain("Only the session that made this change stays signed in")
+                .doesNotContain("encoded-hash-secret");
+        assertThat(notice.htmlBody())
+                .contains("All signed out")
+                .contains("Alice &lt;Admin&gt;")
+                .doesNotContain("Only the session that made this change stays signed in")
+                .doesNotContain("encoded-hash-secret");
+        assertThat(notice.toString())
+                .isEqualTo("OutgoingMail[kind=password_recovered, userId=7]")
+                .doesNotContain("alice@example.com");
+    }
+
+    @Test
     void rejectsHeaderInjectionInOutgoingMail() {
         assertThatThrownBy(() -> new OutgoingMail(
                 "password_changed", 7L, "alice@example.com\r\nBcc: evil@example.com",

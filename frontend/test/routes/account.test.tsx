@@ -705,6 +705,11 @@ describe("account settings", () => {
 
     renderAccount("/account");
     expect(await screen.findByText("Email not verified")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Until you verify it, you can't reset a forgotten password.",
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Verify email" })).toHaveAttribute(
       "href",
       "/account/verify-email",
@@ -714,6 +719,11 @@ describe("account settings", () => {
     renderAccount("/account/settings");
     const emailRow = await section("Email");
     expect(emailRow.getByText("Not verified")).toBeInTheDocument();
+    expect(
+      emailRow.getByText(
+        "Until you verify it, you can't reset a forgotten password.",
+      ),
+    ).toBeInTheDocument();
 
     fireEvent.click(emailRow.getByRole("button", { name: "Verify email" }));
     const codeInput = await emailRow.findByLabelText("Verification code");
@@ -721,6 +731,11 @@ describe("account settings", () => {
 
     expect(await emailRow.findByText("Email verified", {}, { timeout: 2000 })).toBeInTheDocument();
     await waitFor(() => expect(emailRow.queryByText("Not verified")).not.toBeInTheDocument());
+    expect(
+      emailRow.queryByText(
+        "Until you verify it, you can't reset a forgotten password.",
+      ),
+    ).not.toBeInTheDocument();
     expect(emailRow.queryByText("Verified")).not.toBeInTheDocument();
     expect(verifyEmailCode).toHaveBeenCalledWith("123456");
   });

@@ -36,7 +36,16 @@ export default function LoginForm({ failure, pending = false }: LoginFormProps) 
             />
           )}
         </AuthField>
-        <AuthField id="login-password" label="Password" state={check.field("password")}>
+        <AuthField
+          id="login-password"
+          label="Password"
+          labelAction={
+            <Link to="/forgot-password" className="field-action">
+              Forgot password?
+            </Link>
+          }
+          state={check.field("password")}
+        >
           {(control) => (
             <PasswordInput
               {...control}

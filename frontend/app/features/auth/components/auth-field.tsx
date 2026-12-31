@@ -15,6 +15,8 @@ type AuthFieldProps = {
   state: FieldState;
   // A short hint beside the label.
   note?: string;
+  // An interactive link placed beside the label visually, after the input in Tab order.
+  labelAction?: ReactNode;
   // What sits between the line and the message, with the id it is described by.
   details?: { id: string; content: ReactNode };
   // How close the value is to being long enough, from 0 to 1. The line fills up with it.
@@ -37,6 +39,7 @@ export default function AuthField({
   label,
   state,
   note,
+  labelAction,
   details,
   progress,
   showMessage = true,
@@ -75,6 +78,7 @@ export default function AuthField({
         </span>
         <Tick className="tick" />
       </div>
+      {labelAction && <span className="field-action-slot">{labelAction}</span>}
       {details?.content}
       <div className="message" data-open={invalid && Boolean(printed)} aria-live="polite">
         <p aria-hidden={!invalid || !showMessage || undefined}>

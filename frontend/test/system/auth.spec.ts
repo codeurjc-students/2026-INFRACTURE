@@ -460,3 +460,155 @@ test("postpones email verification, fails a code, requests a new one and verifie
     await expect(emailSection.getByRole("button", { name: "Verify email" })).toHaveCount(0);
   });
 });
+
+test("recovers a forgotten password with a Mailpit code, revokes another browser session and fits narrow mobile viewports", async ({
+  browser,
+  page,
+}, testInfo) => {
+  const id = `${Date.now().toString(36)}`;
+  const person = {
+    displayName: "Recover User",
+    username: `rec_${id}`,
+    email: `rec.${id}@example.test`,
+    password: "A secure browser password 2026!",
+    recoveredPassword: "A recovered browser password 2027!",
+  };
+
+  async function assertHeadingFitsViewport(target: Page) {
+    const fits = await target.evaluate(() => {
+      const h1 = document.querySelector("h1");
+      if (!h1) return false;
+      const rect = h1.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= window.innerWidth + 1;
+    });
+    expect(fits).toBe(true);
+  }
+
+  await test.step("Register, see unverified security notices and verify email", async () => {
+    await page.goto("/register");
+    await page.getByLabel("Name", { exact: true }).fill(person.displayName);
+    await page.getByLabel("Username", { exact: true }).fill(person.username);
+    await page.getByLabel("Email", { exact: true }).fill(person.email);
+    await page.getByLabel("Password", { exact: true }).fill(person.password);
+    await page.getByRole("button", { name: "Create account" }).click();
+
+    await expect(page).toHaveURL("/account/verify-email");
+    await expect(
+      page.getByText("Until you verify it, you can't reset a forgotten password."),
+    ).toBeVisible();
+
+    await page.getByRole("link", { name: "Verify later" }).click();
+    await page.goto("/account");
+    await expect(
+      page.getByText("Until you verify it, you can't reset a forgotten password."),
+    ).toBeVisible();
+
+    await page.getByRole("link", { name: "Settings" }).click();
+    await expect(
+      page.getByText("Until you verify it, you can't reset a forgotten password."),
+    ).toBeVisible();
+
+    const verifyCode = await waitForVerificationCode(page, person.email, 1);
+    await page.goto("/account/verify-email");
+    await page.getByLabel("Verification code").fill(verifyCode);
+    await expect(page).toHaveURL("/", { timeout: 5_000 });
+  });
+
+  // Keep a second browser signed in while recovering from the first browser.
+  const otherContext = await browser.newContext({
+    baseURL: testInfo.project.use.baseURL,
+  });
+  const otherPage = await otherContext.newPage();
+
+  try {
+    await test.step("Sign in on another browser and sign out on the first", async () => {
+      await otherPage.goto("/login");
+      await otherPage.getByLabel("Email", { exact: true }).fill(person.email);
+      await otherPage.getByLabel("Password", { exact: true }).fill(person.password);
+      await otherPage.getByRole("button", { name: "Sign in" }).click();
+      await expect(otherPage).toHaveURL("/");
+
+      await page.goto("/account/settings");
+      await page.getByRole("button", { name: "Sign out" }).click();
+      await expect(page).toHaveURL("/login");
+    });
+
+    await test.step("Walk through /forgot-password at 320px, bounce on wrong code keeping password and finish with Mailpit code", async () => {
+      await page.setViewportSize({ width: 320, height: 740 });
+      await page.getByRole("link", { name: "Forgot password?" }).click();
+      await expect(page).toHaveURL("/forgot-password");
+      await expect(page.getByRole("heading", { level: 1, name: "Reset password" })).toBeVisible();
+      await assertHeadingFitsViewport(page);
+
+      await page.getByLabel("Email", { exact: true }).fill(person.email);
+      await page.getByRole("button", { name: "Send code" }).click();
+
+      await expect(page.getByRole("heading", { level: 1, name: "Enter the code" })).toBeVisible();
+      await expect(page.getByLabel("Password")).toHaveCount(0);
+      await assertHeadingFitsViewport(page);
+
+      const realCode = await waitForMailCode(
+        page,
+        person.email,
+        "Reset your Infracture password",
+        /Recovery code:\s*(\d{6})/,
+        1,
+      );
+      const wrongCode = realCode === "000000" ? "111111" : "000000";
+
+      // Enter wrong code -> advances to step 3 (password only).
+      await page.getByLabel("6-digit code").fill(wrongCode);
+      await expect(page.getByRole("heading", { level: 1, name: "New password" })).toBeVisible();
+      await expect(page.getByLabel("6-digit code")).toHaveCount(0);
+      await assertHeadingFitsViewport(page);
+
+      await page.getByLabel("Password", { exact: true }).fill(person.recoveredPassword);
+      await page.getByRole("button", { name: "Reset password" }).click();
+
+      // Wrong code bounces back to step 2 with password preserved.
+      await expect(page.getByRole("heading", { level: 1, name: "Enter the code" })).toBeVisible();
+      await expect(page.getByRole("alert")).toContainText(
+        "The code is invalid or has expired. We kept your new password.",
+      );
+      await expect(page.getByLabel("6-digit code")).toHaveValue("");
+
+      // Check 390px viewport as well before finishing with the real code.
+      await page.setViewportSize({ width: 390, height: 844 });
+      await assertHeadingFitsViewport(page);
+      await page.getByLabel("6-digit code").fill(realCode);
+      await expect(page.getByRole("heading", { level: 1, name: "New password" })).toBeVisible();
+      await expect(page.getByLabel("Password", { exact: true })).toHaveValue(person.recoveredPassword);
+      await page.getByRole("button", { name: "Reset password" }).click();
+
+      await expect(page.getByRole("heading", { level: 1, name: "Password updated" })).toBeVisible();
+      await assertHeadingFitsViewport(page);
+      await testInfo.attach("password-recovery-done.png", {
+        body: await page.screenshot({ fullPage: true }),
+        contentType: "image/png",
+      });
+    });
+
+    await test.step("Confirm other browser was signed out, notice arrived and new password signs in", async () => {
+      await otherPage.goto("/account");
+      await expect(otherPage).toHaveURL("/login?redirectTo=%2Faccount");
+
+      await waitForMailCode(
+        page,
+        person.email,
+        "Your Infracture password was reset",
+        /(all active sessions on your account have been signed out)/,
+        1,
+      );
+
+      await page.getByRole("link", { name: "Sign in" }).click();
+      await expect(page).toHaveURL("/login");
+      await page.getByLabel("Email", { exact: true }).fill(person.email);
+      await page.getByLabel("Password", { exact: true }).fill(person.recoveredPassword);
+      await page.getByRole("button", { name: "Sign in" }).click();
+      await expect(page).toHaveURL("/");
+      await expect(page.getByRole("link", { name: "Your account" })).toBeVisible();
+    });
+  } finally {
+    await otherContext.close();
+  }
+});

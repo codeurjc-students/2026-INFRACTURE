@@ -7,6 +7,7 @@ import {
 
 export default [
   route("login", "routes/login.tsx"),
+  route("forgot-password", "routes/forgot-password.tsx"),
   route("register", "routes/register.tsx"),
   route("logout", "routes/logout.tsx"),
   layout("routes/public-layout.tsx", [

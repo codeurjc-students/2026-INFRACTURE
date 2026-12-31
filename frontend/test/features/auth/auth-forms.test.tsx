@@ -42,4 +42,12 @@ describe("email confirmation state", () => {
 
     expect(email.closest('[data-slot="field"]')).toHaveAttribute("data-state", "valid");
   });
+
+  it("links to /forgot-password from the login form", () => {
+    renderInRouter(<LoginForm />);
+
+    expect(
+      screen.getByRole("link", { name: "Forgot password?" }),
+    ).toHaveAttribute("href", "/forgot-password");
+  });
 });

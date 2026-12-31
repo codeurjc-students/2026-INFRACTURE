@@ -43,6 +43,9 @@ export default function VerifyEmailRoute({
           </Link>
         }
       />
+      <p className="recovery-note text-center">
+        Until you verify it, you can&apos;t reset a forgotten password.
+      </p>
     </AuthLayout>
   );
 }
