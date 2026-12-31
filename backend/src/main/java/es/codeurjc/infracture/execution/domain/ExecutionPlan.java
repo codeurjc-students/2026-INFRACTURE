@@ -18,7 +18,12 @@ public record ExecutionPlan(
         String project,
         Map<String, String> labels,
         List<Node> nodes,
-        Load load) {
+        Load load,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Proxy proxy) {
+
+    public ExecutionPlan(String project, Map<String, String> labels, List<Node> nodes, Load load) {
+        this(project, labels, nodes, load, null);
+    }
 
     public ExecutionPlan {
         labels = ordered(labels);
@@ -203,6 +208,44 @@ public record ExecutionPlan(
         public Load {
             command = command == null ? null : List.copyOf(command);
             environment = ordered(environment);
+        }
+    }
+
+    // Infrastructure proxy that fronts every inter-component and workload connection for this execution.
+    // Null when the execution has no connections and no workload, or for pre-0.2 stored plans.
+    public record Proxy(
+            String image,
+            String host,
+            int apiPort,
+            RunAs user,
+            Limits limits,
+            List<Route> routes) {
+
+        public Proxy {
+            Objects.requireNonNull(image, "image");
+            Objects.requireNonNull(host, "host");
+            Objects.requireNonNull(user, "user");
+            Objects.requireNonNull(limits, "limits");
+            routes = List.copyOf(routes);
+            if (apiPort <= 0 || apiPort > 65535) {
+                throw new IllegalArgumentException("Proxy API port must be between 1 and 65535");
+            }
+            if (routes.isEmpty()) {
+                throw new IllegalArgumentException("Proxy requires at least one route");
+            }
+        }
+    }
+
+    // One TCP route through the proxy: callers connect to alias:listenPort and the proxy dials upstream.
+    public record Route(String key, String alias, int listenPort, String upstream) {
+
+        public Route {
+            Objects.requireNonNull(key, "key");
+            Objects.requireNonNull(alias, "alias");
+            Objects.requireNonNull(upstream, "upstream");
+            if (listenPort <= 1024 || listenPort > 65535) {
+                throw new IllegalArgumentException("Route listen port must be between 1025 and 65535");
+            }
         }
     }
 }

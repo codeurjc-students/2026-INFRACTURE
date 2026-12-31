@@ -427,6 +427,36 @@ class FaultLifecycleTests {
         assertThat(execution.getOutcome()).isEqualTo(Outcome.INTERRUPTED);
     }
 
+    @Test
+    void failsImmediatelyWhenConnectionProxyDiesDuringAnActiveFault() {
+        reconciler.reconcile();
+        FaultAction fault = queueStop(DB);
+        reconciler.reconcile();
+        assertThat(fault.getStatus()).isEqualTo(FaultStatus.ACTIVE);
+
+        engine.proxyStatus = ComponentStatus.EXITED;
+        reconciler.reconcile();
+
+        assertThat(execution.getStopCause()).isEqualTo(StopCause.FAILURE);
+        assertThat(execution.getFailureReason()).isEqualTo("The connection proxy stopped");
+    }
+
+    @Test
+    void failsImmediatelyWhenConnectionProxyBecomesUnhealthyDuringARecoveryWindow() {
+        reconciler.reconcile();
+        FaultAction fault = queueStop(DB);
+        reconciler.reconcile();
+        fault.requestEnd();
+        reconciler.reconcile();
+        assertThat(execution.getRecoveryDeadlineAt()).isNotNull();
+
+        engine.proxyStatus = ComponentStatus.UNHEALTHY;
+        reconciler.reconcile();
+
+        assertThat(execution.getStopCause()).isEqualTo(StopCause.FAILURE);
+        assertThat(execution.getFailureReason()).isEqualTo("The connection proxy is unhealthy");
+    }
+
     private static final class InMemoryFaults {
 
         private final AtomicLong ids = new AtomicLong();
@@ -473,6 +503,7 @@ class FaultLifecycleTests {
                 API, ComponentStatus.HEALTHY,
                 DB, ComponentStatus.HEALTHY));
         ComponentStatus loadStatus;
+        ComponentStatus proxyStatus = ComponentStatus.HEALTHY;
         LoadReport loadReport = new LoadReport(0, new LoadSummary(10L, 0L, 0L, 5.0, 9.0, null));
         ComponentStatus startTargetStatus = ComponentStatus.STARTING;
         RuntimeEngineException stopFailure;
@@ -497,7 +528,7 @@ class FaultLifecycleTests {
         @Override
         public RuntimeStatus status(ExecutionPlan plan) {
             duringStatus.run();
-            return new RuntimeStatus(Map.copyOf(statuses), loadStatus);
+            return new RuntimeStatus(Map.copyOf(statuses), loadStatus, plan.proxy() == null ? null : proxyStatus);
         }
 
         @Override

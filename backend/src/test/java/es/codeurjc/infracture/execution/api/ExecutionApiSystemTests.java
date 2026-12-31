@@ -195,8 +195,9 @@ class ExecutionApiSystemTests {
                 .body("workload.seed", equalTo(42))
                 .body("plan.load.image", equalTo("infracture/load-generator:0.1.0"))
                 .body("plan.load.target", equalTo(ORDERS))
-                .body("plan.load.environment.TARGET_URL", equalTo("http://c-" + ORDERS + ":8080/"))
-                .body("plan.load.environment.REQUESTS_PER_SECOND", equalTo("10"));
+                .body("plan.load.environment.TARGET_URL", equalTo("http://p-" + ORDERS + ":20000/"))
+                .body("plan.load.environment.REQUESTS_PER_SECOND", equalTo("10"))
+                .body("plan.proxy.routes.key", contains("workload:" + ORDERS));
         alice.read().get(scenario + "/executions/current").then().body("workload.seed", equalTo(42))
                 .body("workload.summaryCollectedAt", nullValue()).body("workload.summary", nullValue());
     }
@@ -354,7 +355,7 @@ class ExecutionApiSystemTests {
                 .body("workload.seed", equalTo(42))
                 .body("plan.load.target", equalTo(ORDERS))
                 .body("plan.load.environment.WORKLOAD_PROFILE", equalTo("TASK_PRODUCER"))
-                .body("plan.load.environment.TARGET_URL", equalTo("http://c-" + ORDERS + ":8080/"))
+                .body("plan.load.environment.TARGET_URL", equalTo("http://p-" + ORDERS + ":20001/"))
                 .body("plan.load.environment.REQUESTS_PER_SECOND", equalTo("5"))
                 .body("plan.load.environment.VIRTUAL_USERS", equalTo("2"))
                 .body("plan.load.environment.DURATION_SECONDS", equalTo("30"))
@@ -364,7 +365,8 @@ class ExecutionApiSystemTests {
                 .extract().jsonPath().getLong("id");
 
         when(engine.status(any())).thenReturn(new RuntimeStatus(
-                Map.of(ORDERS_KEY, ComponentStatus.HEALTHY, UUID.fromString(CACHE), ComponentStatus.HEALTHY), null));
+                Map.of(ORDERS_KEY, ComponentStatus.HEALTHY, UUID.fromString(CACHE), ComponentStatus.HEALTHY), null,
+                ComponentStatus.HEALTHY));
         when(engine.stopLoad(any())).thenReturn(new LoadReport(105, new LoadSummary(25L, 2L, 0L, 9.4, 21.0, null)));
         reconciler.reconcile();
         reconciler.reconcile();
@@ -988,7 +990,7 @@ class ExecutionApiSystemTests {
                 .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment.FAILURE_PERCENT", equalTo("0"))
                 .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment.MAX_ATTEMPTS", equalTo("3"))
                 .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment.QUEUE_URL",
-                        equalTo("amqp://c-" + CACHE + ":5672"))
+                        equalTo("amqp://p-" + CACHE + ":20001"))
                 .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.secrets.QUEUE_PASSWORD", equalTo(CACHE))
                 .body("plan.nodes.find { it.key == '" + ORDERS + "' }.evidence", nullValue())
                 .extract().jsonPath().getLong("id");
@@ -1076,7 +1078,7 @@ class ExecutionApiSystemTests {
                 .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.dependencies",
                         containsInAnyOrder(broker, DATABASE))
                 .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment.RESULT_URL",
-                        equalTo("postgresql://c-" + DATABASE + ":5432/app"))
+                        equalTo("postgresql://p-" + DATABASE + ":20002/app"))
                 .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment.RESULT_USER", equalTo("app"))
                 .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment",
                         not(hasKey("RESULT_PASSWORD")))
@@ -1110,7 +1112,7 @@ class ExecutionApiSystemTests {
                 .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.dependencies",
                         containsInAnyOrder(broker, CACHE))
                 .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment.RESULT_URL",
-                        equalTo("redis://c-" + CACHE + ":6379"))
+                        equalTo("redis://p-" + CACHE + ":20001"))
                 .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment.RESULT_TTL_SECONDS",
                         equalTo("1800"))
                 .body("plan.nodes.find { it.key == '" + ORDERS + "' }.wiring.environment",
@@ -1145,7 +1147,7 @@ class ExecutionApiSystemTests {
                 .body("plan.nodes.key", contains(ORDERS, DATABASE))
                 .body("plan.nodes[0].wiring.dependencies", contains(DATABASE))
                 .body("plan.nodes[0].wiring.environment.DATABASE_URL",
-                        equalTo("postgresql://c-" + DATABASE + ":5432/app"))
+                        equalTo("postgresql://p-" + DATABASE + ":20000/app"))
                 .body("plan.nodes[0].wiring.secrets.DATABASE_PASSWORD", equalTo(DATABASE))
                 .body("plan.nodes[1].container.image", startsWith("postgres:18.7-alpine@sha256:"))
                 .body("plan.nodes[1].container.storage.path", contains("/var/lib/postgresql", "/var/run/postgresql"))
@@ -1201,11 +1203,11 @@ class ExecutionApiSystemTests {
         alice.write().body(run(2)).post(valid + "/executions").then().statusCode(202)
                 .body("plan.nodes.key", contains(ORDERS, CACHE, DATABASE))
                 .body("plan.nodes[0].wiring.dependencies", containsInAnyOrder(CACHE, DATABASE))
-                .body("plan.nodes[0].wiring.environment.CACHE_URL", equalTo("redis://c-" + CACHE + ":6379"))
+                .body("plan.nodes[0].wiring.environment.CACHE_URL", equalTo("redis://p-" + CACHE + ":20000"))
                 .body("plan.nodes[0].wiring.environment.CACHE_TTL_SECONDS", equalTo("60"))
                 .body("plan.nodes[0].wiring.secrets.CACHE_PASSWORD", equalTo(CACHE))
                 .body("plan.nodes[0].wiring.environment.DATABASE_URL",
-                        equalTo("postgresql://c-" + DATABASE + ":5432/app"))
+                        equalTo("postgresql://p-" + DATABASE + ":20001/app"))
                 .body("plan.nodes[0].wiring.secrets.DATABASE_PASSWORD", equalTo(DATABASE))
                 .body("plan.nodes[0].counters.series.cache_hits.metric", equalTo("infracture_cache_hits_total"))
                 .body("plan.nodes[0].counters.series.cache_misses.metric", equalTo("infracture_cache_misses_total"))
@@ -1259,7 +1261,7 @@ class ExecutionApiSystemTests {
                 .body("plan.nodes.key", contains(ORDERS, CACHE))
                 .body("plan.nodes[0].wiring.dependencies", contains(CACHE))
                 .body("plan.nodes[0].wiring.environment.APP_MODE", equalTo("QUEUE_PRODUCER"))
-                .body("plan.nodes[0].wiring.environment.QUEUE_URL", equalTo("amqp://c-" + CACHE + ":5672"))
+                .body("plan.nodes[0].wiring.environment.QUEUE_URL", equalTo("amqp://p-" + CACHE + ":20000"))
                 .body("plan.nodes[0].wiring.environment.QUEUE_USER", equalTo("app"))
                 .body("plan.nodes[0].wiring.secrets.QUEUE_PASSWORD", equalTo(CACHE))
                 .body("plan.nodes[0].wiring.environment", not(hasKey("QUEUE_PASSWORD")))
@@ -1334,7 +1336,7 @@ class ExecutionApiSystemTests {
                 .body("plan.nodes.key", contains(GATEWAY, ORDERS))
                 .body("plan.nodes[0].wiring.dependencies", contains(ORDERS))
                 .body("plan.nodes[0].wiring.environment.DOWNSTREAM_URL",
-                        equalTo("http://c-" + ORDERS + ":8080/"))
+                        equalTo("http://p-" + ORDERS + ":20000/"))
                 .body("plan.nodes[0].wiring.environment.DOWNSTREAM_NAME", equalTo("orders-api"))
                 .body("plan.nodes[0].wiring.environment.DOWNSTREAM_KEY", equalTo(ORDERS))
                 .body("plan.nodes[0].counters.series.downstream_calls.metric",
@@ -1433,7 +1435,7 @@ class ExecutionApiSystemTests {
                 api1Uuid, ComponentStatus.EXITED,
                 api2Uuid, ComponentStatus.HEALTHY,
                 dbUuid, ComponentStatus.HEALTHY,
-                cacheUuid, ComponentStatus.HEALTHY), ComponentStatus.HEALTHY));
+                cacheUuid, ComponentStatus.HEALTHY), ComponentStatus.HEALTHY, ComponentStatus.HEALTHY));
         reconciler.reconcile(); // RESERVED -> STARTING -> RUNNING
         reconciler.reconcile(); // RUNNING watch on detached Execution with api-1 EXITED
 
@@ -1460,7 +1462,7 @@ class ExecutionApiSystemTests {
                 api1Uuid, ComponentStatus.EXITED,
                 api2Uuid, ComponentStatus.EXITED,
                 dbUuid, ComponentStatus.HEALTHY,
-                cacheUuid, ComponentStatus.HEALTHY), ComponentStatus.HEALTHY));
+                cacheUuid, ComponentStatus.HEALTHY), ComponentStatus.HEALTHY, ComponentStatus.HEALTHY));
         when(engine.stopLoad(any())).thenReturn(new LoadReport(105, null));
         reconciler.reconcile(); // watch detects 0 healthy backends -> FAILURE
         reconciler.reconcile(); // STOPPING -> RELEASED

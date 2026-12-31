@@ -136,9 +136,9 @@ Como `archive` está bloqueado, el motor no usa `secrets` de Compose (que copian
 
 ### 2.3 Red del experimento y unión temporal del backend (`--gw-priority -1`)
 
-Cada ejecución crea su proyecto Compose `infracture-<instance>-exec-<id>` con una única red interna `<proyecto>_exec` y **ningún puerto publicado en el host**. Cada nodo responde dentro de esa red por su nombre DNS `c-<componentKey>`.
+Cada ejecución crea su proyecto Compose `infracture-<instance>-exec-<id>` con una única red interna `<proyecto>_exec` y **ningún puerto publicado en el host en despliegues contenedorizados** (únicamente en desarrollo en host / tests JUnit, cuando `infracture.execution.backend-container` está vacío y la ejecución tiene rutas de proxy, el proxy publica un puerto efímero en `127.0.0.1` autenticado con `TOXIPROXY_AUTH_TOKEN`, [ADR 0041](adr/0041-proxy-de-conexiones-con-toxiproxy.md)). Cada nodo responde dentro de esa red por su nombre DNS `c-<componentKey>`.
 
-Para sondear `GET /` (`ServiceProbe`) y leer `/metrics` (`CounterScraper`) sin publicar puertos, `ComposeRuntimeEngine.up()` conecta el contenedor del propio backend a esa red al terminar `up --wait` (si `infracture.execution.backend-container` está configurado):
+Para configurar el proxy de conexiones, sondear `GET /` (`ServiceProbe`) y leer `/metrics` (`CounterScraper`) sin publicar puertos, `ComposeRuntimeEngine.up()` conecta el contenedor del propio backend a esa red (si `infracture.execution.backend-container` está configurado): cuando el plan incluye proxy, la unión ocurre **justo tras arrancar el proxy y antes de levantar los nodos** para poblar y verificar sus rutas; sin proxy, ocurre al terminar `up --wait`:
 
 ```sh
 docker network connect --gw-priority -1 <proyecto>_exec <backend-container>
@@ -329,11 +329,14 @@ Tras insertar la `Execution` en PostgreSQL (para tener ya su `id`), `ExecutionSe
 | `RedisDriver` | `redis-image` (`redis:8-alpine@sha256:…`) | `999:1000` · solo `/tmp` (sin volumen; vuelve vacío) | `redis-cli ping` = `PONG` (2 s, 15 reintentos, 60 s) | Ninguno (lo cuenta el cliente) |
 | `RabbitmqDriver` | `rabbitmq-image` (`rabbitmq:4-management-alpine@sha256:…`) | `100:101` · `/var/lib/rabbitmq` (`PERSISTENT`) | `rabbitmq-diagnostics check_port_connectivity` (3 s, timeout 5 s, 15 reintentos, 60 s) | `:15692/metrics` (4 series) |
 | `LoadBalancerDriver` | `load-balancer-image` (`infracture/load-balancer:0.1.0`) | Imagen (`haproxy`) / solo `/tmp` | HTTP `:8404/health` (2 s, 15 reintentos, 30 s) | `GET :8080/` · `:8404/metrics?scope=backend&scope=server` |
-| `Workload` (k6) | `load-generator-image` (`infracture/load-generator:0.1.0`) | Imagen / solo `/tmp` | Perfil Compose `load`; `depends_on` objetivo sano | Línea `INFRACTURE_SUMMARY` en logs |
+| `Workload` (k6) | `load-generator-image` (`infracture/load-generator:0.1.0`) | Imagen / solo `/tmp` | Perfil Compose `load`; `depends_on` proxy y objetivo sanos | Línea `INFRACTURE_SUMMARY` en logs |
+| `Proxy` (Toxiproxy, si hay ≥ 1 ruta) | `proxy-image` (`ghcr.io/shopify/toxiproxy:2.13.0@sha256:…`) | `65532:65532` · solo `/tmp` | `CMD /toxiproxy-cli -h http://127.0.0.1:8474 list` (1 s, 3 reintentos, 5 s) | Infraestructura (fuera de lienzo, logs, métricas y cuota) |
+
+Cuando la ejecución tiene al menos una conexión o una carga, `PlanCompiler` añade el bloque opcional `ExecutionPlan.proxy` (`host: proxy-<id>`, alias DNS por destino `p-<targetKey>`, destinos enraizados `c-<targetKey>.:<puerto>` con `dns_opt: ["ndots:1"]` para evitar reenvíos al DNS externo cuando un destino se detiene, y un puerto `20000+` exclusivo por conexión `source:port:target` y por la carga `workload:target`) y reescribe las URLs de dependencias y de `TARGET_URL` hacia esos alias, manteniendo directas las sondas de observabilidad (`ServiceProbe` y `CounterScraper`) ([ADR 0041](adr/0041-proxy-de-conexiones-con-toxiproxy.md)).
 
 ### 5.2 Secretos efímeros HMAC-SHA256, escape `$$` y entrega por `stdin` (en el Reconciler)
 
-1. **Clave en RAM (`ExecutionCredentials`):** al arrancar Spring se generan 32 bytes aleatorios con `SecureRandom` para **HMAC-SHA256** (un código de autenticación con clave que permite derivar contraseñas distintas y deterministas por ejecución sin guardarlas). Cada nodo dueño de secreto recibe `Base64URL(HMAC_SHA256(clave, project + "/" + ownerUUID))`.
+1. **Clave en RAM (`ExecutionCredentials`):** al arrancar Spring se generan 32 bytes aleatorios con `SecureRandom` para **HMAC-SHA256** (un código de autenticación con clave que permite derivar contraseñas distintas y deterministas por ejecución sin guardarlas). Cada nodo dueño de secreto recibe `Base64URL(HMAC_SHA256(clave, project + "/" + ownerUUID))`, y el proxy de conexiones recibe `INFRACTURE_PROXY_AUTH_TOKEN = Base64URL(HMAC_SHA256(clave, project + "/proxy"))` (`TOXIPROXY_AUTH_TOKEN`), redactado también por `LogRedactor`.
 2. **Inyección en el subproceso:** cada llamada a `docker compose` recibe las variables `INFRACTURE_SECRET_<uuidSinGuiones>` en `ProcessBuilder.environment()`. No se usan `secrets` de Compose porque `docker-proxy` prohíbe `archive`.
 3. **Escape literal de `$` (`ComposeRuntimeEngine.render`):** los secretos se envuelven en el marcador `Secret(owner)` mientras el resto del texto permanece como `String`. La función `literal(obj)` convierte cada `$` de cualquier `String` en `$$` y traduce solo `Secret(owner)` a `${INFRACTURE_SECRET_<uuid>}`. Así un nodo llamado `${POSTGRES_PASSWORD}` recibe ese texto literal y nunca filtra variables del backend.
 4. **Manifiesto JSON por `stdin` y confinamiento ([ADR 0030](adr/0030-contenedores-sin-privilegios.md), [ADR 0039](adr/0039-volumenes-etiquetados-para-datos-de-componentes.md)):** el mapa se serializa a JSON y se pasa por `stdin` a `docker compose --ansi never -p <proyecto> -f - ...` sin escribir ficheros en disco. Todos los servicios llevan `networks: [exec]`, `read_only: true`, `cap_drop: [ALL]`, `security_opt: [no-new-privileges:true]`, `tmpfs` con `uid/gid/mode=0700` para entradas `EPHEMERAL`, volúmenes nombrados etiquetados por el motor (`type: volume`, nunca *bind mounts* del host) para entradas `PERSISTENT`, `depends_on: service_healthy` y límites de CPU, RAM y PIDs.
@@ -356,8 +359,9 @@ Los límites de `ComponentDriver.limits()` y la cuota ejecutable (`infracture.ex
 | `HTTP_SERVICE`, `WORKER`, `POSTGRESQL`, `RABBITMQ` | `0,5` | `384 MiB` | `200` | ≥ 1,4× RAM y ≥ 2,3× PIDs |
 | `REDIS`, `LOAD_BALANCER` | `0,25` | `128 MiB` | `64` | ≥ 2× RAM (Redis `64mb`) y ≥ 10× PIDs |
 | `Workload` (k6) | `0,5` | `256 MiB` | `100` | ≥ 3,8× RAM |
+| `Proxy` (Toxiproxy, si hay rutas) | `0,5` | `128 MiB` | `64` | > 10× RAM (`12,34 MiB`) y > 9× PIDs (`7`) a 50 req/s (`< 0,2 ms` añadidos) |
 
-Con `12` componentes como máximo, el techo teórico absoluto con todos pesados + k6 es `4.864 MiB` (~4,75 GiB) y el pico real medido de un escenario completo de seis tipos es `1,66 GiB`. En una ejecución de 30 minutos el volumen queda acotado a `12 × 360 = 4.320` muestras de métricas y, contando los 12 nodos más el generador de carga k6, **`13 × 1.000 = 13.000` líneas de log**.
+Con `12` componentes como máximo, el techo teórico absoluto con todos pesados + k6 + el proxy Toxiproxy (`128 MiB`) es **`4.992 MiB`** (~4,88 GiB) y el pico real medido de un escenario completo de seis tipos es `1,66 GiB` (+ `~12,3 MiB` del proxy). En una ejecución de 30 minutos el volumen queda acotado a `12 × 360 = 4.320` muestras de métricas y, contando los 12 nodos más el generador de carga k6, **`13 × 1.000 = 13.000` líneas de log**.
 
 Con volúmenes etiquetados en disco ([ADR 0039](adr/0039-volumenes-etiquetados-para-datos-de-componentes.md)), las mediciones en la misma máquina confirman que el arranque y el espacio en disco se mantienen dentro de los umbrales aceptados:
 
@@ -428,11 +432,12 @@ Cada vuelta de `ExecutionReconciler` sigue el patrón **TX 1 corta (`FOR UPDATE`
 #### Fase `STARTING`: arrancar en orden, cancelar si llega Stop y sondear `GET /`
 
 1. En TX 1 corta, `RESERVED` pasa a `STARTING`.
-2. Fuera de transacción, `ComposeRuntimeEngine.up` lanza `docker compose -p <proyecto> -f - up -d --wait --wait-timeout 300` (plazo de proceso: 6 min). Mientras corre, un hilo virtual drena la salida y el bucle comprueba cada **1 s** en PostgreSQL (`existsByIdAndStopCauseIsNotNull`) si llegó un `Stop`. Si llegó, envía `SIGTERM` al proceso y sus hijos (hasta 10 s antes de `SIGKILL`) y lanza `StartCancelledException` (no cuenta como `FAILURE`: la siguiente vuelta entra en `STOPPING`).
-3. Si `backend-container` está configurado, conecta el backend a `<proyecto>_exec` con `--gw-priority -1`.
-4. Si existe `Workload`, lanza `docker compose --profile load up -d --no-deps workload` (también cancelable cada 1 s).
-5. En TX 2 corta guarda **`RUNNING`** y fija `deadlineAt = now + maxDuration` (`30m`).
-6. Ya en `RUNNING`, ejecuta `ServiceProbe` (`GET /`, 2 s de conexión, 5 s total, hasta `16 KiB`, conservando cuerpos no-2xx no vacíos) en paralelo con hilos virtuales **por capas topológicas** (primero los destinos y después los gateways/balanceadores que los llaman, para que un gateway con `maxConcurrentRequests` bajo no compita con la sonda de su destino) y registra cada respuesta como evento `RESPONSE`.
+2. Fuera de transacción, `ComposeRuntimeEngine.up` comparte un único presupuesto de arranque (5 min de `--wait-timeout`, 6 min de plazo total) cancelable cada **1 s** (`existsByIdAndStopCauseIsNotNull`, enviando `SIGTERM` hasta 10 s antes de `SIGKILL` y lanzando `StartCancelledException`):
+   - **Con proxy (`plan.proxy() != null`):** arranca primero `proxy-<id>` (`up -d --wait <proxy>`), conecta el backend a `<proyecto>_exec` con `--gw-priority -1` (o lee el puerto efímero local `127.0.0.1` en modo host), puebla y verifica las rutas (`POST /populate` + `GET /proxies`), arranca todos los nodos con `up -d --wait --no-recreate` y vuelve a verificar `GET /proxies` antes de lanzar la carga ([ADR 0041](adr/0041-proxy-de-conexiones-con-toxiproxy.md)).
+   - **Sin proxy (`plan.proxy() == null`):** lanza un único `up -d --wait` y conecta después el backend si `backend-container` está configurado.
+3. Si existe `Workload`, lanza `docker compose --profile load up -d --no-deps workload` (también cancelable cada 1 s).
+4. En TX 2 corta guarda **`RUNNING`** y fija `deadlineAt = now + maxDuration` (`30m`).
+5. Ya en `RUNNING`, ejecuta `ServiceProbe` (`GET /`, 2 s de conexión, 5 s total, hasta `16 KiB`, conservando cuerpos no-2xx no vacíos) en paralelo con hilos virtuales **por capas topológicas** (primero los destinos y después los gateways/balanceadores que los llaman, para que un gateway con `maxConcurrentRequests` bajo no compita con la sonda de su destino) y registra cada respuesta como evento `RESPONSE`.
 
 > **Detalles importantes de `STARTING`:** durante el arranque **no se recogen estados individuales de nodo ni logs**; si `up --wait` falla, la ejecución conserva únicamente `failureReason` y pasa a `STOPPING`. Además, si fallara la escritura en PostgreSQL justo después de terminar `up` (en este mismo proceso), la ejecución permanecería en `STARTING` hasta recibir `Stop` o reiniciarse el backend.
 
@@ -495,7 +500,8 @@ El tiempo límite lo fija el servidor ([ADR 0029](adr/0029-tiempo-limite-fijado-
 
 | Operación | Timeout máximo | Qué ocurre si expira |
 | --- | --- | --- |
-| `docker compose up --wait` (`--wait-timeout 300`) | 5 min (6 min proceso) | `StopCause.FAILURE` y paso a `STOPPING`. |
+| `docker compose up --wait` (proxy + nodos en dos pasos con presupuesto compartido) | 5 min (6 min presupuesto total) | `StopCause.FAILURE` y paso a `STOPPING`. |
+| API HTTP del proxy (`ToxiproxyClient`: `/populate` y `/proxies`) | 2 s conexión / 5 s petición | `RuntimeEngineException` (`StopCause.FAILURE`) y paso a `STOPPING`. |
 | `docker compose --profile load up workload` | 5 min | `StopCause.FAILURE` y paso a `STOPPING`. |
 | `stopLoad`, `ps`, `logs`, `down -v`, `network`, barrido | 2 min cada comando | En `STOPPING`, fallo de limpieza con reintento. |
 | `docker stats --no-stream` y `ps` de telemetría | 4 s cada comando | Muestra vacía (hueco); el experimento continúa. |
@@ -703,9 +709,9 @@ Un filtro y un interceptor se aplican exclusivamente a las rutas de negocio (`/`
 
 La imagen [`load-balancer/`](../load-balancer) parte de `haproxy:3.2-alpine` fijada por digest y corre como usuario no privilegiado `haproxy`. `/run.sh` escribe `HAPROXY_CONFIG` (generada en Java por `LoadBalancerDriver`, sin texto libre de usuario) en `/tmp/haproxy.cfg` y lanza `exec haproxy -db -f /tmp/haproxy.cfg`.
 
-- **Puertos internos:** `:8080` recibe el tráfico (`balance roundrobin` o `balance leastconn`, `option redispatch 1`, `retries 2`, `nbthread 1`, `maxconn 2000`, `hard-stop-after 5s`) y `:8404` sirve `/health` (`200 ok`) y `/metrics` (Prometheus).
+- **Puertos internos:** `:8080` recibe el tráfico (`balance roundrobin` o `balance leastconn`, `option http-buffer-request`, `option redispatch 1`, `retries 2`, `retry-on conn-failure empty-response`, `nbthread 1`, `maxconn 2000`, `hard-stop-after 5s`) y `:8404` sirve `/health` (`200 ok`) y `/metrics` (Prometheus), con los servidores nombrados siempre `c-<backendKey>` aunque conecten mediante el alias y puerto del proxy (`p-<backendKey>:<puerto>`).
 - **Sondas y DNS:** usa `resolvers docker` (`parse-resolv-conf`, `hold 2s`, `init-addr libc,none`) y comprobaciones activas `GET /health` esperando `200` (`inter`, `fall`, `rise`).
-- **Nota operativa:** al parar un backend con `docker stop`, el DNS de Docker deja de resolverlo y HAProxy lo marca `MAINT` (mostrado como `DOWN`); `unhealthyThreshold` actúa cuando el contenedor sigue vivo pero `/health` falla. Al rearrancarlo, `resolvers docker` resuelve la nueva IP y `healthyThreshold` controla su vuelta a `UP`. Con varios backends `DATABASE_CRUD` o `CACHE_ASIDE`, `REPEATED_READ` funciona con bases compartidas o separadas, mientras que `WEIGHTED_CRUD` necesita compartir PostgreSQL (y Redis) para ver desde todos los backends los ítems creados.
+- **Nota operativa:** a través del proxy de conexiones ([ADR 0041](adr/0041-proxy-de-conexiones-con-toxiproxy.md)), al parar un backend el alias del proxy sigue resolviéndose en DNS y Toxiproxy cierra la conexión al fallar el dial hacia `c-<uuid>:8080`; `option http-buffer-request` + `retry-on conn-failure empty-response` redistribuye peticiones en curso hacia los backends sanos mientras las sondas activas (`unhealthyThreshold`) marcan el servidor `DOWN`. Al rearrancarlo, `healthyThreshold` controla su vuelta a `UP`. Con varios backends `DATABASE_CRUD` o `CACHE_ASIDE`, `REPEATED_READ` funciona con bases compartidas o separadas, mientras que `WEIGHTED_CRUD` necesita compartir PostgreSQL (y Redis) para ver desde todos los backends los ítems creados.
 
 ### 9.3 `infracture/load-generator` (Grafana k6)
 
@@ -766,7 +772,7 @@ Estas capacidades no existen todavía en el código; las dos primeras pertenecen
 
 | Evolución futura | Qué hará | Qué deja preparado el diseño actual |
 | --- | --- | --- |
-| **Fallos controlados (`FaultAction`)** | Ya implementado parar y arrancar cualquiera de los seis tipos con ventana de recuperación de 60 s ([ADR 0040](adr/0040-un-fallo-solicitado-no-termina-la-ejecucion.md)); quedan por añadir duración programada, pausa, CPU dinámica y latencia en conexiones (Toxiproxy). | `fault_actions` ya usa `target_kind`/`target_key` extensible y endpoints unificados; las direcciones de dependencias siguen en variables de entorno (`DATABASE_URL`, `CACHE_URL`, `DOWNSTREAM_URL`…) listas para interponer proxies sin tocar las imágenes. |
+| **Fallos controlados (`FaultAction`)** | Ya implementados parar y arrancar cualquiera de los seis tipos con ventana de recuperación de 60 s ([ADR 0040](adr/0040-un-fallo-solicitado-no-termina-la-ejecucion.md)) y el enrutado de todas las conexiones y la carga a través del proxy Toxiproxy ([ADR 0041](adr/0041-proxy-de-conexiones-con-toxiproxy.md)); quedan por añadir duración programada, pausa, CPU dinámica y el control de latencia sobre las rutas del proxy (`#238`). | `fault_actions` ya usa `target_kind`/`target_key` extensible y endpoints unificados; `ExecutionPlan.proxy` ya expone cada arista como `source:port:target` y `workload:target` sobre un puerto dedicado de Toxiproxy con API autenticada lista para aplicar toxics `latency` en `#238`. |
 | **Análisis de impacto** | Calcular mediante recorrido en anchura (BFS) qué nodos quedan afectados por un fallo. | El grafo de dependencias ya es explícito y acíclico. |
 | **Laboratorios guiados** | Escenarios evaluables con objetivos, pistas e intentos ligados a una ejecución. | El snapshot inmutable, las métricas y el resumen de carga ya ofrecen evidencia verificable. |
 | **Una ejecución por usuario (Cloud)** | Permitir varias ejecuciones simultáneas aisladas por cuenta. | La reserva global es un índice único parcial (`ux_executions_single_active`) sustituible por una clave por propietario ([ADR 0015](adr/0015-una-ejecucion-por-instancia-en-local.md)). |
@@ -779,7 +785,7 @@ Estas capacidades no existen todavía en el código; las dos primeras pertenecen
 | [0003](adr/0003-catalogo-controlado-con-contratos-versionados.md) · [0010](adr/0010-una-sola-version-ejecutable-del-contrato.md) | Catálogo controlado en código con una sola versión ejecutable del contrato. |
 | [0004](adr/0004-ejecuciones-ligadas-a-una-revision-inmutable.md) · [0009](adr/0009-guardado-del-grafo-completo-con-revision-esperada.md) | Guardado completo con revisión esperada y ejecuciones ligadas a un snapshot inmutable. |
 | [0011](adr/0011-puertos-con-nombre-que-piden-capacidades.md) · [0012](adr/0012-la-carga-es-un-workload-del-escenario.md) · [0016](adr/0016-limites-de-la-carga-constant-http.md) | Puertos por capacidad y `Workload` como ajuste del escenario con límites acotados. |
-| [0013](adr/0013-motor-de-ejecucion-con-docker-compose.md) · [0015](adr/0015-una-ejecucion-por-instancia-en-local.md) · [0030](adr/0030-contenedores-sin-privilegios.md) | Motor Docker Compose con `docker-proxy`, reserva global en local y contenedores sin privilegios. |
+| [0013](adr/0013-motor-de-ejecucion-con-docker-compose.md) · [0015](adr/0015-una-ejecucion-por-instancia-en-local.md) · [0030](adr/0030-contenedores-sin-privilegios.md) · [0039](adr/0039-volumenes-etiquetados-para-datos-de-componentes.md) · [0040](adr/0040-un-fallo-solicitado-no-termina-la-ejecucion.md) · [0041](adr/0041-proxy-de-conexiones-con-toxiproxy.md) | Motor Docker Compose con `docker-proxy`, reserva global en local, contenedores sin privilegios, volúmenes etiquetados por ejecución, fallos controlados con ventana de recuperación y proxy de conexiones con Toxiproxy. |
 | [0005](adr/0005-recuperacion-sin-reanudacion-automatica.md) · [0025](adr/0025-bucle-de-reconciliacion-con-bloqueo-de-fila.md) · [0026](adr/0026-la-causa-de-parada-mas-grave-decide-el-resultado.md) · [0027](adr/0027-ejecuciones-abiertas-por-un-proceso-anterior.md) · [0028](adr/0028-reintentos-de-la-limpieza.md) · [0029](adr/0029-tiempo-limite-fijado-por-el-servidor.md) | Bucle reconciler con bloqueo de fila, peor causa gana, sin reanudación tras reinicio, reintentos de limpieza y plazo fijado por el servidor. |
 | [0017](adr/0017-eventos-de-ejecucion-por-sse-con-aviso-de-postgresql.md) · [0018](adr/0018-monolito-modular-con-spring-boot.md) · [0034](adr/0034-borrado-en-dos-pasos-con-la-fila-como-trabajo.md) | Eventos por SSE con `LISTEN`/`NOTIFY` de PostgreSQL, monolito modular y borrado en dos pasos. |
 

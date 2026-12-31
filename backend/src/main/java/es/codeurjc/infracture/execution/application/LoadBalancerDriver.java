@@ -89,7 +89,7 @@ class LoadBalancerDriver implements ComponentDriver {
         series.put("active_backends", MetricSeries.gauge("haproxy_backend_active_servers", null,
                 Map.of("proxy", PROXY_NAME), null));
         for (Dependency backend : dependencies.getOrDefault(BACKENDS_PORT, List.of())) {
-            String server = backendHost(backend);
+            String server = serverName(backend);
             series.put("backend:" + backend.key() + ":requests", MetricSeries.counter(
                     "haproxy_server_http_requests_total", null,
                     Map.of("proxy", PROXY_NAME, "server", server), backend.key()));
@@ -137,8 +137,10 @@ class LoadBalancerDriver implements ComponentDriver {
                     log global
                     option httplog
                     option dontlog-normal
+                    option http-buffer-request
                     option redispatch 1
                     retries 2
+                    retry-on conn-failure empty-response
                     timeout connect 2s
                     timeout client 30s
                     timeout server 30s
@@ -175,11 +177,16 @@ class LoadBalancerDriver implements ComponentDriver {
                 """.formatted(STATS_PORT, PORT, PROXY_NAME, PROXY_NAME, algorithm, healthCheckIntervalMs,
                 unhealthyThreshold, healthyThreshold));
         for (Dependency backend : backends) {
+            String server = serverName(backend);
             String host = backendHost(backend);
             int port = backendPort(backend);
-            config.append("    server ").append(host).append(' ').append(host).append(':').append(port).append('\n');
+            config.append("    server ").append(server).append(' ').append(host).append(':').append(port).append('\n');
         }
         return config.toString();
+    }
+
+    static String serverName(Dependency backend) {
+        return "c-" + backend.key();
     }
 
     private static int parameter(ExecutedComponent component, String name) {

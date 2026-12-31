@@ -52,7 +52,7 @@ Las versiones fijadas en el proyecto provienen de [`.java-version`](../.java-ver
 - [Docker Engine](https://docs.docker.com/) y [Docker Compose](https://docs.docker.com/compose/) (CLI con soporte `oci://`) coordinan la plataforma y ejecutan cada experimento en una red aislada ([ADR 0013](adr/0013-motor-de-ejecucion-con-docker-compose.md)).
 - [HAProxy](https://www.haproxy.org/) `3.2.29-alpine` actúa como proxy del socket Docker (`docker-proxy`) y como balanceador en los experimentos (`load-balancer`).
 - [Grafana k6](https://k6.io/) `2.4.0` ejecuta los cuatro perfiles de carga (`load-generator`, [ADR 0012](adr/0012-la-carga-es-un-workload-del-escenario.md)). `demo-app` corre sobre Java 25 con caché AOT para `HTTP_SERVICE` y `WORKER`.
-- Las dependencias temporales de cada ejecución usan `postgres:18.7-alpine`, `redis:8-alpine` y `rabbitmq:4-management-alpine` fijadas por digest SHA-256.
+- Las dependencias temporales y el proxy de conexiones de cada ejecución usan `postgres:18.7-alpine`, `redis:8-alpine`, `rabbitmq:4-management-alpine` y `ghcr.io/shopify/toxiproxy:2.13.0` fijadas por digest SHA-256 ([ADR 0041](adr/0041-proxy-de-conexiones-con-toxiproxy.md)).
 - Calidad y pruebas: JUnit 5, Mockito, AssertJ, REST Assured `6.0.1`, Testcontainers, JaCoCo `0.8.16`, Spotless `3.12.0`, Vitest `5.1.2`, Testing Library `16.3.3`, Playwright `1.66.1`, ESLint `10.17.0` y SonarQube Cloud.
 
 ## Herramientas

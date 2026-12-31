@@ -48,9 +48,9 @@ class LoadBalancerDriverTests {
     void rendersDeterministicHaProxyConfigForRoundRobinAndLeastConnectionsWithoutUserText() {
         List<Dependency> backends = List.of(
                 new Dependency(BACKEND_A, "orders-api-1 $(whoami)",
-                        new Address(URI.create("http://c-" + BACKEND_A + ":8080/"), null)),
+                        new Address(URI.create("http://p-" + BACKEND_A + ":20000/"), null)),
                 new Dependency(BACKEND_B, "orders-api-2; drop",
-                        new Address(URI.create("http://c-" + BACKEND_B + ":8080/"), null)));
+                        new Address(URI.create("http://p-" + BACKEND_B + ":20001/"), null)));
 
         ExecutedComponent roundRobin = loadBalancer("ROUND_ROBIN", 1500, 3, 2);
         ComponentDriver.Service service = driver.service(roundRobin, Map.of("backends", backends));
@@ -65,8 +65,10 @@ class LoadBalancerDriverTests {
                 .contains("nbthread 1")
                 .contains("maxconn 2000")
                 .contains("hard-stop-after 5s")
+                .contains("option http-buffer-request")
                 .contains("option redispatch 1")
                 .contains("retries 2")
+                .contains("retry-on conn-failure empty-response")
                 .contains("timeout check 2s")
                 .contains("resolvers docker")
                 .contains("parse-resolv-conf")
@@ -77,8 +79,8 @@ class LoadBalancerDriverTests {
                 .contains("http-check expect status 200")
                 .contains(
                         "default-server resolvers docker resolve-prefer ipv4 init-addr libc,none check inter 1500ms fall 3 rise 2")
-                .contains("server c-" + BACKEND_A + " c-" + BACKEND_A + ":8080")
-                .contains("server c-" + BACKEND_B + " c-" + BACKEND_B + ":8080")
+                .contains("server c-" + BACKEND_A + " p-" + BACKEND_A + ":20000")
+                .contains("server c-" + BACKEND_B + " p-" + BACKEND_B + ":20001")
                 .doesNotContain("whoami")
                 .doesNotContain("drop")
                 .doesNotContain("$");
@@ -93,8 +95,8 @@ class LoadBalancerDriverTests {
     @Test
     void declaresAggregateAndPerBackendPrometheusMetricsWithSubjectUuids() {
         List<Dependency> backends = List.of(
-                new Dependency(BACKEND_A, "api-a", new Address(URI.create("http://c-" + BACKEND_A + ":8080/"), null)),
-                new Dependency(BACKEND_B, "api-b", new Address(URI.create("http://c-" + BACKEND_B + ":8080/"), null)));
+                new Dependency(BACKEND_A, "api-a", new Address(URI.create("http://p-" + BACKEND_A + ":20000/"), null)),
+                new Dependency(BACKEND_B, "api-b", new Address(URI.create("http://p-" + BACKEND_B + ":20001/"), null)));
         ExecutedComponent lb = loadBalancer("ROUND_ROBIN", 2000, 2, 2);
 
         Counters counters = driver.counters("c-lb", lb, Map.of("backends", backends));

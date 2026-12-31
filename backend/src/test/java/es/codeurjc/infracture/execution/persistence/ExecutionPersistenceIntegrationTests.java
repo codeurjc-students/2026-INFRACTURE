@@ -8,6 +8,7 @@ import es.codeurjc.infracture.catalog.domain.ComponentConfiguration;
 import es.codeurjc.infracture.catalog.domain.ComponentTemplate;
 import es.codeurjc.infracture.catalog.domain.ComponentType;
 import es.codeurjc.infracture.execution.domain.ExecutedWorkload;
+import es.codeurjc.infracture.execution.domain.ExecutedComponent;
 import es.codeurjc.infracture.execution.domain.Execution;
 import es.codeurjc.infracture.execution.domain.ExecutionEvent;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan;
@@ -887,6 +888,37 @@ class ExecutionPersistenceIntegrationTests {
                 .containsEntry("active_backends", 2.0)
                 .containsEntry(req1, 13.0)
                 .containsEntry(up1, 1.0));
+    }
+
+    @Test
+    void persistsProxyPlanWithoutAlteringSnapshotConnectionsAndReadsNullProxyForLegacyPlans() {
+        Execution withProxy = repository.saveAndFlush(new Execution(cache, CONTRACTS, null));
+        ExecutionPlan.Proxy proxy = new ExecutionPlan.Proxy(
+                "ghcr.io/shopify/toxiproxy:2.13.0@sha256:5d3dae09bc185dcc5ff6cf43abf6062a4a720aff0c4306a471e773acdcd107aa",
+                "proxy-" + withProxy.getId(), 8474, new RunAs(65532, 65532), new Limits(0.5, 128L << 20, 64),
+                List.of(new ExecutionPlan.Route(orders + ":cache:" + redis, "p-" + redis, 20000,
+                        "c-" + redis + ":6379")));
+        withProxy.attachPlan(new ExecutionPlan("infracture-local-exec-" + withProxy.getId(),
+                Map.of("io.infracture.instance", "local"), List.of(), null, proxy));
+        withProxy.requestStop();
+        withProxy.beginStopping();
+        withProxy.release();
+        repository.saveAndFlush(withProxy);
+
+        Execution withoutProxy = repository.saveAndFlush(new Execution(queue, CONTRACTS, null));
+        withoutProxy.attachPlan(new ExecutionPlan("infracture-local-exec-" + withoutProxy.getId(),
+                Map.of("io.infracture.instance", "local"), List.of(), null));
+        repository.saveAndFlush(withoutProxy);
+        entityManager.clear();
+
+        Execution reopened = repository.findById(withProxy.getId()).orElseThrow();
+        assertThat(reopened.getConnections()).containsExactly(new Connection(orders, "cache", redis));
+        assertThat(reopened.getComponents()).extracting(ExecutedComponent::getKey).containsExactlyInAnyOrder(orders,
+                redis);
+        assertThat(reopened.getPlan().proxy()).isEqualTo(proxy);
+
+        Execution reopenedLegacy = repository.findById(withoutProxy.getId()).orElseThrow();
+        assertThat(reopenedLegacy.getPlan().proxy()).isNull();
     }
 
     private static Map<String, ComponentTemplate> catalogue() {

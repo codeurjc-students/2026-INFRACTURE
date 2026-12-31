@@ -43,21 +43,76 @@ class ComposeRenderTests {
                 JsonMapper.builder().build().writeValueAsString(file), JSONCompareMode.STRICT);
     }
 
-    // The load's Compose profile keeps `up --wait` from starting it with the nodes.
+    // The load's Compose profile keeps `up --wait` from starting it with the nodes, and routes it through the proxy.
     @Test
-    void rendersTheLoadAsAK6ServiceThatUpWaitLeavesForLater() throws Exception {
-        Map<String, Object> file = ComposeRuntimeEngine.render(compiler.compile(execution(12L, LOAD)));
+    @SuppressWarnings("unchecked")
+    void rendersTheLoadAndConnectionProxyWithAliasesConfinementAndAuthToken() {
+        ExecutionPlan plan = compiler.compile(execution(12L, LOAD));
+        Map<String, Object> file = ComposeRuntimeEngine.render(plan);
+        Map<String, Map<String, Object>> services = (Map<String, Map<String, Object>>) file.get("services");
 
-        JSONAssert.assertEquals(reference("execution/compose-constant-http.json"),
-                JsonMapper.builder().build().writeValueAsString(file), JSONCompareMode.STRICT);
+        assertThat(services).containsOnlyKeys("proxy-12", "c-" + plan.nodes().getFirst().key(), "workload");
+        Map<String, Object> proxy = services.get("proxy-12");
+        assertThat(proxy)
+                .containsEntry("image", PlanCompiler.DEFAULT_PROXY_IMAGE)
+                .containsEntry("command", List.of("-host=0.0.0.0"))
+                .containsEntry("user", "65532:65532")
+                .containsEntry("read_only", true)
+                .containsEntry("tmpfs", List.of("/tmp"))
+                .containsEntry("cap_drop", List.of("ALL"))
+                .containsEntry("security_opt", List.of("no-new-privileges:true"))
+                .doesNotContainKeys("ports", "privileged", "secrets", "restart");
+        assertThat((Map<String, String>) proxy.get("labels"))
+                .containsExactlyEntriesOf(plan.labels())
+                .doesNotContainKey(PlanCompiler.COMPONENT_LABEL);
+        assertThat((Map<String, Object>) proxy.get("environment"))
+                .containsEntry("TOXIPROXY_AUTH_TOKEN", "${" + ExecutionCredentials.PROXY_TOKEN_VARIABLE + "}")
+                .containsEntry("LOG_LEVEL", "error");
+        assertThat((Map<String, Object>) proxy.get("networks"))
+                .isEqualTo(Map.of("exec", Map.of("aliases", List.of("p-" + plan.nodes().getFirst().key()))));
+        assertThat(proxy.get("dns_opt")).isEqualTo(List.of("ndots:1"));
+        assertThat((Map<String, Object>) proxy.get("healthcheck"))
+                .containsEntry("test", List.of("CMD", "/toxiproxy-cli", "-h", "http://127.0.0.1:8474", "list"))
+                .containsEntry("retries", 3);
+        assertThat(proxy.get("deploy")).isEqualTo(Map.of("resources", Map.of("limits", Map.of(
+                "cpus", "0.5", "memory", "128M", "pids", 64))));
+
+        Map<String, Object> workload = services.get("workload");
+        assertThat(workload.get("profiles")).isEqualTo(List.of("load"));
+        assertThat(workload.get("depends_on")).isEqualTo(Map.of(
+                "proxy-12", Map.of("condition", "service_healthy"),
+                "c-" + plan.nodes().getFirst().key(), Map.of("condition", "service_healthy")));
+        assertThat((Map<String, Object>) workload.get("environment"))
+                .containsEntry("TARGET_URL", "http://p-" + plan.nodes().getFirst().key() + ":20000/");
+
+        // Host mode opens only an ephemeral loopback control port on the proxy service.
+        Map<String, Map<String, Object>> hostServices =
+                (Map<String, Map<String, Object>>) ComposeRuntimeEngine.render(plan, true).get("services");
+        assertThat(hostServices.get("proxy-12").get("ports")).isEqualTo(List.of("127.0.0.1::8474"));
+        assertThat(hostServices.get("c-" + plan.nodes().getFirst().key())).doesNotContainKey("ports");
+        assertThat(hostServices.get("workload")).doesNotContainKey("ports");
     }
 
     @Test
-    void rendersADatabaseThatItsConsumersWaitForWithALabelledPersistentVolumeAndEphemeralSocketDir() throws Exception {
-        Map<String, Object> file = ComposeRuntimeEngine.render(compiler.compile(databaseExecution(12L)));
+    @SuppressWarnings("unchecked")
+    void rendersADatabaseThatItsConsumersWaitForAlongWithProxyAndLabelledPersistentVolume() {
+        ExecutionPlan plan = compiler.compile(databaseExecution(12L));
+        Map<String, Object> file = ComposeRuntimeEngine.render(plan);
+        Map<String, Map<String, Object>> services = (Map<String, Map<String, Object>>) file.get("services");
 
-        JSONAssert.assertEquals(reference("execution/compose-database-crud.json"),
-                JsonMapper.builder().build().writeValueAsString(file), JSONCompareMode.STRICT);
+        String dbHost = "c-" + DATABASE;
+        assertThat(services).containsKeys("proxy-12", plan.nodes().getFirst().host(), plan.nodes().get(1).host(),
+                dbHost);
+        assertThat(services.get(plan.nodes().getFirst().host()).get("depends_on")).isEqualTo(Map.of(
+                "proxy-12", Map.of("condition", "service_healthy"),
+                dbHost, Map.of("condition", "service_healthy")));
+        assertThat(services.get(dbHost)).doesNotContainKey("depends_on");
+        assertThat(services.get(dbHost).get("volumes")).isEqualTo(List.of(
+                Map.of("type", "volume", "source", dbHost + "-0", "target", "/var/lib/postgresql")));
+        assertThat(services.get(dbHost).get("tmpfs")).isEqualTo(
+                List.of("/tmp", "/var/run/postgresql:uid=70,gid=70,mode=0700"));
+        assertThat((Map<String, Object>) services.get("proxy-12").get("networks"))
+                .isEqualTo(Map.of("exec", Map.of("aliases", List.of("p-" + DATABASE))));
     }
 
     @Test
@@ -109,22 +164,24 @@ class ComposeRenderTests {
                 new Wiring(environment, gateway.wiring().secrets(), gateway.wiring().dependencies()), gateway.health(),
                 gateway.evidence(), gateway.counters(), gateway.limits());
         ExecutionPlan modified = new ExecutionPlan(plan.project(), plan.labels(),
-                List.of(withDollar, plan.nodes().get(1), plan.nodes().get(2)), null);
+                List.of(withDollar, plan.nodes().get(1), plan.nodes().get(2)), null, plan.proxy());
 
         @SuppressWarnings("unchecked")
         Map<String, Map<String, Object>> services =
                 (Map<String, Map<String, Object>>) ComposeRuntimeEngine.render(modified).get("services");
         String targetHost = plan.nodes().get(2).host();
 
-        assertThat(services).hasSize(3);
-        assertThat(services.get(gateway.host()).get("depends_on"))
-                .isEqualTo(Map.of(targetHost, Map.of("condition", "service_healthy")));
-        assertThat(services.get(plan.nodes().get(1).host()).get("depends_on"))
-                .isEqualTo(Map.of(targetHost, Map.of("condition", "service_healthy")));
+        assertThat(services).hasSize(4);
+        assertThat(services.get(gateway.host()).get("depends_on")).isEqualTo(Map.of(
+                "proxy-12", Map.of("condition", "service_healthy"),
+                targetHost, Map.of("condition", "service_healthy")));
+        assertThat(services.get(plan.nodes().get(1).host()).get("depends_on")).isEqualTo(Map.of(
+                "proxy-12", Map.of("condition", "service_healthy"),
+                targetHost, Map.of("condition", "service_healthy")));
         @SuppressWarnings("unchecked")
         Map<String, Object> gatewayEnv = (Map<String, Object>) services.get(gateway.host()).get("environment");
         assertThat(gatewayEnv)
-                .containsEntry("DOWNSTREAM_URL", "http://" + targetHost + ":8080/")
+                .containsEntry("DOWNSTREAM_URL", "http://p-" + plan.nodes().get(2).key() + ":20000/")
                 .containsEntry("DOWNSTREAM_NAME", "orders-$$api");
     }
 
@@ -177,10 +234,11 @@ class ComposeRenderTests {
         Map<String, Object> orders = services.get(plan.nodes().getFirst().host());
         assertThat(orders).doesNotContainKey("volumes");
         assertThat(orders.get("depends_on")).isEqualTo(Map.of(
+                "proxy-12", Map.of("condition", "service_healthy"),
                 cacheHost, Map.of("condition", "service_healthy"),
                 dbHost, Map.of("condition", "service_healthy")));
         assertThat((Map<String, Object>) orders.get("environment"))
-                .containsEntry("CACHE_URL", "redis://" + cacheHost + ":6379")
+                .containsEntry("CACHE_URL", "redis://p-" + CACHE + ":20000")
                 .containsEntry("CACHE_TTL_SECONDS", "60")
                 .containsEntry("CACHE_PASSWORD", cacheSecret)
                 .containsEntry("DATABASE_PASSWORD", dbSecret);
@@ -209,8 +267,12 @@ class ComposeRenderTests {
         Map<String, Map<String, Object>> services = (Map<String, Map<String, Object>>) file.get("services");
 
         assertThat(file).doesNotContainKey("secrets");
-        assertThat(services).allSatisfy((name, service) -> assertThat(service)
-                .doesNotContainKeys("ports", "privileged", "secrets", "command", "network_mode"));
+        assertThat(services).allSatisfy((name, service) -> {
+            assertThat(service).doesNotContainKeys("ports", "privileged", "secrets", "network_mode");
+            if (!"proxy-12".equals(name)) {
+                assertThat(service).doesNotContainKey("command");
+            }
+        });
 
         String brokerHost = "c-" + BROKER;
         String brokerVolume = brokerHost + "-0";
@@ -226,10 +288,12 @@ class ComposeRenderTests {
 
         Map<String, Object> producer = services.get(plan.nodes().getFirst().host());
         assertThat(producer).doesNotContainKey("volumes");
-        assertThat(producer.get("depends_on")).isEqualTo(Map.of(brokerHost, Map.of("condition", "service_healthy")));
+        assertThat(producer.get("depends_on")).isEqualTo(Map.of(
+                "proxy-12", Map.of("condition", "service_healthy"),
+                brokerHost, Map.of("condition", "service_healthy")));
         assertThat((Map<String, Object>) producer.get("environment"))
                 .containsEntry("APP_MODE", "QUEUE_PRODUCER")
-                .containsEntry("QUEUE_URL", "amqp://" + brokerHost + ":5672")
+                .containsEntry("QUEUE_URL", "amqp://p-" + BROKER + ":20000")
                 .containsEntry("QUEUE_USER", "app")
                 .containsEntry("QUEUE_PASSWORD", brokerSecret);
 

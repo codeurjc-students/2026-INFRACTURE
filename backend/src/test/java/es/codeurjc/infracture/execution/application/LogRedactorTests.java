@@ -49,13 +49,14 @@ class LogRedactorTests {
     }
 
     @Test
-    void hidesTheTemporaryPasswordsOfTheExecutionsNodes() {
+    void hidesTheTemporaryPasswordsAndProxyTokenOfTheExecution() {
         ExecutionPlan database = new PlanCompiler(
                 List.of(new HttpServiceDriver("image"), new PostgresqlDriver("postgres")), "local", "k6")
                 .compile(databaseExecution(12L));
         String password = credentials.environment(database).get(ExecutionCredentials.variable(DATABASE));
+        String proxyToken = credentials.proxyToken(database);
 
-        assertThat(redactor.clean("connecting as app:" + password + "@db", database))
-                .isEqualTo("connecting as app:[redacted]@db");
+        assertThat(redactor.clean("connecting as app:" + password + "@db using " + proxyToken, database))
+                .isEqualTo("connecting as app:[redacted]@db using [redacted]");
     }
 }

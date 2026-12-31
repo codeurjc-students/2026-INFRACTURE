@@ -1064,4 +1064,58 @@ describe("LiveRunRoute", () => {
     expect(db.getByText("50% of one core")).toBeVisible();
     expect(db.getByText("384 MiB")).toBeVisible();
   });
+
+  it("ignores the infrastructure connection proxy in the plan so it never appears as a component", async () => {
+    const planWithProxy = {
+      project: "infracture-local-exec-42",
+      nodes: [
+        {
+          key: ORDERS_KEY,
+          host: `c-${ORDERS_KEY}`,
+          container: { image: "infracture/demo-app:0.1.0" },
+          limits: { cpus: 0.5, memoryBytes: 384 * 1024 * 1024, pids: 200 },
+        },
+        {
+          key: DB_KEY,
+          host: `c-${DB_KEY}`,
+          container: { image: "postgres:18.7-alpine" },
+          limits: { cpus: 0.5, memoryBytes: 384 * 1024 * 1024, pids: 200 },
+        },
+      ],
+      proxy: {
+        image: "ghcr.io/shopify/toxiproxy:2.13.0@sha256:5d3dae09bc185dcc5ff6cf43abf6062a4a720aff0c4306a471e773acdcd107aa",
+        host: "proxy-42",
+        apiPort: 8474,
+        user: { uid: 65532, gid: 65532 },
+        limits: { cpus: 0.5, memoryBytes: 128 * 1024 * 1024, pids: 64 },
+        routes: [
+          {
+            key: `${ORDERS_KEY}:database:${DB_KEY}`,
+            alias: `p-${DB_KEY}`,
+            listenPort: 20000,
+            upstream: `c-${DB_KEY}:5432`,
+          },
+          {
+            key: `workload:${ORDERS_KEY}`,
+            alias: `p-${ORDERS_KEY}`,
+            listenPort: 20001,
+            upstream: `c-${ORDERS_KEY}:8080`,
+          },
+        ],
+      },
+    };
+
+    getExecutionDetail.mockResolvedValue(detail({ plan: planWithProxy }));
+    getExecutionEventPage.mockResolvedValue(eventPage(FAILURE));
+    getExecutionMetrics.mockResolvedValue(metricsPage(everyFive(10, 90)));
+    renderDetail();
+
+    await report();
+    const headers = within(screen.getByRole("table", { name: "Components" }))
+      .getAllByRole("rowheader")
+      .map((cell) => cell.textContent?.trim());
+    expect(headers).toEqual(["orders-api", "orders-db"]);
+    expect(screen.queryByText(/proxy-42/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/toxiproxy/i)).not.toBeInTheDocument();
+  });
 });

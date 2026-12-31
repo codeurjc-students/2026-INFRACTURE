@@ -98,7 +98,7 @@ class ExecutionHistoryAndRetentionApiSystemTests {
     void resetMocks() {
         when(engine.status(any())).thenReturn(new RuntimeStatus(Map.of(
                 ORDERS_KEY, ComponentStatus.HEALTHY,
-                DATABASE_KEY, ComponentStatus.HEALTHY), null));
+                DATABASE_KEY, ComponentStatus.HEALTHY), null, ComponentStatus.HEALTHY));
         when(engine.logs(any(), any())).thenReturn(List.of());
         when(engine.usage(any())).thenReturn(Map.of());
         when(scraper.scrape(any())).thenReturn(Map.of());

@@ -173,7 +173,8 @@ public class TestInfractureBackendApplication {
 
         @Override
         public RuntimeStatus status(ExecutionPlan plan) {
-            return new RuntimeStatus(Map.copyOf(nodeStatuses), null);
+            return new RuntimeStatus(Map.copyOf(nodeStatuses), null,
+                    plan.proxy() == null ? null : ComponentStatus.HEALTHY);
         }
 
         @Override

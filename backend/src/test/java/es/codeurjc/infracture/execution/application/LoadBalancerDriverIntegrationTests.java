@@ -26,6 +26,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.Container.ExecResult;
 import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.Network;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.images.builder.ImageFromDockerfile;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -63,13 +64,13 @@ class LoadBalancerDriverIntegrationTests {
             series.put("active_backends", MetricSeries.gauge("haproxy_backend_active_servers", null,
                     Map.of("proxy", "servers"), null));
             series.put("up_requests", MetricSeries.counter("haproxy_server_http_requests_total", null,
-                    Map.of("proxy", "servers", "server", "127.0.0.1"), HEALTHY_BACKEND));
+                    Map.of("proxy", "servers", "server", "c-" + HEALTHY_BACKEND), HEALTHY_BACKEND));
             series.put("up_state", MetricSeries.gauge("haproxy_server_status", "state",
-                    Map.of("proxy", "servers", "server", "127.0.0.1", "state", "UP"), HEALTHY_BACKEND));
+                    Map.of("proxy", "servers", "server", "c-" + HEALTHY_BACKEND, "state", "UP"), HEALTHY_BACKEND));
             series.put("down_requests", MetricSeries.counter("haproxy_server_http_requests_total", null,
-                    Map.of("proxy", "servers", "server", "localhost"), DOWN_BACKEND));
+                    Map.of("proxy", "servers", "server", "c-" + DOWN_BACKEND), DOWN_BACKEND));
             series.put("down_state", MetricSeries.gauge("haproxy_server_status", "state",
-                    Map.of("proxy", "servers", "server", "localhost", "state", "UP"), DOWN_BACKEND));
+                    Map.of("proxy", "servers", "server", "c-" + DOWN_BACKEND, "state", "UP"), DOWN_BACKEND));
 
             ExecutionPlan plan = plan(container, series);
 
@@ -146,6 +147,80 @@ class LoadBalancerDriverIntegrationTests {
         }
     }
 
+    @Test
+    void failsOverGetAndPostBeforeEvictionWhenBackendAcceptsAndClosesLikeToxiproxy() throws Exception {
+        // Long check interval (30s) ensures requests hit the accept-then-close server BEFORE health checks evict it.
+        // Using a real Docker network alias keeps HAProxy's Docker DNS resolver happy while the peer closes every TCP
+        // connection immediately, matching Toxiproxy's behavior when an upstream container is stopped.
+        List<Dependency> backends = List.of(
+                new Dependency(DOWN_BACKEND, "api-dead-via-proxy",
+                        new Address(URI.create("http://dead-proxy:8080/"), null)),
+                new Dependency(HEALTHY_BACKEND, "api-up",
+                        new Address(URI.create("http://127.0.0.1:8404/"), null)));
+        String config = LoadBalancerDriver.renderConfig("ROUND_ROBIN", 30_000, 2, 2, backends);
+
+        try (Network network = Network.newNetwork();
+                GenericContainer<?> deadProxy = new GenericContainer<>("busybox:1.37")
+                        .withNetwork(network)
+                        .withNetworkAliases("dead-proxy")
+                        .withCommand("sh", "-c",
+                                "touch /tmp/alive /tmp/hits && exec nc -lk -p 8080 -e sh -c "
+                                        + "'if [ -f /tmp/alive ]; then printf \"HTTP/1.1 200 OK\\r\\nContent-Length: 2\\r\\n\\r\\nok\"; "
+                                        + "else echo 1 >> /tmp/hits; fi'");
+                GenericContainer<?> container = loadBalancer(config).withNetwork(network)) {
+            deadProxy.start();
+            container.start();
+
+            URI metricsUri = URI.create("http://" + container.getHost() + ":"
+                    + container.getMappedPort(LoadBalancerDriver.STATS_PORT) + "/metrics?scope=backend&scope=server");
+            try (HttpClient http = HttpClient.newHttpClient()) {
+                HttpResponse<String> metrics = http.send(
+                        HttpRequest.newBuilder(metricsUri).GET().build(),
+                        HttpResponse.BodyHandlers.ofString());
+                assertThat(metrics.body()).contains("haproxy_backend_active_servers{proxy=\"servers\"} 2");
+            }
+
+            // Simulate the backend stopping behind Toxiproxy: TCP connections still accept, then close immediately.
+            ExecResult killBackend = deadProxy.execInContainer("rm", "/tmp/alive");
+            assertThat(killBackend.getExitCode()).as(killBackend.getStderr()).isZero();
+
+            URI dataUri = URI.create("http://" + container.getHost() + ":"
+                    + container.getMappedPort(LoadBalancerDriver.PORT) + "/health");
+            int hitsBefore = countHits(deadProxy);
+            for (int i = 0; i < 6; i++) {
+                try (HttpClient http = HttpClient.newHttpClient()) {
+                    HttpResponse<String> get = http.send(
+                            HttpRequest.newBuilder(dataUri).GET().build(),
+                            HttpResponse.BodyHandlers.ofString());
+                    assertThat(get.statusCode()).isEqualTo(200);
+                }
+            }
+            int hitsAfterGets = countHits(deadProxy);
+            assertThat(hitsAfterGets).isGreaterThan(hitsBefore);
+
+            for (int i = 0; i < 6; i++) {
+                try (HttpClient http = HttpClient.newHttpClient()) {
+                    HttpResponse<String> post = http.send(
+                            HttpRequest.newBuilder(dataUri)
+                                    .header("Content-Type", "application/json")
+                                    .POST(HttpRequest.BodyPublishers.ofString("{\"name\":\"item\",\"quantity\":1}"))
+                                    .build(),
+                            HttpResponse.BodyHandlers.ofString());
+                    assertThat(post.statusCode()).isEqualTo(200);
+                }
+            }
+            int hitsAfterPosts = countHits(deadProxy);
+            assertThat(hitsAfterPosts).isGreaterThan(hitsAfterGets);
+
+            try (HttpClient http = HttpClient.newHttpClient()) {
+                HttpResponse<String> metrics = http.send(
+                        HttpRequest.newBuilder(metricsUri).GET().build(),
+                        HttpResponse.BodyHandlers.ofString());
+                assertThat(metrics.body()).contains("haproxy_backend_active_servers{proxy=\"servers\"} 2");
+            }
+        }
+    }
+
     private static GenericContainer<?> loadBalancer(String config) {
         ImageFromDockerfile image = new ImageFromDockerfile("infracture-test-load-balancer", true)
                 .withFileFromPath(".", Path.of("../load-balancer").toAbsolutePath().normalize());
@@ -171,6 +246,12 @@ class LoadBalancerDriverIntegrationTests {
                         new HttpProbe(LoadBalancerDriver.STATS_PORT, "/health", 2, 2, 15, 30),
                         null, new Counters(metricsUri, series), new Limits(0.5, 384L << 20, 200))),
                 null);
+    }
+
+    private static int countHits(GenericContainer<?> deadProxy) throws Exception {
+        ExecResult result = deadProxy.execInContainer("sh", "-c", "wc -l < /tmp/hits");
+        assertThat(result.getExitCode()).as(result.getStderr()).isZero();
+        return Integer.parseInt(result.getStdout().trim());
     }
 
     private static Map<String, Double> waitForHealthCheckDrop(CounterScraper scraper, ExecutionPlan plan)

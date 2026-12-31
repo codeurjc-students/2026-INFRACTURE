@@ -95,7 +95,7 @@ done
 while read -r image; do
   pull "${image}" &
   jobs+=($!)
-done < <(grep -rhoE '"(postgres|redis|rabbitmq):[^"]+@sha256:[0-9a-f]+"' \
+done < <(grep -rhoE '"((postgres|redis|rabbitmq):[^"]+|ghcr\.io/shopify/toxiproxy:[^"]+)@sha256:[0-9a-f]+"' \
   "${REPOSITORY_ROOT}/backend/src/main/java" | tr -d '"'; echo "busybox:1.37")
 for job in "${jobs[@]}"; do
   wait "${job}" || fail "An image of the experiment test is missing."

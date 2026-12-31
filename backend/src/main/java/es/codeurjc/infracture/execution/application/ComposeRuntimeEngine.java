@@ -10,6 +10,8 @@ import es.codeurjc.infracture.execution.domain.ExecutionPlan.Limits;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Load;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Node;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Probe;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.Proxy;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.Route;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.RunAs;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Storage;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.StorageKind;
@@ -18,6 +20,7 @@ import es.codeurjc.infracture.execution.domain.LoadSummary;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.math.BigDecimal;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -33,6 +36,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
@@ -75,27 +79,62 @@ class ComposeRuntimeEngine implements RuntimeEngine {
 
     private final JsonMapper jsonMapper;
     private final ExecutionCredentials credentials;
+    private final ToxiproxyClient proxyClient;
     private final String backendContainer;
 
-    ComposeRuntimeEngine(JsonMapper jsonMapper, ExecutionCredentials credentials,
+    ComposeRuntimeEngine(JsonMapper jsonMapper, ExecutionCredentials credentials, String backendContainer) {
+        this(jsonMapper, credentials, new ToxiproxyClient(jsonMapper), backendContainer);
+    }
+
+    @Autowired
+    ComposeRuntimeEngine(JsonMapper jsonMapper, ExecutionCredentials credentials, ToxiproxyClient proxyClient,
             @Value("${infracture.execution.backend-container:}") String backendContainer) {
         this.jsonMapper = jsonMapper;
         this.credentials = credentials;
+        this.proxyClient = proxyClient;
         this.backendContainer = backendContainer;
     }
 
     @Override
     public void up(ExecutionPlan plan, BooleanSupplier cancelled) {
-        // One minute more than --wait, so Compose names the unhealthy service. -d keeps Compose from
-        // attaching to the containers (/attach, /events), which docker-proxy forbids.
-        compose(plan, START_TIMEOUT.plusMinutes(1), cancelled, List.of(),
-                "up", "-d", "--wait", "--wait-timeout", String.valueOf(START_TIMEOUT.toSeconds()));
-        // The lowest priority keeps the backend's default route on its own network. Otherwise Docker may
-        // move it to the experiment's network, and on Linux the connections already open, such as event
-        // streams, stop getting their replies.
+        Proxy proxy = plan.proxy();
+        if (proxy == null) {
+            // One minute more than --wait, so Compose names the unhealthy service. -d keeps Compose from
+            // attaching to the containers (/attach, /events), which docker-proxy forbids.
+            compose(plan, START_TIMEOUT.plusMinutes(1), cancelled, List.of(),
+                    "up", "-d", "--wait", "--wait-timeout", String.valueOf(START_TIMEOUT.toSeconds()));
+            // The lowest priority keeps the backend's default route on its own network. Otherwise Docker may
+            // move it to the experiment's network, and on Linux the connections already open, such as event
+            // streams, stop getting their replies.
+            if (!backendContainer.isBlank()) {
+                backendNetwork(plan, "connect", "--gw-priority", "-1");
+            }
+            return;
+        }
+        // Share one startup budget across proxy startup, route population and node startup.
+        Instant deadline = Instant.now().plus(START_TIMEOUT.plusMinutes(1));
+        Duration proxyWait = remainingBudget(deadline, "docker compose up");
+        compose(plan, proxyWait, cancelled, List.of(),
+                "up", "-d", "--wait", "--wait-timeout", waitTimeoutSeconds(proxyWait), proxy.host());
+        checkCancelled(cancelled, "docker compose up");
+        URI proxyApi;
         if (!backendContainer.isBlank()) {
             backendNetwork(plan, "connect", "--gw-priority", "-1");
+            proxyApi = URI.create("http://" + proxy.host() + ":" + proxy.apiPort());
+        } else {
+            proxyApi = loopbackProxyUri(plan, proxy);
         }
+        checkCancelled(cancelled, "populate proxy routes");
+        String proxyToken = credentials.proxyToken(plan);
+        proxyClient.populate(proxyApi, proxyToken, proxy.routes());
+        checkCancelled(cancelled, "docker compose up");
+        // --no-recreate prevents Compose from recreating the proxy container and wiping its in-memory routes.
+        Duration nodesWait = remainingBudget(deadline, "docker compose up");
+        compose(plan, nodesWait, cancelled, List.of(),
+                "up", "-d", "--wait", "--no-recreate", "--wait-timeout", waitTimeoutSeconds(nodesWait));
+        checkCancelled(cancelled, "verify proxy routes");
+        // Re-verify after node startup in case the proxy exited and Compose started it again with empty routes.
+        proxyClient.verifyRoutes(proxyApi, proxyToken, proxy.routes());
     }
 
     // --no-deps: the nodes are already healthy, so Compose only starts k6.
@@ -125,17 +164,21 @@ class ComposeRuntimeEngine implements RuntimeEngine {
     @Override
     public RuntimeStatus status(ExecutionPlan plan) {
         Map<String, UUID> nodes = nodesByService(plan);
+        String proxyService = plan.proxy() == null ? null : plan.proxy().host();
         Map<UUID, ComponentStatus> statuses = new LinkedHashMap<>();
         ComponentStatus load = null;
+        ComponentStatus proxy = null;
         for (PsLine container : ps(plan)) {
             ComponentStatus status = ComponentStatus.of(container.state(), container.health());
             if (LOAD_SERVICE.equals(container.service())) {
                 load = status;
+            } else if (proxyService != null && proxyService.equals(container.service())) {
+                proxy = status;
             } else if (nodes.containsKey(container.service())) {
                 statuses.put(nodes.get(container.service()), status);
             }
         }
-        return new RuntimeStatus(statuses, load);
+        return new RuntimeStatus(statuses, load, proxy);
     }
 
     @Override
@@ -281,6 +324,9 @@ class ComposeRuntimeEngine implements RuntimeEngine {
     private record Secret(UUID owner) {
     }
 
+    private record ProxyToken() {
+    }
+
     // One line of `docker compose logs`, still named by its Compose service.
     record ComposeLine(String service, Instant at, String text) {
     }
@@ -349,7 +395,8 @@ class ComposeRuntimeEngine implements RuntimeEngine {
         command.addAll(profiles);
         command.add(verb);
         command.addAll(List.of(flags));
-        return execute("docker compose " + verb, command, jsonMapper.writeValueAsString(render(plan)),
+        return execute("docker compose " + verb, command,
+                jsonMapper.writeValueAsString(render(plan, backendContainer.isBlank())),
                 credentials.environment(plan), timeout, cancelled);
     }
 
@@ -357,8 +404,16 @@ class ComposeRuntimeEngine implements RuntimeEngine {
     // network and labels, no privileges, a read-only root with /tmp in memory, and engine-managed labelled
     // named volumes for persistent component storage (never host bind mounts).
     static Map<String, Object> render(ExecutionPlan plan) {
+        return render(plan, false);
+    }
+
+    static Map<String, Object> render(ExecutionPlan plan, boolean exposeProxyControl) {
         Map<String, Object> services = new LinkedHashMap<>();
         Map<String, Object> volumes = new LinkedHashMap<>();
+        Proxy proxy = plan.proxy();
+        if (proxy != null) {
+            services.put(proxy.host(), proxyService(plan, proxy, exposeProxyControl));
+        }
         for (Node node : plan.nodes()) {
             Map<String, String> labels = new LinkedHashMap<>(plan.labels());
             labels.put(PlanCompiler.COMPONENT_LABEL, node.key().toString());
@@ -376,6 +431,9 @@ class ComposeRuntimeEngine implements RuntimeEngine {
             service.put("healthcheck", healthcheck(node.health()));
             if (!wiring.dependencies().isEmpty()) {
                 Map<String, Object> dependsOn = new LinkedHashMap<>();
+                if (proxy != null) {
+                    dependsOn.put(proxy.host(), Map.of("condition", "service_healthy"));
+                }
                 wiring.dependencies().forEach(
                         target -> dependsOn.put(plan.node(target).host(), Map.of("condition", "service_healthy")));
                 service.put("depends_on", dependsOn);
@@ -394,8 +452,12 @@ class ComposeRuntimeEngine implements RuntimeEngine {
             command(service, load.command());
             service.put("environment", load.environment());
             service.put("profiles", List.of(LOAD_PROFILE));
-            service.put("depends_on",
-                    Map.of(plan.node(load.target()).host(), Map.of("condition", "service_healthy")));
+            Map<String, Object> dependsOn = new LinkedHashMap<>();
+            if (proxy != null) {
+                dependsOn.put(proxy.host(), Map.of("condition", "service_healthy"));
+            }
+            dependsOn.put(plan.node(load.target()).host(), Map.of("condition", "service_healthy"));
+            service.put("depends_on", dependsOn);
             services.put(LOAD_SERVICE, confined(service, plan.labels(), load.limits(), tmpfs(List.of(), null)));
         }
         Map<String, Object> file = new LinkedHashMap<>();
@@ -408,6 +470,29 @@ class ComposeRuntimeEngine implements RuntimeEngine {
         @SuppressWarnings("unchecked")
         Map<String, Object> literal = (Map<String, Object>) literal(file);
         return literal;
+    }
+
+    private static Map<String, Object> proxyService(ExecutionPlan plan, Proxy proxy, boolean exposeProxyControl) {
+        Map<String, Object> service = new LinkedHashMap<>();
+        service.put("image", proxy.image());
+        service.put("command", List.of("-host=0.0.0.0"));
+        service.put("user", proxy.user().uid() + ":" + proxy.user().gid());
+        Map<String, Object> environment = new LinkedHashMap<>();
+        environment.put("TOXIPROXY_AUTH_TOKEN", new ProxyToken());
+        environment.put("LOG_LEVEL", "error");
+        service.put("environment", environment);
+        // Keep retries low (3) so a hung proxy turns UNHEALTHY in a few seconds; ndots:1 pairs with rooted
+        // upstream names so stopped targets fail locally in Docker DNS instead of stalling on external DNS.
+        service.put("dns_opt", List.of("ndots:1"));
+        service.put("healthcheck", healthcheck(new CommandProbe(
+                List.of("/toxiproxy-cli", "-h", "http://127.0.0.1:" + proxy.apiPort(), "list"), 1, 2, 3, 5)));
+        if (exposeProxyControl) {
+            service.put("ports", List.of("127.0.0.1::" + proxy.apiPort()));
+        }
+        confined(service, plan.labels(), proxy.limits(), tmpfs(List.of(), null));
+        List<String> aliases = proxy.routes().stream().map(Route::alias).distinct().sorted().toList();
+        service.put("networks", Map.of(NETWORK, Map.of("aliases", aliases)));
+        return service;
     }
 
     // Long-syntax named volumes only, so a service can never mount a host path. Each entry keeps its own
@@ -496,6 +581,7 @@ class ComposeRuntimeEngine implements RuntimeEngine {
     private static Object literal(Object value) {
         return switch (value) {
             case Secret(UUID owner) -> "${" + ExecutionCredentials.variable(owner) + "}";
+            case ProxyToken() -> "${" + ExecutionCredentials.PROXY_TOKEN_VARIABLE + "}";
             case String text -> text.replace("$", "$$");
             case Map<?, ?> map -> {
                 Map<Object, Object> copy = new LinkedHashMap<>();
@@ -505,6 +591,43 @@ class ComposeRuntimeEngine implements RuntimeEngine {
             case List<?> list -> list.stream().map(ComposeRuntimeEngine::literal).toList();
             case null, default -> value;
         };
+    }
+
+    private URI loopbackProxyUri(ExecutionPlan plan, Proxy proxy) {
+        String output = compose(plan, STOP_TIMEOUT, List.of(), "port", proxy.host(), String.valueOf(proxy.apiPort()));
+        String line = output.lines().map(String::strip).filter(text -> !text.isEmpty()).findFirst().orElse("");
+        int colon = line.lastIndexOf(':');
+        if (colon > 0 && colon < line.length() - 1) {
+            try {
+                int port = Integer.parseInt(line.substring(colon + 1));
+                if (port > 0 && port <= 65535) {
+                    return URI.create("http://127.0.0.1:" + port);
+                }
+            } catch (NumberFormatException _) {
+                // Handled below with the raw output tail.
+            }
+        }
+        throw new RuntimeEngineException("Could not determine connection proxy loopback port: " + tail(output));
+    }
+
+    private static Duration remainingBudget(Instant deadline, String step) {
+        Duration remaining = Duration.between(Instant.now(), deadline);
+        if (remaining.isZero() || remaining.isNegative()) {
+            throw new RuntimeEngineException(
+                    "%s did not finish within %d seconds".formatted(step, START_TIMEOUT.toSeconds()));
+        }
+        return remaining;
+    }
+
+    private static String waitTimeoutSeconds(Duration budget) {
+        long waitSeconds = Math.min(START_TIMEOUT.toSeconds(), Math.max(1L, budget.toSeconds() - 1L));
+        return String.valueOf(waitSeconds);
+    }
+
+    private static void checkCancelled(BooleanSupplier cancelled, String step) {
+        if (cancelled.getAsBoolean()) {
+            throw new StartCancelledException(step + " was cancelled because the execution is stopping");
+        }
     }
 
     private void backendNetwork(ExecutionPlan plan, String... action) {

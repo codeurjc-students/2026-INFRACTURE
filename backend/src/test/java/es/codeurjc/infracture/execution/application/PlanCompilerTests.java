@@ -9,6 +9,8 @@ import es.codeurjc.infracture.catalog.domain.ComponentType;
 import es.codeurjc.infracture.execution.domain.Execution;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Node;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.Proxy;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.Route;
 import java.net.URI;
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.identity.domain.UserRole;
@@ -61,13 +63,32 @@ class PlanCompilerTests {
                 JsonMapper.builder().build().writeValueAsString(plan), JSONCompareMode.STRICT);
     }
 
-    // The load only reaches the plan as numbers and the target URL; k6 chooses its fixed script (ADR 0012).
+    // The load only reaches the plan as numbers and the proxied target URL; k6 chooses its fixed script (ADR 0012).
     @Test
-    void addsTheLoadAsAK6ServiceAimedAtItsTarget() throws Exception {
+    void addsTheLoadAsAK6ServiceRoutedThroughTheConnectionProxy() {
         ExecutionPlan plan = compiler.compile(execution(12L, LOAD));
 
-        JSONAssert.assertEquals(reference("execution/constant-http-plan.json"),
-                JsonMapper.builder().build().writeValueAsString(plan), JSONCompareMode.STRICT);
+        assertThat(plan.load()).isNotNull();
+        assertThat(plan.load().target()).isEqualTo(ORDERS);
+        assertThat(plan.load().limits()).isEqualTo(PlanCompiler.LOAD_LIMITS);
+        assertThat(plan.load().environment())
+                .containsEntry("WORKLOAD_PROFILE", "CONSTANT_HTTP")
+                .containsEntry("TARGET_URL", "http://p-" + ORDERS + ":20000/")
+                .containsEntry("REQUESTS_PER_SECOND", "10")
+                .containsEntry("VIRTUAL_USERS", "5")
+                .containsEntry("DURATION_SECONDS", "60")
+                .containsEntry("RANDOM_SEED", "42");
+        assertThat(plan.proxy()).isEqualTo(new Proxy(
+                PlanCompiler.DEFAULT_PROXY_IMAGE,
+                "proxy-12",
+                PlanCompiler.PROXY_API_PORT,
+                PlanCompiler.PROXY_USER,
+                PlanCompiler.PROXY_LIMITS,
+                List.of(new Route("workload:" + ORDERS, "p-" + ORDERS, 20000, "c-" + ORDERS + ".:8080"))));
+        // Evidence and counters keep the direct node host so observability bypasses the proxy.
+        assertThat(plan.node(ORDERS).evidence()).isEqualTo(URI.create("http://c-" + ORDERS + ":8080/"));
+        assertThat(plan.node(ORDERS).counters().endpoint())
+                .isEqualTo(URI.create("http://c-" + ORDERS + ":8080/metrics"));
     }
 
     @Test
@@ -81,28 +102,49 @@ class PlanCompilerTests {
         assertThat(plan.load().target()).isEqualTo(ORDERS);
         assertThat(plan.load().environment())
                 .containsEntry("WORKLOAD_PROFILE", "REPEATED_READ")
-                .containsEntry("TARGET_URL", "http://c-" + ORDERS + ":8080/")
+                .containsEntry("TARGET_URL", "http://p-" + ORDERS + ":20000/")
                 .containsEntry("REQUESTS_PER_SECOND", "10")
                 .containsEntry("VIRTUAL_USERS", "4")
                 .containsEntry("DURATION_SECONDS", "30")
                 .containsEntry("DATASET_SIZE", "15")
                 .containsEntry("RANDOM_SEED", "42");
+        assertThat(plan.proxy().routes()).containsExactly(
+                new Route("workload:" + ORDERS, "p-" + ORDERS, 20000, "c-" + ORDERS + ".:8080"));
     }
 
     @Test
-    void compilesServicesThatShareATemporaryPostgresqlIntoTheReferencePlan() throws Exception {
+    void compilesServicesThatShareATemporaryPostgresqlThroughDistinctProxyPortsAndOneTargetAlias() {
         ExecutionPlan plan = compiler.compile(databaseExecution(12L));
 
-        JSONAssert.assertEquals(reference("execution/database-crud-plan.json"),
-                JsonMapper.builder().build().writeValueAsString(plan), JSONCompareMode.STRICT);
+        assertThat(plan.nodes()).extracting(Node::key).containsExactly(ORDERS, STOCK, DATABASE);
+        assertThat(plan.node(ORDERS).wiring().environment())
+                .containsEntry("DATABASE_URL", "postgresql://p-" + DATABASE + ":20000/app")
+                .containsEntry("DATABASE_USER", "app");
+        assertThat(plan.node(STOCK).wiring().environment())
+                .containsEntry("DATABASE_URL", "postgresql://p-" + DATABASE + ":20001/app")
+                .containsEntry("DATABASE_USER", "app");
+        assertThat(plan.node(ORDERS).wiring().dependencies()).containsExactly(DATABASE);
+        assertThat(plan.node(STOCK).wiring().dependencies()).containsExactly(DATABASE);
+        assertThat(plan.proxy().host()).isEqualTo("proxy-12");
+        assertThat(plan.proxy().routes()).containsExactly(
+                new Route(ORDERS + ":database:" + DATABASE, "p-" + DATABASE, 20000, "c-" + DATABASE + ".:5432"),
+                new Route(STOCK + ":database:" + DATABASE, "p-" + DATABASE, 20001, "c-" + DATABASE + ".:5432"));
     }
 
     @Test
-    void compilesDownstreamHttpServicesSharingATargetIntoTheReferencePlan() throws Exception {
+    void compilesDownstreamHttpServicesSharingATargetThroughDistinctProxyPorts() {
         ExecutionPlan plan = compiler.compile(downstreamExecution(12L));
 
-        JSONAssert.assertEquals(reference("execution/downstream-http-plan.json"),
-                JsonMapper.builder().build().writeValueAsString(plan), JSONCompareMode.STRICT);
+        assertThat(plan.nodes()).extracting(Node::key).containsExactly(GATEWAY, EDGE, ORDERS);
+        assertThat(plan.node(GATEWAY).wiring().environment())
+                .containsEntry("DOWNSTREAM_URL", "http://p-" + ORDERS + ":20000/")
+                .containsEntry("DOWNSTREAM_NAME", "orders-api")
+                .containsEntry("DOWNSTREAM_KEY", ORDERS.toString());
+        assertThat(plan.node(EDGE).wiring().environment())
+                .containsEntry("DOWNSTREAM_URL", "http://p-" + ORDERS + ":20001/");
+        assertThat(plan.proxy().routes()).containsExactly(
+                new Route(GATEWAY + ":downstream:" + ORDERS, "p-" + ORDERS, 20000, "c-" + ORDERS + ".:8080"),
+                new Route(EDGE + ":downstream:" + ORDERS, "p-" + ORDERS, 20001, "c-" + ORDERS + ".:8080"));
     }
 
     @Test
@@ -122,10 +164,18 @@ class PlanCompilerTests {
         assertThat(orders.wiring().dependencies()).containsExactlyInAnyOrder(CACHE, DATABASE);
         assertThat(orders.wiring().environment())
                 .containsEntry("APP_MODE", "CACHE_ASIDE")
-                .containsEntry("DATABASE_URL", "postgresql://c-" + DATABASE + ":5432/app")
+                .containsEntry("DATABASE_URL", "postgresql://p-" + DATABASE + ":20001/app")
                 .containsEntry("DATABASE_USER", "app")
-                .containsEntry("CACHE_URL", "redis://c-" + CACHE + ":6379")
+                .containsEntry("CACHE_URL", "redis://p-" + CACHE + ":20000")
                 .containsEntry("CACHE_TTL_SECONDS", "60");
+        assertThat(plan.node(STOCK).wiring().environment())
+                .containsEntry("CACHE_URL", "redis://p-" + CACHE + ":20002")
+                .containsEntry("DATABASE_URL", "postgresql://p-" + DATABASE + ":20003/app");
+        assertThat(plan.proxy().routes()).containsExactly(
+                new Route(ORDERS + ":cache:" + CACHE, "p-" + CACHE, 20000, "c-" + CACHE + ".:6379"),
+                new Route(ORDERS + ":database:" + DATABASE, "p-" + DATABASE, 20001, "c-" + DATABASE + ".:5432"),
+                new Route(STOCK + ":cache:" + CACHE, "p-" + CACHE, 20002, "c-" + CACHE + ".:6379"),
+                new Route(STOCK + ":database:" + DATABASE, "p-" + DATABASE, 20003, "c-" + DATABASE + ".:5432"));
         assertThat(orders.wiring().secrets())
                 .containsEntry("DATABASE_PASSWORD", DATABASE)
                 .containsEntry("CACHE_PASSWORD", CACHE);
@@ -160,7 +210,7 @@ class PlanCompilerTests {
         assertThat(producer.wiring().dependencies()).containsExactly(BROKER);
         assertThat(producer.wiring().environment())
                 .containsEntry("APP_MODE", "QUEUE_PRODUCER")
-                .containsEntry("QUEUE_URL", "amqp://c-" + BROKER + ":5672")
+                .containsEntry("QUEUE_URL", "amqp://p-" + BROKER + ":20000")
                 .containsEntry("QUEUE_USER", "app");
         assertThat(producer.wiring().secrets()).containsExactlyEntriesOf(Map.of("QUEUE_PASSWORD", BROKER));
         assertThat(producer.counters().series())
@@ -223,7 +273,7 @@ class PlanCompilerTests {
                 .containsEntry("CONCURRENCY", "1")
                 .containsEntry("FAILURE_PERCENT", "25")
                 .containsEntry("MAX_ATTEMPTS", "4")
-                .containsEntry("QUEUE_URL", "amqp://c-" + BROKER + ":5672")
+                .containsEntry("QUEUE_URL", "amqp://p-" + BROKER + ":20001")
                 .containsEntry("QUEUE_USER", "app");
         assertThat(worker.wiring().secrets()).containsExactlyEntriesOf(Map.of("QUEUE_PASSWORD", BROKER));
         assertThat(worker.health()).isEqualTo(new ExecutionPlan.HttpProbe(8080, "/health", 2, 2, 15, 60));
@@ -250,9 +300,9 @@ class PlanCompilerTests {
         ExecutionPlan.Node worker = plan.node(WORKER);
         assertThat(worker.wiring().dependencies()).containsExactlyInAnyOrder(BROKER, DATABASE);
         assertThat(worker.wiring().environment())
-                .containsEntry("QUEUE_URL", "amqp://c-" + BROKER + ":5672")
+                .containsEntry("QUEUE_URL", "amqp://p-" + BROKER + ":20001")
                 .containsEntry("QUEUE_USER", "app")
-                .containsEntry("RESULT_URL", "postgresql://c-" + DATABASE + ":5432/app")
+                .containsEntry("RESULT_URL", "postgresql://p-" + DATABASE + ":20002/app")
                 .containsEntry("RESULT_USER", "app")
                 .doesNotContainKeys("RESULT_TTL_SECONDS", "DATABASE_URL", "CACHE_URL", "RESULT_PASSWORD");
         assertThat(worker.wiring().secrets())
@@ -283,9 +333,9 @@ class PlanCompilerTests {
         ExecutionPlan.Node worker = plan.node(WORKER);
         assertThat(worker.wiring().dependencies()).containsExactlyInAnyOrder(BROKER, CACHE);
         assertThat(worker.wiring().environment())
-                .containsEntry("QUEUE_URL", "amqp://c-" + BROKER + ":5672")
+                .containsEntry("QUEUE_URL", "amqp://p-" + BROKER + ":20001")
                 .containsEntry("QUEUE_USER", "app")
-                .containsEntry("RESULT_URL", "redis://c-" + CACHE + ":6379")
+                .containsEntry("RESULT_URL", "redis://p-" + CACHE + ":20002")
                 .containsEntry("RESULT_TTL_SECONDS", "1800")
                 .doesNotContainKeys("RESULT_USER", "DATABASE_URL", "CACHE_URL", "RESULT_PASSWORD");
         assertThat(worker.wiring().secrets())
@@ -387,7 +437,11 @@ class PlanCompilerTests {
         String config = lb.wiring().environment().get("HAPROXY_CONFIG");
         assertThat(config)
                 .contains("balance leastconn")
-                .contains("check inter 1000ms fall 3 rise 2");
+                .contains("option http-buffer-request")
+                .contains("retry-on conn-failure empty-response")
+                .contains("check inter 1000ms fall 3 rise 2")
+                .contains("server c-" + GATEWAY + " p-" + GATEWAY + ":20000")
+                .contains("server c-" + ORDERS + " p-" + ORDERS + ":20001");
         assertThat(config.indexOf("server c-" + GATEWAY)).isLessThan(config.indexOf("server c-" + ORDERS));
         assertThat(lb.evidence()).isEqualTo(URI.create("http://c-" + EDGE + ":8080/"));
         assertThat(lb.limits()).isEqualTo(LoadBalancerDriver.LIMITS);
@@ -399,7 +453,11 @@ class PlanCompilerTests {
                 "backend:" + GATEWAY + ":requests", "backend:" + GATEWAY + ":up",
                 "backend:" + ORDERS + ":requests", "backend:" + ORDERS + ":up");
         assertThat(plan.load().target()).isEqualTo(EDGE);
-        assertThat(plan.load().environment()).containsEntry("TARGET_URL", "http://c-" + EDGE + ":8080/");
+        assertThat(plan.load().environment()).containsEntry("TARGET_URL", "http://p-" + EDGE + ":20002/");
+        assertThat(plan.proxy().routes()).containsExactly(
+                new Route(EDGE + ":backends:" + GATEWAY, "p-" + GATEWAY, 20000, "c-" + GATEWAY + ".:8080"),
+                new Route(EDGE + ":backends:" + ORDERS, "p-" + ORDERS, 20001, "c-" + ORDERS + ".:8080"),
+                new Route("workload:" + EDGE, "p-" + EDGE, 20002, "c-" + EDGE + ".:8080"));
     }
 
     @Test
@@ -547,7 +605,7 @@ class PlanCompilerTests {
         assertThat(plan.load().target()).isEqualTo(ORDERS);
         assertThat(plan.load().environment())
                 .containsEntry("WORKLOAD_PROFILE", "TASK_PRODUCER")
-                .containsEntry("TARGET_URL", "http://c-" + ORDERS + ":8080/")
+                .containsEntry("TARGET_URL", "http://p-" + ORDERS + ":20001/")
                 .containsEntry("REQUESTS_PER_SECOND", "5")
                 .containsEntry("VIRTUAL_USERS", "2")
                 .containsEntry("DURATION_SECONDS", "30")
