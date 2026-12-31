@@ -19,6 +19,7 @@ import {
   getPublicPinnedProjects,
   getPublicProject,
   getPublicProjects,
+  getPublicProjectStarHistory,
   getStarredProjects,
   selectProjectCoverScenario,
   starProject,
@@ -734,10 +735,27 @@ describe("projects client against the real API", () => {
 
     await registerAction(submit("/register", starrer) as never);
 
+    await expect(getPublicProjectStarHistory(projectId)).resolves.toMatchObject(
+      {
+        grouping: "DAY",
+        recentStars: 0,
+        firstStarDate: null,
+        points: [],
+      },
+    );
+
     await expect(starProject(projectId)).resolves.toEqual({
       starCount: 1,
       starred: true,
     });
+
+    const historyAfterStar = await getPublicProjectStarHistory(projectId);
+    expect(historyAfterStar.grouping).toBe("DAY");
+    expect(historyAfterStar.recentStars).toBe(1);
+    expect(historyAfterStar.firstStarDate).toBeTruthy();
+    expect(historyAfterStar.points).toHaveLength(2);
+    expect(historyAfterStar.points[0].total).toBe(0);
+    expect(historyAfterStar.points[1]).toMatchObject({ added: 1, total: 1 });
 
     // Simulate an expired 5-minute access token while the refresh token is still valid.
     cookies.set("AuthToken", "expired.invalid.token");
@@ -756,6 +774,16 @@ describe("projects client against the real API", () => {
     expect(sorted.content[0]).toMatchObject({
       id: Number(projectId),
       starCount: 1,
+      recentStarCount: 1,
+    });
+    const trending = await getPublicProjects({
+      q: "Cache drill",
+      sort: "trending",
+    });
+    expect(trending.content[0]).toMatchObject({
+      id: Number(projectId),
+      starCount: 1,
+      recentStarCount: 1,
     });
 
     const ownAccount = await accountLoader({
@@ -772,12 +800,23 @@ describe("projects client against the real API", () => {
       starCount: 0,
       starred: false,
     });
+    await expect(getPublicProjectStarHistory(projectId)).resolves.toMatchObject(
+      {
+        recentStars: 0,
+        firstStarDate: null,
+        points: [],
+      },
+    );
     await expect(getStarredProjects()).resolves.toMatchObject({ content: [] });
     await logoutAction();
 
     await login(owner.email, owner.password);
     await changeProjectVisibility(projectId, "PRIVATE");
     await logoutAction();
+    await expect(getPublicProjectStarHistory(projectId)).rejects.toMatchObject({
+      status: 404,
+      message: "Project not found",
+    });
   });
 
   it("deletes the cover scenario and keeps the other one as cover", async () => {

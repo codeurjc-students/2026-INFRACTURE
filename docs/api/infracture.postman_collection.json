@@ -738,7 +738,7 @@
                 {
                   "key": "sort",
                   "value": "recent",
-                  "description": "Sort order: recent | name | load"
+                  "description": "Sort order: recent | trending | stars | name | load"
                 },
                 {
                   "key": "blocks",
@@ -794,6 +794,29 @@
               ]
             },
             "description": "Public. Returns 200 OK (image/svg+xml with CSP sandbox) or 404 if no cover exists."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Public Project Star History",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/public/projects/{{projectId}}/star-history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "public",
+                "projects",
+                "{{projectId}}",
+                "star-history"
+              ]
+            },
+            "description": "Public. Returns 200 OK with adaptive UTC cumulative star history (DAY/WEEK/MONTH) and 30-day count for a PUBLIC project of an active account, 404 otherwise."
           },
           "response": []
         },

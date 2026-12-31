@@ -12,16 +12,23 @@ import static org.mockito.Mockito.when;
 import es.codeurjc.infracture.identity.application.UserService;
 import es.codeurjc.infracture.identity.domain.User;
 import es.codeurjc.infracture.identity.domain.UserRole;
+import es.codeurjc.infracture.project.application.ProjectStarService.ProjectStarCounts;
 import es.codeurjc.infracture.project.domain.Project;
+import es.codeurjc.infracture.project.domain.ProjectStarHistory;
+import es.codeurjc.infracture.project.domain.ProjectStarHistory.Point;
 import es.codeurjc.infracture.project.domain.PublicProject;
+import es.codeurjc.infracture.project.domain.StarHistoryGrouping;
 import es.codeurjc.infracture.project.persistence.ProjectRepository;
 import es.codeurjc.infracture.project.persistence.ProjectRepository.ProjectStarCountRow;
+import es.codeurjc.infracture.project.persistence.ProjectRepository.ProjectStarDayRow;
 import es.codeurjc.infracture.project.persistence.ProjectRepository.PublicProjectRow;
 import es.codeurjc.infracture.shared.ConflictException;
 import es.codeurjc.infracture.shared.InvalidDataException;
 import es.codeurjc.infracture.shared.NotFoundException;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
@@ -158,12 +165,16 @@ class ProjectStarServiceTests {
         ProjectStarCountRow row = mock(ProjectStarCountRow.class);
         when(row.getProjectId()).thenReturn(10L);
         when(row.getStarCount()).thenReturn(5L);
-        when(repository.countActiveStarsByProjectIds(List.of(10L))).thenReturn(List.of(row));
+        when(row.getRecentStarCount()).thenReturn(2L);
+        Instant recentSince = FIXED_NOW.minus(Duration.ofDays(30));
+        when(repository.countActiveStarsByProjectIds(List.of(10L), recentSince)).thenReturn(List.of(row));
         when(repository.countActiveStars(10L)).thenReturn(5L);
 
         assertThat(service.starCount(privateProject)).isZero();
         assertThat(service.starCount(alicePublic)).isEqualTo(5L);
         assertThat(service.starCounts(List.of(privateProject, alicePublic))).isEqualTo(Map.of(10L, 5L));
+        assertThat(service.starTotals(List.of(privateProject, alicePublic)))
+                .isEqualTo(Map.of(10L, new ProjectStarCounts(5L, 2L)));
         assertThat(service.starCounts(List.of(privateProject))).isEmpty();
     }
 
@@ -188,6 +199,8 @@ class ProjectStarServiceTests {
             ", RECENT",
             "'   ', RECENT",
             "recent, RECENT",
+            "trending, TRENDING",
+            "TRENDING, TRENDING",
             "stars, STARS",
             "STARS, STARS",
             "name, NAME",
@@ -211,9 +224,152 @@ class ProjectStarServiceTests {
 
     @Test
     void rejectsUnknownSortOptions() {
-        assertThatThrownBy(() -> PublicProjectSort.fromValue("trending"))
+        assertThatThrownBy(() -> PublicProjectSort.fromValue("popular"))
                 .isInstanceOf(InvalidDataException.class);
         assertThatThrownBy(() -> StarredProjectSort.fromValue("recent"))
                 .isInstanceOf(InvalidDataException.class);
+    }
+
+    @Test
+    void returnsEmptyStarHistoryWhenPublicProjectHasNoActiveStars() {
+        Instant recentSince = FIXED_NOW.minus(Duration.ofDays(30));
+        when(repository.findPublicProjectById(10L)).thenReturn(Optional.of(alicePublic));
+        when(repository.countActiveStarsByUtcDay(10L, recentSince)).thenReturn(List.of());
+
+        ProjectStarHistory history = service.getPublicStarHistory(10L);
+
+        assertThat(history).isEqualTo(new ProjectStarHistory(StarHistoryGrouping.DAY, 0L, null, List.of()));
+    }
+
+    @Test
+    void rejectsStarHistoryForMissingPrivateOrInactiveProjectsAsNotFound() {
+        when(repository.findPublicProjectById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.getPublicStarHistory(99L)).isInstanceOf(NotFoundException.class);
+        verify(repository, never()).countActiveStarsByUtcDay(any(), any());
+    }
+
+    @Test
+    void anchorsSingleStarOnTodayFromPreviousDayAtZero() {
+        Instant recentSince = FIXED_NOW.minus(Duration.ofDays(30));
+        LocalDate today = LocalDate.of(2026, 12, 28);
+        when(repository.findPublicProjectById(10L)).thenReturn(Optional.of(alicePublic));
+        when(repository.countActiveStarsByUtcDay(10L, recentSince))
+                .thenReturn(List.of(dayRow(today, 2L, 2L)));
+
+        ProjectStarHistory history = service.getPublicStarHistory(10L);
+
+        assertThat(history.grouping()).isEqualTo(StarHistoryGrouping.DAY);
+        assertThat(history.recentStars()).isEqualTo(2L);
+        assertThat(history.firstStarDate()).isEqualTo(today);
+        assertThat(history.points()).containsExactly(
+                new Point(LocalDate.of(2026, 12, 27), LocalDate.of(2026, 12, 27), 0L, 0L),
+                new Point(today, today, 2L, 2L));
+    }
+
+    @Test
+    void groupsByDayUpTo90DaysAndPreservesPreRepublishStars() {
+        Instant recentSince = FIXED_NOW.minus(Duration.ofDays(30));
+        LocalDate firstDay = LocalDate.of(2026, 9, 29); // exactly 90 days before 2026-12-28
+        LocalDate recentDay = LocalDate.of(2026, 12, 25);
+        // Project published later than firstDay (republished scenario): history must not clip firstDay.
+        when(repository.findPublicProjectById(10L)).thenReturn(Optional.of(alicePublic));
+        when(repository.countActiveStarsByUtcDay(10L, recentSince))
+                .thenReturn(List.of(dayRow(firstDay, 1L, 0L), dayRow(recentDay, 3L, 3L)));
+
+        ProjectStarHistory history = service.getPublicStarHistory(10L);
+
+        assertThat(history.grouping()).isEqualTo(StarHistoryGrouping.DAY);
+        assertThat(history.recentStars()).isEqualTo(3L);
+        assertThat(history.firstStarDate()).isEqualTo(firstDay);
+        assertThat(history.points()).hasSize(92); // anchor + 91 inclusive days
+        assertThat(history.points().getFirst())
+                .isEqualTo(new Point(LocalDate.of(2026, 9, 28), LocalDate.of(2026, 9, 28), 0L, 0L));
+        assertThat(history.points().get(1))
+                .isEqualTo(new Point(firstDay, firstDay, 1L, 1L));
+        assertThat(history.points().getLast())
+                .isEqualTo(new Point(LocalDate.of(2026, 12, 28), LocalDate.of(2026, 12, 28), 0L, 4L));
+    }
+
+    @Test
+    void groupsByMondayAlignedWeeksFrom91To540DaysWithStrictlyIncreasingToDates() {
+        Instant recentSince = FIXED_NOW.minus(Duration.ofDays(30));
+        // 2026-09-28 is a Monday; pick Thursday 2026-09-24 (95 days before 2026-12-28) to test mid-week anchor.
+        LocalDate midWeekFirst = LocalDate.of(2026, 9, 24); // Thursday -> anchor Wed 2026-09-23, week Mon
+                                                            // 2026-09-21..Sun 2026-09-27
+        LocalDate boundary91 = LocalDate.of(2026, 9, 28); // exactly 91 days before 2026-12-28
+        LocalDate boundary540 = LocalDate.of(2025, 7, 6); // exactly 540 days before 2026-12-28
+
+        when(repository.findPublicProjectById(10L)).thenReturn(Optional.of(alicePublic));
+        when(repository.countActiveStarsByUtcDay(10L, recentSince))
+                .thenReturn(List.of(dayRow(midWeekFirst, 2L, 0L), dayRow(LocalDate.of(2026, 12, 28), 1L, 1L)));
+
+        ProjectStarHistory midWeek = service.getPublicStarHistory(10L);
+        assertThat(midWeek.grouping()).isEqualTo(StarHistoryGrouping.WEEK);
+        assertThat(midWeek.points().get(0))
+                .isEqualTo(new Point(LocalDate.of(2026, 9, 23), LocalDate.of(2026, 9, 23), 0L, 0L));
+        assertThat(midWeek.points().get(1))
+                .isEqualTo(new Point(LocalDate.of(2026, 9, 21), LocalDate.of(2026, 9, 27), 2L, 2L));
+        // 2026-12-28 is Monday: final week clamps `to` to 2026-12-28.
+        assertThat(midWeek.points().getLast())
+                .isEqualTo(new Point(LocalDate.of(2026, 12, 28), LocalDate.of(2026, 12, 28), 1L, 3L));
+        for (int i = 1; i < midWeek.points().size(); i++) {
+            assertThat(midWeek.points().get(i).to()).isAfter(midWeek.points().get(i - 1).to());
+        }
+
+        when(repository.countActiveStarsByUtcDay(10L, recentSince))
+                .thenReturn(List.of(dayRow(boundary91, 1L, 0L)));
+        assertThat(service.getPublicStarHistory(10L).grouping()).isEqualTo(StarHistoryGrouping.WEEK);
+
+        when(repository.countActiveStarsByUtcDay(10L, recentSince))
+                .thenReturn(List.of(dayRow(boundary540, 1L, 0L)));
+        assertThat(service.getPublicStarHistory(10L).grouping()).isEqualTo(StarHistoryGrouping.WEEK);
+    }
+
+    @Test
+    void groupsByMonthBeyond540DaysWithMidMonthAnchorAndStrictlyIncreasingToDates() {
+        Instant recentSince = FIXED_NOW.minus(Duration.ofDays(30));
+        // 2025-07-05 is 541 days before 2026-12-28 (mid-month -> anchor 2025-07-04, month 2025-07-01..2025-07-31).
+        LocalDate midMonthFirst = LocalDate.of(2025, 7, 5);
+        when(repository.findPublicProjectById(10L)).thenReturn(Optional.of(alicePublic));
+        when(repository.countActiveStarsByUtcDay(10L, recentSince))
+                .thenReturn(List.of(dayRow(midMonthFirst, 5L, 0L), dayRow(LocalDate.of(2026, 12, 10), 2L, 2L)));
+
+        ProjectStarHistory history = service.getPublicStarHistory(10L);
+
+        assertThat(history.grouping()).isEqualTo(StarHistoryGrouping.MONTH);
+        assertThat(history.recentStars()).isEqualTo(2L);
+        assertThat(history.firstStarDate()).isEqualTo(midMonthFirst);
+        assertThat(history.points().get(0))
+                .isEqualTo(new Point(LocalDate.of(2025, 7, 4), LocalDate.of(2025, 7, 4), 0L, 0L));
+        assertThat(history.points().get(1))
+                .isEqualTo(new Point(LocalDate.of(2025, 7, 1), LocalDate.of(2025, 7, 31), 5L, 5L));
+        assertThat(history.points().getLast())
+                .isEqualTo(new Point(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 28), 2L, 7L));
+        for (int i = 1; i < history.points().size(); i++) {
+            assertThat(history.points().get(i).to()).isAfter(history.points().get(i - 1).to());
+        }
+    }
+
+    private record StubStarDayRow(LocalDate starDate, long starCount, long recentStarCount)
+            implements ProjectStarDayRow {
+        @Override
+        public LocalDate getStarDate() {
+            return starDate;
+        }
+
+        @Override
+        public long getStarCount() {
+            return starCount;
+        }
+
+        @Override
+        public long getRecentStarCount() {
+            return recentStarCount;
+        }
+    }
+
+    private static ProjectStarDayRow dayRow(LocalDate date, long starCount, long recentStarCount) {
+        return new StubStarDayRow(date, starCount, recentStarCount);
     }
 }

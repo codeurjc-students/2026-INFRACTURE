@@ -19,6 +19,7 @@ import {
   changeProjectVisibility,
   deleteProject,
   getProject,
+  getPublicProjectStarHistory,
   selectProjectCoverScenario,
   updateProject,
 } from "~/features/projects/api/project-service";
@@ -163,10 +164,23 @@ async function chooseVisibility(from: string, to: RegExp) {
 }
 
 beforeEach(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
   vi.mocked(getAllScenarios).mockResolvedValue([]);
   vi.mocked(getGraph).mockResolvedValue(graphOf());
   vi.mocked(getExecutionHistory).mockResolvedValue(runsOf());
   vi.mocked(getScenarioDeletions).mockResolvedValue([]);
+  vi.mocked(getPublicProjectStarHistory).mockResolvedValue({
+    grouping: "DAY",
+    recentStars: 0,
+    firstStarDate: null,
+    points: [],
+  });
   vi.mocked(getComponentTemplates).mockResolvedValue({
     content: [httpService],
     page: { size: 100, totalElements: 1, totalPages: 1, number: 0 },
@@ -176,6 +190,7 @@ beforeEach(() => {
 afterEach(() => {
   activeRouters.splice(0).forEach((router) => router.dispose());
   vi.resetAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("project route", () => {
@@ -570,5 +585,49 @@ describe("project route", () => {
     expect(duplicateItem).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(duplicateItem);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("hides star history tabs when private and shows Star history lazily in a tab when public on the owner project page", async () => {
+    vi.mocked(getProject).mockResolvedValue(project);
+    renderProject();
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Cache lab" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("tab", { name: "Star history" }),
+    ).not.toBeInTheDocument();
+    expect(getPublicProjectStarHistory).not.toHaveBeenCalled();
+
+    activeRouters.splice(0).forEach((router) => router.dispose());
+    vi.mocked(getProject).mockResolvedValue({
+      ...project,
+      visibility: "PUBLIC",
+      publishedAt: "2026-10-21T10:00:00Z",
+      starCount: 2,
+    });
+    vi.mocked(getPublicProjectStarHistory).mockResolvedValue({
+      grouping: "DAY",
+      recentStars: 2,
+      firstStarDate: "2026-12-28",
+      points: [
+        { from: "2026-12-27", to: "2026-12-27", added: 0, total: 0 },
+        { from: "2026-12-28", to: "2026-12-28", added: 2, total: 2 },
+      ],
+    });
+    renderProject();
+
+    const starTab = await screen.findByRole("tab", { name: "Star history" });
+    expect(
+      screen.getByRole("tab", { name: "Scenarios" }),
+    ).toHaveAttribute("aria-selected", "true");
+    expect(getPublicProjectStarHistory).not.toHaveBeenCalled();
+
+    fireEvent.click(starTab);
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Star history" }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("2 new in the last 30 days")).toBeInTheDocument();
+    expect(getPublicProjectStarHistory).toHaveBeenCalledWith("7");
   });
 });

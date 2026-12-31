@@ -140,7 +140,8 @@ public class ProjectService {
         String neededBlocks = blocks == null ? "" : blocks.stream().map(Enum::name).collect(Collectors.joining(","));
         long effectiveFollowerId = followerId == null ? 0L : followerId;
         Page<PublicProjectRow> found = projectRepository.searchPublicProjects(normalizedAuthor, pattern, neededBlocks,
-                effectiveFollowerId, effectiveSort.name(), pageable);
+                effectiveFollowerId, effectiveSort.name(),
+                clock.instant().minus(ProjectStarService.TRENDING_WINDOW), pageable);
         Map<Long, Project> projects = projectRepository
                 .findPublicProjectsByIds(found.map(PublicProjectRow::getProjectId).getContent()).stream()
                 .collect(Collectors.toMap(Project::getId, Function.identity()));

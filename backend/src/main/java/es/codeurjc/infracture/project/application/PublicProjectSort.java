@@ -5,6 +5,7 @@ import java.util.Locale;
 
 public enum PublicProjectSort {
     RECENT,
+    TRENDING,
     NAME,
     LOAD,
     STARS;

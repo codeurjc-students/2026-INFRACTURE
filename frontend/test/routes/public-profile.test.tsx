@@ -63,6 +63,7 @@ function project(id: number, name: string): PublicProjectDTO {
     coverUrl: null,
     author: { username: "alice", displayName: "Alice Author" },
     starCount: id,
+    recentStarCount: 0,
     createdAt: "2026-10-19T10:00:00Z",
     updatedAt: "2026-10-20T10:00:00Z",
   };
@@ -344,6 +345,20 @@ describe("PublicProfileRoute", () => {
     expect(await screen.findByText("Orders queue")).toBeInTheDocument();
     expect(getPublicGraph).toHaveBeenCalledWith("1", "15");
     expect(getPublicGraph).not.toHaveBeenCalledWith("1", "10");
+  });
+
+  it("ignores trending sort on public profiles and does not offer Trending in the sort menu", async () => {
+    getPublicProfileMock.mockResolvedValue(aliceProfile);
+    getPublicProjectsMock.mockResolvedValue(pageOf([project(1, "Redis lab")]));
+    renderPublicProfile("/users/alice?sort=trending");
+
+    expect(await screen.findByText("Redis lab")).toBeInTheDocument();
+    expect(getPublicProjectsMock).toHaveBeenCalledWith(
+      expect.objectContaining({ author: "alice", sort: "recent" }),
+    );
+    fireEvent.click(screen.getByRole("combobox", { name: "Sort by" }));
+    const options = await screen.findAllByRole("option");
+    expect(options.map((option) => option.textContent)).not.toContain("Trending");
   });
 
   it("still opens without the activity or the pinned projects, and counts every project while searching", async () => {

@@ -5,6 +5,7 @@ import es.codeurjc.infracture.project.application.ProjectCoverService;
 import es.codeurjc.infracture.project.application.ProjectCoverService.CoverImage;
 import es.codeurjc.infracture.project.application.ProjectService;
 import es.codeurjc.infracture.project.application.ProjectStarService;
+import es.codeurjc.infracture.project.application.ProjectStarService.ProjectStarCounts;
 import es.codeurjc.infracture.project.application.PublicProjectSort;
 import es.codeurjc.infracture.project.domain.Project;
 import es.codeurjc.infracture.project.domain.PublicProject;
@@ -61,14 +62,22 @@ public class PublicProjectController {
         Long followerId = following ? viewer.getId() : null;
         Page<PublicProject> found = service.getPublicProjects(
                 author, q, blocks, PublicProjectSort.fromValue(sort), followerId, PageRequest.of(page, size));
-        Map<Long, Long> counts = starService.starCounts(found.map(PublicProject::project).getContent());
-        return found.map(item -> mapper.toPublicDTO(item, counts.getOrDefault(item.project().getId(), 0L)));
+        Map<Long, ProjectStarCounts> counts = starService.starTotals(found.map(PublicProject::project).getContent());
+        return found.map(item -> {
+            ProjectStarCounts projectCounts = counts.getOrDefault(item.project().getId(), ProjectStarCounts.ZERO);
+            return mapper.toPublicDTO(item, projectCounts.starCount(), projectCounts.recentStarCount());
+        });
     }
 
     @GetMapping("/projects/{id}")
     public ProjectDTO getPublicProject(@PathVariable Long id) {
         Project project = service.getPublicProject(id);
         return mapper.toPublicDTO(project, starService.starCount(project));
+    }
+
+    @GetMapping("/projects/{id}/star-history")
+    public StarHistoryDTO getPublicStarHistory(@PathVariable Long id) {
+        return mapper.toDTO(starService.getPublicStarHistory(id));
     }
 
     @GetMapping("/users/{username}/pinned-projects")

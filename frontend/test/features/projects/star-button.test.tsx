@@ -11,6 +11,7 @@ import {
 import StarButton, {
   RailStarAction,
   StarCount,
+  useProjectStarState,
 } from "~/features/projects/components/star-button";
 import { HttpError } from "~/shared/api/api-fetch";
 
@@ -21,6 +22,21 @@ const activeRouters: ReturnType<typeof createMemoryRouter>[] = [];
 function LoginEcho() {
   const { search } = useLocation();
   return <p>Login {new URLSearchParams(search).get("redirectTo")}</p>;
+}
+
+function StarButtonHarness(props: {
+  projectId: number;
+  projectName: string;
+  initialCount: number;
+  signedIn: boolean;
+  canStar: boolean;
+}) {
+  const state = useProjectStarState({
+    projectId: props.projectId,
+    initialCount: props.initialCount,
+    enabled: props.signedIn && props.canStar,
+  });
+  return <StarButton {...props} state={state} />;
 }
 
 function renderWithRouter(element: React.ReactElement) {
@@ -50,7 +66,7 @@ describe("StarButton", () => {
     vi.mocked(unstarProject).mockResolvedValue({ starCount: 5, starred: false });
 
     renderWithRouter(
-      <StarButton
+      <StarButtonHarness
         projectId={7}
         projectName="Cache lab"
         initialCount={5}
@@ -94,7 +110,7 @@ describe("StarButton", () => {
     vi.mocked(starProject).mockRejectedValue(new HttpError(404, "Project not found"));
 
     renderWithRouter(
-      <StarButton
+      <StarButtonHarness
         projectId={7}
         projectName="Cache lab"
         initialCount={2}
@@ -124,7 +140,7 @@ describe("StarButton", () => {
     );
 
     renderWithRouter(
-      <StarButton
+      <StarButtonHarness
         projectId={7}
         projectName="Cache lab"
         initialCount={2}
@@ -144,7 +160,7 @@ describe("StarButton", () => {
 
   it("links visitors to sign in and return to the same project without calling authenticated endpoints", () => {
     renderWithRouter(
-      <StarButton
+      <StarButtonHarness
         projectId={7}
         projectName="Cache lab"
         initialCount={1}
@@ -165,7 +181,7 @@ describe("StarButton", () => {
 
   it("renders a read-only counter for own public projects without calling getProjectStar", () => {
     renderWithRouter(
-      <StarButton
+      <StarButtonHarness
         projectId={7}
         projectName="Cache lab"
         initialCount={12}

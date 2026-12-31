@@ -191,7 +191,7 @@ class ProjectServiceTests {
 
     // What each filter matches is proven against PostgreSQL in ProjectPersistenceIntegrationTests.
     @ParameterizedTest
-    @CsvSource(nullValues = "none", value = { "none,RECENT", "NAME,NAME", "LOAD,LOAD" })
+    @CsvSource(nullValues = "none", value = { "none,RECENT", "TRENDING,TRENDING", "NAME,NAME", "LOAD,LOAD" })
     void searchesPublicProjectsAndKeepsTheOrderAndTheScenarioFound(PublicProjectSort sort, String order) {
         Project first = mock(Project.class);
         Project second = mock(Project.class);
@@ -200,7 +200,8 @@ class ProjectServiceTests {
         PageRequest page = PageRequest.of(1, 3);
         List<PublicProjectRow> rows = List.of(row(2L, 20L, "Busy"), row(3L, 30L, "Withdrawn meanwhile"),
                 row(1L, null, null));
-        when(repository.searchPublicProjects("alice", "%lab%", "REDIS,REDIS", 0L, order, page))
+        Instant expectedSince = clock.instant().minus(ProjectStarService.TRENDING_WINDOW);
+        when(repository.searchPublicProjects("alice", "%lab%", "REDIS,REDIS", 0L, order, expectedSince, page))
                 .thenReturn(new PageImpl<>(rows, page, 9));
         when(repository.findPublicProjectsByIds(List.of(2L, 3L, 1L))).thenReturn(List.of(first, second));
 
@@ -218,7 +219,8 @@ class ProjectServiceTests {
         when(project.getId()).thenReturn(4L);
         PageRequest page = PageRequest.of(0, 10);
         List<PublicProjectRow> rows = List.of(row(4L, 40L, "Main"));
-        when(repository.searchPublicProjects("", "", "", 42L, "RECENT", page))
+        Instant expectedSince = clock.instant().minus(ProjectStarService.TRENDING_WINDOW);
+        when(repository.searchPublicProjects("", "", "", 42L, "RECENT", expectedSince, page))
                 .thenReturn(new PageImpl<>(rows, page, 1));
         when(repository.findPublicProjectsByIds(List.of(4L))).thenReturn(List.of(project));
 

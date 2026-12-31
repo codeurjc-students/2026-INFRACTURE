@@ -46,7 +46,19 @@ export function StarCount({
   );
 }
 
-function useProjectStarState({
+export interface ProjectStarState {
+  count: number;
+  starred: boolean;
+  loaded: boolean;
+  pending: boolean;
+  error: string | null;
+  errorSource: "header" | "empty" | null;
+  syncVersion: number;
+  toggle: () => Promise<void>;
+  star: () => Promise<void>;
+}
+
+export function useProjectStarState({
   projectId,
   initialCount,
   enabled,
@@ -54,16 +66,22 @@ function useProjectStarState({
   projectId: number;
   initialCount: number;
   enabled: boolean;
-}) {
+}): ProjectStarState {
   const navigate = useNavigate();
   const [count, setCount] = useState(initialCount);
   const [starred, setStarred] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorSource, setErrorSource] = useState<"header" | "empty" | null>(
+    null,
+  );
+  const [syncVersion, setSyncVersion] = useState(0);
   const pendingRef = useRef(false);
+  const initialCountRef = useRef(initialCount);
 
   useEffect(() => {
+    initialCountRef.current = initialCount;
     setCount(initialCount);
   }, [initialCount]);
 
@@ -73,12 +91,16 @@ function useProjectStarState({
     }
     let active = true;
     setError(null);
+    setErrorSource(null);
     getProjectStar(String(projectId)).then(
       (state) => {
         if (!active) return;
         setStarred(state.starred);
         setCount(state.starCount);
         setLoaded(true);
+        if (state.starCount !== initialCountRef.current) {
+          setSyncVersion((version) => version + 1);
+        }
       },
       (err) => {
         if (!active) return;
@@ -86,6 +108,7 @@ function useProjectStarState({
           setStarred(false);
         } else {
           setError("Could not read your star state.");
+          setErrorSource("header");
         }
         setLoaded(true);
       },
@@ -95,32 +118,57 @@ function useProjectStarState({
     };
   }, [projectId, enabled]);
 
-  async function toggle() {
+  async function mutate(action: "star" | "unstar", source: "header" | "empty") {
     if (!enabled || !loaded || pendingRef.current) {
+      return;
+    }
+    if (action === "star" && starred) {
       return;
     }
     pendingRef.current = true;
     setPending(true);
     setError(null);
+    setErrorSource(null);
     try {
-      const next = starred
-        ? await unstarProject(String(projectId))
-        : await starProject(String(projectId));
+      const next =
+        action === "unstar"
+          ? await unstarProject(String(projectId))
+          : await starProject(String(projectId));
       setStarred(next.starred);
       setCount(next.starCount);
+      setSyncVersion((version) => version + 1);
     } catch (err) {
       if (err instanceof HttpError && err.status === 401) {
         void navigate(loginPathFor(projectId));
         return;
       }
       setError(starErrorDetail(err));
+      setErrorSource(source);
     } finally {
       pendingRef.current = false;
       setPending(false);
     }
   }
 
-  return { count, starred, loaded, pending, error, toggle };
+  function toggle() {
+    return mutate(starred ? "unstar" : "star", "header");
+  }
+
+  function star() {
+    return mutate("star", "empty");
+  }
+
+  return {
+    count,
+    starred,
+    loaded,
+    pending,
+    error,
+    errorSource,
+    syncVersion,
+    toggle,
+    star,
+  };
 }
 
 // GitHub-style split counter adapted to DESIGN.md tokens: outline/filled star, vertical divider and tabular count.
@@ -130,19 +178,16 @@ export default function StarButton({
   initialCount,
   signedIn,
   canStar,
+  state,
 }: Readonly<{
   projectId: number;
   projectName: string;
   initialCount: number;
   signedIn: boolean;
   canStar: boolean;
+  state: ProjectStarState;
 }>) {
-  const { count, starred, loaded, pending, error, toggle } =
-    useProjectStarState({
-      projectId,
-      initialCount,
-      enabled: signedIn && canStar,
-    });
+  const { count, starred, loaded, pending, error, errorSource, toggle } = state;
 
   if (signedIn && !canStar) {
     return (
@@ -216,7 +261,9 @@ export default function StarButton({
           {numberFormat.format(count)}
         </span>
       </button>
-      {error && <Notice title="Could not update star" detail={error} />}
+      {error && errorSource !== "empty" && (
+        <Notice title="Could not update star" detail={error} />
+      )}
     </div>
   );
 }

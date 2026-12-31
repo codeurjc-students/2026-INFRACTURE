@@ -7,6 +7,7 @@ import es.codeurjc.infracture.project.application.ProjectCoverService;
 import es.codeurjc.infracture.project.application.ProjectCoverService.CoverImage;
 import es.codeurjc.infracture.project.application.ProjectService;
 import es.codeurjc.infracture.project.application.ProjectStarService;
+import es.codeurjc.infracture.project.application.ProjectStarService.ProjectStarCounts;
 import es.codeurjc.infracture.project.application.StarredProjectSort;
 import es.codeurjc.infracture.project.domain.Project;
 import es.codeurjc.infracture.project.domain.PublicProject;
@@ -125,8 +126,11 @@ public class ProjectController {
             @AuthenticationPrincipal AuthenticatedUser user) {
         Page<PublicProject> found = starService.getStarredProjects(
                 user.getId(), q, StarredProjectSort.fromValue(sort), PageRequest.of(page, size));
-        Map<Long, Long> counts = starService.starCounts(found.map(PublicProject::project).getContent());
-        return found.map(item -> mapper.toPublicDTO(item, counts.getOrDefault(item.project().getId(), 0L)));
+        Map<Long, ProjectStarCounts> counts = starService.starTotals(found.map(PublicProject::project).getContent());
+        return found.map(item -> {
+            ProjectStarCounts projectCounts = counts.getOrDefault(item.project().getId(), ProjectStarCounts.ZERO);
+            return mapper.toPublicDTO(item, projectCounts.starCount(), projectCounts.recentStarCount());
+        });
     }
 
     @GetMapping("/{id}/star")

@@ -11,6 +11,7 @@ import type {
 } from "../model/ProjectDTO";
 import type { PublicProjectDTO } from "../model/PublicProjectDTO";
 import type { SaveProjectDTO } from "../model/SaveProjectDTO";
+import type { StarHistoryDTO } from "../model/StarHistoryDTO";
 
 const API_PATH = "/api/v1/projects";
 const PUBLIC_API_PATH = "/api/v1/public/projects";
@@ -134,6 +135,14 @@ export function getPublicPinnedProjects(
 
 export function getPublicProject(id: string): Promise<ProjectDTO> {
   return apiFetch<ProjectDTO>(`${PUBLIC_API_PATH}/${encodeURIComponent(id)}`);
+}
+
+export function getPublicProjectStarHistory(
+  id: string,
+): Promise<StarHistoryDTO> {
+  return apiFetch<StarHistoryDTO>(
+    `${PUBLIC_API_PATH}/${encodeURIComponent(id)}/star-history`,
+  );
 }
 
 export function getProjectStar(id: string): Promise<ProjectStarDTO> {

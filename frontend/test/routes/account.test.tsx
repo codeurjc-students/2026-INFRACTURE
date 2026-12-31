@@ -320,6 +320,7 @@ describe("your profile", () => {
       coverUrl: null,
       author: { username: "bob", displayName: "Bob" },
       starCount: 3,
+      recentStarCount: 0,
       createdAt: "2026-11-30T10:00:00Z",
       updatedAt: "2026-12-01T10:00:00Z",
     };
