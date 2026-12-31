@@ -19,31 +19,43 @@ class ExecutionCredentialsTests {
     private final ExecutionCredentials credentials = new ExecutionCredentials();
 
     @Test
-    void givesEachNodeOnePasswordThatEveryCommandOfTheRunRepeats() {
+    void givesEachNodeAndProxyOneSecretThatEveryCommandOfTheRunRepeats() {
         ExecutionPlan plan = compiler.compile(databaseExecution(12L));
 
         assertThat(ExecutionCredentials.variable(DATABASE)).isEqualTo(VARIABLE);
-        assertThat(credentials.environment(plan)).containsOnlyKeys(VARIABLE)
+        assertThat(credentials.environment(plan))
+                .containsOnlyKeys(VARIABLE, ExecutionCredentials.PROXY_TOKEN_VARIABLE)
                 .isEqualTo(credentials.environment(compiler.compile(databaseExecution(12L))));
         assertThat(credentials.environment(plan).get(VARIABLE)).matches("[A-Za-z0-9_-]{43}");
+        assertThat(credentials.proxyToken(plan)).matches("[A-Za-z0-9_-]{43}")
+                .isEqualTo(credentials.environment(plan).get(ExecutionCredentials.PROXY_TOKEN_VARIABLE))
+                .isNotEqualTo(credentials.environment(plan).get(VARIABLE));
     }
 
     @Test
     void changesThePasswordWithTheExecutionAndWithEachBackendStart() {
-        String first = credentials.environment(compiler.compile(databaseExecution(12L))).get(VARIABLE);
+        ExecutionPlan run12 = compiler.compile(databaseExecution(12L));
+        ExecutionPlan run13 = compiler.compile(databaseExecution(13L));
+        String first = credentials.environment(run12).get(VARIABLE);
+        String firstProxy = credentials.proxyToken(run12);
 
-        assertThat(credentials.environment(compiler.compile(databaseExecution(13L))).get(VARIABLE))
-                .isNotEqualTo(first);
-        assertThat(new ExecutionCredentials().environment(compiler.compile(databaseExecution(12L))).get(VARIABLE))
-                .isNotEqualTo(first);
+        assertThat(credentials.environment(run13).get(VARIABLE)).isNotEqualTo(first);
+        assertThat(credentials.proxyToken(run13)).isNotEqualTo(firstProxy);
+        ExecutionCredentials restarted = new ExecutionCredentials();
+        assertThat(restarted.environment(run12).get(VARIABLE)).isNotEqualTo(first);
+        assertThat(restarted.proxyToken(run12)).isNotEqualTo(firstProxy);
     }
 
     @Test
-    void neverWritesAPasswordIntoThePlanAndNamesNoneForANodeWithoutOne() {
+    void neverWritesAPasswordOrProxyTokenIntoThePlanAndNamesNoneWithoutSecretsOrProxy() {
         ExecutionPlan plan = compiler.compile(databaseExecution(12L));
 
-        assertThat(JsonMapper.builder().build().writeValueAsString(plan))
-                .doesNotContain(credentials.environment(plan).get(VARIABLE));
-        assertThat(credentials.environment(compiler.compile(execution(12L)))).isEmpty();
+        String json = JsonMapper.builder().build().writeValueAsString(plan);
+        assertThat(json)
+                .doesNotContain(credentials.environment(plan).get(VARIABLE))
+                .doesNotContain(credentials.proxyToken(plan));
+        ExecutionPlan standalone = compiler.compile(execution(12L));
+        assertThat(credentials.environment(standalone)).isEmpty();
+        assertThat(credentials.proxyToken(standalone)).isNull();
     }
 }

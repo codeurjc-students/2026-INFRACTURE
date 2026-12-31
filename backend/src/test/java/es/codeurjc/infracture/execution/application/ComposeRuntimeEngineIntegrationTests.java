@@ -10,9 +10,12 @@ import es.codeurjc.infracture.execution.domain.ExecutionPlan.HttpProbe;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Limits;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Load;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Node;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.Proxy;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.Route;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Wiring;
 import es.codeurjc.infracture.execution.domain.LoadSummary;
 import java.io.IOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -20,6 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -351,6 +355,97 @@ class ComposeRuntimeEngineIntegrationTests {
         engine.startComponent(plan, PROBE);
         assertThat(containerId(PROBE)).isEqualTo(probeBefore);
         assertThat(engine.componentStatus(plan, PROBE)).isNotEqualTo(ComponentStatus.EXITED);
+    }
+
+    @Test
+    void routesTrafficThroughConfinedToxiproxySurvivesTargetStopStartReportsProxyFailureAndCleansUp()
+            throws InterruptedException {
+        ExecutionPlan plan = proxiedPlan();
+        engine.up(plan, NEVER);
+        try {
+            RuntimeStatus status = engine.status(plan);
+            assertThat(status.proxy()).isEqualTo(ComponentStatus.HEALTHY);
+            assertThat(status.nodes()).containsOnly(
+                    Map.entry(PROBE, ComponentStatus.HEALTHY),
+                    Map.entry(CALLER, ComponentStatus.HEALTHY));
+
+            String callerContainer = "infracture-" + instance + "-exec-1-c-" + CALLER + "-1";
+            assertThat(docker("exec", callerContainer, "wget", "-qO-", "http://p-" + PROBE + ":20000/health"))
+                    .containsExactly("ok");
+
+            // Stopping the target breaks proxied calls; restarting it restores traffic through the same route.
+            engine.stopComponent(plan, PROBE);
+            assertThat(engine.componentStatus(plan, PROBE)).isEqualTo(ComponentStatus.EXITED);
+            assertThatThrownBy(() -> docker("exec", callerContainer, "wget", "-qO-", "-T", "3",
+                    "http://p-" + PROBE + ":20000/health")).isInstanceOf(AssertionError.class);
+
+            engine.startComponent(plan, PROBE);
+            Instant recoveryDeadline = Instant.now().plusSeconds(20);
+            while (Instant.now().isBefore(recoveryDeadline)
+                    && engine.componentStatus(plan, PROBE) != ComponentStatus.HEALTHY) {
+                Thread.sleep(250);
+            }
+            assertThat(engine.componentStatus(plan, PROBE)).isEqualTo(ComponentStatus.HEALTHY);
+            assertThat(docker("exec", callerContainer, "wget", "-qO-", "http://p-" + PROBE + ":20000/health"))
+                    .containsExactly("ok");
+
+            String proxyContainer = "infracture-" + instance + "-exec-1-proxy-1-1";
+            assertThat(docker("container", "inspect", "-f",
+                    "{{.Config.User}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} "
+                            + "{{.HostConfig.SecurityOpt}} {{.HostConfig.Memory}} {{.HostConfig.PidsLimit}} "
+                            + "{{.HostConfig.NanoCpus}}",
+                    proxyContainer))
+                    .containsExactly("65532:65532 true [ALL] [no-new-privileges:true] 134217728 64 500000000");
+            assertThat(engine.usage(plan).keySet()).containsOnly(PROBE, CALLER);
+            assertThat(engine.logs(plan, null)).allSatisfy(line -> assertThat(line.node()).isIn(PROBE, CALLER));
+
+            docker("container", "kill", proxyContainer);
+            assertThat(engine.status(plan).proxy()).isEqualTo(ComponentStatus.EXITED);
+        } finally {
+            engine.down(plan);
+        }
+        assertThat(labelled()).isEmpty();
+    }
+
+    @Test
+    void failsStartWhenPostNodeVerificationDetectsMissingProxyRoutes() {
+        JsonMapper mapper = JsonMapper.builder().build();
+        AtomicInteger verifyCalls = new AtomicInteger();
+        ToxiproxyClient failingSecondVerify = new ToxiproxyClient(mapper) {
+            @Override
+            void verifyRoutes(URI baseUri, String authToken, List<Route> routes) {
+                super.verifyRoutes(baseUri, authToken, routes);
+                if (verifyCalls.incrementAndGet() >= 2) {
+                    throw new RuntimeEngineException("Connection proxy is missing active route after node startup");
+                }
+            }
+        };
+        ComposeRuntimeEngine guardedEngine = new ComposeRuntimeEngine(mapper, new ExecutionCredentials(),
+                failingSecondVerify, "");
+        ExecutionPlan plan = proxiedPlan();
+        try {
+            assertThatThrownBy(() -> guardedEngine.up(plan, NEVER))
+                    .isInstanceOf(RuntimeEngineException.class)
+                    .hasMessage("Connection proxy is missing active route after node startup");
+            assertThat(verifyCalls.get()).isEqualTo(2);
+        } finally {
+            guardedEngine.down(plan);
+        }
+        assertThat(labelled()).isEmpty();
+    }
+
+    private ExecutionPlan proxiedPlan() {
+        HttpProbe health = new HttpProbe(8080, "/health", 1, 2, 1, 10);
+        Node probe = new Node(PROBE, "c-" + PROBE,
+                new Container("busybox:1.37", List.of("sh", "-c", SERVE), null, List.of()),
+                new Wiring(Map.of(), Map.of(), List.of()), health, null, null, LIMITS);
+        Node caller = new Node(CALLER, "c-" + CALLER,
+                new Container("busybox:1.37", List.of("sh", "-c", SERVE), null, List.of()),
+                new Wiring(Map.of(), Map.of(), List.of(PROBE)), health, null, null, LIMITS);
+        Proxy proxy = new Proxy(PlanCompiler.DEFAULT_PROXY_IMAGE, "proxy-1", PlanCompiler.PROXY_API_PORT,
+                PlanCompiler.PROXY_USER, PlanCompiler.PROXY_LIMITS,
+                List.of(new Route(CALLER + ":downstream:" + PROBE, "p-" + PROBE, 20000, "c-" + PROBE + ".:8080")));
+        return new ExecutionPlan("infracture-" + instance + "-exec-1", labels, List.of(probe, caller), null, proxy);
     }
 
     @Test

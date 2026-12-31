@@ -10,9 +10,13 @@ import es.codeurjc.infracture.execution.domain.ExecutionPlan;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Limits;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Load;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Node;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.Proxy;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.Route;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.RunAs;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Wiring;
 import es.codeurjc.infracture.project.domain.Connection;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -23,6 +27,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -36,15 +41,29 @@ public class PlanCompiler {
     public static final String COMPONENT_LABEL = "io.infracture.component";
     // Measured k6 peaks: 67 MiB and 8 PIDs at 50 req/s and 20 VUs.
     static final Limits LOAD_LIMITS = new Limits(0.5, 256L << 20, 100);
+    // Official Toxiproxy 2.13.0 multi-arch image (amd64 + arm64); measured peaks: 12.34 MiB and 7 PIDs at 50 req/s.
+    static final String DEFAULT_PROXY_IMAGE =
+            "ghcr.io/shopify/toxiproxy:2.13.0@sha256:5d3dae09bc185dcc5ff6cf43abf6062a4a720aff0c4306a471e773acdcd107aa";
+    static final int PROXY_API_PORT = 8474;
+    static final int FIRST_PROXY_PORT = 20000;
+    static final RunAs PROXY_USER = new RunAs(65532, 65532);
+    static final Limits PROXY_LIMITS = new Limits(0.5, 128L << 20, 64);
     // Compose accepts lowercase letters, digits, "-" and "_" in project names.
     private static final Pattern INSTANCE_ID = Pattern.compile("[a-z0-9][a-z0-9_-]{0,39}");
 
     private final Map<ComponentType, ComponentDriver> drivers = new EnumMap<>(ComponentType.class);
     private final String instance;
     private final String loadImage;
+    private final String proxyImage;
 
+    PlanCompiler(List<ComponentDriver> drivers, String instance, String loadImage) {
+        this(drivers, instance, loadImage, DEFAULT_PROXY_IMAGE);
+    }
+
+    @Autowired
     public PlanCompiler(List<ComponentDriver> drivers, @Value("${infracture.instance-id:local}") String instance,
-            @Value("${infracture.execution.load-generator-image:infracture/load-generator:0.1.0}") String loadImage) {
+            @Value("${infracture.execution.load-generator-image:infracture/load-generator:0.1.0}") String loadImage,
+            @Value("${infracture.execution.proxy-image:" + DEFAULT_PROXY_IMAGE + "}") String proxyImage) {
         for (ComponentDriver driver : drivers) {
             if (this.drivers.put(driver.type(), driver) != null) {
                 throw new IllegalStateException(driver.type() + " has more than one driver");
@@ -55,6 +74,7 @@ public class PlanCompiler {
         }
         this.instance = instance;
         this.loadImage = loadImage;
+        this.proxyImage = proxyImage;
     }
 
     // Execution ids restart in every installation, so two instances sharing one
@@ -87,18 +107,23 @@ public class PlanCompiler {
     }
 
     public ExecutionPlan compile(Execution execution) {
+        List<Route> routes = new ArrayList<>();
         List<Node> nodes = new ArrayList<>();
         for (ExecutedComponent component : execution.getComponents()) {
-            nodes.add(node(execution, component));
+            nodes.add(node(execution, component, routes));
         }
         ExecutedWorkload workload = execution.getWorkload();
-        Load load = workload == null ? null : load(execution, workload);
-        return new ExecutionPlan(projectName(execution.getId()), labels(execution.getId()), nodes, load);
+        Load load = workload == null ? null : load(execution, workload, routes);
+        Proxy proxy = routes.isEmpty()
+                ? null
+                : new Proxy(proxyImage, proxyHost(execution.getId()), PROXY_API_PORT, PROXY_USER, PROXY_LIMITS,
+                        routes);
+        return new ExecutionPlan(projectName(execution.getId()), labels(execution.getId()), nodes, load, proxy);
     }
 
-    private Node node(Execution execution, ExecutedComponent component) {
+    private Node node(Execution execution, ExecutedComponent component, List<Route> routes) {
         ComponentDriver driver = driver(component);
-        Map<String, List<Dependency>> dependencies = dependencies(execution, component, driver);
+        Map<String, List<Dependency>> dependencies = dependencies(execution, component, driver, routes);
         ComponentDriver.Service service = driver.service(component, dependencies);
         String host = host(component);
         List<UUID> targets = dependencies.values().stream()
@@ -113,46 +138,84 @@ public class PlanCompiler {
 
     // The validator already checked that every connection reaches a node that offers what the port needs.
     private Map<String, List<Dependency>> dependencies(Execution execution, ExecutedComponent component,
-            ComponentDriver sourceDriver) {
-        Map<String, List<Dependency>> grouped = new TreeMap<>();
+            ComponentDriver sourceDriver, List<Route> routes) {
+        Map<String, List<Connection>> grouped = new TreeMap<>();
         for (Connection connection : execution.getConnections()) {
             if (connection.sourceKey().equals(component.getKey())) {
                 if (!sourceDriver.ports().contains(connection.port())) {
                     throw new IllegalStateException("Driver for %s does not support port %s"
                             .formatted(component.getType(), connection.port()));
                 }
-                ExecutedComponent target = component(execution, connection.targetKey());
-                Address address = driver(target).address(host(target));
-                if (address == null) {
-                    throw new IllegalStateException(target.getType() + " cannot be connected to");
-                }
-                grouped.computeIfAbsent(connection.port(), _ -> new ArrayList<>())
-                        .add(new Dependency(target.getKey(), target.getName(), address, target.getParameters()));
+                grouped.computeIfAbsent(connection.port(), _ -> new ArrayList<>()).add(connection);
             }
         }
         Map<String, List<Dependency>> dependencies = new TreeMap<>();
-        grouped.forEach((port, list) -> {
-            list.sort(Comparator.comparing(dependency -> dependency.key().toString()));
-            dependencies.put(port, List.copyOf(list));
+        grouped.forEach((port, connections) -> {
+            connections.sort(Comparator.comparing(connection -> connection.targetKey().toString()));
+            List<Dependency> resolved = new ArrayList<>(connections.size());
+            for (Connection connection : connections) {
+                ExecutedComponent target = component(execution, connection.targetKey());
+                Address direct = driver(target).address(host(target));
+                if (direct == null) {
+                    throw new IllegalStateException(target.getType() + " cannot be connected to");
+                }
+                String routeKey = routeKey(connection);
+                Address proxied = new Address(proxyUri(routeKey, target.getKey(), direct.url(), routes), direct.user());
+                resolved.add(new Dependency(target.getKey(), target.getName(), proxied, target.getParameters()));
+            }
+            dependencies.put(port, List.copyOf(resolved));
         });
         return dependencies;
     }
 
     // k6 with the fixed script of the profile
-    private Load load(Execution execution, ExecutedWorkload workload) {
+    private Load load(Execution execution, ExecutedWorkload workload, List<Route> routes) {
         ExecutedComponent target = component(execution, workload.getTargetKey());
         ComponentDriver driver = drivers.get(target.getType());
-        URI url = driver == null ? null : driver.httpUrl(host(target));
-        if (url == null) {
+        URI direct = driver == null ? null : driver.httpUrl(host(target));
+        if (direct == null) {
             throw new IllegalStateException(target.getType() + " does not accept HTTP load");
         }
+        URI proxied = proxyUri(loadRouteKey(target.getKey()), target.getKey(), direct, routes);
         Map<String, String> environment = new LinkedHashMap<>();
         environment.put("WORKLOAD_PROFILE", workload.getProfile());
-        environment.put("TARGET_URL", url.toString());
+        environment.put("TARGET_URL", proxied.toString());
         new TreeMap<>(workload.getParameters())
                 .forEach((name, value) -> environment.put(environmentName(name), String.valueOf(value)));
         environment.put("RANDOM_SEED", String.valueOf(workload.getSeed()));
         return new Load(loadImage, null, environment, target.getKey(), LOAD_LIMITS);
+    }
+
+    private static URI proxyUri(String routeKey, UUID targetKey, URI direct, List<Route> routes) {
+        int upstreamPort = direct.getPort();
+        if (upstreamPort <= 0) {
+            throw new IllegalStateException("Address must specify an explicit port: " + direct);
+        }
+        String alias = proxyAlias(targetKey);
+        int listenPort = FIRST_PROXY_PORT + routes.size();
+        routes.add(new Route(routeKey, alias, listenPort, direct.getHost() + ".:" + upstreamPort));
+        try {
+            return new URI(direct.getScheme(), direct.getUserInfo(), alias, listenPort, direct.getPath(),
+                    direct.getQuery(), direct.getFragment());
+        } catch (URISyntaxException exception) {
+            throw new IllegalStateException("Could not rewrite proxied URI for " + direct, exception);
+        }
+    }
+
+    static String routeKey(Connection connection) {
+        return connection.sourceKey() + ":" + connection.port() + ":" + connection.targetKey();
+    }
+
+    static String loadRouteKey(UUID targetKey) {
+        return "workload:" + targetKey;
+    }
+
+    static String proxyAlias(UUID targetKey) {
+        return "p-" + targetKey;
+    }
+
+    static String proxyHost(Long executionId) {
+        return "proxy-" + executionId;
     }
 
     private static ExecutedComponent component(Execution execution, UUID key) {

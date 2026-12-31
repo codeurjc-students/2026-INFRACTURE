@@ -11,6 +11,8 @@ import es.codeurjc.infracture.execution.domain.ExecutionPlan.Limits;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.MetricKind;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.MetricSeries;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Node;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.Proxy;
+import es.codeurjc.infracture.execution.domain.ExecutionPlan.Route;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.RunAs;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.Storage;
 import es.codeurjc.infracture.execution.domain.ExecutionPlan.StorageKind;
@@ -103,5 +105,26 @@ class ExecutionPlanTests {
                 .isThrownBy(() -> Storage.persistent("var/lib/postgresql"));
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> Storage.ephemeral(""));
+    }
+
+    @Test
+    void keepsProxyRoutesThroughStorageAndOmitsNullProxyForPreProxyCompatibility() {
+        Proxy proxy = new Proxy("ghcr.io/shopify/toxiproxy:2.13.0@sha256:abc", "proxy-12", 8474,
+                new RunAs(65532, 65532), new Limits(0.5, 128L << 20, 64),
+                List.of(new Route("workload:" + ORDERS, "p-" + ORDERS, 20000, "c-" + ORDERS + ":8080")));
+        ExecutionPlan withProxy = new ExecutionPlan("p", Map.of(), List.of(), null, proxy);
+
+        String serialized = json.writeValueAsString(withProxy);
+        assertThat(serialized).contains("\"proxy\"", "\"host\":\"proxy-12\"", "\"listenPort\":20000");
+        assertThat(json.readValue(serialized, ExecutionPlan.class)).isEqualTo(withProxy);
+
+        ExecutionPlan withoutProxy = new ExecutionPlan("p", Map.of(), List.of(), null);
+        String legacyJson = json.writeValueAsString(withoutProxy);
+        assertThat(legacyJson).doesNotContain("\"proxy\"");
+        assertThat(json.readValue(legacyJson, ExecutionPlan.class).proxy()).isNull();
+
+        assertThatIllegalArgumentException().isThrownBy(() -> new Proxy("img", "proxy-1", 8474,
+                new RunAs(65532, 65532), LIMITS, List.of()));
+        assertThatIllegalArgumentException().isThrownBy(() -> new Route("k", "p-1", 80, "c-1:8080"));
     }
 }

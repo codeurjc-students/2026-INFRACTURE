@@ -8254,6 +8254,8 @@ components:
             $ref: "#/components/schemas/Node"
         load:
           $ref: "#/components/schemas/Load"
+        proxy:
+          $ref: "#/components/schemas/Proxy"
     FaultActionDTO:
       type: object
       properties:
@@ -8437,6 +8439,36 @@ components:
           type: string
       required:
       - type
+    Proxy:
+      type: object
+      properties:
+        image:
+          type: string
+        host:
+          type: string
+        apiPort:
+          type: integer
+          format: int32
+        user:
+          $ref: "#/components/schemas/RunAs"
+        limits:
+          $ref: "#/components/schemas/Limits"
+        routes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Route"
+    Route:
+      type: object
+      properties:
+        key:
+          type: string
+        alias:
+          type: string
+        listenPort:
+          type: integer
+          format: int32
+        upstream:
+          type: string
     RunAs:
       type: object
       properties:

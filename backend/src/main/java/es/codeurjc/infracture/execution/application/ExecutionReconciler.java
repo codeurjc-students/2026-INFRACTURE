@@ -303,13 +303,20 @@ public class ExecutionReconciler {
             journal.recordStates(locked.getId(), byNode, observedAt);
             Evaluation evaluation = Evaluation.NONE;
             if (locked.getPhase() == Phase.RUNNING) {
-                boolean hasAppliedFault = faults.existsByExecutionIdAndStatusIn(locked.getId(), FaultStatus.APPLIED);
-                evaluation = healthEvaluator.evaluate(locked, connections, byNode, hasAppliedFault, observedAt,
-                        recoveryWindow);
-                if (evaluation.action() == Action.CLOSE_RECOVERY_WINDOW) {
-                    locked.clearRecoveryWindow();
-                } else if (evaluation.isFail()) {
-                    locked.fail(evaluation.failureReason());
+                String proxyFailure = proxyFailure(locked.getPlan(), statuses.proxy());
+                if (proxyFailure != null) {
+                    evaluation = Evaluation.fail(proxyFailure);
+                    locked.fail(proxyFailure);
+                } else {
+                    boolean hasAppliedFault =
+                            faults.existsByExecutionIdAndStatusIn(locked.getId(), FaultStatus.APPLIED);
+                    evaluation = healthEvaluator.evaluate(locked, connections, byNode, hasAppliedFault, observedAt,
+                            recoveryWindow);
+                    if (evaluation.action() == Action.CLOSE_RECOVERY_WINDOW) {
+                        locked.clearRecoveryWindow();
+                    } else if (evaluation.isFail()) {
+                        locked.fail(evaluation.failureReason());
+                    }
                 }
             }
             journal.recordChanges(before, locked, observedAt);
@@ -326,6 +333,21 @@ public class ExecutionReconciler {
             sampling = false;
         }
         readLogs(execution);
+    }
+
+    // The connection proxy is engine infrastructure, not a user component: its failure ends the execution
+    // immediately even while a component fault or recovery window is active.
+    private static String proxyFailure(ExecutionPlan plan, ComponentStatus proxyStatus) {
+        if (plan.proxy() == null) {
+            return null;
+        }
+        if (proxyStatus == null || proxyStatus == ComponentStatus.EXITED) {
+            return "The connection proxy stopped";
+        }
+        if (proxyStatus == ComponentStatus.UNHEALTHY) {
+            return "The connection proxy is unhealthy";
+        }
+        return null;
     }
 
     // Logs are evidence, not health: when Docker cannot give them, the experiment goes on without them.

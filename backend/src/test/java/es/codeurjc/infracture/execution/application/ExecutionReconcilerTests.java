@@ -880,6 +880,27 @@ class ExecutionReconcilerTests {
         assertThat(execution.getFailureReason()).isEqualTo("api-1 stopped");
     }
 
+    @Test
+    void failsImmediatelyWithClearReasonWhenConnectionProxyStopsOrBecomesUnhealthy() {
+        reserve(LOAD);
+        reconciler.reconcile();
+        assertThat(execution.getPhase()).isEqualTo(Phase.RUNNING);
+
+        engine.proxyStatus = ComponentStatus.EXITED;
+        reconciler.reconcile();
+        assertThat(execution.getStopCause()).isEqualTo(StopCause.FAILURE);
+        assertThat(execution.getFailureReason()).isEqualTo("The connection proxy stopped");
+        assertThat(events.saved).noneMatch(event -> event.getKind() == Kind.STATE && event.getComponentKey() == null);
+
+        reserve(LOAD);
+        engine.proxyStatus = ComponentStatus.HEALTHY;
+        reconciler.reconcile();
+        engine.proxyStatus = ComponentStatus.UNHEALTHY;
+        reconciler.reconcile();
+        assertThat(execution.getStopCause()).isEqualTo(StopCause.FAILURE);
+        assertThat(execution.getFailureReason()).isEqualTo("The connection proxy is unhealthy");
+    }
+
     private void reserveBalanced(UUID workloadTarget, boolean withDirectDownstream) {
         User owner = new User("alice", "hash", "alice@example.com", "Alice", UserRole.USER);
         Scenario scenario = new Scenario(new Project(owner, "LB", null), "Balanced", null);
@@ -933,6 +954,7 @@ class ExecutionReconcilerTests {
         private Runnable duringUp = () -> {};
         private Runnable duringStartLoad = () -> {};
         private RuntimeStatus status = HEALTHY;
+        private ComponentStatus proxyStatus = ComponentStatus.HEALTHY;
         // k6 exits with 105 when Stop interrupts it.
         private LoadReport loadReport = new LoadReport(105, SUMMARY);
 
@@ -976,7 +998,7 @@ class ExecutionReconcilerTests {
             if (statusFailure != null) {
                 throw statusFailure;
             }
-            return status;
+            return new RuntimeStatus(status.nodes(), status.load(), plan.proxy() == null ? null : proxyStatus);
         }
 
         @Override

@@ -4435,18 +4435,18 @@ font-style: italic;
   "evidence" : {
     "metrics" : {
       "expiredAt" : "2000-01-23T04:56:07.000+00:00",
-      "retentionDays" : 5
+      "retentionDays" : 3
     },
     "logs" : {
       "expiredAt" : "2000-01-23T04:56:07.000+00:00",
-      "retentionDays" : 5
+      "retentionDays" : 3
     },
     "events" : {
       "expiredAt" : "2000-01-23T04:56:07.000+00:00",
-      "retentionDays" : 5
+      "retentionDays" : 3
     }
   },
-  "durationSeconds" : 6,
+  "durationSeconds" : 5,
   "faults" : [ {
     "requestedAt" : "2000-01-23T04:56:07.000+00:00",
     "kind" : "STOP",
@@ -4477,6 +4477,31 @@ font-style: italic;
   "id" : 0,
   "deadlineAt" : "2000-01-23T04:56:07.000+00:00",
   "plan" : {
+    "proxy" : {
+      "image" : "image",
+      "routes" : [ {
+        "upstream" : "upstream",
+        "alias" : "alias",
+        "listenPort" : 6,
+        "key" : "key"
+      }, {
+        "upstream" : "upstream",
+        "alias" : "alias",
+        "listenPort" : 6,
+        "key" : "key"
+      } ],
+      "apiPort" : 2,
+      "host" : "host",
+      "user" : {
+        "uid" : 9,
+        "gid" : 9
+      },
+      "limits" : {
+        "memoryBytes" : 6,
+        "cpus" : 3.5571952270680973,
+        "pids" : 1
+      }
+    },
     "nodes" : [ {
       "container" : {
         "image" : "image",
@@ -4651,7 +4676,7 @@ font-style: italic;
   "cleanupFailures" : 5,
   "secondsLeft" : 5,
   "scenarioId" : 6,
-  "projectId" : 2
+  "projectId" : 6
 }</code></pre>
     <h3 class="field-label">Example data</h3>
     <div class="example-data-content-type">Content-Type: */*</div>
@@ -4686,18 +4711,18 @@ font-style: italic;
   "evidence" : {
     "metrics" : {
       "expiredAt" : "2000-01-23T04:56:07.000+00:00",
-      "retentionDays" : 5
+      "retentionDays" : 3
     },
     "logs" : {
       "expiredAt" : "2000-01-23T04:56:07.000+00:00",
-      "retentionDays" : 5
+      "retentionDays" : 3
     },
     "events" : {
       "expiredAt" : "2000-01-23T04:56:07.000+00:00",
-      "retentionDays" : 5
+      "retentionDays" : 3
     }
   },
-  "durationSeconds" : 6,
+  "durationSeconds" : 5,
   "faults" : [ {
     "requestedAt" : "2000-01-23T04:56:07.000+00:00",
     "kind" : "STOP",
@@ -4728,6 +4753,31 @@ font-style: italic;
   "id" : 0,
   "deadlineAt" : "2000-01-23T04:56:07.000+00:00",
   "plan" : {
+    "proxy" : {
+      "image" : "image",
+      "routes" : [ {
+        "upstream" : "upstream",
+        "alias" : "alias",
+        "listenPort" : 6,
+        "key" : "key"
+      }, {
+        "upstream" : "upstream",
+        "alias" : "alias",
+        "listenPort" : 6,
+        "key" : "key"
+      } ],
+      "apiPort" : 2,
+      "host" : "host",
+      "user" : {
+        "uid" : 9,
+        "gid" : 9
+      },
+      "limits" : {
+        "memoryBytes" : 6,
+        "cpus" : 3.5571952270680973,
+        "pids" : 1
+      }
+    },
     "nodes" : [ {
       "container" : {
         "image" : "image",
@@ -4902,7 +4952,7 @@ font-style: italic;
   "cleanupFailures" : 5,
   "secondsLeft" : 5,
   "scenarioId" : 6,
-  "projectId" : 2
+  "projectId" : 6
 }</code></pre>
 
     <h3 class="field-label">Produces</h3>
@@ -5163,18 +5213,18 @@ font-style: italic;
   "evidence" : {
     "metrics" : {
       "expiredAt" : "2000-01-23T04:56:07.000+00:00",
-      "retentionDays" : 5
+      "retentionDays" : 3
     },
     "logs" : {
       "expiredAt" : "2000-01-23T04:56:07.000+00:00",
-      "retentionDays" : 5
+      "retentionDays" : 3
     },
     "events" : {
       "expiredAt" : "2000-01-23T04:56:07.000+00:00",
-      "retentionDays" : 5
+      "retentionDays" : 3
     }
   },
-  "durationSeconds" : 6,
+  "durationSeconds" : 5,
   "faults" : [ {
     "requestedAt" : "2000-01-23T04:56:07.000+00:00",
     "kind" : "STOP",
@@ -5205,6 +5255,31 @@ font-style: italic;
   "id" : 0,
   "deadlineAt" : "2000-01-23T04:56:07.000+00:00",
   "plan" : {
+    "proxy" : {
+      "image" : "image",
+      "routes" : [ {
+        "upstream" : "upstream",
+        "alias" : "alias",
+        "listenPort" : 6,
+        "key" : "key"
+      }, {
+        "upstream" : "upstream",
+        "alias" : "alias",
+        "listenPort" : 6,
+        "key" : "key"
+      } ],
+      "apiPort" : 2,
+      "host" : "host",
+      "user" : {
+        "uid" : 9,
+        "gid" : 9
+      },
+      "limits" : {
+        "memoryBytes" : 6,
+        "cpus" : 3.5571952270680973,
+        "pids" : 1
+      }
+    },
     "nodes" : [ {
       "container" : {
         "image" : "image",
@@ -5379,7 +5454,7 @@ font-style: italic;
   "cleanupFailures" : 5,
   "secondsLeft" : 5,
   "scenarioId" : 6,
-  "projectId" : 2
+  "projectId" : 6
 }</code></pre>
 
     <h3 class="field-label">Produces</h3>
@@ -5524,18 +5599,18 @@ font-style: italic;
   "evidence" : {
     "metrics" : {
       "expiredAt" : "2000-01-23T04:56:07.000+00:00",
-      "retentionDays" : 5
+      "retentionDays" : 3
     },
     "logs" : {
       "expiredAt" : "2000-01-23T04:56:07.000+00:00",
-      "retentionDays" : 5
+      "retentionDays" : 3
     },
     "events" : {
       "expiredAt" : "2000-01-23T04:56:07.000+00:00",
-      "retentionDays" : 5
+      "retentionDays" : 3
     }
   },
-  "durationSeconds" : 6,
+  "durationSeconds" : 5,
   "faults" : [ {
     "requestedAt" : "2000-01-23T04:56:07.000+00:00",
     "kind" : "STOP",
@@ -5566,6 +5641,31 @@ font-style: italic;
   "id" : 0,
   "deadlineAt" : "2000-01-23T04:56:07.000+00:00",
   "plan" : {
+    "proxy" : {
+      "image" : "image",
+      "routes" : [ {
+        "upstream" : "upstream",
+        "alias" : "alias",
+        "listenPort" : 6,
+        "key" : "key"
+      }, {
+        "upstream" : "upstream",
+        "alias" : "alias",
+        "listenPort" : 6,
+        "key" : "key"
+      } ],
+      "apiPort" : 2,
+      "host" : "host",
+      "user" : {
+        "uid" : 9,
+        "gid" : 9
+      },
+      "limits" : {
+        "memoryBytes" : 6,
+        "cpus" : 3.5571952270680973,
+        "pids" : 1
+      }
+    },
     "nodes" : [ {
       "container" : {
         "image" : "image",
@@ -5740,7 +5840,7 @@ font-style: italic;
   "cleanupFailures" : 5,
   "secondsLeft" : 5,
   "scenarioId" : 6,
-  "projectId" : 2
+  "projectId" : 6
 }</code></pre>
 
     <h3 class="field-label">Produces</h3>
@@ -5875,18 +5975,18 @@ font-style: italic;
   "evidence" : {
     "metrics" : {
       "expiredAt" : "2000-01-23T04:56:07.000+00:00",
-      "retentionDays" : 5
+      "retentionDays" : 3
     },
     "logs" : {
       "expiredAt" : "2000-01-23T04:56:07.000+00:00",
-      "retentionDays" : 5
+      "retentionDays" : 3
     },
     "events" : {
       "expiredAt" : "2000-01-23T04:56:07.000+00:00",
-      "retentionDays" : 5
+      "retentionDays" : 3
     }
   },
-  "durationSeconds" : 6,
+  "durationSeconds" : 5,
   "faults" : [ {
     "requestedAt" : "2000-01-23T04:56:07.000+00:00",
     "kind" : "STOP",
@@ -5917,6 +6017,31 @@ font-style: italic;
   "id" : 0,
   "deadlineAt" : "2000-01-23T04:56:07.000+00:00",
   "plan" : {
+    "proxy" : {
+      "image" : "image",
+      "routes" : [ {
+        "upstream" : "upstream",
+        "alias" : "alias",
+        "listenPort" : 6,
+        "key" : "key"
+      }, {
+        "upstream" : "upstream",
+        "alias" : "alias",
+        "listenPort" : 6,
+        "key" : "key"
+      } ],
+      "apiPort" : 2,
+      "host" : "host",
+      "user" : {
+        "uid" : 9,
+        "gid" : 9
+      },
+      "limits" : {
+        "memoryBytes" : 6,
+        "cpus" : 3.5571952270680973,
+        "pids" : 1
+      }
+    },
     "nodes" : [ {
       "container" : {
         "image" : "image",
@@ -6091,7 +6216,7 @@ font-style: italic;
   "cleanupFailures" : 5,
   "secondsLeft" : 5,
   "scenarioId" : 6,
-  "projectId" : 2
+  "projectId" : 6
 }</code></pre>
 
     <h3 class="field-label">Produces</h3>
@@ -13351,6 +13476,7 @@ font-style: italic;
     <li><a href="#ProfileDTO"><code>ProfileDTO</code> - </a></li>
     <li><a href="#ProjectDTO"><code>ProjectDTO</code> - </a></li>
     <li><a href="#ProjectStarDTO"><code>ProjectStarDTO</code> - </a></li>
+    <li><a href="#Proxy"><code>Proxy</code> - </a></li>
     <li><a href="#PublicProfileDTO"><code>PublicProfileDTO</code> - </a></li>
     <li><a href="#PublicProjectDTO"><code>PublicProjectDTO</code> - </a></li>
     <li><a href="#PublicScenarioGraphDTO"><code>PublicScenarioGraphDTO</code> - </a></li>
@@ -13358,6 +13484,7 @@ font-style: italic;
     <li><a href="#RequestFaultDTO"><code>RequestFaultDTO</code> - </a></li>
     <li><a href="#RequestPasswordRecoveryDTO"><code>RequestPasswordRecoveryDTO</code> - </a></li>
     <li><a href="#ResetPasswordDTO"><code>ResetPasswordDTO</code> - </a></li>
+    <li><a href="#Route"><code>Route</code> - </a></li>
     <li><a href="#RunAs"><code>RunAs</code> - </a></li>
     <li><a href="#RunExecutionDTO"><code>RunExecutionDTO</code> - </a></li>
     <li><a href="#SaveComponentDTO"><code>SaveComponentDTO</code> - </a></li>
@@ -13799,6 +13926,7 @@ font-style: italic;
 <div class="param">labels (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">map[String, String]</a></span>  </div>
 <div class="param">nodes (optional)</div><div class="param-desc"><span class="param-type"><a href="#Node">array[Node]</a></span>  </div>
 <div class="param">load (optional)</div><div class="param-desc"><span class="param-type"><a href="#Load">Load</a></span>  </div>
+<div class="param">proxy (optional)</div><div class="param-desc"><span class="param-type"><a href="#Proxy">Proxy</a></span>  </div>
     </div>  <!-- field-items -->
   </div>
   <div class="model">
@@ -14240,6 +14368,18 @@ font-style: italic;
     </div>  <!-- field-items -->
   </div>
   <div class="model">
+    <h3><a name="Proxy"><code>Proxy</code> - </a> <a class="up" href="#__Models">Up</a></h3>
+    <div class='model-description'></div>
+    <div class="field-items">
+      <div class="param">image (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+<div class="param">host (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+<div class="param">apiPort (optional)</div><div class="param-desc"><span class="param-type"><a href="#integer">Integer</a></span>  format: int32</div>
+<div class="param">user (optional)</div><div class="param-desc"><span class="param-type"><a href="#RunAs">RunAs</a></span>  </div>
+<div class="param">limits (optional)</div><div class="param-desc"><span class="param-type"><a href="#Limits">Limits</a></span>  </div>
+<div class="param">routes (optional)</div><div class="param-desc"><span class="param-type"><a href="#Route">array[Route]</a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
     <h3><a name="PublicProfileDTO"><code>PublicProfileDTO</code> - </a> <a class="up" href="#__Models">Up</a></h3>
     <div class='model-description'></div>
     <div class="field-items">
@@ -14318,6 +14458,16 @@ font-style: italic;
       <div class="param">email (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
 <div class="param">code (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
 <div class="param">newPassword (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+    </div>  <!-- field-items -->
+  </div>
+  <div class="model">
+    <h3><a name="Route"><code>Route</code> - </a> <a class="up" href="#__Models">Up</a></h3>
+    <div class='model-description'></div>
+    <div class="field-items">
+      <div class="param">key (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+<div class="param">alias (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
+<div class="param">listenPort (optional)</div><div class="param-desc"><span class="param-type"><a href="#integer">Integer</a></span>  format: int32</div>
+<div class="param">upstream (optional)</div><div class="param-desc"><span class="param-type"><a href="#string">String</a></span>  </div>
     </div>  <!-- field-items -->
   </div>
   <div class="model">

@@ -237,7 +237,8 @@ class ExecutionMetricsApiSystemTests {
                 .put(queueScenario + "/graph").then().statusCode(200);
 
         when(engine.status(any())).thenReturn(new RuntimeStatus(
-                Map.of(ORDERS_KEY, ComponentStatus.HEALTHY, brokerUuid, ComponentStatus.HEALTHY), null));
+                Map.of(ORDERS_KEY, ComponentStatus.HEALTHY, brokerUuid, ComponentStatus.HEALTHY), null,
+                ComponentStatus.HEALTHY));
         long queueExec = alice.write().body(run(2)).post(queueScenario + "/executions").then().statusCode(202)
                 .extract().jsonPath().getLong("id");
         reconciler.reconcile();
